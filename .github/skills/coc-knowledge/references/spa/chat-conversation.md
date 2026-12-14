@@ -134,8 +134,9 @@ row end the loop. Stop ends the turn at once, also mid-check (the loop stops wai
 the checker), and writes a phase-`error` row with no reason ("Goal stopped") the moment the
 abort fires, while the live stream is still open. A terminal
 SSE status clears the reply's `streaming` flag, so a stopped turn drops "Responding…". A chat
-read while its Stop is still settling (`cancelling`) is re-read every second (up to 30 times)
-until the server saves the Stopped turn. Each check is a `goal-check` timeline item
+read while its Stop is still being saved (`cancelling`, or `cancelled` in the last 30 s with no
+saved reply yet; `isStopSettling`) is re-read every second (up to 30 times) until the server
+saves the Stopped turn. Each check is a `goal-check` timeline item
 (`GoalCheckEvent`, upserted by id, streamed as the `goal-check` SSE event) that
 `GoalCheckNotices` renders as rows under the reply.
 
