@@ -1067,7 +1067,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             scheduler: backgroundScheduler,
         });
         if (rpcDeps.providers) {
-            registerProviderService(router, { ...rpcDeps.providers, getLocalBaseUrl: () => localBaseUrl });
+            registerProviderService(router, rpcDeps.providers);
         }
     });
     const server = http.createServer((req, res) => {
