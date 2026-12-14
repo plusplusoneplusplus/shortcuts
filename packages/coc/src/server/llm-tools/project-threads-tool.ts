@@ -187,12 +187,13 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             processId: entry.id,
             ...(startedBy ? { startedBy } : {}),
             where: 'project folder',
-            status: (entry.pendingAskUserCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
+            status: (entry.status === 'running' || entry.status === 'cancelling') && (entry.pendingAskUserCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
             resolved: isResolvedThread({ status: entry.status, activityAt, mark: entry.resolution ?? marks.threadMarks?.[entry.id] }, marks.adoptedAt),
         });
     }
     for (const link of await deps.threads.list(deps.projectId)) {
-        const status = link.pendingAskUserCount ? 'waiting for the user' : link.chatStatus ?? link.state;
+        const chatStatus = link.chatStatus ?? link.state;
+        const status = (chatStatus === 'running' || chatStatus === 'cancelling') && link.pendingAskUserCount ? 'waiting for the user' : chatStatus;
         const mark = marks.threadMarks?.[`sandbox:${link.id}`];
         rows.push({
             title: link.title,
@@ -203,7 +204,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             status,
             resolved: isResolvedThread({ status: link.chatStatus ?? link.state, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
-            ...(link.error ? { error: link.error } : {}),
+            ...(link.error && !link.chatStatus ? { error: link.error } : {}),
             ...(link.report ? { report: link.report } : {}),
         });
         // Chats the thread started inside its sandbox.
@@ -214,7 +215,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
                 processId: chat.processId,
                 startedBy: link.title,
                 where: 'sandbox',
-                status: chat.pendingAskUserCount ? 'waiting for the user' : chat.status,
+                status: (chat.status === 'running' || chat.status === 'cancelling') && chat.pendingAskUserCount ? 'waiting for the user' : chat.status,
                 resolved: isResolvedThread({ status: chat.status, activityAt: chat.activityAt, mark: marks.threadMarks?.[`sandbox:${link.id}:${chat.processId}`] }, marks.adoptedAt),
             });
         }

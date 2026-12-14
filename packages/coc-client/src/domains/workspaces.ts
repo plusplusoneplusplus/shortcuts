@@ -3,21 +3,14 @@ import type {
   BrowseWorkspaceFoldersResponse,
   ActiveWorkspaceReportRequest,
   ActiveWorkspaceResponse,
-  DeleteWorkspaceHistoryFilters,
   DeleteWorkspaceOptions,
   DiscoverWorkspacesResponse,
   GitInfoBatchResponse,
   GitInfoResponse,
-  MyWorkSummaryResponse,
-  MyWorkSyncRequest,
-  MyWorkSyncResponse,
   RegisterWorkspaceRequest,
   TerminalSessionsResponse,
   TerminalRestartResponse,
   UpdateWorkspaceInstructionRequest,
-  ProcessHistoryResponse,
-  WorkspacePinnedResponse,
-  WorkspaceHistoryQuery,
   WorkspaceInfo,
   WorkspaceInstructionMode,
   WorkspaceInstructionResponse,
@@ -32,23 +25,6 @@ import { encodePathSegment } from '../url';
 function serializeDeleteOptions(options?: DeleteWorkspaceOptions): CocRequestOptions['query'] {
   if (!options) return undefined;
   return { archive: options.archive };
-}
-
-function serializeHistoryFilters(filters?: DeleteWorkspaceHistoryFilters): CocRequestOptions['query'] {
-  if (!filters) return undefined;
-  return {
-    since: filters.since,
-    until: filters.until,
-  };
-}
-
-function serializeHistoryQuery(query?: WorkspaceHistoryQuery): CocRequestOptions['query'] {
-  if (!query) return undefined;
-  return {
-    limit: query.limit,
-    offset: query.offset,
-    unseen: query.unseen,
-  };
 }
 
 function serializeBrowseOptions(path: string, options?: BrowseWorkspaceFoldersOptions): CocRequestOptions['query'] {
@@ -150,46 +126,6 @@ export class WorkspacesClient {
     return this.transport.request<WorkspaceSummaryResponse>(`/workspaces/${encodePathSegment(workspaceId)}/summary`, {
       query: serializeSummaryOptions(options),
     });
-  }
-
-  deleteHistory(workspaceId: string, processId: string): Promise<void>;
-  deleteHistory(workspaceId: string, filters?: DeleteWorkspaceHistoryFilters): Promise<void>;
-  deleteHistory(workspaceId: string, processIdOrFilters?: string | DeleteWorkspaceHistoryFilters): Promise<void> {
-    if (typeof processIdOrFilters === 'string') {
-      return this.transport.request<void>(`/workspaces/${encodePathSegment(workspaceId)}/history/${encodePathSegment(processIdOrFilters)}`, { method: 'DELETE' });
-    }
-    return this.transport.request<void>(`/workspaces/${encodePathSegment(workspaceId)}/history`, {
-      method: 'DELETE',
-      query: serializeHistoryFilters(processIdOrFilters),
-    });
-  }
-
-  deleteHistoryBulk(workspaceId: string, processIds: string[]): Promise<{ results: Array<{ processId: string; status: string }> }> {
-    return this.transport.request(`/workspaces/${encodePathSegment(workspaceId)}/history`, {
-      method: 'DELETE',
-      body: { processIds: [...processIds] },
-    });
-  }
-
-  history(workspaceId: string, query?: WorkspaceHistoryQuery, options?: Pick<CocRequestOptions, 'signal' | 'priority'>): Promise<ProcessHistoryResponse> {
-    return this.transport.request<ProcessHistoryResponse>(`/workspaces/${encodePathSegment(workspaceId)}/history`, {
-      query: serializeHistoryQuery(query),
-      signal: options?.signal,
-      ...(options?.priority ? { priority: options.priority } : {}),
-    });
-  }
-
-  /** All pinned processes in the workspace, independent of history pagination. */
-  pinned(workspaceId: string): Promise<WorkspacePinnedResponse> {
-    return this.transport.request<WorkspacePinnedResponse>(`/workspaces/${encodePathSegment(workspaceId)}/pinned`);
-  }
-
-  syncMyWork(request: MyWorkSyncRequest = {}): Promise<MyWorkSyncResponse> {
-    return this.transport.request<MyWorkSyncResponse>('/my-work/sync', { method: 'POST', body: { ...request } });
-  }
-
-  generateMyWorkSummary(): Promise<MyWorkSummaryResponse> {
-    return this.transport.request<MyWorkSummaryResponse>('/my-work/generate-summary', { method: 'POST' });
   }
 
   listTerminals(workspaceId: string): Promise<TerminalSessionsResponse> {
