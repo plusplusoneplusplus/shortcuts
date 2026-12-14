@@ -1,29 +1,18 @@
 /**
- * Tests for useCommitDiffCache — module-level diff caching with per-file pre-population.
+ * Tests for useCommitDiffCache — splitting whole-commit diffs and priming the
+ * commit DiffSource's per-file cache.
  */
 
-import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach } from 'vitest';
 import {
     splitDiffByFile,
-    buildFileDiffUrl,
     prePopulatePerFileCache,
     clearCacheForHash,
-    _clearCache,
-    _getCacheSize,
-    _getCacheEntry,
 } from '../../../src/react/features/git/hooks/useCommitDiffCache';
-
-// Mock fetchApi
-vi.mock('../../../src/react/hooks/useApi', () => ({
-    fetchApi: vi.fn(),
-}));
+import { clearDiffFetchCache, peekDiffCache } from '../../../src/react/features/git/diff/diffSource';
 
 beforeEach(() => {
-    _clearCache();
-});
-
-afterEach(() => {
-    vi.restoreAllMocks();
+    clearDiffFetchCache();
 });
 
 const FULL_DIFF = [
@@ -97,110 +86,35 @@ describe('splitDiffByFile', () => {
     });
 });
 
-describe('buildFileDiffUrl', () => {
-    it('builds correct URL for a file', () => {
-        const url = buildFileDiffUrl('ws1', 'abc123', 'src/foo.ts');
-        expect(url).toBe('/workspaces/ws1/git/commits/abc123/files/src%2Ffoo.ts/diff');
-    });
-
-    it('encodes special characters in workspaceId', () => {
-        const url = buildFileDiffUrl('ws/special', 'abc123', 'foo.ts');
-        expect(url).toContain('ws%2Fspecial');
-    });
-
-    it('encodes special characters in filePath', () => {
-        const url = buildFileDiffUrl('ws1', 'abc123', 'path/to file.ts');
-        expect(url).toContain('path%2Fto%20file.ts');
-    });
-});
-
 describe('prePopulatePerFileCache', () => {
-    it('populates per-file cache entries from full diff', () => {
+    it('primes one commit DiffSource entry per file with its own section', () => {
         prePopulatePerFileCache(FULL_DIFF, 'ws1', 'abc123');
-
-        const fooUrl = buildFileDiffUrl('ws1', 'abc123', 'src/foo.ts');
-        const barUrl = buildFileDiffUrl('ws1', 'abc123', 'src/bar.ts');
-
-        expect(_getCacheEntry(fooUrl)).toBeDefined();
-        expect(_getCacheEntry(barUrl)).toBeDefined();
-        expect(_getCacheSize()).toBe(2);
+        const foo = peekDiffCache('ws1', 'commit:abc123', 'src/foo.ts');
+        expect(foo?.diff.startsWith('diff --git a/src/foo.ts b/src/foo.ts')).toBe(true);
+        expect(foo?.diff).not.toContain('src/bar.ts');
+        expect(peekDiffCache('ws1', 'commit:abc123', 'src/bar.ts')?.diff).toContain('src/bar.ts');
+        expect(peekDiffCache('ws1', 'commit:other', 'src/foo.ts')).toBeUndefined();
     });
 
-    it('each cached section contains the correct file diff', () => {
+    it('does not overwrite an entry already cached', () => {
         prePopulatePerFileCache(FULL_DIFF, 'ws1', 'abc123');
-
-        const fooUrl = buildFileDiffUrl('ws1', 'abc123', 'src/foo.ts');
-        const fooSection = _getCacheEntry(fooUrl)!;
-        expect(fooSection).toContain('src/foo.ts');
-        expect(fooSection).toContain('+added');
-        expect(fooSection).not.toContain('src/bar.ts');
+        const first = peekDiffCache('ws1', 'commit:abc123', 'src/foo.ts');
+        prePopulatePerFileCache(FULL_DIFF, 'ws1', 'abc123');
+        expect(peekDiffCache('ws1', 'commit:abc123', 'src/foo.ts')).toBe(first);
     });
 
-    it('does not overwrite existing cache entries', () => {
-        const fooUrl = buildFileDiffUrl('ws1', 'abc123', 'src/foo.ts');
-        // Manually prime cache with a different value
-        prePopulatePerFileCache('diff --git a/src/foo.ts b/src/foo.ts\noriginal', 'ws1', 'abc123');
-        const first = _getCacheEntry(fooUrl);
-
-        // Pre-populate again with the full diff — should NOT overwrite
-        prePopulatePerFileCache(FULL_DIFF, 'ws1', 'abc123');
-        expect(_getCacheEntry(fooUrl)).toBe(first);
-    });
-
-    it('handles empty diff gracefully', () => {
+    it('handles an empty diff', () => {
         prePopulatePerFileCache('', 'ws1', 'abc123');
-        expect(_getCacheSize()).toBe(0);
-    });
-});
-
-describe('cache management', () => {
-    it('_clearCache empties the cache', () => {
-        prePopulatePerFileCache(FULL_DIFF, 'ws1', 'abc123');
-        expect(_getCacheSize()).toBeGreaterThan(0);
-        _clearCache();
-        expect(_getCacheSize()).toBe(0);
-    });
-
-    it('_getCacheEntry returns undefined for missing keys', () => {
-        expect(_getCacheEntry('/nonexistent')).toBeUndefined();
+        expect(peekDiffCache('ws1', 'commit:abc123', 'src/foo.ts')).toBeUndefined();
     });
 });
 
 describe('clearCacheForHash', () => {
-    it('evicts all entries for the given commit hash', () => {
-        // Populate cache with entries for two different hashes
+    it('evicts every file of that commit and nothing else', () => {
         prePopulatePerFileCache(FULL_DIFF, 'ws1', 'abc123');
         prePopulatePerFileCache(FULL_DIFF, 'ws1', 'def456');
-        expect(_getCacheSize()).toBe(4); // 2 files × 2 hashes
-
         clearCacheForHash('abc123');
-
-        // abc123 entries gone, def456 entries remain
-        expect(_getCacheSize()).toBe(2);
-        expect(_getCacheEntry(buildFileDiffUrl('ws1', 'abc123', 'src/foo.ts'))).toBeUndefined();
-        expect(_getCacheEntry(buildFileDiffUrl('ws1', 'abc123', 'src/bar.ts'))).toBeUndefined();
-        expect(_getCacheEntry(buildFileDiffUrl('ws1', 'def456', 'src/foo.ts'))).toBeDefined();
-        expect(_getCacheEntry(buildFileDiffUrl('ws1', 'def456', 'src/bar.ts'))).toBeDefined();
-    });
-
-    it('is a no-op when hash is not in cache', () => {
-        prePopulatePerFileCache(FULL_DIFF, 'ws1', 'abc123');
-        const sizeBefore = _getCacheSize();
-        clearCacheForHash('nonexistent');
-        expect(_getCacheSize()).toBe(sizeBefore);
-    });
-
-    it('evicts both full-commit and per-file URLs for the hash', () => {
-        // Simulate a full-commit URL entry (manually set via the internal cache)
-        // by priming through prePopulate + adding a full-commit-style key
-        prePopulatePerFileCache(FULL_DIFF, 'ws1', 'abc123');
-        // The full-commit URL also contains the hash
-        const fullUrl = '/workspaces/ws1/git/commits/abc123/diff';
-        // Simulate the hook having stored a full-commit entry
-        prePopulatePerFileCache('', 'ws1', 'abc123'); // no-op but cache already has entries
-        // We need to check that per-file entries are cleared
-        expect(_getCacheSize()).toBe(2);
-        clearCacheForHash('abc123');
-        expect(_getCacheSize()).toBe(0);
+        expect(peekDiffCache('ws1', 'commit:abc123', 'src/foo.ts')).toBeUndefined();
+        expect(peekDiffCache('ws1', 'commit:def456', 'src/foo.ts')).toBeDefined();
     });
 });
