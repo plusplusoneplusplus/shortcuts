@@ -604,8 +604,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         answerQuestion: (req) => {
             const target = store.chat(req.chatId);
+            const answerText = (a: (typeof req.answers)[number]) => {
+                if (a.skipped) {return '(skipped)';}
+                if (a.deferred) {return a.note || '(needs more context)';}
+                if (a.receipt) {return a.receipt.ok ? '(stored)' : '(not stored)';}
+                if (a.yes !== undefined) {return a.yes ? 'Yes' : 'No';}
+                return [...a.options, a.text].filter(Boolean).join(', ');
+            };
             const answers = req.answers.length > 0
-                ? req.answers.map(a => ({ id: a.questionId, text: [...a.options, a.text].filter(Boolean).join(', ') }))
+                ? req.answers.map(a => ({ id: a.questionId, text: answerText(a) }))
                 : [{ id: req.questionId, text: req.answer }];
             const waiting = target.pendingQuestions.length > 0 ? target.pendingQuestions : target.pendingQuestion ? [target.pendingQuestion] : [];
             for (const a of answers) {
@@ -613,7 +620,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 if (!a.text) {throw new ConnectError(`question ${a.id} needs an answer`, Code.InvalidArgument);}
             }
             const unanswered = waiting.filter(q => !answers.some(a => a.id === q.id));
-            if (unanswered.length > 0) {
+            // A batch_id answer goes to its batch as given, like the real server.
+            if (unanswered.length > 0 && !req.batchId) {
                 throw new ConnectError(`answer every question asked together; missing ${unanswered.map(q => q.id).join(', ')}`, Code.InvalidArgument);
             }
             for (const m of store.data.messages.filter(x => x.chatId === target.id)) {
@@ -625,6 +633,35 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const answered = store.touch(target, { pendingQuestion: undefined, pendingQuestions: [], unread: false });
             startReply(answered, answers.map(a => a.text).join('; '));
             return { chat: answered };
+        },
+        updateMessage: (req) => {
+            const target = store.chat(req.message?.chatId ?? '');
+            const message = store.data.messages.find(m => m.chatId === target.id && m.id === req.message?.id);
+            if (!message || !req.message) {throw new ConnectError(`message ${req.message?.id ?? ''} not found`, Code.NotFound);}
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            for (const path of paths) {
+                if (path === 'pinned') {
+                    message.pinned = req.message.pinned;
+                    message.pinnedAt = req.message.pinned ? timestampFromDate(new Date()) : undefined;
+                } else if (path === 'archived') {
+                    message.archived = req.message.archived;
+                } else {
+                    throw new ConnectError(`can't update ${path}`, Code.InvalidArgument);
+                }
+            }
+            store.emit({ message });
+            return { message };
+        },
+        deleteMessage: (req) => {
+            const target = store.chat(req.chatId);
+            idleOrThrow(target);
+            const original = store.data.messages.find(m => m.chatId === target.id && m.id === req.messageId);
+            if (!original) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
+            if (original.role !== Role.USER) {throw new ConnectError('only your own messages can be deleted', Code.InvalidArgument);}
+            const before = store.data.messages.length;
+            rewindFrom(target, original);
+            return { text: textOf(original), images: [], messagesRemoved: before - store.data.messages.length, chat: store.touch(target) };
         },
         deleteQueuedMessage: (req) => {
             const target = store.chat(req.chatId);
