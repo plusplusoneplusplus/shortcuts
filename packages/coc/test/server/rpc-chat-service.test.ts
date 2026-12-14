@@ -477,6 +477,16 @@ describe('Connect RPC: ChatService', () => {
             expect(messages[0].attachments.map(a => [a.id, a.name, a.mimeType, Number(a.sizeBytes), a.data.length])).toEqual([['a1', 'image-1.png', 'image/png', 4, 4]]);
         });
 
+        it('caps tool calls except the kept tools', async () => {
+            const tool = (id: string, name: string) => ({ type: 'tool-complete' as const, timestamp: new Date(), toolCall: { id, name, status: 'completed' as const, startTime: new Date(), args: { thread: 'th-1' }, result: 'Task #3 created' } });
+            addProcess({ id: 'g8', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Go'), turn(1, 'assistant', '', { timeline: [tool('c1', 'mcp__coc_llm_tools__start_thread'), tool('c2', 'grep')] as ConversationTurn['timeline'] })]);
+            const { messages } = await chats().listMessages({ chatId: 'g8', toolOutputMaxBytes: 0, keepToolNames: ['start_thread'] });
+            expect(messages[1].parts.map(p => p.kind.case === 'toolCall' ? [p.kind.value.name, p.kind.value.inputJson, p.kind.value.output] : [])).toEqual([
+                ['mcp__coc_llm_tools__start_thread', '{"thread":"th-1"}', 'Task #3 created'],
+                ['grep', '', ''],
+            ]);
+        });
+
         it('lists attachments without bytes on request and serves them by id', async () => {
             const image = `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
             addProcess({ id: 'g7', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'See', { images: [image, image] }), turn(1, 'assistant', 'Nice')]);

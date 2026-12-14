@@ -575,7 +575,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.chat(req.chatId);
             const newestFirst = store.data.messages.filter(m => m.chatId === req.chatId).reverse();
             const { items, next } = page(newestFirst, req.pageSize, req.pageToken);
-            return { messages: items.reverse().map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes), req.omitAttachmentData)), nextPageToken: next };
+            return { messages: items.reverse().map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
         },
         getAttachment: (req) => {
             store.chat(req.chatId);
@@ -746,7 +746,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         watchChat(req, context) {
             const target = store.chat(req.chatId);
             const sentMessages = new Set<string>();
-            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes), req.omitAttachmentData) } } as WatchChatResponse; };
+            const sendMessage = (m: Message): WatchChatResponse => { sentMessages.add(m.id); return { event: { case: 'message', value: withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData) } } as WatchChatResponse; };
             return watch(store, context.signal, heartbeatMs, { event: { case: 'heartbeat', value: true } } as WatchChatResponse,
                 () => {
                     const first: WatchChatResponse[] = [{ event: { case: 'chat', value: target } } as WatchChatResponse];
@@ -766,7 +766,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     if (e.message?.chatId !== target.id) {return undefined;}
                     if (!sentMessages.has(e.message.id) || !e.message.streaming) {return sendMessage(e.message);}
                     const part = e.message.parts[e.message.parts.length - 1];
-                    return { event: { case: 'part', value: { messageId: e.message.id, part: limitPartToolOutput(part, req.toolOutputMaxBytes) } } } as WatchChatResponse;
+                    return { event: { case: 'part', value: { messageId: e.message.id, part: limitPartToolOutput(part, req.toolOutputMaxBytes, req.keepToolNames) } } } as WatchChatResponse;
                 });
         },
     };

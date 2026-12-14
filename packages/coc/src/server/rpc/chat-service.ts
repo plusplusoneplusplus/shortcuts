@@ -759,7 +759,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const questions = history.process.pendingAskUser ?? [];
             const messages = history.page.turns.filter(t => !t.displayOnly).map(t => turnToMessage(req.chatId, t, questions));
             const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
-            return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes), req.omitAttachmentData)), nextPageToken: next };
+            return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
         },
 
         async getAttachment(req) {
@@ -943,8 +943,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async *watchChat(req, context): AsyncGenerator<WatchChatResponse> {
             const limit = req.toolOutputMaxBytes;
             const event = (e: WatchChatResponse['event']) => ({
-                event: e.case === 'message' ? { case: 'message', value: withAttachmentRefs(limitToolOutputs(e.value, limit), req.omitAttachmentData) }
-                    : e.case === 'part' && e.value.part ? { case: 'part', value: { ...e.value, part: limitPartToolOutput(e.value.part, limit) } }
+                event: e.case === 'message' ? { case: 'message', value: withAttachmentRefs(limitToolOutputs(e.value, limit, req.keepToolNames), req.omitAttachmentData) }
+                    : e.case === 'part' && e.value.part ? { case: 'part', value: { ...e.value, part: limitPartToolOutput(e.value.part, limit, req.keepToolNames) } }
                         : e,
             }) as WatchChatResponse;
             const first = await load(req.chatId);

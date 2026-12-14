@@ -563,6 +563,10 @@ message ListMessagesRequest {
   // Send attachments without their bytes (id, name, type and size only);
   // read the bytes with GetAttachment when they are shown.
   bool omit_attachment_data = 9;
+  // Tools whose calls keep full input_json and output under
+  // tool_output_max_bytes. Matched by bare name: an MCP server prefix such as
+  // "mcp__coc_llm_tools__" or "coc_llm_tools-" is ignored on both sides.
+  repeated string keep_tool_names = 10;
 }
 
 message GetAttachmentRequest {
@@ -656,6 +660,8 @@ message WatchChatRequest {
   optional int32 tool_output_max_bytes = 3;
   // As in ListMessagesRequest: attachments without their bytes.
   bool omit_attachment_data = 9;
+  // As in ListMessagesRequest: tools exempt from tool_output_max_bytes.
+  repeated string keep_tool_names = 10;
 }
 
 message WatchChatResponse {
