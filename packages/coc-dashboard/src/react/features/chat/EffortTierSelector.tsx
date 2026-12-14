@@ -72,6 +72,7 @@ function buildTierTitle(tier: EffortTierKey, tiers: LocalEffortTiersMap, autoPro
 /** Heading + detail lines for the trigger's hover tip: the model and effort the chip stands for. */
 export function effortTierTip(
     tier: EffortTierKey, tiers: LocalEffortTiersMap, autoProviderMode: boolean, custom: CustomModelEffort | null,
+    fixedEffortNote?: string,
 ): { heading: string; lines: string[] } {
     if (custom) {
         return {
@@ -83,6 +84,7 @@ export function effortTierTip(
     if (autoProviderMode) return { heading, lines: ['Provider and model resolved by Auto at scheduling time'] };
     const entry = tiers[tier];
     if (!entry?.model) return { heading, lines: ['Not configured in Admin'] };
+    if (fixedEffortNote) return { heading, lines: [`Model: ${entry.model}`, fixedEffortNote] };
     return { heading, lines: [`Model: ${entry.model}`, `Reasoning effort: ${formatReasoningEffort(entry.reasoningEffort)}`] };
 }
 
@@ -118,6 +120,11 @@ export interface EffortTierSelectorProps {
     onCustomChange?: (custom: CustomModelEffort | null) => void;
     /** The selected provider's model catalog for the custom panel. */
     models?: readonly ModelInfo[];
+    /**
+     * Set when the chat runs at a fixed effort: tiers only pick the model, the
+     * tiers' efforts are hidden, and this note explains it under the list.
+     */
+    fixedEffortNote?: string;
 }
 
 export function EffortTierSelector({
@@ -137,6 +144,7 @@ export function EffortTierSelector({
     custom = null,
     onCustomChange,
     models = [],
+    fixedEffortNote,
     ...rest
 }: EffortTierSelectorProps) {
     const owner = useWorkspaceOwner(workspaceId);
@@ -183,7 +191,7 @@ export function EffortTierSelector({
     const selectedLabel = activeCustom
         ? `${modelLabel(activeCustom.model, models)} · ${effortChipLabel(activeCustom.reasoningEffort)}`
         : TIER_LABELS[selectedTier];
-    const tip = effortTierTip(selectedTier, tiers, autoProviderMode, activeCustom);
+    const tip = effortTierTip(selectedTier, tiers, autoProviderMode, activeCustom, fixedEffortNote);
     const draftModel = models.find(m => m.id === draft.model);
 
     function openCustomPanel() {
@@ -404,7 +412,8 @@ export function EffortTierSelector({
                                     <span className="font-medium leading-tight min-w-0 truncate">{TIER_LABELS[tier]}</span>
                                     {!autoProviderMode && tiers[tier]?.model && (
                                         <span className="ml-auto pl-3 font-mono text-[10.5px] text-[#848484] dark:text-[#777] truncate" data-testid={`effort-tier-hint-${tier}`}>
-                                            {modelLabel(tiers[tier]!.model, models)} · {formatReasoningEffort(tiers[tier]!.reasoningEffort).toLowerCase()}
+                                            {modelLabel(tiers[tier]!.model, models)}
+                                            {!fixedEffortNote && <> · {formatReasoningEffort(tiers[tier]!.reasoningEffort).toLowerCase()}</>}
                                         </span>
                                     )}
                                     {isSelected && isConfigured && (
@@ -416,6 +425,11 @@ export function EffortTierSelector({
                             );
                         })}
                     </div>
+                    {fixedEffortNote && (
+                        <div className="mt-0.5 border-t border-[#e0e0e0] px-2 py-1.5 text-[11px] leading-snug text-[#848484] dark:border-[#3c3c3c] dark:text-[#999]" data-testid="effort-tier-fixed-note">
+                            {fixedEffortNote}
+                        </div>
+                    )}
                     {onCustomChange && (
                         <>
                             <div role="presentation" className="my-0.5 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" />

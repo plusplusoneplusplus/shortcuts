@@ -1482,6 +1482,29 @@ describe('FollowUpExecutor', () => {
         );
     });
 
+    it.each([
+        ['no pick', undefined, ['low', 'medium', 'high'], 'low'],
+        ['a high pick', 'high', ['low', 'medium', 'high'], 'low'],
+        ['a high pick on a model without low', 'high', ['medium', 'high'], 'medium'],
+    ] as const)('runs a project orchestrator turn with %s at the model\'s lowest effort (%s), keeping its model', async (label, picked, efforts, sent) => {
+        const id = `proc-orchestrator-${label.replace(/ /g, '-')}`;
+        await store.addProcess(makeProcess({
+            id,
+            sdkSessionId: `sess-${id}`,
+            metadata: { type: 'chat', provider: 'claude', model: 'claude-sonnet-4.6', orchestrator: true },
+        }));
+        sdkMocks.mockListModels.mockResolvedValue([
+            makeModelInfo('claude-sonnet-4.6', [...efforts], 'high'),
+        ]);
+
+        const executor = makeExecutor(store);
+        await executor.executeFollowUp(id, 'msg', undefined, undefined, undefined, undefined, undefined, undefined, undefined, picked);
+
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledWith(
+            expect.objectContaining({ model: 'claude-sonnet-4.6', reasoningEffort: sent }),
+        );
+    });
+
     it('records the per-turn reasoning effort on the conversation so a reopened composer restores it', async () => {
         const proc = makeProcess({
             id: 'proc-record-effort',

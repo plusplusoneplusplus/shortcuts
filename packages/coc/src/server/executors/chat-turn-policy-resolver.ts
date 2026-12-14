@@ -12,7 +12,8 @@
  *           > per-repo default model for the turn's default-model mode
  *           > provider default (undefined)
  *
- *   effort  = explicit per-turn effort
+ *   effort  = lowest level the model takes, when the caller fixes it (`lowestEffort`, project orchestrators)
+ *           > explicit per-turn effort
  *           > provider-scoped persisted default (models.providers[p].reasoningEfforts)
  *           > global persisted default — Copilot legacy only (models.reasoningEfforts)
  *           > SDK default (model catalog default, then FALLBACK_REASONING_EFFORT_ORDER)
@@ -27,7 +28,7 @@
 
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
-import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
+import { getSupportedReasoningEfforts, KNOWN_REASONING_EFFORTS, resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
 import { getCopilotContextTierForModel } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider } from '../tasks/task-types';
 import { loadConfigFile } from '../../config';
@@ -66,6 +67,12 @@ export interface ChatTurnModelInput {
 export interface ChatTurnPolicyInput extends ChatTurnModelInput {
     /** Explicit per-turn effort override; wins over any persisted preference. */
     requestedEffort: RequestedReasoningEffort;
+    /**
+     * Run at the lowest effort the resolved model takes, ignoring any per-turn
+     * or persisted pick (project orchestrators). A model with no known levels
+     * runs at its own default.
+     */
+    lowestEffort?: boolean;
     /** Resolves catalog metadata for the resolved model (provider-aware). */
     getModelMetadata: (modelId: string | undefined) => Promise<ModelInfo | undefined>;
     /**
@@ -164,20 +171,27 @@ export function resolvePersistedReasoningEffort(
 export async function resolveChatTurnPolicy(input: ChatTurnPolicyInput): Promise<ChatTurnPolicy> {
     const modelId = resolveChatTurnModel(input);
 
-    let requestedEffort: RequestedReasoningEffort = input.requestedEffort;
-    if (!requestedEffort) {
-        const persisted = resolvePersistedReasoningEffort(input.provider, modelId);
-        if (persisted) requestedEffort = persisted as NonNullable<RequestedReasoningEffort>;
-    }
-
     const modelMetadata = await input.getModelMetadata(modelId);
 
-    let selection: ReturnType<typeof resolveReasoningSelection>;
-    try {
-        selection = resolveReasoningSelection({ modelId, requestedEffort, model: modelMetadata });
-    } catch (err) {
-        if (!input.onReasoningSelectionError) throw err;
-        selection = input.onReasoningSelectionError(err, { modelId, requestedEffort, modelMetadata });
+    let selection: ReturnType<typeof resolveReasoningSelection> | undefined;
+    if (input.lowestEffort) {
+        const supported = getSupportedReasoningEfforts(modelMetadata) ?? [];
+        const lowest = KNOWN_REASONING_EFFORTS.find(effort => supported.includes(effort));
+        selection = resolveReasoningSelection({ modelId, requestedEffort: lowest, model: modelMetadata });
+    }
+
+    if (!selection) {
+        let requestedEffort: RequestedReasoningEffort = input.requestedEffort;
+        if (!requestedEffort) {
+            const persisted = resolvePersistedReasoningEffort(input.provider, modelId);
+            if (persisted) requestedEffort = persisted as NonNullable<RequestedReasoningEffort>;
+        }
+        try {
+            selection = resolveReasoningSelection({ modelId, requestedEffort, model: modelMetadata });
+        } catch (err) {
+            if (!input.onReasoningSelectionError) throw err;
+            selection = input.onReasoningSelectionError(err, { modelId, requestedEffort, modelMetadata });
+        }
     }
 
     // Copilot long-context tier: requested only when the selected Copilot

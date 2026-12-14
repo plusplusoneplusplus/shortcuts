@@ -1331,6 +1331,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     );
                 },
                 requestedEffort: task.config.reasoningEffort,
+                // `pinWarm` is set exactly for project orchestrator chats, which
+                // run at a fixed, lowest effort.
+                lowestEffort: pinWarm,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, taskProvider, effectiveAiService),
             });

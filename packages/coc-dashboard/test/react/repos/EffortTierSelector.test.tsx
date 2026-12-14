@@ -71,6 +71,18 @@ describe('EffortTierSelector', () => {
         );
     });
 
+    it('with a fixed effort, lists only each tier\'s model, explains why, and offers no custom effort', async () => {
+        render(<EffortTierSelector tiers={tiers} selectedTier="high" onChange={() => {}} fixedEffortNote="Runs at a fixed effort." />);
+
+        fireEvent.mouseEnter(screen.getByTestId('effort-tier-selector'));
+        expect((await screen.findByTestId('effort-tier-hover-tip')).textContent)
+            .toBe('Effort: HighModel: gpt-5-proRuns at a fixed effort.');
+        fireEvent.click(screen.getByTestId('effort-tier-trigger-btn'));
+        expect(screen.getByTestId('effort-tier-hint-high').textContent).toBe('gpt-5-pro');
+        expect(screen.getByTestId('effort-tier-fixed-note').textContent).toBe('Runs at a fixed effort.');
+        expect(screen.queryByTestId('effort-tier-custom')).toBeNull();
+    });
+
     it('keeps unconfigured tiers disabled with an explanatory tooltip', () => {
         const onChange = vi.fn();
         render(<EffortTierSelector tiers={{ low: tiers.low }} selectedTier="low" onChange={onChange} />);

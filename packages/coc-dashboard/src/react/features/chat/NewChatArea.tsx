@@ -58,6 +58,7 @@ import { isRalphEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEf
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { EffortTierSelector } from './EffortTierSelector';
+import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import type { CustomModelEffort } from './EffortTierSelector';
 import { ChatStyleSelector } from './ChatStyleSelector';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
@@ -259,6 +260,8 @@ export interface InitialChatComposerProps {
     interceptSubmit?: (rawInput: string) => boolean;
     /** Preselected AI pick (a project's default) until the user picks a provider. */
     defaultAiSelection?: ResolvedComposerAiSelection;
+    /** Set when the chat runs at a fixed effort: the effort choice gives way to this note. */
+    fixedEffortNote?: string;
 }
 
 const PROVIDER_LABELS: Record<ChatProvider, string> = {
@@ -373,6 +376,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
                 enableRalphDirectGoal: false,
                 placeholder: 'Message the orchestrator. It plans and starts threads; it never changes files itself.',
                 testIdPrefix: 'orchestrator-chat',
+                fixedEffortNote: ORCHESTRATOR_EFFORT_NOTE,
             } : {})}
         />
     );
@@ -405,6 +409,7 @@ export function InitialChatComposer({
     browserAnnotationOwner,
     interceptSubmit,
     defaultAiSelection,
+    fixedEffortNote,
 }: InitialChatComposerProps) {
     const annotationChips = useBrowserAnnotationChips(browserAnnotationOwner);
     const [input, setInput] = useState('');
@@ -803,7 +808,7 @@ export function InitialChatComposer({
             : (effectiveModelInfo?.name || effectiveModelId || undefined);
     const effortOptions = buildEffortOptionsForModel(effectiveModelInfo?.supportedReasoningEfforts);
     // Disable the effort picker when the model's capabilities explicitly report no reasoning support.
-    const effortPickerDisabled = Boolean(effectiveModelInfo && effectiveModelInfo.capabilities?.supports.reasoningEffort === false);
+    const effortPickerDisabled = !!fixedEffortNote || Boolean(effectiveModelInfo && effectiveModelInfo.capabilities?.supports.reasoningEffort === false);
 
     // Auto-derive the effort override whenever the provider, effective model, or the
     // stored preferences change.  Stable string keys are used in deps so the effect
@@ -1507,8 +1512,9 @@ export function InitialChatComposer({
                     selectedTier={selectedEffortTier}
                     onChange={handleEffortTierChange}
                     custom={activeCustomModelEffort}
-                    onCustomChange={setCustomModelEffort}
+                    onCustomChange={fixedEffortNote ? undefined : setCustomModelEffort}
                     models={pickableModels}
+                    fixedEffortNote={fixedEffortNote}
                     disabled={sending}
                     data-testid="effort-tier-selector"
                     className={className}
@@ -1523,7 +1529,7 @@ export function InitialChatComposer({
                 onChange={handleEffortChange}
                 options={effortOptions}
                 disabled={effortPickerDisabled}
-                disabledTitle="This model does not support reasoning effort selection"
+                disabledTitle={fixedEffortNote ?? 'This model does not support reasoning effort selection'}
                 className={className}
             />
         );

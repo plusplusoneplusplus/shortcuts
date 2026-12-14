@@ -225,6 +225,8 @@ export interface FollowUpInputAreaProps {
     onEffortChange?: (value: EffortLevel | null) => void;
     /** When true, the reasoning-effort pill is visible but not selectable. */
     effortDisabled?: boolean;
+    /** Set when the chat runs at a fixed effort: the effort choice gives way to this note. */
+    fixedEffortNote?: string;
     /**
      * Model-specific effort options. Pass `buildEffortOptionsForModel(model.supportedReasoningEfforts)`
      * to show only the efforts supported by the active session model.
@@ -322,6 +324,7 @@ export function FollowUpInputArea({
     onEffortChange,
     effortOptions,
     effortDisabled = false,
+    fixedEffortNote,
     useEffortTierMode = false,
     effortTierMap,
     selectedEffortTier,
@@ -716,7 +719,7 @@ export function FollowUpInputArea({
         if (!onEffortChange) {
             return false;
         }
-        if (!effortDisabled) {
+        if (!effortDisabled && !fixedEffortNote) {
             const next = cycleReasoningEffort(effortOverride, effortOptions, direction);
             if (next.changed) {
                 onEffortChange(next.value);
@@ -1242,8 +1245,9 @@ export function FollowUpInputArea({
                                     selectedTier={selectedEffortTier}
                                     onChange={onEffortTierChange}
                                     custom={customModelEffort}
-                                    onCustomChange={onCustomModelEffortChange}
+                                    onCustomChange={fixedEffortNote ? undefined : onCustomModelEffortChange}
                                     models={customModels}
+                                    fixedEffortNote={fixedEffortNote}
                                     data-testid="follow-up-effort-tier-selector"
                                     mobileTapTarget={true}
                                     compact={isToolbarNarrow}
@@ -1343,8 +1347,8 @@ export function FollowUpInputArea({
                                     value={effortOverride}
                                     onChange={onEffortChange}
                                     options={effortOptions}
-                                    disabled={effortDisabled}
-                                    disabledTitle="This model does not support reasoning effort selection"
+                                    disabled={effortDisabled || !!fixedEffortNote}
+                                    disabledTitle={fixedEffortNote ?? 'This model does not support reasoning effort selection'}
                                     className="ml-0.5"
                                 />
                             )}

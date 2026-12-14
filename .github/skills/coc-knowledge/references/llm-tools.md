@@ -800,7 +800,11 @@ sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes the
 drops `browser`, `create_pull_request`, `cron`, `pad_set`, canvas actions, Kusto
 commands, `mcp_call` and `run_tool_script`, skips extension session tools, and adds
 `project_threads`, `update_project_instructions` and `add_project_repo` (see
-[add_project_repo](#add_project_repo)) plus orchestrator guidance. In create mode without `workspaceId`,
+[add_project_repo](#add_project_repo)) plus orchestrator guidance. Its turns keep their model but always run at
+that model's lowest reasoning effort (`resolveChatTurnPolicy` `lowestEffort`; a model
+with no known levels runs at its own default), whatever the composer sends. Its
+composer and the Project settings orchestrator row show `ORCHESTRATOR_EFFORT_NOTE`
+instead of an effort choice (tiers there only pick the model). In create mode without `workspaceId`,
 `send_message` from an orchestrator starts the thread through
 `runtime.projectThreads.start` (a fresh project sandbox via `RemoteProjectChats`,
 link `parentProcessId` = the orchestrator) when the project has `runOn`, else

@@ -645,6 +645,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     );
                 },
                 requestedEffort: reasoningEffort,
+                // Project orchestrators run at a fixed, lowest effort.
+                lowestEffort: chatCtx.orchestrator,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, sessionProvider, followUpAiService),
                 onReasoningSelectionError: (err, ctx) => resolveFollowUpReasoningSelection({
