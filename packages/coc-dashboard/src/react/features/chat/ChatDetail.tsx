@@ -67,6 +67,7 @@ import { publishUnifiedChatChanges, withdrawUnifiedChatChanges } from '../repo-d
 import { publishChatAutomationChat, withdrawChatAutomationChat } from '../repo-detail/unified-right-panel/chatAutomationChats';
 import { buildChatChangesContext } from './conversation/tool-calls/chatChangesModel';
 import { resolveChatFileLink, OPEN_PANEL_DIRECTORY_EVENT } from '../repo-detail/unified-right-panel/resolveChatFileLink';
+import { projectFileTabInput, routeProjectFileLinkNow } from '../../shared/project-files/projectFileLinks';
 import { useWorkspacesWithRemote } from '../../repos/workspacesWithRemote';
 import { WhisperSkillDetailDialogProvider } from './conversation/tool-calls/WhisperSkillDetailDialog';
 import { ChatCommitOpenerContext, type ChatCommitOpener } from './conversation/chatCommitOpener';
@@ -851,8 +852,28 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const fileLinkRequest = useRef<AbortController | null>(null);
     useEffect(() => () => fileLinkRequest.current?.abort(),
         [taskId, sourceSelectionId, unifiedPanelHost?.workspaceId, unifiedPanelHost?.chatId]);
-    const openFileRef = useCallback((fileRef: Parameters<typeof openSourceCanvas>[0], forceSourceViewer = false) => {
+    const openFileRef = useCallback((fileRef: Parameters<typeof openSourceCanvas>[0], forceSourceViewer = false, serverIdentity?: string) => {
         fileLinkRequest.current?.abort();
+        // A project file on another server opens from that server, never as a local path.
+        const projectFile = routeProjectFileLinkNow(fileRef.fullPath, appState.workspaces, {
+            serverIdentity, ownerSelectionId: sourceSelectionId,
+        });
+        if (projectFile?.kind === 'error') {
+            addToast(projectFile.message, 'error');
+            return;
+        }
+        if (projectFile) {
+            if (unifiedPanelHost) {
+                openUnifiedPanelTab(unifiedPanelHost.workspaceId, projectFileTabInput(projectFile, taskId, fileRef.line, fileRef.endLine));
+            } else {
+                openSourceCanvas({
+                    fullPath: projectFile.absolutePath, wsId: projectFile.group.id, kind: 'code',
+                    ...(projectFile.group.remote ? { routingRef: projectFile.group.selectionId } : {}),
+                    ...(fileRef.line === undefined ? {} : { line: fileRef.line, endLine: fileRef.endLine }),
+                });
+            }
+            return;
+        }
         if (!unifiedPanelHost) {
             openSourceCanvas(fileRef);
             return;
@@ -879,7 +900,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }).catch(err => {
             if (!request.signal.aborted) addToast(getSpaCocClientErrorMessage(err, 'Failed to open file.'), 'error');
         });
-    }, [openSourceCanvas, unifiedPanelHost, resolvableWorkspaces, sourceSelectionId, taskId, workspaceId, addToast]);
+    }, [openSourceCanvas, unifiedPanelHost, resolvableWorkspaces, sourceSelectionId, taskId, workspaceId, addToast, appState.workspaces]);
     useEffect(() => {
         const handler = (event: Event) => {
             const detail = (event as CustomEvent).detail || {};
@@ -895,7 +916,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 sourceFilePath: typeof detail.sourceFilePath === 'string' ? detail.sourceFilePath : undefined,
                 kind,
             };
-            openFileRef(fileRef, detail.forceSourceViewer === true);
+            openFileRef(fileRef, detail.forceSourceViewer === true,
+                typeof detail.serverIdentity === 'string' ? detail.serverIdentity : undefined);
         };
         window.addEventListener('coc-open-source-canvas', handler as EventListener);
         return () => window.removeEventListener('coc-open-source-canvas', handler as EventListener);
