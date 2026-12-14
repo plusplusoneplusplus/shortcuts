@@ -417,6 +417,18 @@ describe('GET /api/repos/:repoId/search', () => {
         }
     });
 
+    it('scopes name search to a folder with the path param', async () => {
+        seedDefaultRepo();
+        fs.writeFileSync(path.join(repoDir, 'index.ts'), '');
+        fs.mkdirSync(path.join(repoDir, 'src', 'server'), { recursive: true });
+        fs.writeFileSync(path.join(repoDir, 'src', 'server', 'index.ts'), '');
+
+        const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search?q=index&path=src%2Fserver&limit=1`);
+        expect(res.status).toBe(200);
+        const body = await res.json() as any;
+        expect(body.results.map((r: { path: string }) => r.path)).toEqual(['src/server/index.ts']);
+    });
+
     it('returns 400 when q is missing', async () => {
         seedDefaultRepo();
         const res = await fetch(`${baseUrl}/api/repos/${REPO_ID}/search`);

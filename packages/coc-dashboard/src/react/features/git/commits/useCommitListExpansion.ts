@@ -17,6 +17,7 @@ import type { FileChange } from '../diff/FileTree';
 import { useFileCommentCounts } from '../hooks/useFileCommentCounts';
 import { computeDiffCommentKey } from '../../../../comments/diff-comment-utils';
 import type { GitCommitItem } from './commitListTypes';
+import { gitApi } from '../../../api/git';
 
 export interface CommitListExpansion {
     expandedHash: string | null;
@@ -57,7 +58,7 @@ export function useCommitListExpansion(
         const gen = requestGenRef.current;
         const isStale = () => gen !== requestGenRef.current;
         setFilesLoading(hash);
-        getCocClientForWorkspace(activeWorkspaceId).git.listCommitFiles(activeWorkspaceId, hash)
+        gitApi(getCocClientForWorkspace(activeWorkspaceId)).listCommitFiles(activeWorkspaceId, hash)
             .then(data => {
                 if (isStale()) return;
                 setFileCache(prev => ({ ...prev, [hash]: data.files || [] }));

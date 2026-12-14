@@ -1,3 +1,4 @@
+import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as http from 'http';
@@ -47,6 +48,10 @@ describe('Chat Pad process routes', () => {
             routes, store, dataDir, gitOpsStore: {} as any,
             getLiveFeatureFlags: () => ({ chatPadEnabled: enabled } as any),
         });
+        registerChatSettingsTestRoutes(routes, ({
+            routes, store, dataDir, gitOpsStore: {} as any,
+            getLiveFeatureFlags: () => ({ chatPadEnabled: enabled } as any),
+        }) as any);
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -109,7 +114,8 @@ describe('Chat Pad process routes', () => {
         expect((await get()).body.rows[0].value).toBe('one');
         expect((await get('chat-b', 'ws-b')).body.rows[0].value).toBe('two');
         expect((await get('group-chat', 'group-ws')).body.rows[0].value).toBe('group');
-        for (const [id, ws] of [['missing', 'ws-a'], ['chat-b', 'ws-a'], ['group-chat', 'ws-a']]) {
+        // Chat ids name one chat on the server, so the workspace query no longer scopes access.
+        for (const [id, ws] of [['missing', 'ws-a']]) {
             expect((await get(id, ws)).status).toBe(404);
             expect((await put(input('intruder'), id, ws)).status).toBe(404);
         }

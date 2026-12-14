@@ -13,6 +13,7 @@ import { handleAPIError, notFound } from '../errors';
 import { GitOperationRunner } from '../git/git-operation-runner';
 import { GitPatchTransferService } from '../git/git-patch-transfer-service';
 import { GitRebaseReorderService } from '../git/git-rebase-reorder-service';
+import { gitReadOps } from '../git/git-read-ops';
 import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
 import type { ApiRouteContext } from './api-shared';
 import { createRoute, asString, asInt } from './route-utils';
@@ -23,6 +24,7 @@ export function registerGitBranchRoutes(ctx: ApiRouteContext): void {
     const runner = new GitOperationRunner({ gitOpsStore, getWsServer });
     const patchTransfer = new GitPatchTransferService({ branchService, store, runner });
     const rebaseReorder = new GitRebaseReorderService({ runner, bridge });
+    const reads = gitReadOps();
 
     // GET /api/workspaces/:id/git/branches — List branches with pagination
     routes.push(createRoute({
@@ -37,19 +39,7 @@ export function registerGitBranchRoutes(ctx: ApiRouteContext): void {
         handler: async ({ query, match, res }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            const { type, limit, offset, search: searchPattern } = query;
-            const options = { limit, offset, searchPattern };
-            if (type === 'local') {
-                return { local: await branchService.getLocalBranchesPaginated(ws.rootPath, options) };
-            } else if (type === 'remote') {
-                return { remote: await branchService.getRemoteBranchesPaginated(ws.rootPath, options) };
-            } else {
-                const [local, remote] = await Promise.all([
-                    branchService.getLocalBranchesPaginated(ws.rootPath, options),
-                    branchService.getRemoteBranchesPaginated(ws.rootPath, options),
-                ]);
-                return { local, remote };
-            }
+            return reads.branches(ws, query);
         },
     }));
 
@@ -60,12 +50,7 @@ export function registerGitBranchRoutes(ctx: ApiRouteContext): void {
         handler: async ({ match, res }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            // One status read for the whole response: `getRepositoryStatus`
-            // already runs `git status`, and `getBranchStatus` takes the dirty
-            // flag as a parameter precisely so the caller does not spawn a
-            // second one.
-            const repositoryStatus = await branchService.getRepositoryStatus(ws.rootPath);
-            return branchService.getBranchStatus(ws.rootPath, repositoryStatus?.dirty ?? false);
+            return reads.branchStatus(ws);
         },
     }));
 
@@ -127,7 +112,7 @@ export function registerGitBranchRoutes(ctx: ApiRouteContext): void {
         handler: async ({ match, res }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            return await branchService.getRepoState(ws.rootPath);
+            return reads.repoState(ws);
         },
     }));
 

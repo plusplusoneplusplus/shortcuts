@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 // GitService is git on a repo: its status, history, changes, branches, and
@@ -22,9 +23,22 @@ service GitService {
   rpc ListCommits(ListCommitsRequest) returns (ListCommitsResponse);
   // GetCommit is one commit with the files it changed.
   rpc GetCommit(GetCommitRequest) returns (GetCommitResponse);
+  // Compare is the current branch against a base: its commits and files.
+  rpc Compare(CompareRequest) returns (CompareResponse);
+  // Blame is the commit that last changed each line of a file at HEAD.
+  rpc Blame(BlameRequest) returns (BlameResponse);
   rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse);
+  // GetOperation is a background git job (pull, rebase, reword, ...) that a
+  // Run answered with job_id, or the latest one of a kind.
+  rpc GetOperation(GetOperationRequest) returns (GetOperationResponse);
   // ReadRevision is one file's text at a commit.
   rpc ReadRevision(ReadRevisionRequest) returns (ReadRevisionResponse);
+  // ExportPatch is commits as one format-patch mailbox, oldest first, with the
+  // repo identity Run{apply_patch} on another clone checks.
+  rpc ExportPatch(ExportPatchRequest) returns (ExportPatchResponse);
+  // ListWorktrees is the worktrees CoC created for a repo, newest first
+  // (empty while git worktree execution is off).
+  rpc ListWorktrees(ListWorktreesRequest) returns (ListWorktreesResponse);
   // Run does one git write. A failed git command answers success=false with
   // its message; a bad request is InvalidArgument; conflicts and a dirty tree
   // are FailedPrecondition unless the op reports them in its answer.
@@ -61,9 +75,24 @@ message FileChange {
   bool binary = 7;
 }
 
+// Which base Compare and a compare Diff measure the current branch against.
+enum CompareBase {
+  COMPARE_BASE_UNSPECIFIED = 0;
+  // The repo's default branch (origin/HEAD, main, master).
+  COMPARE_BASE_DEFAULT_BRANCH = 1;
+  // The branch's upstream: only the unpushed commits.
+  COMPARE_BASE_UPSTREAM = 2;
+}
+
 message GetStatusRequest {
   string repo_id = 1;
   bool notes = 2;
+  // Drop cached git answers and fail (rather than answer empty) when git does.
+  bool refresh = 3;
+  // Leave out the branch fields (branch .. behind, dirty): cheaper.
+  bool skip_branch = 4;
+  // Leave out changes: only the branch and the stopped operation.
+  bool skip_changes = 5;
 }
 
 message GetStatusResponse {
@@ -82,6 +111,27 @@ message GetStatusResponse {
   string operation = 8;
   // Notes only: the notes folder is not a git repo yet.
   bool uninitialized = 9;
+  // Conflicted files of the stopped operation.
+  repeated string conflict_paths = 10;
+  // How many untracked files there are, when untracked_truncated.
+  int32 untracked_total = 11;
+  // The repo's server-side auto-pull schedule and last run.
+  AutoPullStatus auto_pull = 12;
+  // The working tree has uncommitted changes.
+  bool dirty = 13;
+  // The checkout's absolute path on the server, which changes are relative to.
+  string root_path = 14;
+}
+
+message AutoPullStatus {
+  bool enabled = 1;
+  int32 interval_minutes = 2;
+  // Unset when no timer is armed.
+  google.protobuf.Timestamp next_run_at = 3;
+  google.protobuf.Timestamp last_run_at = 4;
+  // "success", "failed", "failed-conflict", "skipped-dirty", ...; empty before the first run.
+  string outcome = 5;
+  string message = 6;
 }
 
 message DiffRequest {
@@ -91,12 +141,18 @@ message DiffRequest {
   oneof source {
     // An uncommitted change: STAGED or UNSTAGED.
     ChangeStage stage = 3;
-    // The change in this commit.
+    // The change in this commit; with no path, the whole commit.
     string commit_sha = 4;
+    // The change on the current branch since this base (Compare).
+    CompareBase compare = 8;
   }
   // For a renamed file in a commit.
   string old_path = 5;
   bool notes = 6;
+  // No line cap: the whole patch.
+  bool full = 7;
+  // Both whole texts of the file (base and head) instead of a patch. Not for notes.
+  bool sides = 9;
 }
 
 message DiffResponse {
@@ -106,6 +162,25 @@ message DiffResponse {
   bool truncated = 2;
   // Notes with no path: each changed file (uncommitted, or in commit_sha).
   repeated FileDiff files = 3;
+  // Lines in the whole diff, when truncated.
+  int32 total_lines = 4;
+  // sides: the file's two texts. Neither has content when binary or too_large.
+  DiffSide base = 5;
+  DiffSide head = 6;
+  bool binary = 7;
+  bool too_large = 8;
+  // sides: the language id from the file name.
+  string language = 9;
+  // sides: head is the checked-out HEAD and matches the file on disk.
+  bool head_matches_working_copy = 10;
+}
+
+message DiffSide {
+  string content = 1;
+  // The commit the side was read at; "INDEX" for staged, "WORKTREE" for disk; empty when none.
+  string ref = 2;
+  // False for an added file's base or a deleted file's head.
+  bool exists = 3;
 }
 
 message FileDiff {
@@ -126,6 +201,11 @@ message Commit {
   int32 files_changed = 8;
   // Notes: a named checkpoint (its subject starts with "[v] ").
   bool checkpoint = 9;
+  string author_email = 10;
+  // ListCommits with a path, and Blame: the file in this commit.
+  FileChange file = 11;
+  // GetCommit: the chat bound to this commit (Run{bind_chat}), if any.
+  string chat_id = 12;
 }
 
 message ListCommitsRequest {
@@ -135,9 +215,11 @@ message ListCommitsRequest {
   string page_token = 3;
   // Only commits whose message matches.
   string query = 4;
-  // Only commits that touched this file.
+  // Only commits that touched this file (following renames); each carries Commit.file.
   string path = 5;
   bool notes = 6;
+  // Drop cached git answers first.
+  bool refresh = 7;
 }
 
 message ListCommitsResponse {
@@ -145,11 +227,87 @@ message ListCommitsResponse {
   string next_page_token = 2;
   // Commits on this branch not yet pushed to its upstream.
   int32 unpushed_count = 3;
+  // The upstream unpushed_count was counted against; empty when none.
+  string upstream = 4;
 }
 
 message GetCommitRequest {
   string repo_id = 1;
   string sha = 2;
+  // Only the commit, not its files.
+  bool skip_files = 3;
+}
+
+message CompareRequest {
+  string repo_id = 1;
+  // Unspecified = default branch.
+  CompareBase base = 2;
+  // Drop cached git answers first.
+  bool refresh = 3;
+}
+
+message CompareResponse {
+  // The branch is the base itself (or the range can't be read): nothing to compare.
+  bool on_base = 1;
+  string branch = 2;
+  string base_ref = 3;
+  string head_ref = 4;
+  string base_sha = 5;
+  string head_sha = 6;
+  string merge_base = 7;
+  int32 commit_count = 8;
+  int32 additions = 9;
+  int32 deletions = 10;
+  int32 file_count = 11;
+  repeated FileChange files = 12;
+  // Newest first, at most 500.
+  repeated Commit commits = 13;
+  // The base used: UPSTREAM falls back to the default branch when there is none.
+  CompareBase base = 14;
+  bool base_fallback = 15;
+}
+
+message BlameRequest {
+  string repo_id = 1;
+  string path = 2;
+}
+
+message BlameResponse {
+  // One per line of the file at HEAD; empty when HEAD has no such file.
+  repeated BlameLine lines = 1;
+  // Each commit the lines name, with Commit.file.path the file's path in it.
+  repeated Commit commits = 2;
+}
+
+message BlameLine {
+  string sha = 1;
+  string text = 2;
+}
+
+message GetOperationRequest {
+  string repo_id = 1;
+  // The job; empty = the latest job (of `kind`, when set).
+  string id = 2;
+  string kind = 3;
+}
+
+message GetOperationResponse {
+  // Unset when there is no such latest job.
+  Operation operation = 1;
+}
+
+message Operation {
+  string id = 1;
+  // "pull", "push", "fetch", "rebase-autosquash", "reword", "drop-commit", ...
+  string kind = 2;
+  // "running", "success", "failed" or "interrupted".
+  string status = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp finished_at = 5;
+  string output = 6;
+  string error = 7;
+  // Op-specific details (patch transfer source/target, ...).
+  google.protobuf.Struct metadata = 8;
 }
 
 message GetCommitResponse {
@@ -163,16 +321,26 @@ message Branch {
   bool remote = 3;
   string last_commit_subject = 4;
   google.protobuf.Timestamp last_commit_at = 5;
+  // Remote branches: the remote (origin).
+  string remote_name = 6;
 }
 
 message ListBranchesRequest {
   string repo_id = 1;
   // Remote branches instead of local ones.
   bool remote = 2;
+  // Default 100, at most 500.
+  int32 page_size = 3;
+  string page_token = 4;
+  // Only branches whose name contains this.
+  string query = 5;
 }
 
 message ListBranchesResponse {
   repeated Branch branches = 1;
+  string next_page_token = 2;
+  // Branches matching, over every page.
+  int32 total_count = 3;
 }
 
 message ReadRevisionRequest {
@@ -239,8 +407,111 @@ message RunRequest {
     Empty reset_from_origin = 30;
     // Notes: write a file's content at a commit back into the notes folder.
     RestoreFileOp restore_file = 31;
+    // Background: AI-driven reorder of unpushed commits into this order
+    // (oldest first). The answer carries job_id and task_id.
+    Shas rebase_reorder = 32;
+    // Apply a format-patch from ExportPatch (cherry-pick across clones).
+    ApplyPatchOp apply_patch = 33;
+    // AI-write a message for what a commit would take now (staged, else all);
+    // changes nothing. The answer carries generated_message.
+    GenerateMessageOp generate_message = 34;
+    // Bind a chat to a commit (replaces any earlier binding).
+    BindChatOp bind_chat = 35;
+    // Drop the commit's chat binding.
+    string unbind_chat = 36;
+    // Move a binding to the commit's new sha after an amend or rebase.
+    RebindChatOp rebind_chat = 37;
+    // Archive the commit's bound chat and drop the binding.
+    string fresh_chat = 38;
+    // Remove a CoC-created worktree checkout by id (never forced; the branch stays).
+    string remove_worktree = 39;
   }
   bool notes = 40;
+}
+
+message Shas {
+  repeated string shas = 1;
+}
+
+message PatchCommit {
+  string sha = 1;
+  string subject = 2;
+  string author = 3;
+  string author_email = 4;
+  google.protobuf.Timestamp authored_at = 5;
+}
+
+// Where a patch came from; apply_patch refuses one from another repository.
+message PatchSource {
+  string server_id = 1;
+  string server_label = 2;
+  string repo_id = 3;
+  string repo_name = 4;
+  // Oldest first.
+  repeated PatchCommit commits = 5;
+  string normalized_remote_url = 6;
+  // Lowercased, ".git" stripped; matches clones without a remote.
+  string repo_slug = 7;
+}
+
+message ApplyPatchOp {
+  // The format-patch mailbox from ExportPatch.
+  string patch = 1;
+  // Stash the target's changes first instead of refusing a dirty tree.
+  bool stash = 2;
+  PatchSource source = 3;
+}
+
+message GenerateMessageOp {
+  // Empty = the repo's default quick model.
+  string model = 1;
+}
+
+message BindChatOp {
+  string sha = 1;
+  string chat_id = 2;
+}
+
+message RebindChatOp {
+  string old_sha = 1;
+  string new_sha = 2;
+}
+
+message ExportPatchRequest {
+  string repo_id = 1;
+  // Oldest first.
+  repeated string shas = 2;
+}
+
+message ExportPatchResponse {
+  string patch = 1;
+  // PatchSource for Run{apply_patch}; server fields are left for the caller.
+  PatchSource source = 2;
+}
+
+message ListWorktreesRequest {
+  string repo_id = 1;
+}
+
+message ListWorktreesResponse {
+  repeated Worktree worktrees = 1;
+}
+
+message Worktree {
+  string id = 1;
+  string path = 2;
+  string branch = 3;
+  string base_ref = 4;
+  string base_sha = 5;
+  google.protobuf.Timestamp created_at = 6;
+  bool source_dirty = 7;
+  string source_dirty_warning = 8;
+  // The chat or Ralph session that runs in it.
+  string chat_id = 9;
+  string ralph_session_id = 10;
+  // "active" or "cleaned".
+  string status = 11;
+  google.protobuf.Timestamp cleaned_at = 12;
 }
 
 message RestoreFileOp {
@@ -371,4 +642,21 @@ message RunResponse {
   bool pushed = 16;
   // restore_file: the file's new modification time, ms since the epoch.
   double mtime_ms = 17;
+  // rebase_reorder: the queue task doing the reorder.
+  string task_id = 18;
+  // apply_patch: the target's changes were stashed first.
+  bool stashed = 19;
+  // apply_patch: commits that landed (all, or those before a conflict).
+  int32 applied_count = 20;
+  // A dirty tree refused the op (apply_patch without stash).
+  bool dirty = 21;
+  // Machine-readable refusal: "repo-mismatch" (apply_patch from another repo).
+  string code = 22;
+  // generate_message: the message.
+  string generated_message = 23;
+  // bind_chat, rebind_chat: the bound chat; fresh_chat: the archived one.
+  string chat_id = 24;
+  // remove_worktree: the record after removal; already_removed when it was.
+  Worktree worktree = 25;
+  bool already_removed = 26;
 }

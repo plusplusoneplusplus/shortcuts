@@ -509,7 +509,8 @@ export type SearchFilesRequest = Message<"coc.v1.SearchFilesRequest"> & {
   content: boolean;
 
   /**
-   * Repo content search: only under this folder, and the usual switches.
+   * Repo search: only under this folder (names and text). Text search also
+   * takes the switches below.
    *
    * @generated from field: string path = 4;
    */

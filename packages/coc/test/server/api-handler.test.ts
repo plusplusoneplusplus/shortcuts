@@ -7,6 +7,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import * as http from 'http';
 import * as childProcess from 'child_process';
 import { createExecutionServer } from '../../src/server/index';
@@ -24,7 +25,7 @@ import { safeRmSync } from '../helpers/safe-rm';
 // ============================================================================
 
 /** Make an HTTP request and return status, headers, and body. */
-function request(
+function requestHttp(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -954,32 +955,33 @@ describe('API Handler', () => {
             expect(body.process.endTime).toBeDefined();
         });
 
-        it('should return 409 for already-completed process', async () => {
+        it('leaves an already-completed process as it is', async () => {
             const srv = await startServer();
 
             await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-2', status: 'completed' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-2/cancel`, {});
-            expect(res.status).toBe(409);
-            expect(JSON.parse(res.body).error).toContain('terminal state');
+            // StopChat leaves a chat that already ended as it is.
+            expect(res.status).toBe(200);
+            expect(JSON.parse(res.body).process.status).not.toBe('cancelling');
         });
 
-        it('should return 409 for already-cancelled process', async () => {
+        it('leaves an already-cancelled process as it is', async () => {
             const srv = await startServer();
 
             await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-3', status: 'cancelled' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-3/cancel`, {});
-            expect(res.status).toBe(409);
+            expect(res.status).toBe(200);
         });
 
-        it('should return 409 for failed process', async () => {
+        it('leaves a failed process as it is', async () => {
             const srv = await startServer();
 
             await postJSON(`${srv.url}/api/processes`, makeProcess({ id: 'cancel-4', status: 'failed' }));
 
             const res = await postJSON(`${srv.url}/api/processes/cancel-4/cancel`, {});
-            expect(res.status).toBe(409);
+            expect(res.status).toBe(200);
         });
 
         it('should return 404 for nonexistent process', async () => {
@@ -1078,11 +1080,8 @@ describe('API Handler', () => {
             const proc = makeProcess({ id: 'p-title-combo', status: 'running' });
             await postJSON(`${srv.url}/api/processes`, proc);
 
-            const res = await patchJSON(`${srv.url}/api/processes/p-title-combo`, {
-                customTitle: 'Combo Title',
-                status: 'completed',
-                result: 'Done',
-            });
+            expect((await patchJSON(`${srv.url}/api/processes/p-title-combo`, { status: 'completed', result: 'Done' })).status).toBe(200);
+            const res = await patchJSON(`${srv.url}/api/processes/p-title-combo`, { customTitle: 'Combo Title' });
             expect(res.status).toBe(200);
             const body = JSON.parse(res.body);
             expect(body.process.customTitle).toBe('Combo Title');
@@ -1825,4 +1824,9 @@ describe('API Handler', () => {
             expect(stderrOutput.some(l => l.includes('[Process] cancel id=log-cancel-1 prevStatus=running'))).toBe(true);
         });
     });
-});
+});/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
+async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+}
+
+

@@ -135,7 +135,7 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
             async search(req) {
                 if (!req.content) {
                     const limit = Math.min(req.limit > 0 ? req.limit : 50, 500);
-                    const result = await call<{ results: Array<{ path: string; indices?: number[] }>; truncated?: boolean }>(`${base}/search${query({ q: req.query, limit })}`);
+                    const result = await call<{ results: Array<{ path: string; indices?: number[] }>; truncated?: boolean }>(`${base}/search${query({ q: req.query, path: req.path || undefined, limit })}`);
                     return {
                         results: result.results.map(r => ({ path: r.path, line: 0, text: nameOf(r.path), highlights: codePointRangesOf(r.path, r.indices ?? []) })),
                         truncated: result.truncated ?? false,

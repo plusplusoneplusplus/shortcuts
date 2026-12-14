@@ -122,6 +122,12 @@ describe('Connect RPC: FileService', () => {
             const byText = await client().searchFiles({ root: repo, query: 'foo', content: true });
             expect(byText.results.map(r => [r.path, r.line, r.highlights.map(h => h.start)])).toEqual([['a.ts', 2, [0, 6]]]);
         });
+
+        it('passes the folder to name search', async () => {
+            routes['GET /api/repos/ws1/search?q=readme&path=packages%2Fcoc-api&limit=50'] = { json: { results: [{ path: 'packages/coc-api/README.md', indices: [17] }] } };
+            const found = await client().searchFiles({ root: repo, query: 'readme', path: 'packages/coc-api' });
+            expect(found.results.map(r => r.path)).toEqual(['packages/coc-api/README.md']);
+        });
     });
 
     describe('notes root', () => {
