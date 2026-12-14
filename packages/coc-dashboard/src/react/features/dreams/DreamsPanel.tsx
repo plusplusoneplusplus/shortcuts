@@ -21,6 +21,7 @@ import { isDreamsEnabled } from '../../utils/config';
 import { toQueueProcessId } from '../../utils/queue-process-id';
 import { resolveWorkItemOriginId } from '../work-items/workItemOriginScope';
 import { usePanelWorkspaceResourceOpener } from '../repo-detail/unified-right-panel/unifiedPanelWorkspaceResources';
+import { notesFiles } from '../../api/notesFiles';
 
 type DreamFilterId = 'visible' | 'approved' | 'dismissed' | 'converted' | 'superseded' | 'all';
 type DreamNextActionKind = 'skill-hardening-task' | 'note' | 'work-item-create' | 'work-item-update';
@@ -473,7 +474,7 @@ function NextActionDialog({ card, workspaceId, originId, onClose, onConverted }:
                 const content = noteContent.trim();
                 if (!path) throw new Error('Note path is required.');
                 if (!content) throw new Error('Note content is required.');
-                await client.notes.saveContent(workspaceId, path, content);
+                await notesFiles(client).saveContent(workspaceId, path, content);
                 // A note opens in the workspace's Notes panel tab by its path.
                 await onConverted({
                     artifactType: 'note',

@@ -12,6 +12,7 @@ import type { Canvas, CocClient } from '@plusplusoneplusplus/coc-client';
 import { downloadBlobPartsFor, downloadFilenameFor, notesPathFor } from '../canvas-panel-model';
 import { exportCanvasAsHtml } from '../html-export/exportCanvasAsHtml';
 import { createHtmlExportDeps } from '../html-export/htmlExportDeps';
+import { notesFiles } from '../../../api/notesFiles';
 
 const EXPORT_STATUS_MS = 2500;
 
@@ -97,7 +98,7 @@ export function useCanvasExport({ client, workspaceId, canvasRef, notify, deps }
         const current = canvasRef.current;
         if (!current || current.type !== 'markdown') return;
         try {
-            await client.notes.saveContent(workspaceId, notesPathFor(current), current.content);
+            await notesFiles(client).saveContent(workspaceId, notesPathFor(current), current.content);
             flashExportStatus('Saved to Notes');
         } catch {
             flashExportStatus('Save to Notes failed');

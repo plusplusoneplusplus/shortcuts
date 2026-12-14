@@ -124,8 +124,7 @@ test.describe('Notes page — drag-and-drop file insertion', () => {
             // embed pointing at the deterministic uploaded attachment path.
             const putRequest = page.waitForRequest(
                 (req) =>
-                    req.method() === 'PUT' &&
-                    /\/notes\/content(\?|$)/.test(req.url()) &&
+                    /\/rpc\/coc\.v1\.FileService\/UpdateFile$/.test(req.url()) &&
                     (req.postData() ?? '').includes(MOCK_UPLOADED_PDF_PATH),
                 { timeout: 20_000 },
             );

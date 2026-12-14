@@ -3,7 +3,6 @@
  */
 
 import {
-    CocApiError,
     type CocClient,
     type CreateNoteNodeResponse,
     type NoteContentResponse,
@@ -32,6 +31,7 @@ import {
 } from '@plusplusoneplusplus/coc-client';
 import { translateSpaCocClientError } from '../../api/cocClient';
 import { notesGit } from '../../api/notesGit';
+import { notesFiles } from '../../api/notesFiles';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 
 export type {
@@ -55,20 +55,6 @@ async function withSpaErrors<T>(request: Promise<T>): Promise<T> {
     }
 }
 
-async function withConflictError<T>(request: Promise<T>): Promise<T> {
-    try {
-        return await request;
-    } catch (error) {
-        if (error instanceof CocApiError && error.status === 409) {
-            const body = error.body && typeof error.body === 'object'
-                ? error.body as Record<string, unknown>
-                : {};
-            throw Object.assign(new Error('conflict'), { status: 409, ...body });
-        }
-        translateSpaCocClientError(error);
-    }
-}
-
 /**
  * Notes domain client for a workspace, routed to the workspace's clone (AC-07):
  * remote clones hit their server, local clones the default origin.
@@ -77,9 +63,10 @@ async function withConflictError<T>(request: Promise<T>): Promise<T> {
 export const createNotesApi = (client: (wsId: string) => CocClient) => {
     const notesClient = (wsId: string) => client(wsId).notes;
     const git = (wsId: string) => notesGit(client(wsId));
+    const files = (wsId: string) => notesFiles(client(wsId));
     return {
         getTree(wsId: string, root?: string): Promise<NoteTreeResponse> {
-            return withSpaErrors(notesClient(wsId).getTree(wsId, root));
+            return withSpaErrors(files(wsId).getTree(wsId, root));
         },
 
         listRoots(wsId: string): Promise<NotesRootsResponse> {
@@ -95,31 +82,31 @@ export const createNotesApi = (client: (wsId: string) => CocClient) => {
         },
 
         getContent(wsId: string, notePath: string, root?: string): Promise<NoteContentResponse> {
-            return withSpaErrors(notesClient(wsId).getContent(wsId, notePath, root));
+            return withSpaErrors(files(wsId).getContent(wsId, notePath, root));
         },
 
         saveContent(wsId: string, notePath: string, content: string, expectedMtime?: number, root?: string): Promise<SaveNoteContentResponse> {
-            return withConflictError(notesClient(wsId).saveContent(wsId, notePath, content, expectedMtime, root));
+            return files(wsId).saveContent(wsId, notePath, content, expectedMtime, root);
         },
 
         createNode(wsId: string, nodePath: string, type: NoteNodeType, root?: string): Promise<CreateNoteNodeResponse> {
-            return withSpaErrors(notesClient(wsId).createNode(wsId, nodePath, type, root));
+            return withSpaErrors(files(wsId).createNode(wsId, nodePath, type, root));
         },
 
         renameNode(wsId: string, oldPath: string, newPath: string, root?: string): Promise<RenameNoteNodeResponse> {
-            return withSpaErrors(notesClient(wsId).renameNode(wsId, oldPath, newPath, root));
+            return withSpaErrors(files(wsId).renameNode(wsId, oldPath, newPath, root));
         },
 
         deleteNode(wsId: string, nodePath: string, root?: string): Promise<void> {
-            return withSpaErrors(notesClient(wsId).deleteNode(wsId, nodePath, root));
+            return withSpaErrors(files(wsId).deleteNode(wsId, nodePath, root));
         },
 
         reorder(wsId: string, parentPath: string, order: string[], root?: string): Promise<ReorderNotesResponse> {
-            return withSpaErrors(notesClient(wsId).reorder(wsId, parentPath, order, root));
+            return withSpaErrors(files(wsId).reorder(wsId, parentPath, order, root));
         },
 
         search(wsId: string, query: string, root?: string): Promise<NoteSearchResponse> {
-            return withSpaErrors(notesClient(wsId).search(wsId, query, root));
+            return withSpaErrors(files(wsId).search(wsId, query, root));
         },
 
         uploadImage(wsId: string, fileName: string, data: string, root?: string): Promise<UploadNoteImageResponse> {

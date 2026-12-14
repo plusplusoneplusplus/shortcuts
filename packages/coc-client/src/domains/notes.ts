@@ -39,12 +39,6 @@ function compactQuery(query: Record<string, QueryPrimitive | undefined>): CocReq
 export class NotesClient {
   constructor(private readonly transport: RequestAdapter) {}
 
-  getTree(workspaceId: string, root?: string): Promise<NoteTreeResponse> {
-    return this.transport.request<NoteTreeResponse>(workspaceNotesPath(workspaceId, '/tree'), {
-      query: compactQuery({ root }),
-    });
-  }
-
   listRoots(workspaceId: string): Promise<NotesRootsResponse> {
     return this.transport.request<NotesRootsResponse>(workspaceNotesPath(workspaceId, '/roots'));
   }
@@ -63,57 +57,12 @@ export class NotesClient {
     });
   }
 
-  getContent(workspaceId: string, notePath: string, root?: string): Promise<NoteContentResponse> {
-    return this.transport.request<NoteContentResponse>(workspaceNotesPath(workspaceId, '/content'), {
-      query: compactQuery({ path: notePath, root }),
-    });
-  }
 
-  saveContent(workspaceId: string, notePath: string, content: string, expectedMtime?: number, root?: string): Promise<SaveNoteContentResponse> {
-    return this.transport.request<SaveNoteContentResponse>(workspaceNotesPath(workspaceId, '/content'), {
-      method: 'PUT',
-      body: {
-        path: notePath,
-        content,
-        ...(expectedMtime !== undefined ? { expectedMtime } : {}),
-        ...(root ? { root } : {}),
-      },
-    });
-  }
 
-  createNode(workspaceId: string, nodePath: string, type: NoteNodeType, root?: string): Promise<CreateNoteNodeResponse> {
-    return this.transport.request<CreateNoteNodeResponse>(workspaceNotesPath(workspaceId, '/page'), {
-      method: 'POST',
-      body: { path: nodePath, type, ...(root ? { root } : {}) },
-    });
-  }
 
-  renameNode(workspaceId: string, oldPath: string, newPath: string, root?: string): Promise<RenameNoteNodeResponse> {
-    return this.transport.request<RenameNoteNodeResponse>(workspaceNotesPath(workspaceId, '/path'), {
-      method: 'PATCH',
-      body: { oldPath, newPath, ...(root ? { root } : {}) },
-    });
-  }
 
-  deleteNode(workspaceId: string, nodePath: string, root?: string): Promise<void> {
-    return this.transport.request<void>(workspaceNotesPath(workspaceId, '/path'), {
-      method: 'DELETE',
-      query: compactQuery({ path: nodePath, root }),
-    });
-  }
 
-  reorder(workspaceId: string, parentPath: string, order: string[], root?: string): Promise<ReorderNotesResponse> {
-    return this.transport.request<ReorderNotesResponse>(workspaceNotesPath(workspaceId, '/order'), {
-      method: 'PUT',
-      body: { parentPath, order: [...order], ...(root ? { root } : {}) },
-    });
-  }
 
-  search(workspaceId: string, query: string, root?: string): Promise<NoteSearchResponse> {
-    return this.transport.request<NoteSearchResponse>(workspaceNotesPath(workspaceId, '/search'), {
-      query: compactQuery({ q: query, root }),
-    });
-  }
 
   uploadImage(workspaceId: string, fileName: string, data: string, root?: string): Promise<UploadNoteImageResponse> {
     return this.transport.request<UploadNoteImageResponse>(workspaceNotesPath(workspaceId, '/image'), {
