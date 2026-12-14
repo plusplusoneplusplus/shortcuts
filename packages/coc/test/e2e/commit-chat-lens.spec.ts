@@ -5,6 +5,7 @@ import { execFileSync } from 'child_process';
 import { writeFileSync } from 'fs';
 import { join } from 'path';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
+import { commitChatId } from './fixtures/git-rpc';
 
 const WORKSPACE_ID = 'ws-commit-chat-lens';
 const WORK_ITEM_ID = 'wi-commit-chat-lens';
@@ -327,8 +328,7 @@ test.describe('feature-flagged commit chat lens', () => {
         await expect(lens.getByTestId('activity-chat-detail')).toBeVisible();
         await expect(lens.getByTestId('commit-chat-send-btn')).toHaveCount(0);
 
-        const bindingUrl = `${serverUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/commit-chat-bindings/${encodeURIComponent(commit.hash)}`;
-        await expect.poll(async () => JSON.parse((await request(bindingUrl)).body).taskId).toBe(droppedTaskId);
+        await expect.poll(() => commitChatId(serverUrl, workspaceId, commit.hash)).toBe(droppedTaskId);
 
         // The workspace's Git page keeps the commit, so a fresh load restores it.
         await gotoFresh(page, `${serverUrl}/${query}#repos/${encodeURIComponent(workspaceId)}/git`);

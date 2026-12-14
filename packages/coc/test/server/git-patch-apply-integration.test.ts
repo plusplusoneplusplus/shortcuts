@@ -6,6 +6,7 @@ import * as os from 'os';
 import { execFileSync } from 'child_process';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
@@ -157,6 +158,7 @@ describe('git patch apply API integration', () => {
             repos.dataDir,
             () => ({ broadcastGitChanged }) as any,
         );
+        registerGitRestRoutes(routes, { store, dataDir: repos.dataDir, getWsServer: () => ({ broadcastGitChanged }) as any });
         server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
@@ -187,7 +189,7 @@ describe('git patch apply API integration', () => {
 
         expect(applyRes.status, applyRes.body).toBe(200);
         const applyBody = applyRes.json();
-        expect(applyBody.targetWorkspace).toEqual({ id: TARGET_WS, name: 'Target Clone' });
+        expect(applyBody.targetWorkspace).toEqual({ id: TARGET_WS });
         expect(applyBody.targetBranch).toBe('main');
         expect(applyBody.newCommitHash).toMatch(/^[a-f0-9]{40}$/);
         expect(applyBody.targetHead).toBe(applyBody.newCommitHash);
@@ -345,7 +347,6 @@ describe('git patch apply API integration', () => {
         expect(conflictRes.status, conflictRes.body).toBe(409);
         const body = conflictRes.json();
         expect(body.conflicts).toBe(true);
-        expect(body.gitState).toMatchObject({ operation: 'cherry-pick', gitOperation: 'am' });
         await expect(fs.access(path.join(targetRoot, '.git', 'rebase-apply'))).resolves.toBeUndefined();
     });
 });

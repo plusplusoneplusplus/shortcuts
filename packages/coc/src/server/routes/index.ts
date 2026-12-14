@@ -98,7 +98,6 @@ import { createTurnActions, type TurnActions } from '../processes/turn-actions-o
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
-import { registerGitAutoPullRoutes } from './api-git-auto-pull-routes';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { registerTerminalRoutes } from '../terminal/terminal-routes';
@@ -123,7 +122,6 @@ import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-sess
 import { prepareRalphGrilling } from '../ralph/grilling-state';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
-import { registerWorktreeRoutes } from './worktree-routes';
 import type { GitServiceDeps } from '../rpc/git-service';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
@@ -327,7 +325,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // timer the moment its `autoPull` preference changes; the caller owns
     // `startAll()` and `dispose()`.
     const autoPullManager = createAutoPullManager({ dataDir, processStore: store, getWsServer });
-    registerGitAutoPullRoutes({ routes, store, autoPullManager });
     const concreteDefaultProvider = (): ChatProvider => {
         const defaultProvider = opts.runtimeConfigService?.config.defaultProvider
             ?? opts.resolvedConfig?.defaultProvider;
@@ -1304,9 +1301,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     });
 
-    // Git worktree management routes (AC-06 cleanup): list + non-destructive
-    // cleanup of CoC-created worktrees, scoped per workspace.
-    registerWorktreeRoutes(routes, { store, dataDir, getGitWorktreeExecutionEnabled });
 
     // Repo sandbox host: other CoC servers' projects run chats here in fresh
     // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).

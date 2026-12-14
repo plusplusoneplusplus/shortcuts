@@ -4,8 +4,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import * as http from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { registerGitWorkingTreeRoutes } from '../../src/server/routes/api-git-working-tree-routes';
-import type { ApiRouteContext } from '../../src/server/routes/api-shared';
+import { registerGitRestRoutes } from './helpers/git-rest-routes';
 import type { Route } from '../../src/server/types';
 import { createRouter } from '../../src/server/shared/router';
 import { createMockProcessStore } from './helpers/mock-process-store';
@@ -42,7 +41,7 @@ function fixture(marker: string) {
 async function serve(workspaces: Array<{ id: string; rootPath: string }>) {
     const store = createMockProcessStore({ initialWorkspaces: workspaces.map(ws => ({ ...ws, name: ws.id })) });
     const routes: Route[] = [];
-    registerGitWorkingTreeRoutes({ routes, store } as unknown as ApiRouteContext);
+    registerGitRestRoutes(routes, { store });
     const server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
     servers.push(server);
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
