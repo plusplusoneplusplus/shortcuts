@@ -16,6 +16,7 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isSkillUrl, skillRequest } from './helpers/skill-rpc-routes';
+import { isMcpUrl, mcpRequest } from './helpers/mcp-rpc-routes';
 import { skillCache } from '../../src/server/skills/skill-handler';
 
 // ============================================================================
@@ -41,8 +42,9 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; body: string }> {
-    // Skill routes moved to ExtensionService; run the old wire over the RPC.
+    // Skill and MCP routes moved to ExtensionService; run the old wire over the RPC.
     if (isSkillUrl(url, options.method)) {return skillRequest(url, options).then(r => ({ ...r }));}
+    if (isMcpUrl(url, options.method)) {return mcpRequest(url, options);}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

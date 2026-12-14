@@ -16,6 +16,7 @@ import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import { registerMcpRpcRoutes } from './helpers/mcp-rpc-routes';
 
 const GROUP_ID = 'group-demo';
 
@@ -79,6 +80,7 @@ beforeEach(async () => {
 
     const routes: Route[] = [];
     registerApiRoutes(routes, store, undefined, dataDir);
+    registerMcpRpcRoutes(routes, { store, dataDir });
     server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;

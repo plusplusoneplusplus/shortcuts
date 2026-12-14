@@ -17,6 +17,7 @@ import { RepoGroupSettingsTab } from '../../../src/react/repos/RepoGroupSettings
 import type { RepoData } from '../../../src/react/repos/repoGrouping';
 import { getWorkspaceSettings, patchWorkspaceSettings } from '../../../src/react/api/settings';
 import { skillsApi } from '../../../src/react/api/skills';
+import { mcpApi } from '../../../src/react/api/mcp';
 
 const WS = 'ws-shared';
 const REMOTE = 'remote:server-a:ws-shared';
@@ -73,7 +74,7 @@ describe('Settings concrete owner', () => {
         const { client } = createWorkspaceSettingsClient(REMOTE);
         setActiveCloneForRouting('remote:server-b:ws-shared');
         const notes = createNotesApi(() => client);
-        await client.workspaces.getMcpConfig(WS);
+        await mcpApi(client).getConfig(WS);
         await client.workspaces.updateInstruction(WS, 'base', { content: 'Draft' });
         await skillsApi(client).getWorkspaceConfig(WS);
         await patchWorkspaceSettings(WS, { defaultModel: 'example-model' }, client);
