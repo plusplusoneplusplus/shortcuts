@@ -2,7 +2,8 @@
  * ExtensionService: installed agent plugins and their marketplaces, straight
  * over the plugin store (`plugins/`), off (FailedPrecondition) while the
  * `plugins.enabled` flag is off; and skills and skill folders over
- * `skills/skill-ops.ts`, always on.
+ * `skills/skill-ops.ts`, and MCP servers over `rpc/mcp-extensions.ts`,
+ * always on.
  */
 
 import { create } from '@bufbuild/protobuf';
@@ -18,6 +19,7 @@ import {
     type EnablementScope, type InstalledPlugin, type MarketplaceEntry, type MarketplaceRecord, type PluginService as PluginStore,
 } from '../plugins';
 import type { SkillOps } from '../skills/skill-ops';
+import type { McpExtensions } from './mcp-extensions';
 
 export interface ExtensionServiceDeps {
     dataDir: string;
@@ -27,6 +29,8 @@ export interface ExtensionServiceDeps {
     store?: PluginStore;
     /** Skills and skill folders. */
     skills: SkillOps;
+    /** MCP servers (rpc/mcp-extensions.ts); without it MCP calls fail (FailedPrecondition). */
+    mcp?: McpExtensions;
 }
 
 type Enablement = Awaited<ReturnType<PluginStore['enablement']>>;
@@ -44,8 +48,10 @@ export const marketplaceExtensionId = (name: string) => `marketplace:${name}`;
 
 const PREFIX: Record<string, ExtensionKind> = {
     'plugin': ExtensionKind.PLUGIN, 'marketplace': ExtensionKind.MARKETPLACE, 'skill': ExtensionKind.SKILL, 'skill-folder': ExtensionKind.SKILL_FOLDER,
+    'mcp': ExtensionKind.MCP_SERVER,
 };
 const isSkill = (kind: ExtensionKind) => kind === ExtensionKind.SKILL || kind === ExtensionKind.SKILL_FOLDER;
+const isOwn = (kind: ExtensionKind) => isSkill(kind) || kind === ExtensionKind.MCP_SERVER;
 
 function parseId(id: string): { kind: ExtensionKind; key: string } {
     const at = id.indexOf(':');
@@ -219,11 +225,18 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
         }),
     };
     const skills = deps.skills;
+    const mcp: McpExtensions = deps.mcp ?? new Proxy({} as McpExtensions, {
+        get: () => () => { throw new ConnectError('MCP servers are not served here', Code.FailedPrecondition); },
+    });
     const SKILL_PATHS = ['global_setting', 'repo_setting'];
 
     return {
         async listExtensions(req) {
             const kinds = req.kinds.length ? req.kinds : KINDS;
+            if (kinds.includes(ExtensionKind.MCP_SERVER)) {
+                if (kinds.length > 1) {throw new ConnectError('list MCP servers on their own', Code.InvalidArgument);}
+                return mcp.list(req);
+            }
             const plain = kinds.filter(k => !isSkill(k));
             const out = plain.length ? await plugins.listExtensions({ ...req, kinds: plain }) : { extensions: [], autoUpdate: false };
             if (kinds.includes(ExtensionKind.SKILL)) {out.extensions.push(...await skills.list(req.repoId, req.available));}
@@ -235,10 +248,12 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             const { kind, key } = parseId(req.id);
             if (kind === ExtensionKind.SKILL) {return skills.get(req.repoId, key, req.filePath);}
             if (kind === ExtensionKind.SKILL_FOLDER) {return { extension: await skills.getFolder(req.repoId, key) };}
+            if (kind === ExtensionKind.MCP_SERVER) {return mcp.get(req, key);}
             return plugins.getExtension(req);
         },
 
         async installExtension(req) {
+            if (req.kind === ExtensionKind.MCP_SERVER) {return mcp.install(req);}
             if (!isSkill(req.kind)) {return plugins.installExtension(req);}
             const source = req.source.trim();
             if (!source) {throw new ConnectError('source is required', Code.InvalidArgument);}
@@ -254,8 +269,10 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
                 skills.setAutoDetect(x.autoDetect === ExtensionSetting.ON);
                 return {};
             }
+            if (!x?.id && x?.kind === ExtensionKind.MCP_SERVER) {return mcp.update(req, undefined);}
             const kind = x?.id ? parseId(x.id).kind : undefined;
-            if (kind === undefined || !isSkill(kind)) {return plugins.updateExtension(req);}
+            if (kind === ExtensionKind.MCP_SERVER) {return mcp.update(req, parseId(x!.id).key);}
+            if (kind === undefined || !isOwn(kind)) {return plugins.updateExtension(req);}
             if (kind === ExtensionKind.SKILL_FOLDER) {throw new ConnectError('a skill folder has nothing to update; delete it and add another', Code.InvalidArgument);}
             if (!paths.length) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
             const bad = paths.find(p => !SKILL_PATHS.includes(p));
@@ -274,6 +291,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             const { kind, key } = parseId(req.id);
             if (kind === ExtensionKind.SKILL) {await skills.delete(req.repoId, key); return {};}
             if (kind === ExtensionKind.SKILL_FOLDER) {await skills.removeFolder(req.repoId, key); return {};}
+            if (kind === ExtensionKind.MCP_SERVER) {await mcp.delete(req.repoId, key); return {};}
             return plugins.deleteExtension(req);
         },
     };

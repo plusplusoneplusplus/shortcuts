@@ -13,6 +13,7 @@ import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './f
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 import type { Page } from '@playwright/test';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
+import { setMcpPolicy } from './fixtures/mcp-rpc';
 
 const FAKE_MCP_SERVER = path.resolve(__dirname, '../server/llm-tools/fixtures/fake-mcp-server.cjs');
 
@@ -50,10 +51,7 @@ test.describe('run_tool_script MCP calls', () => {
             }));
             const wsId = `script-mcp-${Date.now().toString(36)}`;
             await seedWorkspace(serverUrl, wsId, 'script-mcp', rootPath);
-            const mcpConfig = await request(`${serverUrl}/api/workspaces/${wsId}/mcp-config`, {
-                method: 'PUT', body: JSON.stringify({ enabledMcpServers: ['fake'] }),
-            });
-            expect(mcpConfig.status).toBe(200);
+            expect(await setMcpPolicy(serverUrl, wsId, ['fake'])).toBe(200);
             // Approval off for mcp_call so the scripted call runs without a prompt.
             const llmTools = await request(`${serverUrl}/api/workspaces/${wsId}/llm-tools-config`, {
                 method: 'PUT', body: JSON.stringify({ approvalRequiredLlmTools: [] }),

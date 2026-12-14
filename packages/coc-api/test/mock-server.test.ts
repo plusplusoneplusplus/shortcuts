@@ -621,6 +621,31 @@ describe('mock CoC server', () => {
         await ext.updateExtension({ extension: { autoDetect: ExtensionSetting.OFF }, updateMask: { paths: ['auto_detect'] } });
         expect((await ext.listExtensions({ kinds: [ExtensionKind.SKILL_FOLDER] })).autoDetect).toBe(false);
     });
+    it('lists a repo\'s MCP servers, sets its policy, adds, edits, moves and deletes one', async () => {
+        const ext = client(ExtensionService);
+        const repoId = 'repo-shortcuts';
+        const list = (discoverTools = false) => ext.listExtensions({ kinds: [ExtensionKind.MCP_SERVER], repoId, discoverTools });
+        await expect(ext.listExtensions({ kinds: [ExtensionKind.MCP_SERVER] })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const first = await list(true);
+        expect(first.extensions.map(s => [s.name, s.mcp?.source, s.enabled])).toEqual([['github', 'global', true], ['playwright', 'workspace', true]]);
+        expect(first.extensions[0].mcp?.tools.map(t => t.name)).toEqual(['github_search']);
+        expect(first.mcpSources.map(s => s.scope)).toEqual(['global', 'workspace']);
+        await ext.updateExtension({
+            extension: { kind: ExtensionKind.MCP_SERVER, mcpPolicy: { serversRestricted: true, enabledServers: ['github'] } },
+            updateMask: { paths: ['mcp_policy.enabled_servers'] }, repoId,
+        });
+        expect((await list()).extensions.map(s => [s.name, s.enabled])).toEqual([['github', true], ['playwright', false]]);
+        await ext.installExtension({ kind: ExtensionKind.MCP_SERVER, repoId, extension: { name: 'docs', mcp: { transport: 'stdio', command: 'docs-mcp', env: { TOKEN: 'x' } } } });
+        await expect(ext.installExtension({ kind: ExtensionKind.MCP_SERVER, repoId, extension: { name: 'docs', mcp: { transport: 'stdio', command: 'x' } } }))
+            .rejects.toMatchObject({ code: Code.AlreadyExists });
+        const edited = await ext.updateExtension({
+            extension: { id: 'mcp:docs', description: 'Docs', mcp: { args: ['--fast'], source: 'global' } },
+            updateMask: { paths: ['description', 'mcp.args', 'mcp.source'] }, repoId,
+        });
+        expect(edited.extension).toMatchObject({ description: 'Docs', mcp: { args: ['--fast'], source: 'global', envKeys: ['TOKEN'] } });
+        await ext.deleteExtension({ id: 'mcp:docs', repoId });
+        await expect(ext.getExtension({ id: 'mcp:docs', repoId })).rejects.toMatchObject({ code: Code.NotFound });
+    });
     it('lists sandboxes, restores, adds a repo, opens PRs and deletes', async () => {
         const sbx = client(SandboxService);
         expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-1', 'sbx-2']);

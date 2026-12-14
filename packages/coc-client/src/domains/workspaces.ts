@@ -8,10 +8,6 @@ import type {
   DiscoverWorkspacesResponse,
   GitInfoBatchResponse,
   GitInfoResponse,
-  McpConfigScope,
-  McpServerCreateRequest,
-  McpServerDetail,
-  McpServerUpdateRequest,
   MyWorkSummaryResponse,
   MyWorkSyncRequest,
   MyWorkSyncResponse,
@@ -28,8 +24,6 @@ import type {
   TerminalSessionsResponse,
   TerminalRestartResponse,
   UpdateWorkspaceInstructionRequest,
-  UpdateWorkspaceMcpConfigRequest,
-  UpdateWorkspaceMcpConfigResponse,
   ProcessHistoryResponse,
   WorkspacePinnedResponse,
   WorkspaceHistoryQuery,
@@ -37,8 +31,6 @@ import type {
   WorkspaceInstructionMode,
   WorkspaceInstructionResponse,
   WorkspaceInstructionsResponse,
-  WorkspaceMcpConfigResponse,
-  WorkspaceMcpToolsResponse,
   WorkspaceSummaryOptions,
   WorkspaceSummaryResponse,
   WorkspacesResponse,
@@ -143,78 +135,6 @@ export class WorkspacesClient {
       body: { workspaceIds: [...workspaceIds], ...(options?.trigger ? { trigger: options.trigger } : {}), ...(options?.refresh ? { refresh: true } : {}) },
       signal: options?.signal,
     });
-  }
-
-  getMcpConfig(workspaceId: string, options?: { forceReload?: boolean }): Promise<WorkspaceMcpConfigResponse> {
-    return this.transport.request<WorkspaceMcpConfigResponse>(`/workspaces/${encodePathSegment(workspaceId)}/mcp-config`, {
-      query: options?.forceReload ? { forceReload: true } : undefined,
-    });
-  }
-
-  /**
-   * Patch the workspace MCP policy. Only the fields PRESENT on `request` are
-   * sent, so a tool-only mutation never carries a (possibly stale) server-list
-   * snapshot. An explicit `null` is forwarded as `null` (clear the field).
-   */
-  updateMcpConfig(
-    workspaceId: string,
-    request: UpdateWorkspaceMcpConfigRequest,
-  ): Promise<UpdateWorkspaceMcpConfigResponse> {
-    const body: Record<string, unknown> = {};
-    if (Object.prototype.hasOwnProperty.call(request, 'enabledMcpServers')) {
-      body.enabledMcpServers = request.enabledMcpServers == null ? null : [...request.enabledMcpServers];
-    }
-    if (Object.prototype.hasOwnProperty.call(request, 'enabledMcpTools')) {
-      body.enabledMcpTools = request.enabledMcpTools ?? null;
-    }
-    if (Object.keys(body).length === 0) {
-      throw new Error('updateMcpConfig requires at least one of `enabledMcpServers` or `enabledMcpTools`');
-    }
-    return this.transport.request<UpdateWorkspaceMcpConfigResponse>(`/workspaces/${encodePathSegment(workspaceId)}/mcp-config`, {
-      method: 'PUT',
-      body,
-    });
-  }
-
-  discoverMcpTools(workspaceId: string, options?: { forceReload?: boolean }): Promise<WorkspaceMcpToolsResponse> {
-    return this.transport.request<WorkspaceMcpToolsResponse>(
-      `/workspaces/${encodePathSegment(workspaceId)}/mcp-config/tools`,
-      { query: options?.forceReload ? { forceReload: true } : undefined },
-    );
-  }
-
-  getMcpServerDetail(workspaceId: string, serverName: string): Promise<McpServerDetail> {
-    return this.transport.request<McpServerDetail>(
-      `/workspaces/${encodePathSegment(workspaceId)}/mcp-config/${encodePathSegment(serverName)}/detail`,
-    );
-  }
-
-  addMcpServer(workspaceId: string, request: McpServerCreateRequest): Promise<{ name: string; scope: string }> {
-    return this.transport.request<{ name: string; scope: string }>(
-      `/workspaces/${encodePathSegment(workspaceId)}/mcp-config`,
-      { method: 'POST', body: { ...request } },
-    );
-  }
-
-  updateMcpServer(workspaceId: string, serverName: string, request: McpServerUpdateRequest): Promise<{ name: string; updated: boolean }> {
-    return this.transport.request<{ name: string; updated: boolean }>(
-      `/workspaces/${encodePathSegment(workspaceId)}/mcp-config/${encodePathSegment(serverName)}`,
-      { method: 'PUT', body: { ...request } },
-    );
-  }
-
-  deleteMcpServer(workspaceId: string, serverName: string): Promise<{ name: string; deleted: boolean }> {
-    return this.transport.request<{ name: string; deleted: boolean }>(
-      `/workspaces/${encodePathSegment(workspaceId)}/mcp-config/${encodePathSegment(serverName)}`,
-      { method: 'DELETE' },
-    );
-  }
-
-  migrateMcpServer(workspaceId: string, serverName: string, targetScope: McpConfigScope): Promise<{ name: string; scope: string }> {
-    return this.transport.request<{ name: string; scope: string }>(
-      `/workspaces/${encodePathSegment(workspaceId)}/mcp-config/${encodePathSegment(serverName)}/migrate`,
-      { method: 'POST', body: { targetScope } },
-    );
   }
 
   getInstructions(workspaceId: string): Promise<WorkspaceInstructionsResponse> {
