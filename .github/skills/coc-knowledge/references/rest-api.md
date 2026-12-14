@@ -610,7 +610,7 @@ Gated by `voice.enabled` (live, default off). The dashboard posts to the server 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/voice/status` | Engine readiness (`whisper-cpp` binary found, model downloaded; or Foundry Local found on loopback) with a fix-it `problem` |
-| POST | `/api/voice/transcribe` | Body: 16 kHz mono WAV (≤25 MB) → `{ text }`. whisper.cpp downloads `voice.model` into `<dataDir>/voice/models/` on first use; 503 carries setup hints |
+| POST | `/api/voice/transcribe` | Body: 16 kHz mono WAV (≤25 MB) → `{ text }`. whisper.cpp downloads `voice.model` into `<dataDir>/voice/models/` on first use; `cleanWhisperOutput` drops whisper's sound captions (`[BLANK_AUDIO]`, `(upbeat music)`) and keeps other bracketed text, so a noise-only clip returns `""`; 503 carries setup hints |
 
 ## Admin
 

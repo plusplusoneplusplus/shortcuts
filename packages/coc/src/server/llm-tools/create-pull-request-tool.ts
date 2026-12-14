@@ -100,7 +100,9 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
             + 'cherry-pick those commits onto a fresh branch off origin/<base> in a temporary worktree (your checkout '
             + 'is untouched; any conflict aborts the whole run and reports the conflicting SHA — do NOT try to resolve '
             + 'it); or omit `commits` to open a PR from the current branch (pushed if needed). If the branch already '
-            + 'has an open PR, that PR is returned. Uses the account connected in CoC for the remote.',
+            + 'has an open PR, that PR is returned. Uses the account connected in CoC for the remote. If it fails (for '
+            + 'example `not-authorized` or `unknown-remote`), report the error to the user and stop: never hand the PR to '
+            + 'another chat or open it another way.',
         parameters: {
             type: 'object',
             properties: {

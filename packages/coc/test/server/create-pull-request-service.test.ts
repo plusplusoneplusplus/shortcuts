@@ -10,6 +10,7 @@ import {
     createPullRequest,
     defaultPullRequestsApi,
     detectPullRequestProvider,
+    isAuthRefusal,
 } from '../../src/server/git/create-pull-request-service';
 
 import { type PullRequestGit } from '@plusplusoneplusplus/forge';
@@ -63,6 +64,31 @@ describe('detectPullRequestProvider', () => {
                 expect((err as CreatePullRequestError).code).toBe('unknown-remote');
             }
         }
+    });
+});
+
+describe('isAuthRefusal', () => {
+    it.each([
+        'remote: Permission to o/r.git denied to me.',
+        'The requested URL returned error: 403',
+        'fatal: Authentication failed for https://dev.azure.com/o/p/_git/r',
+        'fatal: could not read Username for https://github.com: terminal prompts disabled',
+        'Bad credentials',
+        'HTTP 401 Unauthorized',
+        'TF401027: You need the Git GenericContribute permission',
+    ])('treats %j as a credential refusal', text => {
+        expect(isAuthRefusal(new Error(text))).toBe(true);
+    });
+    it('reads the status of provider API errors', () => {
+        expect(isAuthRefusal(Object.assign(new Error('x'), { status: 401 }))).toBe(true);
+        expect(isAuthRefusal(Object.assign(new Error('x'), { status: 422 }))).toBe(false);
+    });
+    it.each([
+        'git push -u origin pr/403-fix failed: denied',
+        '422 Validation Failed',
+        '! [rejected] feature/x -> feature/x (non-fast-forward)',
+    ])('does not treat %j as a credential refusal', text => {
+        expect(isAuthRefusal(new Error(text))).toBe(false);
     });
 });
 
@@ -175,6 +201,34 @@ describe('createPullRequest (typed git operations)', () => {
     it('preserves Git command diagnostics on failure', async () => {
         git.pushBranch.mockRejectedValue(new Error('git push -u origin feature/x failed: denied'));
         await expect(submit()).rejects.toMatchObject({ code: 'command-failed', message: 'git push -u origin feature/x failed: denied' });
+    });
+    it('reports a refused push as not-authorized with the permissions to fix and a no-handoff instruction', async () => {
+        const refused = "git push -u origin feature/x failed: remote: Permission to example/repo.git denied to me.\n"
+            + "fatal: unable to access 'https://github.com/example/repo.git/': The requested URL returned error: 403";
+        git.pushBranch.mockRejectedValue(new Error(refused));
+        const err = await submit().catch(e => e) as CreatePullRequestError;
+        expect(err.code).toBe('not-authorized');
+        expect(err.message).toContain(refused);
+        expect(err.message).toContain('Contents and Pull requests set to Read and write');
+        expect(err.message).toContain('Do not hand the pull request to another chat');
+        expect(api.createPullRequest).not.toHaveBeenCalled();
+    });
+    it('reports a refused commits-mode push as not-authorized and cleans up the branch', async () => {
+        git.pushBranch.mockRejectedValue(new Error('fatal: Authentication failed for https://github.com/example/repo.git/'));
+        await expect(submit({ commits: 'abcdef0' })).rejects.toMatchObject({ code: 'not-authorized' });
+        expect(git.deleteBranch).toHaveBeenCalledWith('/repo', 'pr/abcdef0-add-thing');
+    });
+    it('reports a provider 403 as not-authorized with ADO guidance for ADO remotes', async () => {
+        git.remoteUrl.mockResolvedValue(ADO_URL);
+        api.createPullRequest.mockRejectedValue(Object.assign(new Error('Forbidden'), { status: 403 }));
+        const err = await submit().catch(e => e) as CreatePullRequestError;
+        expect(err.code).toBe('not-authorized');
+        expect(err.message).toContain('Could not create the pull request: Forbidden');
+        expect(err.message).toContain('Code (Read & write)');
+    });
+    it('reports a GitHub token without PR permission as not-authorized', async () => {
+        api.createPullRequest.mockRejectedValue(new Error('Resource not accessible by personal access token'));
+        await expect(submit()).rejects.toMatchObject({ code: 'not-authorized' });
     });
     it('requires a title before any IO', async () => {
         await expect(submit({ title: ' ' })).rejects.toMatchObject({ code: 'invalid-input' });
