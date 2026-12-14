@@ -29,8 +29,7 @@ describe('NotesChatHeader', () => {
     it('shares compact bot identification when the built-in conversation header is hidden', () => {
         renderHeader({ chatMetadata: {
             metadataProcess: { id: 'queue_chat', botControl: { state: 'active', source: 'teams', controllerLabel: 'Teams bridge' } },
-            turnsCount: 0, isPending: true, resumeSessionId: null, resumeLaunching: false,
-            onLaunchInteractiveResume: vi.fn(),
+            turnsCount: 0, isPending: true,
         } });
         expect(screen.getByRole('img', { name: 'Bot-managed \u00b7 Teams' }).querySelector('.sr-only')).toBeTruthy();
         expect(screen.getByRole('button', { name: /conversation metadata/i })).toBeTruthy();
@@ -206,23 +205,7 @@ describe('NotesChatHeader', () => {
             metadataProcess: { id: 'proc-1', status: 'completed', metadata: { model: 'gpt-4' } },
             turnsCount: 2,
             isPending: false,
-            resumeSessionId: null,
-            resumeLaunching: false,
-            onLaunchInteractiveResume: vi.fn(),
-            onCopyResumeCommand: vi.fn(),
         };
-
-        it.each(['lens', 'side-panel', 'embedded'] as const)('opens owner-scoped Tools in %s Notes chat', async windowMode => {
-            const getToolInventory = vi.fn().mockResolvedValue({ state: 'unavailable' });
-            const toolInventoryTarget = { client: { processes: { getToolInventory } } as any, workspaceId: 'notes-owner', processId: 'notes-process' };
-            renderHeader({ windowMode, chatMetadata: { ...META, toolInventoryTarget } });
-            expect(getToolInventory).not.toHaveBeenCalled();
-            fireEvent.click(screen.getByRole('button', { name: 'Show conversation metadata' }));
-            fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
-            await screen.findByText('Inventory unavailable');
-            expect(getToolInventory).toHaveBeenCalledWith('notes-process', { workspace: 'notes-owner' }, { signal: expect.any(AbortSignal) });
-            expect(screen.queryByText('Conversation metadata')).toBeNull();
-        });
 
         it('renders no metadata button without a bundle', () => {
             renderHeader();

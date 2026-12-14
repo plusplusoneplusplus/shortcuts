@@ -276,7 +276,6 @@ function defaultFollowUpProps(overrides: Partial<Parameters<typeof FollowUpInput
         isActiveGeneration: false,
         isCancelling: false,
         error: null,
-        resumeFeedback: null,
         suggestions: [],
         followUpInput: '',
         setFollowUpInput: vi.fn(),

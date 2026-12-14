@@ -31,7 +31,6 @@ vi.mock('../../../../../src/react/features/notes/notesApi', () => ({
         renameNode: vi.fn(),
         deleteNode: vi.fn(),
         removeRoot: vi.fn(),
-        createWithAI: vi.fn(),
         getGitStatus: (...args: any[]) => mockGetGitStatus(...args),
         getContent: vi.fn(),
         saveContent: vi.fn(),

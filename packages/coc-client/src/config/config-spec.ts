@@ -221,6 +221,15 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-usage-limit-auto-retry',
             },
         }),
+        /** Continue a chat turn that a server restart cut off, shortly after the server starts again. */
+        restartAutoResume: bool({
+            default: true, runtime: 'live',
+            ui: {
+                tab: 'chat', group: 'aiModes', order: 48, label: 'Resume chats after a restart',
+                hint: 'When the server restarts while a chat is working, send it a "continue" message once the server is back. Only for turns started in the last 24 hours, at most twice per request. Uses Cron & Wakeups.',
+                testId: 'toggle-restart-auto-resume',
+            },
+        }),
         /**
          * Admin-configured global system prompt injected into user-facing agent
          * sessions across all providers. Empty/unset means no global prompt.
@@ -297,17 +306,6 @@ export const CONFIG_SPEC = {
                 group: 'dashboard', order: 21, label: 'My Work — Today view',
                 hint: 'Actionable Today tab in My Work with checkbox toggling and quick-add.',
                 testId: 'toggle-mywork-today-view-enabled',
-            },
-        }),
-    },
-    /** My Life configuration */
-    myLife: {
-        enabled: bool({
-            default: false, runtime: 'live', runtimeFlag: 'myLifeEnabled',
-            ui: {
-                group: 'dashboard', order: 30, label: 'My Life',
-                hint: 'Personal page with goals, journal, and life admin.',
-                testId: 'toggle-mylife-enabled',
             },
         }),
     },

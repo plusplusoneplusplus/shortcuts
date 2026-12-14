@@ -164,6 +164,11 @@ name and leave `<request>` as the prompt. Their inline hints are shown only whil
 the request is empty. With `canvas.enabled` off, both commands are absent and
 manually typed tokens remain ordinary prompt text.
 
+`/goal <condition>` is a menu item only: it is neither a meta command nor a skill
+(`PROMPT_COMMANDS` in `useSlashCommands` keeps it out of skill matching), so the token
+stays in the prompt, no skill chip is sent, and the server runs the turn as a goal loop (see
+[chat conversation](chat-conversation.md#goal-turns)).
+
 `/browser` activates sticky `metadata.browserMode` on the conversation. The menu
 and removable Browser pill require the desktop bridge and the owning workspace's
 enabled browser tool. `useBrowserToolEnabled` resolves clone-routed tool settings,

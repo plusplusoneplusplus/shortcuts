@@ -367,52 +367,6 @@ describe('ConversationMetadataPopover', () => {
     });
 });
 
-describe('ConversationMetadataPopover – resume / copy actions', () => {
-    async function openWith(props: any) {
-        render(<ConversationMetadataPopover process={BASE_PROCESS} {...props} />);
-        const trigger = screen.getByRole('button', { name: /conversation metadata/i });
-        await act(async () => { fireEvent.click(trigger); });
-    }
-
-    it('shows both Resume In CLI and Copy Command when a resumable session and both handlers exist', async () => {
-        await openWith({
-            resumeSessionId: 'sess-1',
-            onLaunchInteractiveResume: vi.fn(),
-            onCopyResumeCommand: vi.fn(),
-        });
-        expect(screen.getByText('Resume In CLI')).toBeDefined();
-        expect(screen.getByText('Copy Command')).toBeDefined();
-    });
-
-    it('fires onCopyResumeCommand and closes the popover when Copy Command is clicked', async () => {
-        const onCopyResumeCommand = vi.fn();
-        await openWith({ resumeSessionId: 'sess-1', onCopyResumeCommand });
-
-        await act(async () => { fireEvent.click(screen.getByText('Copy Command')); });
-
-        expect(onCopyResumeCommand).toHaveBeenCalledTimes(1);
-        expect(screen.queryByText('Conversation metadata')).toBeNull();
-    });
-
-    it('shows Copy Command for a remote-style workspace even without an auto-launch handler', async () => {
-        // Copy is available for both local and remote workspaces; it does not
-        // depend on the auto-launch ("Resume In CLI") handler being present.
-        await openWith({ resumeSessionId: 'sess-1', onCopyResumeCommand: vi.fn() });
-        expect(screen.getByText('Copy Command')).toBeDefined();
-        expect(screen.queryByText('Resume In CLI')).toBeNull();
-    });
-
-    it('hides both actions when there is no resumable session id', async () => {
-        await openWith({
-            resumeSessionId: null,
-            onLaunchInteractiveResume: vi.fn(),
-            onCopyResumeCommand: vi.fn(),
-        });
-        expect(screen.queryByText('Resume In CLI')).toBeNull();
-        expect(screen.queryByText('Copy Command')).toBeNull();
-    });
-});
-
 describe('ConversationMetadataPopover – extra rows', () => {
     const EXTRA_ROWS = [
         { label: 'Repository', value: 'owner/repo', breakAll: true },
@@ -1315,54 +1269,3 @@ describe('buildRows – chat style', () => {
     });
 });
 
-
-describe('conversation Tools footer', () => {
-    function target() {
-        const getToolInventory = vi.fn().mockResolvedValue({ state: 'unavailable' });
-        return { client: { processes: { getToolInventory } } as any, workspaceId: 'owning-workspace', processId: 'owned-process', refreshKey: 'turn-1' };
-    }
-
-    it.each([false, true])('opens a Tools-only footer and returns focus to metadata (mobile=%s)', async mobile => {
-        if (mobile) vi.stubGlobal('matchMedia', (query: string) => ({
-            matches: query === '(max-width: 767px)', media: query,
-            addEventListener: vi.fn(), removeEventListener: vi.fn(),
-        }));
-        const toolInventoryTarget = target();
-        render(<ConversationMetadataPopover process={{}} toolInventoryTarget={toolInventoryTarget} />);
-        const metadata = screen.getByRole('button', { name: 'Show conversation metadata' });
-        expect(toolInventoryTarget.client.processes.getToolInventory).not.toHaveBeenCalled();
-        fireEvent.click(metadata);
-        const tools = screen.getByRole('button', { name: 'Tools' });
-        expect(tools.parentElement?.className).toContain('border-t');
-        expect(screen.queryByRole('button', { name: 'Fork' })).toBeNull();
-        tools.focus();
-        await userEvent.setup().keyboard('{Enter}');
-        expect(screen.queryByText('Conversation metadata')).toBeNull();
-        expect(screen.getByRole('dialog', { name: 'Tools' })).toBeTruthy();
-        await screen.findByText('Inventory unavailable');
-        expect(toolInventoryTarget.client.processes.getToolInventory).toHaveBeenCalledWith(
-            'owned-process', { workspace: 'owning-workspace' }, { signal: expect.any(AbortSignal) });
-        expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search tools' }));
-        fireEvent.keyDown(document, { key: 'Escape' });
-        expect(screen.queryByRole('dialog')).toBeNull();
-        expect(document.activeElement).toBe(metadata);
-    });
-
-    it('places Tools directly beside Fork without running the fork action', async () => {
-        const onFork = vi.fn();
-        const toolInventoryTarget = target();
-        render(<ConversationMetadataPopover process={BASE_PROCESS} toolInventoryTarget={toolInventoryTarget} onFork={onFork} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Show conversation metadata' }));
-        const fork = screen.getByRole('button', { name: /Fork$/ });
-        expect(fork.nextElementSibling).toBe(screen.getByRole('button', { name: 'Tools' }));
-        fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
-        await screen.findByText('Inventory unavailable');
-        expect(onFork).not.toHaveBeenCalled();
-    });
-
-    it('does not guess inventory ownership for metadata-only native sessions', () => {
-        render(<ConversationMetadataPopover process={BASE_PROCESS} />);
-        fireEvent.click(screen.getByRole('button', { name: 'Show conversation metadata' }));
-        expect(screen.queryByRole('button', { name: 'Tools' })).toBeNull();
-    });
-});

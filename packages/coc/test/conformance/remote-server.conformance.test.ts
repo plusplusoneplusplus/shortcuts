@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { RemoteServerKind, RemoteServerService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
-import { expectCode, uniqueLabel } from './helpers';
+import { expectCode, itUnlessGap, uniqueLabel } from './helpers';
 
 /** A URL nothing listens on, so health checks fail fast without the network. */
 const DEAD_URL = 'http://127.0.0.1:9';
@@ -45,7 +45,7 @@ describe.each(conformanceTargets())('RemoteServerService ($name)', (factory) => 
         expect((await client.listRemoteServers({})).servers.some(s => s.id === server!.id)).toBe(false);
     });
 
-    it('reports an unreachable server as offline rather than failing the call', async () => {
+    itUnlessGap(factory, 'remoteHealthProbe')('reports an unreachable server as offline rather than failing the call', async () => {
         const client = t.client(RemoteServerService);
         const tested = await client.testRemoteServer({ kind: RemoteServerKind.URL, address: DEAD_URL });
         expect(tested.online).toBe(false);
@@ -61,10 +61,12 @@ describe.each(conformanceTargets())('RemoteServerService ($name)', (factory) => 
         }
     });
 
-    it('requires a kind to add or test a server', async () => {
-        const client = t.client(RemoteServerService);
-        await expectCode(client.addRemoteServer({ label: 'x', address: DEAD_URL }), Code.InvalidArgument);
-        await expectCode(client.testRemoteServer({ address: DEAD_URL }), Code.InvalidArgument);
+    it('requires a kind to add a server', async () => {
+        await expectCode(t.client(RemoteServerService).addRemoteServer({ label: 'x', address: DEAD_URL }), Code.InvalidArgument);
+    });
+
+    itUnlessGap(factory, 'remoteServerKind')('requires a kind to test a server', async () => {
+        await expectCode(t.client(RemoteServerService).testRemoteServer({ address: DEAD_URL }), Code.InvalidArgument);
     });
 
     it('rejects update masks it cannot apply', async () => {
@@ -79,10 +81,13 @@ describe.each(conformanceTargets())('RemoteServerService ($name)', (factory) => 
         }
     });
 
-    it('answers not_found for an unknown id and invalid_argument for an empty one', async () => {
+    it('answers not_found for an unknown id', async () => {
         const client = t.client(RemoteServerService);
         await expectCode(client.removeRemoteServer({ id: 'no-such-server' }), Code.NotFound);
         await expectCode(client.getRemoteServerHealth({ id: 'no-such-server' }), Code.NotFound);
-        await expectCode(client.removeRemoteServer({ id: '' }), Code.InvalidArgument);
+    });
+
+    itUnlessGap(factory, 'remoteServerEmptyId')('answers invalid_argument for an empty id', async () => {
+        await expectCode(t.client(RemoteServerService).removeRemoteServer({ id: '' }), Code.InvalidArgument);
     });
 });

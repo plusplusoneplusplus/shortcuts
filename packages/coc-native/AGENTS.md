@@ -142,6 +142,23 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 - Walks skip symlinks and visit names in byte order (libuv's sorted `readdir`). Snippet windows count UTF-16 code units of the full-string `to_lowercase`.
 - Conversations cross the boundary as JSON text; list metadata as N-API objects.
 
+## GitHub REST client
+
+`GitHubRestClient` (one per token and host) replaces `@octokit/rest` for `coc-git-providers`. Tokens come from the caller; account resolution stays in TypeScript. Requests run on napi's tokio runtime, not libuv workers. Transport is `reqwest` 0.12 on rustls with webpki roots, the SDK addon's stack.
+
+- `request(route, paramsJson)` takes an Octokit method name (`pulls.list`, table in `core/src/github/endpoints.rs`) or `'METHOD /path/{var}'`. `request.rs` ports `@octokit/endpoint` `merge`/`parse`: RFC 6570 path encoding, `encodeURIComponent` query in caller order with literal `+` in `q`, JSON body in caller order, `token`/`bearer` auth, and `fetch`'s `text/plain;charset=UTF-8` on an empty `PATCH`/`PUT`. Parameters are `transcripts::json::Json`, so key order survives.
+- HTTP failures resolve `ok: false`; the wrapper throws `GitHubRequestError` (`name: 'HttpError'`, Octokit's `status` and `message`, `response`, redacted `request`) plus `kind` (`unauthorized`, `forbidden`, `not-found`, `rate-limited`, `not-modified`, `http`, `network`) and `rateLimit`. A network failure is status 500 with no response. Only a bad route or non-object parameters rejects.
+- Paging and cancellation stay with the caller. Parity: `packages/coc-git-providers/test/github/native-rest-client.test.ts` against real Octokit; unit and fixture-server tests in `core/tests/github.rs`.
+
+## Azure DevOps REST client
+
+`AdoRestClient` (one per bearer token and base URL, standing for one SDK client object: `WebApi`, `GitApi`, `WorkItemTrackingApi`) replaces `azure-devops-node-api` for `coc-git-providers`. Tokens come from the caller (`MicrosoftTokenProvider`). Same tokio runtime and `reqwest`/rustls stack as the GitHub client.
+
+- `request(method, paramsJson, bodyJson)` takes an SDK method name (`git.getPullRequests`, table in `core/src/ado/endpoints.rs`) and named route/query parameters. `request.rs` ports `VsoClient`: `OPTIONS <base>/_apis/<area>` location lookup (cached per client after a described answer), `autoNegotiateApiVersion`, `replaceRouteValues`, `queryParamsToString` (`a.b=` nesting, `,`-joined arrays, `encodeURIComponent` keys such as `%24top`, query order fixed by the SDK method), `path.join` + legacy `url.resolve`, and `JSON.stringify(body, null, 2)`. `resourceAreaUrl(areaId)` is `WebApi._getResourceAreaUrl`.
+- Headers: `Accept: <type>;api-version=<negotiated>`, `Authorization: Bearer`, `X-TFS-FedAuthRedirect: Suppress`, JSON Patch content type for work-item writes. Redirects are followed manually (50, same verb and body, auth kept, no HTTPS downgrade); nothing is retried.
+- typed-rest-client rules: 404, empty and non-JSON bodies (a 203 sign-in page) resolve with a `null` result; above 299 the error message is the body's `message` (`TF400813: ...`), else the body, else `Failed request: (<status>)`, with `statusCode`, `result`, `responseHeaders` and `rateLimit`. Stream methods (`git.getItemText`/`getItemContent`) return the body of any status. Failures resolve `ok: false`; the wrapper throws `AdoRequestError` with `kind` (`unauthorized`, `forbidden`, `rate-limited`, `http`, `network`, `location`). Only an unknown method or bad JSON rejects.
+- Contract deserialization (dates, enum names) stays in TypeScript (`coc-git-providers`). Parity: `packages/coc-git-providers/test/ado/native-rest-client.test.ts` against the real SDK; unit and fixture-server tests in `core/tests/ado.rs`.
+
 ## MCP OAuth token storage
 
 `rust/core/src/mcp_oauth/` reads the Claude Code, Codex and Copilot SDK MCP OAuth stores for `coc-mcp-oauth`; flows and refresh stay there. Synchronous: the store interface is.
@@ -152,12 +169,14 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 
 ## Process database
 
-`store::schema` owns the process database's tables, indexes, triggers, migrations and `user_version` (42; floor 39). `store::process` owns `SqliteProcessStore`'s process CRUD, history paging, pin/archive, turn actions, fork turn copy and seen state. forge keeps the row-to-domain mapping, metadata envelopes and the change event bus.
+`store::schema` owns the process database's tables, indexes, triggers, migrations and `user_version` (42; floor 39). forge's `SqliteProcessStore`, `SqliteQueueStore` and `SqliteTaskGroupStore` hold no SQL (list, search and streaming-turn reads are typed `NativeDatabase` methods): `store::process` (process CRUD, history paging, pin/archive, turn actions, fork turn copy, seen state), `store::conversation` (append turn-index claim and activity stamp, truncation), `store::workspace` (workspace CRUD, id rename, storage counts), `store::prompt_history` (completion, autocomplete rows, recent prompts) and `store::relay` (owner and relay projections). `store::queue` and `store::task_group` own `SqliteQueueStore` and `SqliteTaskGroupStore` (`NativeQueueStore`, `NativeTaskGroupStore`). forge keeps the row-to-domain mapping, metadata envelopes, partial-update merges, text handling (LIKE escaping, previews, prefix matching) and the change event bus.
 
 - `initializeProcessDatabase(db)` and `NativeProcessStore` take a `NativeDatabase` and run synchronously on its writer connection, so they join an enclosing `db.transaction`. A database below the floor fails with `NativeSchemaTooOldError` before anything is written.
 - DDL in `store/schema_sql.rs` is byte-identical to the TypeScript it replaced: `sqlite_master` keeps statement text. Parity: `test/fixtures/store/schema-golden.json`, replayed by `rust/core/tests/store_schema.rs` and `test/process-store-schema-parity.test.ts`. A schema change bumps `SCHEMA_VERSION` (and forge's mirror) and updates the golden in the same change.
 - `update_process` and `update_user_turn_field` accept whitelisted columns only.
-- Still in forge: conversation appends, pending messages, truncation, workspaces, workspace rename, storage stats, prompt history/autocomplete and relay projections; `sqlite-queue-store.ts` and `task-group-store.ts`.
+- An append is several calls inside one `db.transaction` (`claimTurnIndex`, the JS `makeTurn` callback, `insertTurns`, `touchProcess`), because the turn is built in JavaScript from the claimed index; pending messages are a read-update of the metadata envelope through `getProcessRow`/`updateProcess`.
+- `update_workspace` takes whitelisted columns; `link_child` runs its match-then-update-or-insert in one transaction.
+- Each store's loader refuses a binary without its handle (`does not export the queue store`, …); the process store also checks for its newest method.
 
 ## Filesystem watch batching
 

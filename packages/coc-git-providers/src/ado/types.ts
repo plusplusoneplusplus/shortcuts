@@ -1,4 +1,4 @@
-import type { WebApi } from 'azure-devops-node-api';
+import type { AdoConnection } from './rest-client';
 
 export interface AdoAccountInfo {
     upn: string;
@@ -12,7 +12,7 @@ export interface AdoAccountInfo {
  * Callers narrow via the `connected` discriminant.
  */
 export type AdoConnectionResult =
-    | { connected: true; connection: WebApi; account?: AdoAccountInfo | null }
+    | { connected: true; connection: AdoConnection; account?: AdoAccountInfo | null }
     | { connected: false; error: string };
 
 /** Optional overrides that let callers skip env-var lookup (useful for tests). */

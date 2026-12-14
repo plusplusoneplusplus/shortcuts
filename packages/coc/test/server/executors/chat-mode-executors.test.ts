@@ -19,7 +19,7 @@ import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache } from '@plusplusoneplusplus/coc-agent-sdk';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
+import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
 import { readDangerousCommandAudit } from '../../../src/server/executors/dangerous-command-audit';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';

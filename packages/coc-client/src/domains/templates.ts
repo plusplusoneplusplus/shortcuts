@@ -3,8 +3,6 @@ import type {
   CreateTemplateResponse,
   DeleteTemplateResponse,
   ListTemplatesResponse,
-  ReplicateTemplateRequest,
-  ReplicateTemplateResponse,
   Template,
   TemplateDetail,
   UpdateTemplateRequest,
@@ -53,10 +51,4 @@ export class TemplatesClient {
     });
   }
 
-  replicate(workspaceId: string, templateName: string, request: ReplicateTemplateRequest): Promise<ReplicateTemplateResponse> {
-    return this.transport.request<ReplicateTemplateResponse>(templatePath(workspaceId, templateName, '/replicate'), {
-      method: 'POST',
-      body: { ...request },
-    });
-  }
 }

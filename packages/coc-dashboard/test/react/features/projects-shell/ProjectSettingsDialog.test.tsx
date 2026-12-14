@@ -20,6 +20,11 @@ vi.mock('../../../../src/react/features/projects-shell/projectActions', async im
     ...(await importOriginal<object>()),
     saveProjectSettingsPatch: (...args: unknown[]) => saveProjectSettingsPatch(...args),
 }));
+const listSavedEnvironments = vi.fn();
+vi.mock('../../../../src/react/api/rpc', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    createRpcClient: () => ({ listSavedEnvironments: (...args: unknown[]) => listSavedEnvironments(...args) }),
+}));
 vi.mock('../../../../src/react/shared/ModalJobAiControls', () => ({
     useModalJobAiSelection: () => aiSelection,
     ModalJobAiControls: ({ testIdPrefix }: { testIdPrefix: string }) => <div data-testid={`${testIdPrefix}-ai-controls`} />,
@@ -43,6 +48,7 @@ function renderDialog(overrides: Partial<Parameters<typeof ProjectSettingsDialog
 describe('ProjectSettingsDialog', () => {
     beforeEach(() => {
         getRepoGroup.mockReset().mockResolvedValue(details);
+        listSavedEnvironments.mockReset().mockResolvedValue({ environments: [] });
         saveProjectSettingsPatch.mockReset().mockImplementation(async (_id, patch) => ({ ...details, ...patch }));
         aiSelection = { resolved: { provider: 'claude', effortTier: 'high' }, dirty: false };
     });
@@ -128,6 +134,20 @@ describe('ProjectSettingsDialog', () => {
         fireEvent.click(screen.getByTestId('project-settings-nav-advanced'));
         expect(screen.getByText('group-p')).toBeTruthy();
         expect(screen.getByTestId('project-settings-orchestrator-link').getAttribute('href')).toContain('queue_o1');
+    });
+
+    it('picks a saved environment for the project on the Environment page, and clears it', async () => {
+        listSavedEnvironments.mockResolvedValue({ environments: [{ id: 'env_aa11bb', name: 'Node app' }] });
+        renderDialog();
+        await screen.findByTestId('project-settings-general');
+        await act(async () => { fireEvent.click(screen.getByTestId('project-settings-nav-environment')); });
+        const select = await screen.findByTestId('project-settings-saved-environment-select') as HTMLSelectElement;
+        await vi.waitFor(() => expect(select.disabled).toBe(false));
+        expect([...select.options].map(o => o.textContent)).toEqual(['None', 'Node app']);
+        fireEvent.change(select, { target: { value: 'env_aa11bb' } });
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenCalledWith('group-p', { environmentId: 'env_aa11bb' }, undefined));
+        fireEvent.change(select, { target: { value: '' } });
+        await vi.waitFor(() => expect(saveProjectSettingsPatch).toHaveBeenLastCalledWith('group-p', { environmentId: null }, undefined));
     });
 
     it('shows a load error', async () => {

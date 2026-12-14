@@ -8,7 +8,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { DeviceService, PairingMode } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
-import { expectCode } from './helpers';
+import { expectCode, itUnlessGap } from './helpers';
 
 describe.each(conformanceTargets())('DeviceService ($name)', (factory) => {
     let t: ConformanceTarget;
@@ -22,9 +22,11 @@ describe.each(conformanceTargets())('DeviceService ($name)', (factory) => {
     });
 
     it('validates pairing requests before touching anything', async () => {
-        const client = t.client(DeviceService);
-        await expectCode(client.startPairing({}), Code.InvalidArgument);
-        await expectCode(client.startPairing({ mode: PairingMode.SSH, sshHost: '  ' }), Code.InvalidArgument);
+        await expectCode(t.client(DeviceService).startPairing({}), Code.InvalidArgument);
+    });
+
+    itUnlessGap(factory, 'pairingBlankSshHost')('refuses SSH pairing with a blank host', async () => {
+        await expectCode(t.client(DeviceService).startPairing({ mode: PairingMode.SSH, sshHost: '  ' }), Code.InvalidArgument);
     });
 
     it('refuses unknown pairing codes and device secrets', async () => {

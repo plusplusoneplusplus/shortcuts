@@ -13,12 +13,10 @@ import { useApp } from '../contexts/AppContext';
 import { useRepos } from '../contexts/ReposContext';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import { useMyWorkEnabled } from '../hooks/feature-flags/useMyWorkEnabled';
-import { useMyLifeEnabled } from '../hooks/feature-flags/useMyLifeEnabled';
 import { MobileScopeList } from './MobileScopeList';
 import { RepoDetail } from '../features/repo-detail/RepoDetail';
 import { ContainerSessionView, CONTAINER_DEFAULT_REPO_ID } from '../features/container-session/ContainerSessionView';
 import { MyWorkView, MY_WORK_WORKSPACE_ID } from './MyWorkView';
-import { MyLifeView, MY_LIFE_WORKSPACE_ID } from './MyLifeView';
 import { RepoGroupView } from './RepoGroupView';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
 import { findRepoBySelectionId, getRepoSelectionId, getWorkspaceIdFromSelectionId, getWorkspaceSelectionId, parseRemoteCloneKey } from './cloneIdentity';
@@ -29,7 +27,6 @@ export function ReposView() {
     const { repos, loading, fetchRepos, remoteGroupWorkspaces } = useRepos();
     const { breakpoint } = useBreakpoint();
     const myWorkEnabled = useMyWorkEnabled();
-    const myLifeEnabled = useMyLifeEnabled();
     const isMobile = breakpoint === 'mobile';
     const hasSelection = state.selectedRepoId !== null;
     const heightClass = isMobile
@@ -59,7 +56,7 @@ export function ReposView() {
     // rather than flashing the empty "Select a repository" panel.
     // Exception: my_work is a virtual workspace that won't appear in repos list (only when enabled).
     // Repo groups are virtual too — they never appear in the repos list.
-    if (loading && state.selectedRepoId && !(myWorkEnabled && state.selectedRepoId === MY_WORK_WORKSPACE_ID) && !(myLifeEnabled && state.selectedRepoId === MY_LIFE_WORKSPACE_ID) && !isRepoGroupWorkspaceId(state.selectedRepoId) && !findRepoBySelectionId(repos, state.selectedRepoId)) {
+    if (loading && state.selectedRepoId && !(myWorkEnabled && state.selectedRepoId === MY_WORK_WORKSPACE_ID) && !isRepoGroupWorkspaceId(state.selectedRepoId) && !findRepoBySelectionId(repos, state.selectedRepoId)) {
         return (
             <div id="view-repos" className={`flex items-center justify-center ${heightClass} text-sm text-[#848484]`}>
                 Loading repositories...
@@ -69,9 +66,6 @@ export function ReposView() {
 
     // My Work virtual workspace — dedicated view with notes + toolbar
     const isMyWork = myWorkEnabled && state.selectedRepoId === MY_WORK_WORKSPACE_ID;
-
-    // My Life virtual workspace — personal goals, journal, life admin
-    const isMyLife = myLifeEnabled && state.selectedRepoId === MY_LIFE_WORKSPACE_ID;
 
     // Repo-group virtual workspace — chat + notes across the member repos
     const isRepoGroup = isRepoGroupWorkspaceId(state.selectedRepoId);
@@ -97,11 +91,6 @@ export function ReposView() {
                 // ── My Work: notes-based workspace with sync/summary toolbar ──
                 <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
                     <MyWorkView />
-                </main>
-            ) : isMyLife ? (
-                // ── My Life: personal workspace with goals/journal ──
-                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
-                    <MyLifeView />
                 </main>
             ) : isRepoGroup && !remoteGroupAvailable ? (
                 <main className="flex-1 flex items-center justify-center text-sm text-[#848484]">

@@ -48,7 +48,6 @@ import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
 import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
 import { resolveContinuationMode } from './continuation-mode';
-import { readNoteContent } from './note-chat-executor';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
 import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import {
@@ -65,7 +64,6 @@ import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runn
 import {
     buildCumulativeTokenUsage,
     buildSessionTokenUpdates,
-    captureNoteEditSnapshot,
     emitTurnTokenUsage,
 } from './chat-turn-settlement';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from './chat-base-executor';
@@ -76,6 +74,7 @@ import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
+import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 // ============================================================================
 // Types
 // ============================================================================
@@ -391,13 +390,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
         }
         const notePath = process.metadata?.notePath as string | undefined;
 
-        // Capture pre-edit note content for snapshot (note-chat follow-ups only)
-        let preEditContent: string | undefined;
-        if (notePath && wsId) {
-            const effectiveDataDir = this.dataDir ?? path.join(os.homedir(), '.coc');
-            preEditContent = await readNoteContent(effectiveDataDir, wsId, notePath);
-        }
-
         const { skillDirectories, disabledSkills } = await this.resolveSkillConfigFn(wsId, workingDirectory);
 
         const sessionIdForSend = continuation.resumeSessionId;
@@ -688,6 +680,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // and hooks), but still keeps native CLI plugins off.
             const chatPlugins = await this.resolveChatPluginDirectories(sessionProvider, wsId, processId);
             const pluginDirectories = reviewOnly && chatPlugins ? [] : chatPlugins;
+            const environmentVariables = await this.resolveChatEnvironmentVariables(wsId);
 
             let strictResumeMismatch = false;
             // Everything that is not continuation-specific comes from the
@@ -724,6 +717,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     skillDirectories,
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
+                    ...(environmentVariables ? { environmentVariables } : {}),
                     mcpServers: reviewOnly ? {} : resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     // Ask/sentinel only, and interactive only: a cron/wakeup/trigger
@@ -801,7 +795,17 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             };
 
             let result: SDKInvocationResult;
-            result = await followUpAiService.sendMessage(sendOptions)
+            const goalCondition = parseGoalCommand(message);
+            result = await (goalCondition
+                ? runGoalRounds({
+                    condition: goalCondition,
+                    sendOptions,
+                    aiService: followUpAiService,
+                    check: checkGoalWithChatModel(followUpAiService, policy.modelId),
+                    signal: turnAbort.signal,
+                    onGoalCheck: this.buildGoalCheckHandler(processId),
+                })
+                : followUpAiService.sendMessage(sendOptions))
                 .finally(() => inventoryCapture?.dispose()) as SDKInvocationResult;
             await this.settleSteering(processId);
 
@@ -888,20 +892,6 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 } catch (err) {
                     logger.warn(LogCategory.AI, `[FollowUp] Failed to persist sdkEventId for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
                 }
-            }
-
-            // Capture note edit snapshot for inline diff
-            if (notePath && wsId && preEditContent !== undefined) {
-                await captureNoteEditSnapshot({
-                    store: this.store,
-                    processId,
-                    dataDir: this.dataDir ?? path.join(os.homedir(), '.coc'),
-                    workspaceId: wsId,
-                    notePath,
-                    preEditContent,
-                    turnIndex: assistantTurn.turnIndex,
-                    logLabel: FOLLOW_UP_LOG_LABEL,
-                });
             }
 
             await emitTurnTokenUsage({

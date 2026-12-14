@@ -4,7 +4,9 @@ import { randomUUID } from 'crypto';
 import {
     Ic3ChatClient, TeamsOperationError, type Ic3DirectMessageOptions,
 } from '@plusplusoneplusplus/coc-connector/teams';
-import type { TeamsIc3Cursor, TeamsIc3LiveEvent, TeamsIc3NotifyPolicy } from '@plusplusoneplusplus/coc-native';
+import {
+    MessageStore, type StoreAccount, type TeamsIc3Cursor, type TeamsIc3LiveEvent, type TeamsIc3NotifyPolicy,
+} from '@plusplusoneplusplus/coc-native';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { TeamsMessagingManager } from './teams-messaging-manager';
 import { createCache, type CacheHandle } from '../cache';
@@ -12,7 +14,11 @@ import { createCache, type CacheHandle } from '../cache';
 /** The slice of {@link Ic3ChatClient} the runtime uses; tests inject a fake. */
 export type TeamsChatClient = Pick<Ic3ChatClient,
     'account' | 'listChats' | 'readMessages' | 'send' | 'edit' | 'delete' | 'react' | 'unreact' | 'typing'
-    | 'markRead' | 'watch' | 'unwatch' | 'isWatching' | 'setNotifyPolicy' | 'setChatMuted' | 'chatViewed' | 'dispose'>;
+    | 'markRead' | 'watch' | 'unwatch' | 'isWatching' | 'setNotifyPolicy' | 'setChatMuted' | 'chatViewed' | 'dispose'
+    | 'attachStore' | 'syncStore' | 'backfill'>;
+
+/** The slice of the local {@link MessageStore} the Messages view reads; tests inject a fake. */
+export type TeamsChatsStore = Pick<MessageStore, 'conversations' | 'messages' | 'search' | 'enforceRetention' | 'close'>;
 
 export type TeamsChatsState = 'not-configured' | 'signed-out' | 'ready';
 
@@ -24,6 +30,8 @@ export interface TeamsChatsSettings {
     groups: 'all' | 'mentionsAndReplies' | 'off';
     doNotDisturb: boolean;
     muted: string[];
+    /** The account whose chats the local store last held, so they show before Teams answers. */
+    storeAccount?: StoreAccount;
 }
 
 export interface TeamsChatsRuntimeOptions {
@@ -32,9 +40,17 @@ export interface TeamsChatsRuntimeOptions {
     createClient?: (options: Ic3DirectMessageOptions) => TeamsChatClient;
     /** First retry delay after a live watch stops on its own; doubles up to a minute. */
     retryDelayMs?: number;
+    /** Opens the local message store in `directory`; `null` runs without one. */
+    openStore?: ((directory: string) => TeamsChatsStore) | null;
+    /** Delay before a requested store sync runs, so bursts share one. */
+    syncDebounceMs?: number;
 }
 
 const MAX_RETRY_MS = 60_000;
+/** A sync asked for by a read runs at most this often; live changes and reconciles don't wait. */
+const READ_SYNC_INTERVAL_MS = 60_000;
+/** While someone watches, the store also syncs this often. */
+const PERIODIC_SYNC_MS = 5 * 60_000;
 
 /**
  * The signed-in user's Teams chats for the Messages view: one IC3 client per
@@ -55,6 +71,12 @@ export class TeamsChatsRuntime {
     private generation = 0;
     private readonly unsubscribeRegion: () => void;
     private disposed = false;
+    private store?: TeamsChatsStore | null;
+    private syncTimer?: ReturnType<typeof setTimeout>;
+    private periodicTimer?: ReturnType<typeof setInterval>;
+    private syncing?: Promise<void>;
+    private syncAgain = false;
+    private lastSyncAt = 0;
 
     constructor(private readonly options: TeamsChatsRuntimeOptions) {
         this.retryDelay = options.retryDelayMs ?? 5_000;
@@ -122,6 +144,77 @@ export class TeamsChatsRuntime {
         return cursor;
     }
 
+    /**
+     * Runs `work` on the local store for the signed-in account; `undefined`
+     * when there is no store yet or no known account. Store errors fall back
+     * to `undefined` too, so callers read from Teams instead.
+     */
+    async readStore<T>(work: (store: TeamsChatsStore, account: StoreAccount) => Promise<T>): Promise<T | undefined> {
+        if (!this.client) {return undefined;}
+        const store = this.openStore();
+        const account = this.settings.storeAccount;
+        if (!store || !account || (this.account && !sameUser(account, this.account.userId))) {return undefined;}
+        try {
+            return await work(store, account);
+        } catch (error) {
+            getLogger().warn(LogCategory.AI, `[Teams chats] local store read failed (${(error as { code?: string }).code ?? 'unknown'})`);
+            return undefined;
+        }
+    }
+
+    /**
+     * Asks for a store sync. `soon` waits a short debounce; otherwise a read
+     * asks, and the sync runs only if the last one is over a minute old.
+     */
+    requestSync(reason: 'read' | 'soon' = 'read'): void {
+        if (this.disposed || !this.client || !this.openStore()) {return;}
+        if (reason === 'read' && (this.syncing || Date.now() - this.lastSyncAt < READ_SYNC_INTERVAL_MS)) {return;}
+        if (this.syncing) {this.syncAgain = true; return;}
+        clearTimeout(this.syncTimer);
+        this.syncTimer = setTimeout(() => void this.syncNow(), reason === 'soon' ? (this.options.syncDebounceMs ?? 2_000) : 0);
+        this.syncTimer.unref?.();
+    }
+
+    /** Reads older history of a chat into the store; resolves to how many messages arrived. */
+    async backfill(chatId: string, pages = 2): Promise<number> {
+        if (!this.openStore()) {return 0;}
+        return this.call(async client => {
+            await this.attach(client);
+            return client.backfill(storeConversationId(chatId), pages);
+        });
+    }
+
+    /** Runs one sync now (or joins the running one). */
+    syncNow(): Promise<void> {
+        if (this.syncing) {this.syncAgain = true; return this.syncing;}
+        const client = this.client;
+        if (!client || this.disposed) {return Promise.resolve();}
+        const generation = this.generation;
+        this.syncing = (async () => {
+            try {
+                await this.call(async c => {
+                    await this.attach(c);
+                    const report = await c.syncStore();
+                    this.lastSyncAt = Date.now();
+                    try { this.store?.enforceRetention(); } catch { /* retention runs again next sync */ }
+                    if (generation === this.generation && client === this.client && (report.conversations > 0 || report.messages > 0)) {
+                        this.emit({ kind: 'reconcile', reason: 'synced' });
+                    }
+                });
+            } catch (error) {
+                const code = error instanceof TeamsOperationError ? error.code : 'unknown';
+                getLogger().warn(LogCategory.AI, `[Teams chats] local store sync failed (${code})`);
+            } finally {
+                this.syncing = undefined;
+                if (this.syncAgain) {
+                    this.syncAgain = false;
+                    this.requestSync('soon');
+                }
+            }
+        })();
+        return this.syncing;
+    }
+
     setMuted(chatId: string, muted: boolean): void {
         const set = new Set(this.settings.muted);
         if (muted) {set.add(chatId);} else {set.delete(chatId);}
@@ -147,6 +240,8 @@ export class TeamsChatsRuntime {
         return () => {
             if (!this.subscribers.delete(listener) || this.subscribers.size > 0) {return;}
             clearTimeout(this.retryTimer);
+            clearInterval(this.periodicTimer);
+            this.periodicTimer = undefined;
             this.generation++;
             this.client?.unwatch();
         };
@@ -156,11 +251,15 @@ export class TeamsChatsRuntime {
         this.disposed = true;
         this.unsubscribeRegion();
         clearTimeout(this.retryTimer);
+        clearTimeout(this.syncTimer);
+        clearInterval(this.periodicTimer);
         this.generation++;
         this.subscribers.clear();
         this.client?.dispose();
         this.client = undefined;
         this.cursors.dispose();
+        try { this.store?.close(); } catch { /* already closed */ }
+        this.store = null;
     }
 
     private configure(): void {
@@ -170,6 +269,10 @@ export class TeamsChatsRuntime {
         this.generation++;
         this.client?.dispose();
         this.cursors.clear();
+        clearTimeout(this.syncTimer);
+        clearInterval(this.periodicTimer);
+        this.periodicTimer = undefined;
+        this.lastSyncAt = 0;
         this.account = undefined;
         this.lastError = undefined;
         this.client = region ? (this.options.createClient ?? (options => new Ic3ChatClient(options)))({ region }) : undefined;
@@ -188,6 +291,7 @@ export class TeamsChatsRuntime {
                 const account = await c.account();
                 this.account = { userId: account.userId, displayName: account.displayName };
             }
+            await this.attach(c);
             await c.watch(this.nativePolicy(), event => {
                 if (!current()) {return;}
                 if (event.kind === 'stopped') {
@@ -197,16 +301,52 @@ export class TeamsChatsRuntime {
                     return;
                 }
                 this.retryDelay = this.options.retryDelayMs ?? 5_000;
+                // The store already has live messages; a reconcile or a change hint means it missed some.
+                if (event.kind === 'reconcile' || event.kind === 'changed') {this.requestSync('soon');}
                 this.emit(event);
             });
             if (!current()) {return;}
             for (const chatId of this.settings.muted) {c.setChatMuted(chatId, true);}
+            if (this.openStore()) {
+                this.requestSync('soon');
+                clearInterval(this.periodicTimer);
+                this.periodicTimer = setInterval(() => this.requestSync('soon'), PERIODIC_SYNC_MS);
+                this.periodicTimer.unref?.();
+            }
         }).catch(error => {
             if (!current()) {return;}
             const code = error instanceof TeamsOperationError ? error.code : 'unknown';
             getLogger().warn(LogCategory.AI, `[Teams chats] live watch failed to start (${code})`);
             this.scheduleRetry(generation);
         });
+    }
+
+    /** The local store, opened on first use; `null` when it can't be opened. */
+    private openStore(): TeamsChatsStore | null {
+        if (this.store !== undefined || this.disposed) {return this.store ?? null;}
+        const open = this.options.openStore === undefined
+            ? (directory: string) => new MessageStore({ directory })
+            : this.options.openStore;
+        if (!open) {return this.store = null;}
+        try {
+            this.store = open(path.join(this.options.dataDir, 'messaging', 'store'));
+        } catch (error) {
+            getLogger().warn(LogCategory.AI, `[Teams chats] local message store unavailable (${(error as { code?: string }).code ?? 'unknown'})`);
+            this.store = null;
+        }
+        return this.store;
+    }
+
+    /** Attaches the store to the client's session and remembers whose chats it holds. */
+    private async attach(client: TeamsChatClient): Promise<void> {
+        const store = this.openStore();
+        if (!store) {return;}
+        const account = await client.attachStore(store as MessageStore);
+        const saved = this.settings.storeAccount;
+        if (saved?.provider !== account.provider || saved.userId !== account.userId) {
+            this.settings = { ...this.settings, storeAccount: { provider: account.provider, userId: account.userId } };
+            this.saveSettings();
+        }
     }
 
     private scheduleRetry(generation: number): void {
@@ -249,6 +389,8 @@ export class TeamsChatsRuntime {
                 groups: raw.groups === 'all' || raw.groups === 'off' ? raw.groups : 'mentionsAndReplies',
                 doNotDisturb: raw.doNotDisturb === true,
                 muted: Array.isArray(raw.muted) ? raw.muted.filter((id): id is string => typeof id === 'string') : [],
+                storeAccount: raw.storeAccount && typeof raw.storeAccount.provider === 'string' && typeof raw.storeAccount.userId === 'string'
+                    ? { provider: raw.storeAccount.provider, userId: raw.storeAccount.userId } : undefined,
             };
         } catch {
             return fallback;
@@ -262,4 +404,28 @@ export class TeamsChatsRuntime {
         fs.writeFileSync(tmp, JSON.stringify(this.settings, null, 2));
         fs.renameSync(tmp, file);
     }
+}
+
+/** The store's id for an IC3 chat id: `chat/` plus the id with every non-alphanumeric byte percent-encoded. */
+export function storeConversationId(chatId: string): string {
+    return `chat/${Array.from(new TextEncoder().encode(chatId), byte => {
+        const c = String.fromCharCode(byte);
+        return /[A-Za-z0-9]/.test(c) ? c : `%${byte.toString(16).toUpperCase().padStart(2, '0')}`;
+    }).join('')}`;
+}
+
+/** The IC3 chat id for a store conversation id; `undefined` for channels, threads or malformed ids. */
+export function chatIdFromStore(conversationId: string): string | undefined {
+    if (!conversationId.startsWith('chat/')) {return undefined;}
+    try {
+        const id = decodeURIComponent(conversationId.slice('chat/'.length));
+        return id || undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+/** True when a store account and a Teams user id name the same user (store ids may carry an `8:orgid:` prefix). */
+function sameUser(account: StoreAccount, userId: string): boolean {
+    return account.userId === userId || account.userId.endsWith(`:${userId}`) || userId.endsWith(`:${account.userId}`);
 }

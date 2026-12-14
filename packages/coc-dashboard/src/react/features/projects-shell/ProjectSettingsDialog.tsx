@@ -22,6 +22,8 @@ import { ProjectAccountRows } from './ProjectAccountRows';
 import { ProjectPluginRows } from './ProjectPluginRows';
 import { ProjectIcon } from './projectAppearance';
 import { saveProjectSettingsPatch } from './projectActions';
+import { EnvironmentService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { chatHash, type ShellProject } from './projectsModel';
 
 export type ProjectSettingsSection = 'general' | 'environment' | 'advanced';
@@ -101,6 +103,7 @@ export function ProjectSettingsDialog({ project, onClose, onArchive, onDelete, o
                             <h3 className="m-0 text-[14px] font-semibold">Environment</h3>
                             <p className={cn('m-0', MUTED)}>The repos and folders every chat here gets, and where new chats run.</p>
                             <div className="-mx-3">{renderEnvironment(project)}</div>
+                            <SavedEnvironmentRow project={project} details={details} onDetails={setDetails} />
                         </div>
                     )}
                     {details && section === 'advanced' && <AdvancedSection project={project} details={details} onClose={onClose} />}
@@ -131,6 +134,35 @@ function useSaver(project: ShellProject, onDetails: (details: RepoGroupDetails) 
         </span>
     );
     return { save, note };
+}
+
+/** Pick the saved environment (setup, variables, secrets) every chat in the project starts with. */
+function SavedEnvironmentRow({ project, details, onDetails }: { project: ShellProject; details: RepoGroupDetails; onDetails: (details: RepoGroupDetails) => void }) {
+    const { save, note } = useSaver(project, onDetails);
+    const [options, setOptions] = useState<Array<{ id: string; name: string }> | null>(null);
+    useEffect(() => {
+        const controller = new AbortController();
+        createRpcClient(EnvironmentService, rpcTargetForBaseUrl(project.baseUrl))
+            .listSavedEnvironments({}, { signal: controller.signal })
+            .then(body => { if (!controller.signal.aborted) setOptions(body.environments.map(e => ({ id: e.id, name: e.name }))); })
+            .catch(() => { if (!controller.signal.aborted) setOptions([]); });
+        return () => controller.abort();
+    }, [project.baseUrl]);
+    const current = details.environmentId ?? '';
+    const known = !current || (options?.some(o => o.id === current) ?? true);
+    return (
+        <Row label="Saved environment" testId="project-settings-saved-environment"
+            sub="Setup steps for this server's sandboxes, plus variables and secrets every chat here gets. Manage them in Settings > Sandboxes.">
+            {note('environment')}
+            <select value={current} aria-label="Saved environment" data-testid="project-settings-saved-environment-select" disabled={options === null}
+                onChange={e => save('environment', { environmentId: e.target.value || null })}
+                className={cn('px-2 py-1', FIELD)}>
+                <option value="">None</option>
+                {!known && <option value={current}>Missing environment</option>}
+                {options?.map(o => <option key={o.id} value={o.id}>{o.name}</option>)}
+            </select>
+        </Row>
+    );
 }
 
 function Row({ label, sub, children, testId }: { label: ReactNode; sub?: ReactNode; children: ReactNode; testId?: string }) {

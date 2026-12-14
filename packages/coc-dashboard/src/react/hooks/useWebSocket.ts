@@ -47,8 +47,7 @@ export function useWebSocket({ onMessage, onConnect, broadcastProcessUpdates = f
             onMessage: msg => {
                 if (discoveryRelayRef.current?.onMessage(msg)) return;
                 if (browserRelayRef.current?.onMessage(msg)) return;
-                if (broadcastProcessUpdates && (msg.type === 'process-added' || msg.type === 'process-updated'
-                    || msg.type === 'tool-inventory-changed')) {
+                if (broadcastProcessUpdates && (msg.type === 'process-added' || msg.type === 'process-updated')) {
                     window.dispatchEvent(new CustomEvent('coc-local-ws-message', { detail: msg }));
                 }
                 onMessageRef.current(msg);

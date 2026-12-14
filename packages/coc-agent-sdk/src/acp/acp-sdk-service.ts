@@ -246,6 +246,7 @@ export class AcpSDKService implements ISDKService {
                 }
                 throw new AcpRpcError(-32601, `Method not found: ${method}`);
             },
+            options.environmentVariables,
         );
 
         function abortHard(reason: string): void {
@@ -452,13 +453,14 @@ export class AcpSDKService implements ISDKService {
         cwd: string | undefined,
         onNotification: ConstructorParameters<typeof AcpConnection>[0]['onNotification'],
         onRequest: ConstructorParameters<typeof AcpConnection>[0]['onRequest'],
+        extraEnv?: Record<string, string>,
     ): AcpConnection {
         const args = typeof this.spec.args === 'function' ? this.spec.args(launch) : this.spec.args;
         return new AcpConnection({
             command: this.spec.command,
             args,
             cwd,
-            env: this.spec.env ? { ...process.env, ...this.spec.env } : process.env,
+            env: this.spec.env || extraEnv ? { ...process.env, ...this.spec.env, ...extraEnv } : process.env,
             onNotification,
             onRequest,
         });

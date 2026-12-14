@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { NoteTreeNode } from '../notesApi';
 
-export type NoteDialogAction = 'create-page' | 'create-section' | 'create-notebook' | 'create-page-ai' | 'rename' | 'delete' | 'delete-selected';
+export type NoteDialogAction = 'create-page' | 'create-section' | 'create-notebook' | 'rename' | 'delete' | 'delete-selected';
 
 /** Paths a bulk delete will send, plus protected rows it leaves alone. */
 export interface NoteBulkDelete {

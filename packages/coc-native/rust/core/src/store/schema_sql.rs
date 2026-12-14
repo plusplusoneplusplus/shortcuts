@@ -553,3 +553,30 @@ pub(super) const BAILEYS_ARCHIVE: &str = r#"
             CREATE TABLE {table}_baileys_archive AS SELECT * FROM {table} WHERE connector = 'whatsapp';
             DELETE FROM {table} WHERE connector = 'whatsapp';
         "#;
+
+/// `result` and `structured_result` live here, out of the `processes` row.
+/// SQLite reads a row's columns in order, so a large `result` in the row made
+/// every read of a later column (metadata, title, last_event_at...) walk its
+/// overflow pages: listing one project read ~2 GB on a 7 GB database.
+pub(super) const PROCESS_RESULTS: &str = r#"
+            CREATE TABLE IF NOT EXISTS process_results (
+                process_id        TEXT PRIMARY KEY,
+                result            TEXT,
+                structured_result TEXT
+            );
+            CREATE TRIGGER IF NOT EXISTS process_results_delete
+            AFTER DELETE ON processes BEGIN
+                DELETE FROM process_results WHERE process_id = OLD.id;
+            END;
+        "#;
+
+/// V42 -> V43: move results still stored in `processes` rows to
+/// `process_results`. A value already in `process_results` is replaced, since
+/// the row's copy can only be newer (an older build wrote it).
+pub(super) const MOVE_PROCESS_RESULTS: &str = r#"
+            INSERT OR REPLACE INTO process_results (process_id, result, structured_result)
+                SELECT id, result, structured_result FROM processes
+                WHERE result IS NOT NULL OR structured_result IS NOT NULL;
+            UPDATE processes SET result = NULL, structured_result = NULL
+                WHERE result IS NOT NULL OR structured_result IS NOT NULL;
+        "#;

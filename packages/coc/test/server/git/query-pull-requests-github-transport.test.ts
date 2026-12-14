@@ -10,6 +10,21 @@ const transport = vi.hoisted(() => ({
     pulls: { get: vi.fn(), listReviews: vi.fn() },
 }));
 vi.mock('@octokit/rest', () => ({ Octokit: vi.fn(function () { return transport; }) }));
+// The GitHub adapters call GitHub through coc-native's Rust client; route its
+// Octokit-named endpoints to the same transport so both paths share the fakes.
+vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>()),
+    NativeGitHubRestClient: vi.fn(function () {
+        return {
+            request: (name: string, params?: Record<string, unknown>) => {
+                const [group, method] = name.split('.');
+                const endpoint = (transport as unknown as Record<string, Record<string, ((p: unknown) => unknown) | undefined>>)[group]?.[method];
+                if (!endpoint) throw new Error(`unexpected GitHub endpoint ${name}`);
+                return endpoint(params);
+            },
+        };
+    }),
+}));
 import { createPrProviderClientFactory, parsePrQueryRequest, runPrQuery } from '../../../src/server/git/query-pull-requests-service';
 
 let dataDir: string;

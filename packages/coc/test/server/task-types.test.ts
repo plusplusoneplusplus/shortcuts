@@ -12,9 +12,7 @@ import {
     hasTaskGenerationContext,
     hasResolveCommentsContext,
     hasResolveDiffCommentsMultiContext,
-    hasReplicationContext,
     hasCommitChatContext,
-    hasNoteCreateContext,
     hasRalphContext,
     isRalphMode,
     isTerminalChatMode,
@@ -168,36 +166,6 @@ describe('hasResolveCommentsContext', () => {
 });
 
 // ============================================================================
-// hasReplicationContext
-// ============================================================================
-
-describe('hasReplicationContext', () => {
-    it('returns true for chat payload with context.replication', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'chat',
-            prompt: 'Replicate',
-            context: { replication: { commitHash: 'abc123', templateName: 'add-endpoint' } },
-        };
-        expect(hasReplicationContext(payload)).toBe(true);
-    });
-
-    it('returns false for chat payload without replication', () => {
-        const payload: Record<string, unknown> = { kind: 'chat', prompt: 'hello' };
-        expect(hasReplicationContext(payload)).toBe(false);
-    });
-
-    it('returns false for non-chat payload', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'run-workflow',
-            workflowPath: '/p',
-            workingDirectory: '/tmp',
-            context: { replication: { commitHash: 'abc', templateName: 'x' } },
-        };
-        expect(hasReplicationContext(payload)).toBe(false);
-    });
-});
-
-// ============================================================================
 // hasCommitChatContext
 // ============================================================================
 
@@ -224,45 +192,6 @@ describe('hasCommitChatContext', () => {
             context: { commitChat: { commitHash: 'abc', commitMessage: 'fix: update validation' } },
         };
         expect(hasCommitChatContext(payload)).toBe(false);
-    });
-});
-
-// ============================================================================
-// hasNoteCreateContext
-// ============================================================================
-
-describe('hasNoteCreateContext', () => {
-    it('returns true for chat payload with context.noteCreate', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'chat',
-            prompt: 'Create note',
-            context: { noteCreate: { prompt: 'Meeting notes about Q4 roadmap' } },
-        };
-        expect(hasNoteCreateContext(payload)).toBe(true);
-    });
-
-    it('returns true when noteCreate includes chatTaskId', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'chat',
-            prompt: 'Create note',
-            context: { noteCreate: { prompt: 'Meeting notes', chatTaskId: 'task-123' } },
-        };
-        expect(hasNoteCreateContext(payload)).toBe(true);
-    });
-
-    it('returns false for chat payload without noteCreate', () => {
-        const payload: Record<string, unknown> = { kind: 'chat', prompt: 'hello' };
-        expect(hasNoteCreateContext(payload)).toBe(false);
-    });
-
-    it('returns false for non-chat payload', () => {
-        const payload: Record<string, unknown> = {
-            kind: 'run-workflow',
-            workflowPath: '/p',
-            workingDirectory: '/tmp',
-            context: { noteCreate: { prompt: 'test' } },
-        };
-        expect(hasNoteCreateContext(payload)).toBe(false);
     });
 });
 

@@ -19,6 +19,7 @@ const PROCESS_STREAM_EVENT_TYPES = [
   'token-usage',
   'background-tasks',
   'compaction',
+  'goal-check',
   'status',
   'heartbeat',
   'message-queued',

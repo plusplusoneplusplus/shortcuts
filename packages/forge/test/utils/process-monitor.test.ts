@@ -12,11 +12,6 @@ vi.mock('@plusplusoneplusplus/coc-core/logger', () => ({
     LogCategory: { UTILS: 'utils' },
 }));
 
-// Mock config/defaults
-vi.mock('@plusplusoneplusplus/coc-workflow/config/defaults', () => ({
-    DEFAULT_POLL_INTERVAL_MS: 5000,
-}));
-
 import { ProcessMonitor, getProcessMonitor, resetProcessMonitor } from '../../src/utils/process-monitor';
 
 // ---------------------------------------------------------------------------

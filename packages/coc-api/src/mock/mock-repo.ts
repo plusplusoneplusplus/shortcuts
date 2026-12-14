@@ -160,8 +160,70 @@ function commitChanges(r: MockRepo, message: string): { sha: string; fileCount: 
     return { sha, fileCount: taken.length, mode: staged.length > 0 ? 'staged' : 'all' };
 }
 
+/** A repo's notes folder in the mock: its own tiny git history. */
+interface MockNotes {
+    initialized: boolean;
+    /** Uncommitted note edits: path -> current text. */
+    changes: Map<string, string>;
+    commits: Array<{ sha: string; subject: string; at: Date; files: Map<string, string> }>;
+}
+
+function mockNotesRun(n: MockNotes, op: RunRequest['op'], shaFor: (i: number) => string): MessageInitShape<typeof RunResponseSchema> {
+    const needInit = () => { if (!n.initialized) {throw new ConnectError('Notes git repository is not initialized', Code.FailedPrecondition);} };
+    const commit = (subject: string, paths: string[]) => {
+        const files = new Map([...n.changes].filter(([p]) => paths.length === 0 || paths.includes(p)));
+        if (files.size === 0) {return undefined;}
+        const sha = shaFor(1000 + n.commits.length);
+        n.commits.unshift({ sha, subject, at: new Date(), files });
+        for (const p of files.keys()) {n.changes.delete(p);}
+        return sha;
+    };
+    switch (op.case) {
+        case 'init': n.initialized = true; return { success: true };
+        case 'deinit': n.initialized = false; return { success: true };
+        case 'sync': {
+            needInit();
+            const committed = !!commit('Sync notes', []);
+            return { success: true, branch: 'main', committed, pulled: false, pushed: true };
+        }
+        case 'resetFromOrigin': n.initialized = true; n.changes.clear(); return { success: true, branch: 'main' };
+        case 'commit': {
+            needInit();
+            if (op.value.paths.length > 0 && !op.value.message.trim()) {throw new ConnectError('message is required when committing paths', Code.InvalidArgument);}
+            const sha = commit(op.value.message.trim() || 'Update notes', op.value.paths);
+            if (!sha && op.value.paths.length > 0) {throw new ConnectError('No changes to commit for these files', Code.InvalidArgument);}
+            return { success: true, committed: !!sha, sha: sha ?? '', message: sha ? n.commits[0].subject : '' };
+        }
+        case 'restoreFile': {
+            needInit();
+            const found = n.commits.find(c => c.sha.startsWith(op.value.sha))?.files.get(op.value.path);
+            if (found === undefined) {throw new ConnectError(`File not found at revision ${op.value.sha}`, Code.NotFound);}
+            n.changes.set(op.value.path, found);
+            return { success: true, mtimeMs: Date.now() };
+        }
+        default: throw new ConnectError(`${op.case ?? 'op'} is not supported on notes`, Code.InvalidArgument);
+    }
+}
+
 export function createMockGitService(repos: Record<string, MockRepo>): ServiceImpl<typeof GitService> {
     const repo = repoIn(repos);
+    const notesByRepo = new Map<string, MockNotes>();
+    const notes = (repoId: string): MockNotes => {
+        repo(repoId);
+        let n = notesByRepo.get(repoId);
+        if (!n) {
+            n = { initialized: true, changes: new Map([['Journal/today.md', '# Today\n\nShip notes on GitService.\n']]), commits: [
+                { sha: shaFor(999), subject: 'Add the journal', at: new Date(Date.now() - 3_600_000), files: new Map([['Journal/today.md', '# Today\n']]) },
+                { sha: shaFor(998), subject: '[v] First draft', at: new Date(Date.now() - 7_200_000), files: new Map([['Journal/today.md', '# Draft\n']]) },
+            ] };
+            notesByRepo.set(repoId, n);
+        }
+        return n;
+    };
+    const notesCommit = (c: MockNotes['commits'][number]) => create(CommitSchema, {
+        sha: c.sha, shortSha: c.sha.slice(0, 7), subject: c.subject, committedAt: timestampFromDate(c.at),
+        filesChanged: c.files.size, checkpoint: c.subject.startsWith('[v] '),
+    });
     let jobs = 0;
     type Answer = MessageInitShape<typeof RunResponseSchema>;
     const ok = (extra: Omit<Answer, '$typeName'> = {}): Answer => ({ success: true, ...extra });
@@ -173,16 +235,34 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
     const branch = (r: MockRepo, name: string) => r.branches.find(b => !b.remote && b.name === name);
     return {
         getStatus(req) {
+            if (req.notes) {
+                const n = notes(req.repoId);
+                if (!n.initialized) {return { uninitialized: true };}
+                return { branch: 'main', changes: [...n.changes.keys()].map(path => create(FileChangeSchema, { path, status: FileStatus.MODIFIED, stage: ChangeStage.UNSTAGED })) };
+            }
             const r = repo(req.repoId);
             return { branch: r.branch, upstream: r.upstream, ahead: r.ahead, behind: r.behind, changes: r.changes };
         },
         diff(req) {
+            if (req.notes) {
+                const n = notes(req.repoId);
+                const source = req.source.case === 'commitSha' ? n.commits.find(c => c.sha.startsWith(req.source.value as string))?.files : n.changes;
+                if (!source) {throw new ConnectError(`Commit not found: ${req.source.value}`, Code.NotFound);}
+                const files = [...source].map(([path, text]) => ({ path, status: FileStatus.MODIFIED, diff: `--- a/${path}\n+++ b/${path}\n${text.split('\n').map(l => `+${l}`).join('\n')}\n` }));
+                return req.path ? { diff: files.find(f => f.path === req.path)?.diff ?? '' } : { files };
+            }
             const r = repo(req.repoId);
             const key = req.source.case === 'commitSha' ? `${req.source.value}:${req.path}`
                 : `${req.source.value === ChangeStage.STAGED ? 'staged' : 'unstaged'}:${req.path}`;
             return { diff: r.diffs[key] ?? '' };
         },
         listCommits(req) {
+            if (req.notes) {
+                const all = notes(req.repoId).commits.filter(c => !req.path || c.files.has(req.path)).map(notesCommit);
+                const start = Number.parseInt(req.pageToken || '0', 10) || 0;
+                const end = start + Math.min(req.pageSize > 0 ? req.pageSize : 50, 200);
+                return { commits: all.slice(start, end), nextPageToken: end < all.length ? String(end) : '' };
+            }
             const r = repo(req.repoId);
             const all = r.commits.map(c => c.commit).filter(c => !req.query || c.subject.toLowerCase().includes(req.query.toLowerCase()));
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;
@@ -194,10 +274,20 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             if (!found) {throw new ConnectError(`commit ${req.sha} not found`, Code.NotFound);}
             return { commit: found.commit, files: found.files };
         },
+        readRevision(req) {
+            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use RepoService.ReadFile', Code.InvalidArgument);}
+            const content = notes(req.repoId).commits.find(c => c.sha.startsWith(req.sha) && req.sha.length >= 4)?.files.get(req.path);
+            if (content === undefined) {throw new ConnectError(`File not found at revision ${req.sha}`, Code.NotFound);}
+            return { content };
+        },
         listBranches(req) {
             return { branches: repo(req.repoId).branches.filter(b => b.remote === req.remote) };
         },
         run(req: RunRequest): Answer {
+            if (req.notes) {return mockNotesRun(notes(req.repoId), req.op, shaFor);}
+            if (req.op.case === 'init' || req.op.case === 'deinit' || req.op.case === 'sync' || req.op.case === 'resetFromOrigin' || req.op.case === 'restoreFile') {
+                throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);
+            }
             const r = repo(req.repoId);
             const op = req.op;
             const paths = (p: { paths: string[] }) => new Set(p.paths);

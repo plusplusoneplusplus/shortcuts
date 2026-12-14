@@ -103,6 +103,28 @@ describe('CodexSDKService MCP tool wiring', () => {
         expect(defaultClient.startThread).not.toHaveBeenCalled();
     });
 
+    it('launches a fresh Codex client with the chat environment variables, with or without tools', async () => {
+        svc = new CodexSDKService();
+        const { ctor, instances } = makeCodexCtor();
+        const defaultClient = { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() };
+        (svc as unknown as { sdk: unknown }).sdk = defaultClient;
+        (svc as unknown as { codexCtor: unknown }).codexCtor = ctor;
+        (svc as unknown as { availabilityCache: unknown }).availabilityCache = { available: true };
+
+        await svc.sendMessage({ prompt: 'hi', environmentVariables: { COC_TEST_STAGE: 'ci' } });
+        await svc.sendMessage({ prompt: 'hi', tools: [tool('ask_user')], environmentVariables: { COC_TEST_STAGE: 'ci' } });
+        await svc.sendMessage({ prompt: 'hi' });
+
+        expect(instances).toHaveLength(2);
+        for (const instance of instances) {
+            const env = (instance.options as { env?: Record<string, string> }).env;
+            expect(env).toEqual(expect.objectContaining({ COC_TEST_STAGE: 'ci' }));
+            expect(env!.PATH).toBe(process.env.PATH);
+        }
+        expect((instances[1].options as { config?: { mcp_servers?: unknown } }).config?.mcp_servers).toBeDefined();
+        expect(defaultClient.startThread).toHaveBeenCalledTimes(1);
+    });
+
     it('deduplicates the Codex MCP enabled_tools allow-list', async () => {
         svc = new CodexSDKService();
         const { ctor, instances } = makeCodexCtor();
