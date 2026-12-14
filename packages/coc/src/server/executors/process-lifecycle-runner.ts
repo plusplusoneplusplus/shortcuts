@@ -1230,11 +1230,12 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 logger.warn(LogCategory.AI, `[QueueExecutor] Failed to update failed process status for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
             }
 
-            // A stopped or failed first turn still needs a title. The stop
-            // route may already have marked the process cancelled, so this
-            // runs whatever the status is; the title service skips titled
-            // and in-flight processes.
-            if (!isRunScriptPayload(task.payload as Record<string, unknown>)) {
+            // A stopped or failed chat still needs a title. The stop route may
+            // already have marked the process cancelled, so this runs whatever
+            // the status is; the title service skips titled and in-flight
+            // processes. Only real chats: other tasks store a placeholder
+            // prompt, not text the user typed.
+            if (isChatPayload(task.payload)) {
                 try {
                     const turns = (await this.store.getProcess(processId))?.conversationTurns ?? [];
                     setTimeout(() => this.onGenerateTitle(processId, turns), 0);
