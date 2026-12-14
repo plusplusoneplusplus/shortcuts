@@ -105,7 +105,7 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
                                 </div>
                             )}
                             {item.target.href && (
-                                <a href={item.target.href} className="mt-0.5 inline-block text-[12.5px] text-[#0078d4] underline underline-offset-2 dark:text-[#3794ff]"
+                                <a href={item.target.href} className="mt-0.5 inline-block text-[12.5px] text-[#5b4bdb] underline underline-offset-2 dark:text-[#8577f5]"
                                     data-testid="relay-view-link">
                                     {relayViewLabel(item.target)}
                                 </a>

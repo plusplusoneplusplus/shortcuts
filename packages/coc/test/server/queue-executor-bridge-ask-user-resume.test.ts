@@ -179,6 +179,44 @@ describe('answerAskUserQuestions — post-restart resume branch', () => {
         expect(store.processes.get(id)?.pendingAskUser).toBeDefined();
         expect(qm.getQueued()).toHaveLength(0);
     });
+
+    it('a detached batch takes the resume path even while a later turn has live handles', async () => {
+        const id = 'proc-detached';
+        seedProcess(store, {
+            id,
+            status: 'completed',
+            sdkSessionId: 'sess-1',
+            pendingAskUser: [pendingQuestion({ questionId: 'q1', detached: true })],
+        });
+        withHandles(false); // a later turn's handles do not own this batch
+
+        const ok = await executor.answerAskUserQuestions(id, 'batch-1', [{ questionId: 'q1', answer: 'yes' }]);
+
+        expect(ok).toBe(true);
+        const proc = store.processes.get(id)!;
+        expect(proc.pendingAskUser).toBeUndefined();
+        expect(proc.pendingAskUserAnswer?.answers[0].answer).toBe('yes');
+        expect(qm.getQueued()).toHaveLength(1);
+    });
+
+    it('skipping a detached batch clears it without a resume turn', async () => {
+        const id = 'proc-detached-skip';
+        seedProcess(store, {
+            id,
+            status: 'completed',
+            sdkSessionId: 'sess-1',
+            pendingAskUser: [pendingQuestion({ questionId: 'q1', detached: true })],
+        });
+        withHandles(undefined);
+
+        const ok = await executor.answerAskUserQuestions(id, 'batch-1', [{ questionId: 'q1', skipped: true }]);
+
+        expect(ok).toBe(true);
+        const proc = store.processes.get(id)!;
+        expect(proc.pendingAskUser).toBeUndefined();
+        expect(proc.pendingAskUserAnswer).toBeUndefined();
+        expect(qm.getQueued()).toHaveLength(0);
+    });
 });
 
 // ===========================================================================
@@ -267,6 +305,27 @@ describe('resumePendingAskUser — resume + deliver', () => {
         expect(proc.error).toBe(ASK_USER_RESUME_FAILED_MESSAGE);
         // durable answer cleared so a restart can't re-enqueue an endless loop
         expect(proc.pendingAskUserAnswer).toBeUndefined();
+    });
+
+    it("keeps the chat's own mode on the resume turn", async () => {
+        const id = 'proc-resume-mode';
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 'sess-1' });
+        seedProcess(store, {
+            id,
+            status: 'completed',
+            sdkSessionId: 'sess-1',
+            workingDirectory: '/work',
+            pendingAskUserAnswer: durable,
+            metadata: { type: 'chat', provider: 'copilot', workspaceId: 'ws-1', mode: 'autopilot' },
+            conversationTurns: [
+                { role: 'user', content: 'start', timestamp: new Date(), turnIndex: 0, timeline: [] },
+            ],
+        });
+
+        const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service, followUpSuggestions: { enabled: false, count: 3 } });
+        await executor.resumePendingAskUser(id);
+
+        expect(store.processes.get(id)?.metadata?.mode).toBe('autopilot');
     });
 
     it('AC-04 guard: resuming with no durable answer is an idempotent no-op', async () => {

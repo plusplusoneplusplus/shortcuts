@@ -41,7 +41,7 @@ const DOT_BG: Record<DotColor, string> = {
     active: 'bg-[#1a7f37] dark:bg-[#3fb950]',
     paused: 'bg-[#6e7781] dark:bg-[#8b949e]',
     failed: 'bg-[#cf222e] dark:bg-[#f85149]',
-    running: 'bg-[#0969da] dark:bg-[#58a6ff] animate-pulse',
+    running: 'bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse',
 };
 
 function nextRunLabel(schedule: Schedule): string {
@@ -72,7 +72,7 @@ function ScheduledSlideRow({
                 'scheduled-slide-schedule-row grid items-center cursor-pointer rounded-md mx-1 px-2 py-1.5 ' +
                 'transition-colors hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] ' +
                 (isActive
-                    ? 'bg-[#ddf4ff] dark:bg-[#1a3a5c] shadow-[inset_0_0_0_1px_#b6e3ff] dark:shadow-[inset_0_0_0_1px_#316dca]'
+                    ? 'bg-[#eeecfc] dark:bg-[#2b2752] shadow-[inset_0_0_0_1px_#cdc7f8] dark:shadow-[inset_0_0_0_1px_#316dca]'
                     : '')
             }
             style={{
@@ -102,7 +102,7 @@ function ScheduledSlideRow({
                 <span className="truncate">{schedule.name}</span>
                 {isRepo ? (
                     <span
-                        className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-[#ddf4ff] dark:bg-[#1a3a5c] text-[#0969da] dark:text-[#4fc3f7] border border-[#b6e3ff] dark:border-[#316dca]"
+                        className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] border border-[#cdc7f8] dark:border-[#316dca]"
                         data-testid="scheduled-slide-source-repo"
                     >
                         Repo
@@ -246,7 +246,7 @@ export function ScheduledSlideSchedules({ workspaceId }: ScheduledSlideSchedules
                     Couldn't load schedules —{' '}
                     <button
                         type="button"
-                        className="text-[#0969da] dark:text-[#4fc3f7] hover:underline"
+                        className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
                         onClick={() => { setLoading(true); setError(false); fetchSchedules(); }}
                         data-testid="scheduled-slide-schedules-retry"
                     >

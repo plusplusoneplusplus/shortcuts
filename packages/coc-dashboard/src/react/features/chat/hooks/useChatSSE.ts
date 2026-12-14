@@ -121,6 +121,8 @@ export interface UseChatSSEOptions {
     onSendComplete: () => void;
     /** Called when the server emits all `ask-user` SSE events for a batch. */
     onAskUserBatch?: (batch: AskUserBatch) => void;
+    /** Called when the server dropped the pending questions (e.g. the turn was stopped). */
+    onAskUserCleared?: () => void;
     /** Called when an MCP server requires OAuth authentication. */
     onMcpOAuthRequired?: (data: McpOAuthPromptData) => void;
     /** Called when MCP OAuth completes (for auto-dismiss of prompt). */
@@ -154,6 +156,7 @@ export function useChatSSE({
     refreshConversation,
     onSendComplete,
     onAskUserBatch,
+    onAskUserCleared,
     onMcpOAuthRequired,
     onMcpOAuthCompleted,
     onCanvasUpdated,
@@ -580,6 +583,11 @@ export function useChatSSE({
                     }
                 }
             } catch { /* ignore */ }
+        });
+
+        es.addEventListener('ask-user-cleared', () => {
+            askUserBatchesRef.current.clear();
+            onAskUserCleared?.();
         });
 
         es.addEventListener('mcp-oauth-required', (event: Event) => {

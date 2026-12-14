@@ -30,6 +30,7 @@ import { ChatDetail } from '../chat/ChatDetail';
 import { WorkspaceOwnerContext, type WorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { projectHash, remoteChatHash, type ShellProject } from './projectsModel';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
+import { RunLocationIcon, sandboxRunLocation } from './RunLocationIcon';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
 import { useRef, type ReactNode } from 'react';
 
@@ -295,7 +296,7 @@ export function RemoteComposer({ project, serverId, serverLabel, onStarted }: { 
             <textarea value={content} onChange={e => setContent(e.target.value)} rows={4} placeholder="What should we work on?" aria-label="Message"
                 data-testid="projects-remote-input"
                 onKeyDown={e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void send(); } }}
-                className="w-full resize-y rounded-xl border border-[#d4d4d4] bg-white px-3 py-2 text-[13.5px] outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                className="w-full resize-y rounded-xl border border-[#d4d4d4] bg-white px-3 py-2 text-[13.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
             <div className="flex items-center gap-2">
                 <select value={mode} onChange={e => setMode(e.target.value as 'ask' | 'autopilot')} aria-label="Mode" data-testid="projects-remote-mode"
                     className="rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]">
@@ -322,7 +323,7 @@ export function RemoteChatRows({ project, chats }: { project: ShellProject; chat
                 <a key={chat.id} href={remoteChatHash(project.selectionId, chat.id)} data-testid="projects-remote-chat"
                     className="flex items-center gap-2 rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] dark:border-[#3c3c3c] dark:text-[#cccccc]">
                     <span className="min-w-0 flex-1 truncate">{chat.title}</span>
-                    <span className="flex-none rounded-full bg-[#eef4fb] px-2 py-0.5 text-[11px] text-[#0b5cad] dark:bg-[#1f2a36] dark:text-[#7ab8ff]">on {chat.serverLabel ?? chat.serverId}</span>
+                    <RunLocationIcon location={sandboxRunLocation(project, chat)} testId="projects-remote-chat-row-location" />
                     <span className="flex-none text-[11px] text-[#8a8a8a]">{remoteChatLabel(chat)}</span>
                 </a>
             ))}
@@ -605,10 +606,11 @@ export function RemoteSandboxChat({ taskId, workspaceId, baseUrl, selectionId, c
     );
 }
 
-export function RemoteChatPane({ project, linkId, processId, embedded = false, onHeaderMetadataChange, onRemoved }: {
+export function RemoteChatPane({ project, linkId, processId, embedded = false, onHeaderMetadataChange, onRemoved, onOpenProcess }: {
     project: ShellProject;
     /** After Remove from project: the host closes the thread. Default: go to the project. */
     onRemoved?: () => void;
+    onOpenProcess?: (processId: string) => void;
     linkId: string;
     /** Another chat in the link's sandbox (a thread the linked chat started); default the linked chat. */
     processId?: string | null;
@@ -616,7 +618,10 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
     embedded?: boolean;
     onHeaderMetadataChange?: (meta: ChatHeaderMetadata | null) => void;
 }) {
-    const chatProps = embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange, fileLinksCover: true } : {};
+    const chatProps = {
+        onOpenProcess: onOpenProcess ?? ((id: string) => { window.location.hash = remoteChatHash(project.selectionId, linkId, id); }),
+        ...(embedded ? { standalone: true, hideHeader: true, onHeaderMetadataChange, fileLinksCover: true } : {}),
+    };
     const { chats, error, reload } = useRemoteProjectChats(project.workspaceId, project.baseUrl);
     const chat = chats?.find(c => c.id === linkId) ?? null;
     const [forgetError, setForgetError] = useState<string | null>(null);
@@ -650,8 +655,7 @@ export function RemoteChatPane({ project, linkId, processId, embedded = false, o
     const showActions = owned && chat.state === 'started' && chat.online && reachable && chat.sandboxStatus === 'ready';
     const where = (
         <>
-            <span className="flex-none rounded-full bg-[#eef4fb] px-2 py-0.5 text-[#0b5cad] dark:bg-[#1f2a36] dark:text-[#7ab8ff]">on {chat.serverLabel ?? chat.serverId}</span>
-            {chat.branch && <span className="min-w-0 truncate font-mono" title={chat.branch}>{chat.branch}</span>}
+            <RunLocationIcon location={sandboxRunLocation(project, chat)} size={14} focusable testId="projects-remote-chat-location" />
         </>
     );
     return (

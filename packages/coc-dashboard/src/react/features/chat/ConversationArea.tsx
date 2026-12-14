@@ -582,7 +582,7 @@ export function ConversationArea({
                                             className={cn(
                                                 'flex items-start gap-2',
                                                 isSelecting && 'cursor-pointer',
-                                                isSelected && 'ring-2 ring-[#0078d4] ring-offset-1 rounded-lg',
+                                                isSelected && 'ring-2 ring-[#5b4bdb] ring-offset-1 rounded-lg',
                                             )}
                                             onClick={isSelecting ? (e: React.MouseEvent) => onTurnClick?.(idx, e) : undefined}
                                         >
@@ -592,7 +592,7 @@ export function ConversationArea({
                                                         type="checkbox"
                                                         checked={isSelected ?? false}
                                                         readOnly
-                                                        className="w-4 h-4 accent-[#0078d4] pointer-events-none"
+                                                        className="w-4 h-4 accent-[#5b4bdb] pointer-events-none"
                                                         aria-label={`Select turn ${idx}`}
                                                     />
                                                 </div>
@@ -695,7 +695,7 @@ export function ConversationArea({
             <button
                 data-testid="scroll-to-bottom-btn"
                 className={cn(
-                    'absolute bottom-4 right-4 z-10 flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-[#0078d4] text-white shadow-md hover:bg-[#106ebe] text-sm pointer-events-none opacity-0 transition-opacity',
+                    'absolute bottom-4 right-4 z-10 flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-[#5b4bdb] text-white shadow-md hover:bg-[#4a3bcc] text-sm pointer-events-none opacity-0 transition-opacity',
                     isScrolledUp && 'visible pointer-events-auto opacity-100',
                 )}
                 onClick={onScrollToBottom}
@@ -707,20 +707,20 @@ export function ConversationArea({
             {isSelecting && selectedCount > 0 && (
                 <div
                     data-testid="selection-action-bar"
-                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-[#0078d4] text-white shadow-lg text-sm"
+                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-[#5b4bdb] text-white shadow-lg text-sm"
                 >
                     <span className="font-medium">{selectedCount} turn{selectedCount !== 1 ? 's' : ''} selected</span>
                     <button
                         data-testid="copy-selected-html-btn"
                         onClick={onCopySelected}
-                        className="px-3 py-1 rounded-full bg-white text-[#0078d4] font-medium hover:bg-[#e8f3ff] transition-colors"
+                        className="px-3 py-1 rounded-full bg-white text-[#5b4bdb] font-medium hover:bg-[#f2f1fd] transition-colors"
                     >
                         Copy HTML
                     </button>
                     <button
                         data-testid="cancel-selection-btn"
                         onClick={onCancelSelection}
-                        className="px-2 py-1 rounded-full hover:bg-[#106ebe] transition-colors"
+                        className="px-2 py-1 rounded-full hover:bg-[#4a3bcc] transition-colors"
                     >
                         ✕
                     </button>

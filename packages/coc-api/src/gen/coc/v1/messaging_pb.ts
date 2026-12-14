@@ -1401,6 +1401,8 @@ export const MessagingService: GenService<{
    * WatchMessages streams live changes and notifications until the client
    * goes away. It starts with a reconcile event; after any reconcile event,
    * re-read what is on screen.
+   * Deprecated: subscribe through EventService.Watch instead; this RPC goes
+   * away once clients have moved.
    *
    * @generated from rpc coc.v1.MessagingService.WatchMessages
    */

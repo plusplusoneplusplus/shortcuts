@@ -1,0 +1,160 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "coc/v1/common.proto";
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// FileService reads and edits files in a Root: a repo checkout, a repo's or
+// project's notes, or a project's shared files folder. Every call names the
+// root and a root-relative path with `/` separators ("" is the root folder).
+// It replaces RepoService's file reads and the per-area file routes.
+service FileService {
+  // ListFiles lists one folder, folders first; with recursive, everything
+  // under it (notes and project files only).
+  rpc ListFiles(ListFilesRequest) returns (ListFilesResponse);
+  rpc GetFile(GetFileRequest) returns (GetFileResponse);
+  // CreateFile creates a file with content, or a folder (not in a repo root).
+  // Fails with ALREADY_EXISTS when the path is taken.
+  rpc CreateFile(CreateFileRequest) returns (CreateFileResponse);
+  // UpdateFile writes the paths in update_mask: "content" (with the request's
+  // content; ABORTED when base_revision is stale), "path" (rename or move to
+  // file.path), "pinned" (project files) and "order" (a notes folder's
+  // explicit child order).
+  rpc UpdateFile(UpdateFileRequest) returns (UpdateFileResponse);
+  // DeleteFile deletes a file or a folder with everything in it.
+  rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
+  // SearchFiles matches file names, or with content, lines of text.
+  rpc SearchFiles(SearchFilesRequest) returns (SearchFilesResponse);
+}
+
+enum RootKind {
+  ROOT_KIND_UNSPECIFIED = 0;
+  // A repo checkout; id is the repo id ListRepos returns.
+  ROOT_KIND_REPO = 1;
+  // Notes; id is a repo or project id, name a named notes root ("" = default).
+  ROOT_KIND_NOTES = 2;
+  // A project's shared files folder; id is the project id.
+  ROOT_KIND_PROJECT_FILES = 3;
+}
+
+message Root {
+  RootKind kind = 1;
+  string id = 2;
+  string name = 3;
+}
+
+message File {
+  // Root-relative, `/` separators.
+  string path = 1;
+  string name = 2;
+  bool is_dir = 3;
+  // Bytes; 0 for folders and where the root doesn't say.
+  int64 size = 4;
+  // Changes on every write; pass it back as base_revision. Empty where the
+  // root has none (repo files).
+  string revision = 5;
+  google.protobuf.Timestamp updated_at = 6;
+  // Project files: named in every project chat's context.
+  bool pinned = 7;
+  // Notes folders: the explicit order of their children's names, when set.
+  repeated string order = 8;
+  // A system folder of the default notes root (Plans and the like): it can't
+  // be renamed or deleted.
+  bool system = 9;
+}
+
+message ListFilesRequest {
+  Root root = 1;
+  string path = 2;
+  bool recursive = 3;
+}
+
+message ListFilesResponse {
+  repeated File files = 1;
+  // The folder has more entries than the server lists.
+  bool truncated = 2;
+  // Where the root lives on the server, for display (notes settings).
+  string root_path = 3;
+}
+
+message GetFileRequest {
+  Root root = 1;
+  string path = 2;
+}
+
+message GetFileResponse {
+  File file = 1;
+  // UTF-8 text, or base64 when binary is set.
+  string content = 2;
+  bool binary = 3;
+  string mime_type = 4;
+}
+
+message CreateFileRequest {
+  Root root = 1;
+  string path = 2;
+  bool is_dir = 3;
+  // Files: UTF-8 text, or base64 when binary is set.
+  string content = 4;
+  bool binary = 5;
+}
+
+message CreateFileResponse {
+  File file = 1;
+}
+
+message UpdateFileRequest {
+  Root root = 1;
+  // The file's current path.
+  string path = 2;
+  // New values for the masked fields: path, pinned, order.
+  File file = 3;
+  google.protobuf.FieldMask update_mask = 4;
+  // For "content": UTF-8 text, or base64 when binary is set.
+  string content = 5;
+  bool binary = 6;
+  // For "content": the revision the edit is based on; empty skips the check.
+  string base_revision = 7;
+}
+
+message UpdateFileResponse {
+  File file = 1;
+}
+
+message DeleteFileRequest {
+  Root root = 1;
+  string path = 2;
+}
+
+message DeleteFileResponse {}
+
+message SearchFilesRequest {
+  Root root = 1;
+  string query = 2;
+  // Match lines of text instead of file names (repo and notes roots).
+  bool content = 3;
+  // Repo content search: only under this folder, and the usual switches.
+  string path = 4;
+  bool case_sensitive = 5;
+  bool whole_word = 6;
+  bool regex = 7;
+  // Default 50 names or 200 lines, at most 500.
+  int32 limit = 8;
+}
+
+message FileSearchResult {
+  string path = 1;
+  // One-based line of a text match; 0 for a name match.
+  int32 line = 2;
+  // The matched line, or the file name for a name match.
+  string text = 3;
+  // Ranges in text (a name match in a repo: ranges in path).
+  repeated TextRange highlights = 4;
+}
+
+message SearchFilesResponse {
+  repeated FileSearchResult results = 1;
+  bool truncated = 2;
+}

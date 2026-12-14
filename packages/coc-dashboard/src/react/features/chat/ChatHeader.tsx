@@ -10,7 +10,7 @@ import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useContainerWidth, type ContainerWidthTier } from './hooks/useContainerWidth';
 import { useFloatingChats } from '../../contexts/FloatingChatsContext';
 import { ChatHeaderOverflowMenu, type OverflowMenuItem } from './ChatHeaderOverflowMenu';
-import { useChatHeaderExtraActions, withExtraActions } from './ChatHeaderExtraActions';
+import { useChatHeaderAccessory, useChatHeaderExtraActions, withExtraActions } from './ChatHeaderExtraActions';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { CronBadge } from './CronBadge';
 import { ProviderBadge, getTaskProviderBadgeProvider } from './ProviderBadge';
@@ -357,6 +357,7 @@ export function ChatHeader({
     const providerBadgeProvider = orchestrator ? undefined : getTaskProviderBadgeProvider(task);
 
     const extraActions = useChatHeaderExtraActions();
+    const accessory = useChatHeaderAccessory();
     const overflowItems = useMemo(() => withExtraActions(buildOverflowItems(tier, {
         task,
         loading,
@@ -408,7 +409,7 @@ export function ChatHeader({
             >
                 {onBack && variant !== 'floating' && (
                     <button
-                        className="inline-flex items-center justify-center px-2 text-sm text-[#0078d4] hover:text-[#005a9e] dark:text-[#3794ff] dark:hover:text-[#60aeff] mr-1 flex-shrink-0"
+                        className="inline-flex items-center justify-center px-2 text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8] mr-1 flex-shrink-0"
                         onClick={onBack}
                         data-testid="activity-chat-back-btn"
                     >
@@ -440,6 +441,7 @@ export function ChatHeader({
                     startingFreshSameContext={startingFreshSameContext}
                     extraRows={metadataExtraRows}
                 />
+                {accessory}
                 {task && !orchestrator && (
                     <ChatStatusPill
                         data-testid="badge"
@@ -503,7 +505,7 @@ export function ChatHeader({
                         onClick={onToggleExplorer}
                         className={cn(
                             ICON_BTN_CLASS,
-                            explorerOpen && 'text-[#0078d4] dark:text-[#3794ff] bg-[#e8e8e8] dark:bg-[#2d2d2d]',
+                            explorerOpen && 'text-[#5b4bdb] dark:text-[#8577f5] bg-[#e8e8e8] dark:bg-[#2d2d2d]',
                         )}
                     >
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

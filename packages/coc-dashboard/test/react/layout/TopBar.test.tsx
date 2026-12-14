@@ -199,8 +199,8 @@ describe('TopBar responsive behavior', () => {
         const desktopLink = document.querySelector('[data-tab="repos"]') as HTMLAnchorElement;
         expect(desktopLink.className).toContain('active');
         expect(desktopLink.className).toContain('border-b-2');
-        expect(desktopLink.className).toContain('border-[#0078d4]');
-        expect(desktopLink.className).not.toContain('bg-[#0078d4]');
+        expect(desktopLink.className).toContain('border-[#5b4bdb]');
+        expect(desktopLink.className).not.toContain('bg-[#5b4bdb]');
         expect(desktopLink.className).not.toContain('text-white');
     });
 
@@ -257,7 +257,7 @@ describe('TopBar — My Work icon button', () => {
         viewportCleanup = mockViewport(1024);
         render(<TopBar />);
         const btn = document.getElementById('my-work-toggle')!;
-        expect(btn.className).not.toContain('bg-[#0078d4]');
+        expect(btn.className).not.toContain('bg-[#5b4bdb]');
         expect(btn.className).not.toContain('text-white');
     });
 

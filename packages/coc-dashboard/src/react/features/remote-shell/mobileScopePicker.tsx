@@ -47,7 +47,7 @@ export function useMobileScopePicker(model: Model) {
                 onClick={e => { e.stopPropagation(); model.togglePin(ref); }}
                 className={
                     'flex-shrink-0 inline-flex items-center justify-center w-9 h-9 rounded '
-                    + (pinned ? 'text-[#0969da] dark:text-[#79c0ff]' : 'text-[#848484] dark:text-[#777] disabled:opacity-30')
+                    + (pinned ? 'text-[#5b4bdb] dark:text-[#79c0ff]' : 'text-[#848484] dark:text-[#777] disabled:opacity-30')
                 }
             >
                 <PinGlyph filled={pinned} />

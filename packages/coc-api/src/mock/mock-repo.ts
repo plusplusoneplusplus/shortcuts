@@ -1,12 +1,10 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import { RepoService } from '../gen/coc/v1/repo_pb';
 import {
     BranchSchema, ChangeStage, CommitSchema, FileChangeSchema, FileStatus, GitService, ResetMode,
     RunResponseSchema, type Branch, type Commit, type FileChange, type RunRequest,
 } from '../gen/coc/v1/git_pb';
-import { snippetAround } from '../search';
 
 /** One mock repo: its files, history and uncommitted changes. */
 export interface MockRepo {
@@ -20,6 +18,50 @@ export interface MockRepo {
     diffs: Record<string, string>;
     commits: { commit: Commit; files: FileChange[] }[];
     branches: Branch[];
+    /** Absolute folder on the "server"; absolute paths under it count as in the repo. */
+    rootPath?: string;
+    /** A stopped merge or rebase ('merge' | 'rebase'); empty when none. */
+    operation?: string;
+}
+
+/** A repo with one commit and a clean tree, for repos the fixtures give no contents. */
+export function blankMockRepo(name: string, rootPath = '', now: Date = new Date()): MockRepo {
+    const sha = Array.from(`${name}0123456789abcdef`.repeat(4)).map(c => '0123456789abcdef'[c.charCodeAt(0) % 16]).join('').slice(0, 40);
+    const at = timestampFromDate(new Date(now.getTime() - 60 * MINUTE));
+    return {
+        files: { 'README.md': `# ${name}\n` },
+        branch: 'main', upstream: 'origin/main', ahead: 0, behind: 0, changes: [], diffs: {},
+        commits: [{
+            commit: create(CommitSchema, { sha, shortSha: sha.slice(0, 7), subject: 'Initial commit', author: 'Mock Author', committedAt: at }),
+            files: [create(FileChangeSchema, { path: 'README.md', status: FileStatus.ADDED, stage: ChangeStage.UNSPECIFIED, additions: 1 })],
+        }],
+        branches: [create(BranchSchema, { name: 'main', current: true, lastCommitSubject: 'Initial commit', lastCommitAt: at })],
+        rootPath,
+    };
+}
+
+/**
+ * `p` as a repo-relative path with `/`, or undefined when it leaves the repo
+ * (`../x`, or an absolute path outside `rootPath`), as the real server checks.
+ */
+export function mockRepoPath(rootPath: string | undefined, p: string): string | undefined {
+    let rest = p.trim().replace(/\\/g, '/');
+    if (rest.startsWith('/') || /^[a-zA-Z]:\//.test(rest)) {
+        const root = (rootPath ?? '').replace(/\\/g, '/').replace(/\/+$/, '');
+        if (!root || !(rest === root || rest.startsWith(`${root}/`))) {return undefined;}
+        rest = rest.slice(root.length);
+    }
+    const out: string[] = [];
+    for (const part of rest.split('/')) {
+        if (part === '' || part === '.') {continue;}
+        if (part === '..') {
+            if (out.length === 0) {return undefined;}
+            out.pop();
+        } else {
+            out.push(part);
+        }
+    }
+    return out.length > 0 ? out.join('/') : undefined;
 }
 
 const MINUTE = 60_000;
@@ -71,7 +113,7 @@ export function defaultMockRepos(now: Date = new Date()): Record<string, MockRep
 }
 
 /** Fuzzy match: every query character in order; ranges cover the matched characters. */
-function fuzzy(path: string, query: string): { start: number; length: number }[] | undefined {
+export function fuzzy(path: string, query: string): { start: number; length: number }[] | undefined {
     const chars = Array.from(path.toLowerCase());
     const ranges: { start: number; length: number }[] = [];
     let at = 0;
@@ -87,58 +129,10 @@ function fuzzy(path: string, query: string): { start: number; length: number }[]
 
 function repoIn(repos: Record<string, MockRepo>) {
     return (id: string) => {
+        if (!id || !id.trim()) {throw new ConnectError('repo_id is required', Code.InvalidArgument);}
         const found = repos[id];
         if (!found) {throw new ConnectError(`repo ${id} not found`, Code.NotFound);}
         return found;
-    };
-}
-
-export function createMockRepoService(repos: Record<string, MockRepo>): ServiceImpl<typeof RepoService> {
-    const repo = repoIn(repos);
-    const clean = (p: string) => p.replace(/^\/+|\/+$/g, '');
-    return {
-        listFiles(req) {
-            const r = repo(req.repoId);
-            const dir = clean(req.path);
-            const prefix = dir ? `${dir}/` : '';
-            const entries = new Map<string, { isDir: boolean; size: number }>();
-            for (const [p, content] of Object.entries(r.files)) {
-                if (!p.startsWith(prefix)) {continue;}
-                const [head, ...rest] = p.slice(prefix.length).split('/');
-                entries.set(head, rest.length > 0 ? { isDir: true, size: 0 } : { isDir: false, size: content.length });
-            }
-            if (dir && entries.size === 0) {throw new ConnectError(`folder ${dir} not found`, Code.NotFound);}
-            return {
-                entries: [...entries].map(([name, e]) => ({ name, path: prefix + name, isDir: e.isDir, size: BigInt(e.size) }))
-                    .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name)),
-            };
-        },
-        readFile(req) {
-            const content = repo(req.repoId).files[clean(req.path)];
-            if (content === undefined) {throw new ConnectError(`file ${req.path} not found`, Code.NotFound);}
-            const binary = /\.(png|jpe?g|gif)$/i.test(req.path);
-            return { content, binary, mimeType: binary ? 'image/png' : 'text/plain' };
-        },
-        findFiles(req) {
-            const limit = Math.min(req.limit > 0 ? req.limit : 50, 200);
-            const files = Object.keys(repo(req.repoId).files).flatMap(path => {
-                const highlights = req.query ? fuzzy(path, req.query) : [];
-                return highlights ? [{ path, highlights }] : [];
-            }).sort((a, b) => a.highlights.length - b.highlights.length || a.path.length - b.path.length);
-            return { files: files.slice(0, limit), truncated: files.length > limit };
-        },
-        searchText(req) {
-            if (!req.query) {throw new ConnectError('query is required', Code.InvalidArgument);}
-            const limit = Math.min(req.limit > 0 ? req.limit : 200, 500);
-            const under = clean(req.path);
-            const matches = Object.entries(repo(req.repoId).files)
-                .filter(([p]) => !under || p.startsWith(`${under}/`))
-                .flatMap(([path, content]) => content.split('\n').flatMap((text, i) => {
-                    const hit = req.caseSensitive ? (text.includes(req.query) ? snippetAround(text, req.query, 10_000) : undefined) : snippetAround(text, req.query, 10_000);
-                    return hit ? [{ path, line: i + 1, text, highlights: hit.highlights }] : [];
-                }));
-            return { matches: matches.slice(0, limit), truncated: matches.length > limit };
-        },
     };
 }
 
@@ -241,7 +235,7 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
                 return { branch: 'main', changes: [...n.changes.keys()].map(path => create(FileChangeSchema, { path, status: FileStatus.MODIFIED, stage: ChangeStage.UNSTAGED })) };
             }
             const r = repo(req.repoId);
-            return { branch: r.branch, upstream: r.upstream, ahead: r.ahead, behind: r.behind, changes: r.changes };
+            return { branch: r.branch, upstream: r.upstream, ahead: r.ahead, behind: r.behind, changes: r.changes, operation: r.operation ?? '' };
         },
         diff(req) {
             if (req.notes) {
@@ -252,8 +246,11 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
                 return req.path ? { diff: files.find(f => f.path === req.path)?.diff ?? '' } : { files };
             }
             const r = repo(req.repoId);
-            const key = req.source.case === 'commitSha' ? `${req.source.value}:${req.path}`
-                : `${req.source.value === ChangeStage.STAGED ? 'staged' : 'unstaged'}:${req.path}`;
+            need(req.path, 'path');
+            const rel = mockRepoPath(r.rootPath, req.path);
+            if (!rel) {throw new ConnectError('Path is outside the workspace', Code.InvalidArgument);}
+            const key = req.source.case === 'commitSha' ? `${req.source.value}:${rel}`
+                : `${req.source.value === ChangeStage.STAGED ? 'staged' : 'unstaged'}:${rel}`;
             return { diff: r.diffs[key] ?? '' };
         },
         listCommits(req) {
@@ -275,7 +272,7 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             return { commit: found.commit, files: found.files };
         },
         readRevision(req) {
-            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use RepoService.ReadFile', Code.InvalidArgument);}
+            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use FileService.GetFile', Code.InvalidArgument);}
             const content = notes(req.repoId).commits.find(c => c.sha.startsWith(req.sha) && req.sha.length >= 4)?.files.get(req.path);
             if (content === undefined) {throw new ConnectError(`File not found at revision ${req.sha}`, Code.NotFound);}
             return { content };
@@ -290,6 +287,16 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
             }
             const r = repo(req.repoId);
             const op = req.op;
+            if (op.case === 'stage' || op.case === 'unstage' || op.case === 'discard' || op.case === 'deleteUntracked') {
+                // Same checks as the real server, before anything changes.
+                const list = op.value.paths;
+                if (list.some(p => !p.trim()) || ((op.case === 'discard' || op.case === 'deleteUntracked') && list.length === 0)) {
+                    throw new ConnectError('paths must be non-empty', Code.InvalidArgument);
+                }
+                const rel = list.map(p => mockRepoPath(r.rootPath, p));
+                if (rel.some(p => !p)) {throw new ConnectError('Path is outside the workspace', Code.InvalidArgument);}
+                op.value.paths = rel as string[];
+            }
             const paths = (p: { paths: string[] }) => new Set(p.paths);
             switch (op.case) {
                 case 'stage': {
@@ -372,9 +379,14 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
                 case 'fetch':
                 case 'stash':
                 case 'stashPop':
+                    return ok();
                 case 'continueOperation':
                 case 'abortOperation':
-                    return ok();
+                    if (r.operation !== 'merge' && r.operation !== 'rebase') {
+                        throw new ConnectError('No merge or rebase is in progress', Code.FailedPrecondition);
+                    }
+                    r.operation = '';
+                    return op.case === 'continueOperation' ? job() : ok();
                 case 'merge':
                     need(op.value, 'branch');
                     return ok();

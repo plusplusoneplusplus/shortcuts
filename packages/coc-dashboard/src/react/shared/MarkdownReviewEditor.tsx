@@ -878,7 +878,7 @@ export function MarkdownReviewEditor({
             {/* Mobile: floating Comments toggle button */}
             {isMobile && showCommentListPanel && (
                 <button
-                    className="fixed bottom-20 right-4 z-[9000] flex items-center gap-1.5 bg-[#0078d4] text-white text-sm font-medium px-3 py-2 rounded-full shadow-lg"
+                    className="fixed bottom-20 right-4 z-[9000] flex items-center gap-1.5 bg-[#5b4bdb] text-white text-sm font-medium px-3 py-2 rounded-full shadow-lg"
                     onClick={() => setMobileSidebarOpen(o => !o)}
                     aria-label={`Comments (${comments.length})`}
                     data-testid="mobile-comments-toggle"
@@ -929,14 +929,14 @@ export function MarkdownReviewEditor({
                     data-testid="mobile-selection-action-bar"
                 >
                     <button
-                        className="flex items-center gap-1 px-2 py-1 text-sm text-[#1e1e1e] dark:text-[#cccccc] rounded hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 whitespace-nowrap"
+                        className="flex items-center gap-1 px-2 py-1 text-sm text-[#1e1e1e] dark:text-[#cccccc] rounded hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 whitespace-nowrap"
                         onClick={handleAddCommentFromMenu}
                     >
                         💬 Comment
                     </button>
                     <div className="w-px h-4 bg-[#e0e0e0] dark:bg-[#3c3c3c]" />
                     <button
-                        className="flex items-center gap-1 px-2 py-1 text-sm text-[#1e1e1e] dark:text-[#cccccc] rounded hover:bg-[#0078d4]/10 dark:hover:bg-[#3794ff]/10 whitespace-nowrap"
+                        className="flex items-center gap-1 px-2 py-1 text-sm text-[#1e1e1e] dark:text-[#cccccc] rounded hover:bg-[#5b4bdb]/10 dark:hover:bg-[#8577f5]/10 whitespace-nowrap"
                         onClick={() => { dismissMobileActionBar(); handleAskAIFromSelection(DASHBOARD_AI_COMMANDS[0]?.id ?? ''); }}
                     >
                         🤖 Ask AI

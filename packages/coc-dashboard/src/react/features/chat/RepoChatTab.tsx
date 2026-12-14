@@ -1389,7 +1389,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                             data-pane-focus={focusedPane === 'detail' ? 'true' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col overflow-hidden outline-none',
-                                focusedPane === 'detail' && 'ring-1 ring-[#0078d4]/30',
+                                focusedPane === 'detail' && 'ring-1 ring-[#5b4bdb]/30',
                             )}
                             data-testid="activity-detail-panel"
                             data-pane="detail"
@@ -1433,7 +1433,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                             data-pane-focus={focusedPane === 'list' ? 'true' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col overflow-hidden outline-none',
-                                focusedPane === 'list' && 'ring-1 ring-[#0078d4]/30',
+                                focusedPane === 'list' && 'ring-1 ring-[#5b4bdb]/30',
                             )}
                             data-testid="activity-mobile-list"
                         >
@@ -1521,7 +1521,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                     data-pane-focus={focusedPane === 'list' ? 'true' : undefined}
                     className={cn(
                         'flex-shrink-0 border-r border-[#e0e0e0] dark:border-[#3c3c3c] flex flex-col overflow-hidden outline-none',
-                        focusedPane === 'list' && 'ring-1 ring-inset ring-[#0078d4]/30',
+                        focusedPane === 'list' && 'ring-1 ring-inset ring-[#5b4bdb]/30',
                     )}
                     style={{ width: leftPanelWidth }}
                     data-testid="activity-list-panel"
@@ -1536,7 +1536,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 {/* Resize handle + collapse affordance */}
                 <div className="relative flex items-stretch flex-shrink-0 group">
                     <div
-                        className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#007acc]/30 active:bg-[#007acc]/50 transition-colors h-full"
+                        className="flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors h-full"
                         onMouseDown={handleMouseDown}
                         onTouchStart={handleTouchStart}
                         data-testid="activity-resize-handle"
@@ -1568,7 +1568,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
                 data-pane-focus={focusedPane === 'detail' ? 'true' : undefined}
                 className={cn(
                     'flex-1 min-w-0 overflow-hidden flex flex-col outline-none',
-                    focusedPane === 'detail' && 'ring-1 ring-inset ring-[#0078d4]/30',
+                    focusedPane === 'detail' && 'ring-1 ring-inset ring-[#5b4bdb]/30',
                 )}
                 data-testid="activity-detail-panel"
                 data-pane="detail"

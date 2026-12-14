@@ -31,7 +31,7 @@
 }
 
 .note-editor .ProseMirror img.ProseMirror-selectednode {
-    outline: 2px solid #0078d4;
+    outline: 2px solid #5b4bdb;
     outline-offset: 2px;
 }
 
@@ -353,7 +353,7 @@
 }
 
 .textLayer ::selection {
-    background: rgba(0, 120, 212, 0.35);
+    background: rgba(91, 75, 219, 0.35);
 }
 
 .pdfjs-render-status {
@@ -392,20 +392,20 @@
     gap: 4px;
     padding: 2px 9px;
     font-size: 11px;
-    border: 1px solid rgba(55, 148, 255, 0.4);
+    border: 1px solid rgba(133, 119, 245, 0.4);
     border-radius: 9px;
     background: rgba(255, 255, 255, 0.92);
-    color: #3794ff;
+    color: #8577f5;
     cursor: pointer;
 }
 
 .pdf-region-ask-toggle:hover {
-    background: rgba(55, 148, 255, 0.14);
+    background: rgba(133, 119, 245, 0.14);
 }
 
 .pdf-region-ask-toggle.is-armed {
-    background: rgba(55, 148, 255, 0.2);
-    border-color: rgba(55, 148, 255, 0.75);
+    background: rgba(133, 119, 245, 0.2);
+    border-color: rgba(133, 119, 245, 0.75);
 }
 
 /* Full-window reader zoom controls (top-left, opposite the "Ask a figure" pill
@@ -437,7 +437,7 @@
 }
 
 .pdf-popup-zoom-controls button:hover:not(:disabled) {
-    background: rgba(55, 148, 255, 0.14);
+    background: rgba(133, 119, 245, 0.14);
 }
 
 .pdf-popup-zoom-controls button:disabled {
@@ -476,12 +476,12 @@
     inset: 0;
     z-index: 4;
     cursor: crosshair;
-    background: rgba(55, 148, 255, 0.04);
+    background: rgba(133, 119, 245, 0.04);
 }
 
 .pdf-region-ask-marquee {
-    border: 1.5px dashed rgba(55, 148, 255, 0.9);
-    background: rgba(55, 148, 255, 0.12);
+    border: 1.5px dashed rgba(133, 119, 245, 0.9);
+    background: rgba(133, 119, 245, 0.12);
     border-radius: 3px;
 }
 
@@ -527,8 +527,8 @@
     height: 15px;
     line-height: 1;
     border-radius: 7px;
-    border: 1px solid rgba(55, 148, 255, 0.35);
-    background: rgba(55, 148, 255, 0.12);
+    border: 1px solid rgba(133, 119, 245, 0.35);
+    background: rgba(133, 119, 245, 0.12);
     font-size: 9px;
     cursor: pointer;
     user-select: none;
@@ -540,15 +540,15 @@
    ProseMirror decoration only: it never enters the editable document or saved
    Markdown. Keep it aligned with chat's Quick Ask anchor treatment. */
 .note-quick-ask-anchor {
-    border-bottom: 2px dotted rgba(55, 148, 255, 0.55);
+    border-bottom: 2px dotted rgba(133, 119, 245, 0.55);
 }
 
 .qa-sidenote-ref:hover {
     transform: translateY(-1px);
-    background: rgba(55, 148, 255, 0.2);
+    background: rgba(133, 119, 245, 0.2);
 }
 
 .dark .qa-sidenote-ref {
-    border-color: rgba(55, 148, 255, 0.45);
-    background: rgba(55, 148, 255, 0.18);
+    border-color: rgba(133, 119, 245, 0.45);
+    background: rgba(133, 119, 245, 0.18);
 }

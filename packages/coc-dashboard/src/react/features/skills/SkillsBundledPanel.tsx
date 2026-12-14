@@ -109,25 +109,25 @@ export function SkillsBundledPanel() {
             {/* Source toggle */}
             <div className="flex items-center gap-2">
                 <button
-                    className={`text-xs px-3 py-1.5 rounded ${installSource === 'bundled' ? 'bg-[#0078d4] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
+                    className={`text-xs px-3 py-1.5 rounded ${installSource === 'bundled' ? 'bg-[#5b4bdb] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
                     onClick={() => setInstallSource('bundled')}
                 >
                     Built-in Skills
                 </button>
                 <button
-                    className={`text-xs px-3 py-1.5 rounded ${installSource === 'github' ? 'bg-[#0078d4] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
+                    className={`text-xs px-3 py-1.5 rounded ${installSource === 'github' ? 'bg-[#5b4bdb] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
                     onClick={() => { setInstallSource('github'); setScanResult(null); setSourceInput(''); }}
                 >
                     GitHub URL
                 </button>
                 <button
-                    className={`text-xs px-3 py-1.5 rounded ${installSource === 'clawhub' ? 'bg-[#0078d4] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
+                    className={`text-xs px-3 py-1.5 rounded ${installSource === 'clawhub' ? 'bg-[#5b4bdb] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
                     onClick={() => { setInstallSource('clawhub'); setScanResult(null); setSourceInput(''); }}
                 >
                     ClawHub
                 </button>
                 <button
-                    className={`text-xs px-3 py-1.5 rounded ${installSource === 'local' ? 'bg-[#0078d4] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
+                    className={`text-xs px-3 py-1.5 rounded ${installSource === 'local' ? 'bg-[#5b4bdb] text-white' : 'bg-[#f3f3f3] dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc]'}`}
                     onClick={() => { setInstallSource('local'); setScanResult(null); setSourceInput(''); }}
                 >
                     Local Path
@@ -139,7 +139,7 @@ export function SkillsBundledPanel() {
                     <div className="flex items-center justify-between mb-2">
                         <div className="text-xs text-[#848484]">{bundledSkills.length} skill(s) available</div>
                         <button
-                            className="text-xs px-2 py-1 bg-[#0078d4] text-white rounded disabled:opacity-50"
+                            className="text-xs px-2 py-1 bg-[#5b4bdb] text-white rounded disabled:opacity-50"
                             disabled={installing}
                             onClick={handleInstallAllBundled}
                             data-testid="skills-install-all-btn"
@@ -154,7 +154,7 @@ export function SkillsBundledPanel() {
                                     type="checkbox"
                                     checked={selectedBundled.has(skill.name)}
                                     onChange={() => toggleBundled(skill.name)}
-                                    className="accent-[#0078d4]"
+                                    className="accent-[#5b4bdb]"
                                 />
                                 <div className="flex-1 min-w-0">
                                     <div className="flex items-center gap-2">
@@ -174,7 +174,7 @@ export function SkillsBundledPanel() {
                     </ul>
                     {selectedBundled.size > 0 && (
                         <button
-                            className="mt-2 text-xs px-3 py-1.5 bg-[#0078d4] text-white rounded disabled:opacity-50"
+                            className="mt-2 text-xs px-3 py-1.5 bg-[#5b4bdb] text-white rounded disabled:opacity-50"
                             disabled={installing}
                             onClick={handleInstallBundled}
                         >
@@ -195,7 +195,7 @@ export function SkillsBundledPanel() {
                             className="flex-1 text-sm px-2 py-1.5 border border-[#e0e0e0] dark:border-[#3c3c3c] rounded bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc]"
                         />
                         <button
-                            className="text-xs px-3 py-1.5 bg-[#0078d4] text-white rounded disabled:opacity-50"
+                            className="text-xs px-3 py-1.5 bg-[#5b4bdb] text-white rounded disabled:opacity-50"
                             disabled={scanning || !sourceInput.trim()}
                             onClick={handleScanUrl}
                         >
@@ -216,7 +216,7 @@ export function SkillsBundledPanel() {
                                 ))}
                             </ul>
                             <button
-                                className="mt-2 text-xs px-3 py-1.5 bg-[#0078d4] text-white rounded disabled:opacity-50"
+                                className="mt-2 text-xs px-3 py-1.5 bg-[#5b4bdb] text-white rounded disabled:opacity-50"
                                 disabled={installing}
                                 onClick={handleInstallFromUrl}
                             >

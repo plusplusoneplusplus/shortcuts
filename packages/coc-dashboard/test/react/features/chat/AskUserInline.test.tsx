@@ -4,6 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import { AskUserInline } from '../../../../src/react/features/chat/AskUserInline';
 import type { AskUserBatch, AskUserQuestion } from '../../../../src/react/features/chat/hooks/useChatSSE';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
@@ -129,6 +130,21 @@ describe('AskUserInline', () => {
                 },
             );
         });
+    });
+
+    it('closes the card when nothing waits for the batch any more (404)', async () => {
+        mocks.processes.askUserResponse.mockRejectedValueOnce(new CocApiError({
+            message: 'Question batch not found or already answered',
+            status: 404,
+            statusText: 'Not Found',
+            url: '/api/processes/proc-1/ask-user-response',
+        }));
+        const onAnswered = vi.fn();
+        render(<AskUserInline batch={makeBatch()} processId="proc-1" onAnswered={onAnswered} />);
+
+        fireEvent.click(screen.getByTestId('ask-user-skip-all-btn'));
+
+        await waitFor(() => expect(onAnswered).toHaveBeenCalledTimes(1));
     });
 
     it('supports skipping an individual question', async () => {

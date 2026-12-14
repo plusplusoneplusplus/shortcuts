@@ -69,6 +69,7 @@ export type CreatePullRequestErrorCode =
     | 'invalid-input'
     | 'unknown-remote'
     | 'not-logged-in'
+    | 'not-authorized'
     | 'detached-head'
     | 'on-base-branch'
     | 'no-commits'
@@ -135,6 +136,28 @@ export function detectPullRequestProvider(remoteUrl: string): PullRequestProvide
 // ---------------------------------------------------------------------------
 // Helpers (pure, exported for tests)
 // ---------------------------------------------------------------------------
+
+/** Git or provider output that means the remote refused the credentials CoC sent. */
+const AUTH_REFUSED = /permission to \S+ denied|authentication failed|bad credentials|resource not accessible by|could not read username|requires authentication|returned error: 40[13]\b|\b40[13] (?:forbidden|unauthorized)\b|TF40102[79]/i;
+
+/** True when `err` (a Git failure or a provider API error) is the remote refusing CoC's credentials. */
+export function isAuthRefusal(err: unknown): boolean {
+    const status = (err as { status?: unknown } | null)?.status;
+    return status === 401 || status === 403 || AUTH_REFUSED.test(errorText(err));
+}
+
+/**
+ * The `not-authorized` message: what the remote said, which account CoC used,
+ * the permissions it needs, and that the agent must report it, not route around it.
+ */
+export function notAuthorizedMessage(provider: PullRequestProvider, detail: string): string {
+    const needs = provider === 'ado'
+        ? 'The Azure DevOps account CoC uses for this remote needs Code (Read & write) access to the repository.'
+        : 'The GitHub account connected in CoC (Settings > Accounts) needs write access to the repository; '
+            + 'a fine-grained token needs Contents and Pull requests set to Read and write.';
+    return `The remote refused CoC's credentials: ${detail.trim()}\n${needs} `
+        + 'Tell the user what to fix. Do not hand the pull request to another chat or open it another way.';
+}
 
 /** `pr/<short-sha>-<slug>` from the first commit's subject. */
 export function branchBaseName(shortSha: string, subject: string): string {
@@ -322,7 +345,7 @@ class PullRequestRun {
                 );
             }
 
-            await this.git(() => this.gitOps.pushBranch(worktree, branch));
+            await this.push(target, worktree, branch);
             keepBranch = true;
             return await this.openPullRequest(target, branch);
         } finally {
@@ -350,7 +373,7 @@ class PullRequestRun {
         const localSha = await this.git(() => this.gitOps.headSha(repoRoot));
         const remoteSha = await this.git(() => this.gitOps.remoteBranchSha(repoRoot, branch));
         if (remoteSha !== localSha) {
-            await this.git(() => this.gitOps.pushBranch(repoRoot, branch));
+            await this.push(target, repoRoot, branch);
         }
         return this.openPullRequest(target, branch);
     }
@@ -359,13 +382,13 @@ class PullRequestRun {
         const { api, provider, base, title } = target;
         const draft = this.input.draft === true;
 
-        const open = await this.providerCall('find the open pull request', () => api.listPullRequests('', {
+        const open = await this.providerCall(target, 'find the open pull request', () => api.listPullRequests('', {
             status: 'open', scope: 'all', sourceBranch: branch, targetBranch: base, top: 1,
         }));
         let pr = open[0];
         const existing = !!pr;
         if (!pr) {
-            pr = await this.providerCall('create the pull request', () => api.createPullRequest('', {
+            pr = await this.providerCall(target, 'create the pull request', () => api.createPullRequest('', {
                 title, description: this.input.body ?? '', sourceBranch: branch, targetBranch: base, isDraft: draft,
             }));
         }
@@ -375,11 +398,23 @@ class PullRequestRun {
         return { url: pr.url, id, provider, branch, base, existing, autoMerge };
     }
 
-    private async providerCall<T>(what: string, call: () => Promise<T>): Promise<T> {
+    private async push(target: PullRequestTarget, root: string, branch: string): Promise<void> {
+        try {
+            await this.gitOps.pushBranch(root, branch);
+        } catch (err) {
+            const text = errorText(err);
+            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text));
+            throw new CreatePullRequestError('command-failed', text);
+        }
+    }
+
+    private async providerCall<T>(target: PullRequestTarget, what: string, call: () => Promise<T>): Promise<T> {
         try {
             return await call();
         } catch (err) {
-            throw new CreatePullRequestError('command-failed', `Could not ${what}: ${errorText(err)}`);
+            const text = `Could not ${what}: ${errorText(err)}`;
+            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text));
+            throw new CreatePullRequestError('command-failed', text);
         }
     }
 

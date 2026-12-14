@@ -93,7 +93,7 @@ export function QuickAskInput({ rect, onSubmit, onCancel }: QuickAskInputProps) 
                 // Keep focus in the field; don't collapse anything before submit.
                 onMouseDown={e => e.preventDefault()}
                 onClick={submit}
-                className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full text-[#3794ff] hover:bg-[#2d2d2e] transition-colors"
+                className="shrink-0 inline-flex items-center justify-center w-6 h-6 rounded-full text-[#8577f5] hover:bg-[#2d2d2e] transition-colors"
                 title="Ask (Enter)"
                 aria-label="Ask"
             >

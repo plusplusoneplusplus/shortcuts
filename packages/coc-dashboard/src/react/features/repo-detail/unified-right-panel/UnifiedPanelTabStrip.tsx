@@ -20,8 +20,9 @@
  *    readable to anyone who cannot separate the accents.
  *  - **Overflow scrolls, chrome does not.** Tabs are `flex-shrink-0` inside a
  *    scrolling row so labels truncate at a sane width instead of collapsing to
- *    nothing, and the trailing "+" sits outside that row so it stays reachable
- *    no matter how many tabs are open.
+ *    nothing. The row sizes to its tabs, so the "+" sits right after the last
+ *    tab like a browser's new-tab button; it is outside the scrolling row, so
+ *    once the row fills the strip and scrolls, the "+" stays reachable.
  *  - **Browser tabs share one width.** Like a browser's own strip, page tabs
  *    are sized by the strip, not by their titles: each starts at 160px and they
  *    shrink together to 96px before the row scrolls, so long titles ellipsize.
@@ -567,7 +568,8 @@ export function UnifiedPanelTabStrip({
                     {stripTabs.length > 0 && <span aria-hidden="true" className="unified-panel-host-divider ml-1 h-4 w-px bg-[#d0d0d0] dark:bg-[#454545]" />}
                 </div>
             )}
-            <div className="group/strip relative flex min-w-0 flex-1">
+            {/* Sized to its tabs (shrinking to scroll) so the "+" follows the last tab. */}
+            <div className="group/strip relative flex min-w-0 flex-[0_1_auto]" data-testid="unified-panel-tab-row">
             <div
                 ref={listRef}
                 role="tablist"
@@ -707,7 +709,7 @@ export function UnifiedPanelTabStrip({
                                 'unified-panel-tab group relative flex h-[35px] cursor-pointer select-none',
                                 tab.kind === 'browser' ? BROWSER_TAB_SIZE : DEFAULT_TAB_SIZE,
                                 'items-center gap-1.5 whitespace-nowrap px-2.5 text-xs',
-                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] dark:focus-visible:ring-[#3794ff]',
+                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
                                 draggedId === tab.id && 'opacity-50',
                             )}
                         >
@@ -716,7 +718,7 @@ export function UnifiedPanelTabStrip({
                                     aria-hidden="true"
                                     data-testid="unified-panel-tab-drop-indicator"
                                     data-position={dropIndicator.position}
-                                    className={cn('pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#0078d4] dark:bg-[#3794ff]',
+                                    className={cn('pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#5b4bdb] dark:bg-[#8577f5]',
                                         dropIndicator.position === 'before' ? 'left-0' : 'right-0')}
                                 />
                             )}
@@ -820,7 +822,6 @@ export function UnifiedPanelTabStrip({
             )}
             </div>
 
-            {leadingControls}
             {onOpenMenu && (
                 <button
                     type="button"
@@ -832,13 +833,15 @@ export function UnifiedPanelTabStrip({
                         'unified-panel-open-menu flex w-8 flex-shrink-0 items-center justify-center',
                         'cursor-pointer border-y-0 border-r-0 bg-transparent text-sm leading-none text-[#616161]',
                         'hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset',
-                        'focus-visible:ring-[#0078d4] dark:text-[#9d9d9d] dark:hover:text-white dark:focus-visible:ring-[#3794ff]',
+                        'focus-visible:ring-[#5b4bdb] dark:text-[#9d9d9d] dark:hover:text-white dark:focus-visible:ring-[#8577f5]',
                     )}
                 >
                     +
                 </button>
             )}
 
+            <span aria-hidden="true" className="min-w-0 flex-1" data-testid="unified-panel-strip-spacer" />
+            {leadingControls}
             {trailing}
             <span role="status" aria-live="polite" className="sr-only">{liveMessage}</span>
             {pathTip && (() => {

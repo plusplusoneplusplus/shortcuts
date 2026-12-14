@@ -749,10 +749,15 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         else if (opts.imageTempDir) cleanupTempDir(opts.imageTempDir);
         if (opts.pasteCleanup) { opts.pasteCleanup(); }
         opts.dispose?.();
-        // Cancel any pending ask-user questions before cleanup
+        // A turn that ended on its own can leave a question open: a Codex
+        // code-mode `exec` returns before the user answers and the model ends
+        // the turn. Keep such questions (detached) so the answer starts a
+        // resume turn. Stop cancels them.
+        const keepQuestions = !opts.controller.signal.aborted
+            && this.getAskUserHandles(processId)?.hasPending?.() === true;
         this.cancelAskUserHandles(processId);
         try {
-            await this.clearPendingAskUser(processId);
+            await this.settlePendingAskUserAtTurnEnd(processId, keepQuestions);
         } catch (err) {
             getLogger().debug(
                 LogCategory.AI,

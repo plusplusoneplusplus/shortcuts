@@ -84,7 +84,7 @@ export function getToolKindInfo(toolName: string): ToolKindInfo {
  * Light + dark variants paired with reference design tokens.
  */
 export const KIND_PILL_CLASSES: Record<ToolKindClass, string> = {
-    read:  'bg-[#ddf4ff] text-[#0969da] dark:bg-[#0969da]/20 dark:text-[#79c0ff]',
+    read:  'bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#5b4bdb]/20 dark:text-[#79c0ff]',
     grep:  'bg-[#dafbe1] text-[#15703a] dark:bg-[#15703a]/30 dark:text-[#85e89d]',
     glob:  'bg-[#dafbe1] text-[#15703a] dark:bg-[#15703a]/30 dark:text-[#85e89d]',
     edit:  'bg-[#fff1d6] text-[#9a6700] dark:bg-[#9a6700]/25 dark:text-[#d4a72c]',

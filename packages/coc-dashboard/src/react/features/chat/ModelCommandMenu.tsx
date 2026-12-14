@@ -166,7 +166,7 @@ export function ModelCommandMenu({
                         )}
                         onMouseDown={e => { e.preventDefault(); onSelect(model.id); }}
                     >
-                        <ModelIcon className={isCurrent ? 'text-[#0078d4] dark:text-[#3794ff]' : 'text-[#848484] dark:text-[#999]'} />
+                        <ModelIcon className={isCurrent ? 'text-[#5b4bdb] dark:text-[#8577f5]' : 'text-[#848484] dark:text-[#999]'} />
                         <span className="font-medium leading-tight truncate">{model.name || model.id}</span>
                         {model.name && model.name !== model.id && (
                             <span className="text-[10px] font-mono text-[#848484] dark:text-[#999] truncate min-w-0">
@@ -174,7 +174,7 @@ export function ModelCommandMenu({
                             </span>
                         )}
                         {isCurrent && (
-                            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#0078d4] dark:text-[#3794ff]">
+                            <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 ml-auto text-[#5b4bdb] dark:text-[#8577f5]">
                                 <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                             </svg>
                         )}

@@ -67,8 +67,8 @@ const CHIP_KIND_CLASSES: Record<ChipKind, string> = {
         'dark:border-[#5a4a2a] dark:bg-[#3a2f1a] dark:text-[#fbbf24]',
     ),
     skill: cn(
-        'border-[#b3d7ff] bg-[#dceeff] text-[#005a9e]',
-        'dark:border-[#2a4a66] dark:bg-[#0d2a42] dark:text-[#7bbef3]',
+        'border-[#cdc7f8] bg-[#e5e2fb] text-[#4a3bcc]',
+        'dark:border-[#2a4a66] dark:bg-[#0d2a42] dark:text-[#8577f5]',
     ),
 };
 

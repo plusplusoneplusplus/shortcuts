@@ -173,7 +173,7 @@ describe('NotificationBell — entries', () => {
 
         const entryEls = screen.getAllByTestId('notification-entry');
         const unread = entryEls.find(el => el.getAttribute('data-read') === 'false');
-        expect(unread?.className).toContain('bg-[#e8f0fe]');
+        expect(unread?.className).toContain('bg-[#e5e2fb]');
     });
 
     it('read entries do not have highlight class', () => {
@@ -183,7 +183,7 @@ describe('NotificationBell — entries', () => {
 
         const entryEls = screen.getAllByTestId('notification-entry');
         const readEntry = entryEls.find(el => el.getAttribute('data-read') === 'true');
-        expect(readEntry?.className).not.toContain('bg-[#e8f0fe]');
+        expect(readEntry?.className).not.toContain('bg-[#e5e2fb]');
     });
 });
 

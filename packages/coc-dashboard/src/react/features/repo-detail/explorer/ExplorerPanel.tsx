@@ -1836,7 +1836,7 @@ export function ExplorerPanel({
             {!navigatorMode && (<>
             {/* Resize handle — desktop only */}
             <div
-                className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#007acc]/30 active:bg-[#007acc]/50 transition-colors flex-shrink-0"
+                className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors flex-shrink-0"
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
                 data-testid="explorer-resize-handle"
@@ -1861,7 +1861,7 @@ export function ExplorerPanel({
                                 data-testid="explorer-mobile-back-bar"
                             >
                                 <button
-                                    className="text-xs text-[#0078d4] dark:text-[#3794ff] hover:underline flex items-center gap-1"
+                                    className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex items-center gap-1"
                                     onClick={() => setMobileTreeVisible(true)}
                                     data-testid="explorer-mobile-back-btn"
                                 >
@@ -1985,7 +1985,7 @@ export function ExplorerPanel({
                                     data-testid="explorer-mobile-back-bar"
                                 >
                                     <button
-                                        className="text-xs text-[#0078d4] dark:text-[#3794ff] hover:underline flex items-center gap-1"
+                                        className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline flex items-center gap-1"
                                         onClick={() => setPreviewFile(null)}
                                         data-testid="explorer-mobile-back-btn"
                                     >

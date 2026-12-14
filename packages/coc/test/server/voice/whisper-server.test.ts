@@ -17,7 +17,7 @@ class FakeChild extends EventEmitter {
     kill = vi.fn(() => { this.exitCode = 0; this.emit('exit', 0); return true; });
 }
 
-function makePool(opts: { failStart?: boolean; idleMs?: number } = {}) {
+function makePool(opts: { failStart?: boolean; idleMs?: number; text?: string } = {}) {
     const children: FakeChild[] = [];
     const spawnImpl = vi.fn((_bin: string, _args: string[]) => {
         const child = new FakeChild();
@@ -27,7 +27,7 @@ function makePool(opts: { failStart?: boolean; idleMs?: number } = {}) {
     });
     const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
         if (opts.failStart) throw new Error('ECONNREFUSED');
-        if (init?.method === 'POST') return new Response(JSON.stringify({ text: ' hello\n world ' }), { status: 200 });
+        if (init?.method === 'POST') return new Response(JSON.stringify({ text: opts.text ?? ' hello\n world ' }), { status: 200 });
         return new Response('ok', { status: 200 });
     });
     let port = 40000;
@@ -65,6 +65,12 @@ describe('WhisperServerPool', () => {
         expect(args).toEqual(expect.arrayContaining(['-m', 'ggml-base.en.bin', '-l', 'en', '--host', '127.0.0.1', '--port', '40001']));
         const posts = fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST');
         expect(posts.map(([u]) => u)).toEqual(['http://127.0.0.1:40001/inference', 'http://127.0.0.1:40001/inference']);
+        pool.stop();
+    });
+
+    it('drops a sound caption segment from the server text', async () => {
+        const { pool } = makePool({ text: ' Run the tests in the sandbox.\n (upbeat music)\n' });
+        expect(await pool.transcribe(key, wav)).toBe('Run the tests in the sandbox.');
         pool.stop();
     });
 

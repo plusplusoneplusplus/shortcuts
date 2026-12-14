@@ -93,7 +93,7 @@ describe('isThreadResolved', () => {
         expect(threadStage(item('working'))).toBe('working');
         expect(threadStage(item('queued'))).toBe('working');
         expect(threadStage(item('needs-you'))).toBe('waiting');
-        expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('waiting');
+        expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('failed');
         expect(threadStage(item('done', '2026-12-12T03:00:00Z'))).toBe('idle');
         expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{}] })).toBe('review');
         // Merged or closed PRs leave nothing to review: the thread is Idle.
@@ -106,7 +106,7 @@ describe('isThreadResolved', () => {
         expect(itemStage({ state: 'done' })).toBe('idle');
         expect(itemStage({ state: 'done', pullRequests: [{}] })).toBe('review');
         expect(itemStage({ state: 'done', resolved: true })).toBe('resolved');
-        expect(itemStage({ state: 'failed' })).toBe('waiting');
+        expect(itemStage({ state: 'failed' })).toBe('failed');
     });
 
     it('drops only chats someone marked resolved from Recents', () => {
@@ -206,10 +206,11 @@ describe('panelThreads with an orchestrator', () => {
                 { processId: 'p4', status: 'failed' },
             ],
         };
+        const localSandbox = expect.objectContaining({ kind: 'local-sandbox' });
         expect(sandboxChildThreads(link)).toEqual([
-            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00Z' },
-            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'done', activityAt: '2026-12-10T11:00:00Z' },
-            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00Z' },
+            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00Z', location: localSandbox },
+            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'done', activityAt: '2026-12-10T11:00:00Z', location: localSandbox },
+            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00Z', location: localSandbox },
         ]);
         const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
         expect(items.map(i => i.id)).toEqual(['sandbox:rc1', 'sandbox:rc1:p2', 'sandbox:rc1:p3', 'sandbox:rc1:p4']);
@@ -281,7 +282,8 @@ describe('groupThreads', () => {
 
     it('groups by stage in a fixed order and drops empty groups', () => {
         expect(groupThreads(items, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
-            ['Waiting on you', ['c2', 'c3']],
+            ['Failed', ['c2']],
+            ['Waiting on you', ['c3']],
             ['Working', ['t1']],
             ['Idle', ['c1']],
         ]);

@@ -127,7 +127,7 @@ export function HistoryGroupHeader({
                 'text-[12.5px] h-[26px]',
                 'border-b border-[#e0e0e0]/60 dark:border-[#3c3c3c]/60',
                 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2a2b]',
-                isSelected && 'bg-[#0078d4]/10 dark:bg-[#3794ff]/10 outline outline-1 outline-[#0078d4]/40 dark:outline-[#3794ff]/40',
+                isSelected && 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 outline outline-1 outline-[#5b4bdb]/40 dark:outline-[#8577f5]/40',
             )}
             onClick={onClick ?? onToggle}
             onContextMenu={onContextMenu}
@@ -167,7 +167,7 @@ export function HistoryGroupHeader({
                 </button>
                 {isUnseen && (
                     <span
-                        className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#0078d4] dark:bg-[#3794ff]"
+                        className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]"
                         data-testid="group-unseen-dot"
                     />
                 )}
