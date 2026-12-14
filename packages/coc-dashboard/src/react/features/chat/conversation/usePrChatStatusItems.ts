@@ -363,7 +363,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         return () => { cancelled = true; };
     }, [workspaceId, rawWorkspaceId, isGroup]);
     const scopes = useMemo(() => {
-        if (isGroup) return groupScopes?.owner === workspaceId ? groupScopes.scopes : [];
+        if (isGroup) return groupScopes && groupScopes.owner === workspaceId ? groupScopes.scopes : [];
         return rawWorkspaceId && remoteUrl !== undefined
             ? [{ workspaceId: rawWorkspaceId, remoteUrl, originId: resolveCanonicalOriginId({ workspaceId: rawWorkspaceId, remoteUrl }) }]
             : [];
