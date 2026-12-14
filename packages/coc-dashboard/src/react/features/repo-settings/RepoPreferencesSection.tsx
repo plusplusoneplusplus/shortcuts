@@ -206,7 +206,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                     </p>
                 </div>
                 <button
-                    className="text-xs text-[#0078d4] hover:underline text-left ml-28 pl-2"
+                    className="text-xs text-[#5b4bdb] hover:underline text-left ml-28 pl-2"
                     onClick={() => setShowPerModeDefaults(prev => !prev)}
                     data-testid="toggle-per-mode-defaults"
                 >
@@ -376,7 +376,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
                                     linkableRepos.length > 0 && (
                                         <button
                                             type="button"
-                                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border border-[#e0e0e0] dark:border-[#555] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:border-[#0078d4] transition-colors"
+                                            className="inline-flex items-center gap-1 px-2 py-1 text-xs rounded-full border border-[#e0e0e0] dark:border-[#555] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] hover:border-[#5b4bdb] transition-colors"
                                             onClick={() => setShowAddRepo(true)}
                                             data-testid="add-linked-repo"
                                         >
@@ -510,7 +510,7 @@ function LinkedRepoDropdown({ repos, onSelect, onCancel }: {
 }) {
     return (
         <select
-            className="px-2 py-1 text-xs rounded border border-[#0078d4] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none"
+            className="px-2 py-1 text-xs rounded border border-[#5b4bdb] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none"
             autoFocus
             defaultValue=""
             onChange={e => {

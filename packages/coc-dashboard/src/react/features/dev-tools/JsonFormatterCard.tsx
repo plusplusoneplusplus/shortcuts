@@ -46,7 +46,7 @@ export function JsonFormatterCard() {
                     onClick={() => setMode('format')}
                     aria-pressed={mode === 'format'}
                     data-testid="json-mode-format"
-                    className={`${inputClass} px-2 cursor-pointer ${mode === 'format' ? 'border-[#0078d4] text-[#0078d4]' : ''}`}
+                    className={`${inputClass} px-2 cursor-pointer ${mode === 'format' ? 'border-[#5b4bdb] text-[#5b4bdb]' : ''}`}
                 >
                     Format
                 </button>
@@ -55,7 +55,7 @@ export function JsonFormatterCard() {
                     onClick={() => setMode('minify')}
                     aria-pressed={mode === 'minify'}
                     data-testid="json-mode-minify"
-                    className={`${inputClass} px-2 cursor-pointer ${mode === 'minify' ? 'border-[#0078d4] text-[#0078d4]' : ''}`}
+                    className={`${inputClass} px-2 cursor-pointer ${mode === 'minify' ? 'border-[#5b4bdb] text-[#5b4bdb]' : ''}`}
                 >
                     Minify
                 </button>

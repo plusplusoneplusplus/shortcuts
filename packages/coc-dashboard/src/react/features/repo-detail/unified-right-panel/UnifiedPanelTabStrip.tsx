@@ -707,7 +707,7 @@ export function UnifiedPanelTabStrip({
                                 'unified-panel-tab group relative flex h-[35px] cursor-pointer select-none',
                                 tab.kind === 'browser' ? BROWSER_TAB_SIZE : DEFAULT_TAB_SIZE,
                                 'items-center gap-1.5 whitespace-nowrap px-2.5 text-xs',
-                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#0078d4] dark:focus-visible:ring-[#3794ff]',
+                                'focus:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:focus-visible:ring-[#8577f5]',
                                 draggedId === tab.id && 'opacity-50',
                             )}
                         >
@@ -716,7 +716,7 @@ export function UnifiedPanelTabStrip({
                                     aria-hidden="true"
                                     data-testid="unified-panel-tab-drop-indicator"
                                     data-position={dropIndicator.position}
-                                    className={cn('pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#0078d4] dark:bg-[#3794ff]',
+                                    className={cn('pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#5b4bdb] dark:bg-[#8577f5]',
                                         dropIndicator.position === 'before' ? 'left-0' : 'right-0')}
                                 />
                             )}
@@ -832,7 +832,7 @@ export function UnifiedPanelTabStrip({
                         'unified-panel-open-menu flex w-8 flex-shrink-0 items-center justify-center',
                         'cursor-pointer border-y-0 border-r-0 bg-transparent text-sm leading-none text-[#616161]',
                         'hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset',
-                        'focus-visible:ring-[#0078d4] dark:text-[#9d9d9d] dark:hover:text-white dark:focus-visible:ring-[#3794ff]',
+                        'focus-visible:ring-[#5b4bdb] dark:text-[#9d9d9d] dark:hover:text-white dark:focus-visible:ring-[#8577f5]',
                     )}
                 >
                     +

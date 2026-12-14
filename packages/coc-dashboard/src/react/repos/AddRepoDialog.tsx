@@ -25,7 +25,7 @@ const AUTO_VALUE = 'auto';
 
 const COLOR_PALETTE = [
     { label: 'Auto', value: AUTO_VALUE },
-    { label: 'Blue', value: '#0078d4' },
+    { label: 'Blue', value: '#5b4bdb' },
     { label: 'Green', value: '#107c10' },
     { label: 'Orange', value: '#d83b01' },
     { label: 'Purple', value: '#b4009e' },
@@ -120,7 +120,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
         if (open && isEdit && editRepo) {
             setPath(editRepo.workspace.rootPath || '');
             writeName(editRepo.workspace.name || '', false);
-            setColor(editRepo.workspace.color || '#0078d4');
+            setColor(editRepo.workspace.color || '#5b4bdb');
         } else if (open) {
             setPath('');
             writeName('', false);
@@ -247,7 +247,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     <>
                         <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Agent</label>
                         <select
-                            className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                            className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                             value={selectedAgentId}
                             onChange={e => setSelectedAgentId(e.target.value)}
                         >
@@ -273,7 +273,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                     <input
                         id="repo-path"
                         data-testid="repo-path"
-                        className="flex-1 px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                        className="flex-1 px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                         value={path}
                         onChange={e => setPath(e.target.value)}
                         readOnly={isEdit}
@@ -335,7 +335,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                 <input
                     id="repo-alias"
                     data-testid="repo-alias"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                     value={name}
                     onChange={e => writeName(e.target.value, false)}
                     placeholder="Alias / display name"
@@ -350,7 +350,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                             return (
                                 <button
                                     key={c.value}
-                                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[9px] font-bold transition-transform ${isSelected ? 'border-[#0078d4] scale-110 text-[#0078d4]' : 'border-dashed border-[#848484] text-[#848484]'}`}
+                                    className={`w-6 h-6 rounded-full border-2 flex items-center justify-center text-[9px] font-bold transition-transform ${isSelected ? 'border-[#5b4bdb] scale-110 text-[#5b4bdb]' : 'border-dashed border-[#848484] text-[#848484]'}`}
                                     style={{ background: 'transparent' }}
                                     onClick={() => setColor(c.value)}
                                     title="Auto (picks least-used color)"
@@ -364,7 +364,7 @@ export function AddRepoDialog({ open, onClose, editId, repos, onSuccess, serverI
                         return (
                             <button
                                 key={c.value}
-                                className={`w-6 h-6 rounded-full border-2 transition-transform ${isSelected ? 'border-[#0078d4] scale-110' : 'border-transparent'}`}
+                                className={`w-6 h-6 rounded-full border-2 transition-transform ${isSelected ? 'border-[#5b4bdb] scale-110' : 'border-transparent'}`}
                                 style={{ background: c.value }}
                                 onClick={() => setColor(c.value)}
                                 title={c.label}

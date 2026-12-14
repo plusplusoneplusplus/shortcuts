@@ -327,7 +327,7 @@ describe('InlineCommentPopup', () => {
         );
 
         const generalChip = screen.getByTestId('category-chip-general');
-        expect(generalChip.className).toContain('bg-[#0078d4]');
+        expect(generalChip.className).toContain('bg-[#5b4bdb]');
     });
 
     it('submits with selected category', () => {
@@ -365,8 +365,8 @@ describe('InlineCommentPopup', () => {
         const suggestionChip = screen.getByTestId('category-chip-suggestion');
         const generalChip = screen.getByTestId('category-chip-general');
 
-        expect(suggestionChip.className).toContain('bg-[#0078d4]');
-        expect(generalChip.className).not.toContain('bg-[#0078d4]');
+        expect(suggestionChip.className).toContain('bg-[#5b4bdb]');
+        expect(generalChip.className).not.toContain('bg-[#5b4bdb]');
     });
 
     it('does not close on click outside', () => {

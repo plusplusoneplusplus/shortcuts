@@ -278,7 +278,7 @@ describe('CreateScheduleForm — advanced and edit mode', () => {
         expect((screen.getByPlaceholderText('Name (e.g., Daily Report)') as HTMLInputElement).value).toBe('Existing Schedule');
         expect((screen.getByTestId('advanced-cron-input') as HTMLInputElement).value).toBe('13 7 * * 2');
         expect((screen.getByTestId('param-custom') as HTMLInputElement).value).toBe('value');
-        expect(screen.getByTestId('chat-mode-ask').className).toContain('bg-[#0078d4]');
+        expect(screen.getByTestId('chat-mode-ask').className).toContain('bg-[#5b4bdb]');
         expect(screen.queryByTestId('chat-mode-plan')).toBeNull();
     });
 

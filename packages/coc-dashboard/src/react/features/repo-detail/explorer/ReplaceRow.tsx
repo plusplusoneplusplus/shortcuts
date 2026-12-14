@@ -39,7 +39,7 @@ export interface ReplaceRowProps {
 const FIELD_CLASS = cn(
     'w-full pl-6 pr-7 py-2.5 lg:py-1.5 text-base lg:text-sm rounded border border-[#e0e0e0] bg-white',
     'dark:border-[#3c3c3c] dark:bg-[#3c3c3c] dark:text-[#cccccc]',
-    'focus:outline-none focus:border-[#0078d4]',
+    'focus:outline-none focus:border-[#5b4bdb]',
     'disabled:opacity-60 disabled:cursor-not-allowed',
 );
 
@@ -97,7 +97,7 @@ export function ReplaceRow({
                                     'absolute right-1 px-1 py-0.5 rounded text-[11px] leading-none font-mono border cursor-pointer transition-colors',
                                     'disabled:opacity-60 disabled:cursor-not-allowed',
                                     replace.preserveCase
-                                        ? 'bg-[#0078d4] text-white border-[#0078d4]'
+                                        ? 'bg-[#5b4bdb] text-white border-[#5b4bdb]'
                                         : 'bg-transparent text-[#848484] border-transparent hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
                                 )}
                                 data-testid={`${testIdPrefix}-preserve-case`}

@@ -67,7 +67,7 @@ export function LlmToolApprovalCard({ approval }: LlmToolApprovalCardProps) {
                     <button
                         type="button"
                         onClick={() => setExpanded(v => !v)}
-                        className="mt-1 text-[11px] text-[#0078d4] hover:underline dark:text-[#3794ff]"
+                        className="mt-1 text-[11px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                         data-testid="llm-tool-approval-args-toggle"
                     >
                         {expanded ? 'Show less' : `Show ${hiddenCount} more line${hiddenCount === 1 ? '' : 's'}`}

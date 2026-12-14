@@ -5,10 +5,10 @@
  */
 
 export const inputClass =
-    'h-8 px-2 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#0078d4]';
+    'h-8 px-2 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-sm text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#5b4bdb]';
 
 export const textareaClass =
-    'w-full min-h-[72px] px-2 py-1 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#0078d4]';
+    'w-full min-h-[72px] px-2 py-1 rounded border border-[#d0d7de] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#5b4bdb]';
 
 export const readoutClass =
     'flex-1 min-w-0 px-2 py-1 rounded bg-[#f6f8fa] dark:bg-[#252526] text-xs font-mono text-[#1e1e1e] dark:text-[#cccccc] break-all whitespace-pre-wrap';

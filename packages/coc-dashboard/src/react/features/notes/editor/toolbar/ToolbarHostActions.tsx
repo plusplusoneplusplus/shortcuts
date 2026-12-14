@@ -119,7 +119,7 @@ export function ToolbarHostActions({
                             : chatPanelOpen
                             ? 'bg-[#e8e8e8] dark:bg-[#3c3c3c] text-[#333] dark:text-white'
                             : hasExistingChat
-                                ? 'text-[#0078d4] dark:text-[#3794ff] hover:bg-[#e0eef9] dark:hover:bg-[#1a3a5c]'
+                                ? 'text-[#5b4bdb] dark:text-[#8577f5] hover:bg-[#e0eef9] dark:hover:bg-[#2b2752]'
                                 : 'text-[#888] hover:text-[#333] dark:hover:text-white')
                     }
                     onClick={onToggleChatPanel}

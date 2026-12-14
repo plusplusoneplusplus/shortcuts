@@ -776,11 +776,11 @@ describe('FollowPromptDialog', () => {
             // Both saved skills should be pre-selected (active chip class)
             const implBtn = screen.getByText('impl').closest('button')!;
             const reviewBtn = screen.getByText('code-review').closest('button')!;
-            expect(implBtn.className).toContain('bg-[#0078d4]');
-            expect(reviewBtn.className).toContain('bg-[#0078d4]');
+            expect(implBtn.className).toContain('bg-[#5b4bdb]');
+            expect(reviewBtn.className).toContain('bg-[#5b4bdb]');
             // Non-saved skill should not be pre-selected
             const otherBtn = screen.getByText('other').closest('button')!;
-            expect(otherBtn.className).not.toContain('bg-[#0078d4]');
+            expect(otherBtn.className).not.toContain('bg-[#5b4bdb]');
         });
     });
 });

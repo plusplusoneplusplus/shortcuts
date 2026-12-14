@@ -98,7 +98,7 @@ function SrvStatusDot({ status }: { status: UnifiedHealth['status'] }) {
 
 function KindBadge({ kind }: { kind: ServerKind }) {
     const cfg: Record<ServerKind, { label: string; cls: string }> = {
-        local:     { label: 'Local',  cls: 'bg-[#0078d4]/10 text-[#0078d4] dark:bg-[#3794ff]/10 dark:text-[#3794ff]' },
+        local:     { label: 'Local',  cls: 'bg-[#5b4bdb]/10 text-[#5b4bdb] dark:bg-[#8577f5]/10 dark:text-[#8577f5]' },
         url:       { label: 'URL',    cls: 'bg-[#16c060]/10 text-[#16a060] dark:text-[#16c060]' },
         devtunnel: { label: 'Tunnel', cls: 'bg-[#c586c0]/10 text-[#9a4e9a] dark:text-[#c586c0]' },
         ssh:       { label: 'SSH',    cls: 'bg-[#16a3b8]/10 text-[#0e7c8c] dark:text-[#3bc9db]' },
@@ -201,7 +201,7 @@ function HeaderBar({
 
             <div className="flex items-center gap-2 flex-shrink-0">
                 {/* Search */}
-                <div className="flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded text-[#848484] dark:text-[#9d9d9d] focus-within:border-[#0078d4] dark:focus-within:border-[#3794ff] transition-colors w-44">
+                <div className="flex items-center gap-1.5 h-7 px-2.5 bg-white dark:bg-[#1e1e1e] border border-[#e0e0e0] dark:border-[#3c3c3c] rounded text-[#848484] dark:text-[#9d9d9d] focus-within:border-[#5b4bdb] dark:focus-within:border-[#8577f5] transition-colors w-44">
                     <Svg d={ICON.search} size={12} />
                     <input
                         placeholder="Search…"
@@ -238,7 +238,7 @@ function HeaderBar({
                 <button
                     data-testid="servers-view-add-btn"
                     onClick={onAdd}
-                    className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#0078d4] dark:bg-[#3794ff] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
+                    className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors whitespace-nowrap"
                 >
                     <Svg d={ICON.plus} size={13} />
                     Add server
@@ -336,7 +336,7 @@ function ServerRow({
             }`}
         >
             {selected && (
-                <div className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-[#0078d4] dark:bg-[#3794ff]" />
+                <div className="absolute left-0 top-2 bottom-2 w-0.5 rounded-r bg-[#5b4bdb] dark:bg-[#8577f5]" />
             )}
 
             <SrvStatusDot status={status} />
@@ -346,7 +346,7 @@ function ServerRow({
                     <span className="font-semibold text-[13px] text-[#1e1e1e] dark:text-[#e8e8e8] truncate">{server.label}</span>
                     <KindBadge kind={kind} />
                     {isLocal && (
-                        <span className="text-[10px] font-medium text-[#0078d4] dark:text-[#3794ff] bg-[#0078d4]/10 dark:bg-[#3794ff]/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
+                        <span className="text-[10px] font-medium text-[#5b4bdb] dark:text-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10 px-1.5 py-px rounded uppercase tracking-wide flex-shrink-0">
                             you're here
                         </span>
                     )}
@@ -544,7 +544,7 @@ function DetailPanel({
                                 href={endpoint}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#0078d4] dark:bg-[#3794ff] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
+                                className="inline-flex items-center gap-1.5 h-7 px-3 rounded text-xs font-semibold bg-[#5b4bdb] dark:bg-[#8577f5] text-white hover:bg-[#006bbf] dark:hover:bg-[#2c84ee] transition-colors"
                             >
                                 <Svg d={ICON.external} size={12} />
                                 Open dashboard

@@ -39,7 +39,7 @@ const DOT_BG: Record<DotColor, string> = {
     active: 'bg-[#1a7f37] dark:bg-[#3fb950]',
     paused: 'bg-[#6e7781] dark:bg-[#8b949e]',
     failed: 'bg-[#cf222e] dark:bg-[#f85149]',
-    running: 'bg-[#0969da] dark:bg-[#58a6ff] animate-pulse',
+    running: 'bg-[#5b4bdb] dark:bg-[#8577f5] animate-pulse',
 };
 
 function StatusListDot({ status, isRunning }: { status: string; isRunning: boolean }) {
@@ -81,7 +81,7 @@ function ScheduleItem({
                 'repo-schedule-item grid items-center cursor-pointer rounded-md mx-1 px-2 py-1.5 ' +
                 'transition-colors hover:bg-[#f6f8fa] dark:hover:bg-[#2a2d2e] ' +
                 (isActive
-                    ? 'bg-[#ddf4ff] dark:bg-[#1a3a5c] shadow-[inset_0_0_0_1px_#b6e3ff] dark:shadow-[inset_0_0_0_1px_#316dca]'
+                    ? 'bg-[#eeecfc] dark:bg-[#2b2752] shadow-[inset_0_0_0_1px_#cdc7f8] dark:shadow-[inset_0_0_0_1px_#316dca]'
                     : '')
             }
             style={{
@@ -118,7 +118,7 @@ function ScheduleItem({
                     </span>
                 ) : schedule.source === 'repo' ? (
                     <span
-                        className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-[#ddf4ff] dark:bg-[#1a3a5c] text-[#0969da] dark:text-[#4fc3f7] border border-[#b6e3ff] dark:border-[#316dca]"
+                        className="flex-shrink-0 inline-flex items-center px-[7px] py-px rounded-full text-[10px] font-medium leading-4 bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] border border-[#cdc7f8] dark:border-[#316dca]"
                         data-testid="type-label-repo"
                         data-type-label="repo"
                     >
@@ -263,7 +263,7 @@ export function ScheduleListPanel({
                     autoComplete="off"
                     value={filter}
                     onChange={(e) => setFilter(e.target.value)}
-                    className="w-full px-2.5 py-1 text-xs rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#252526] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#0969da] focus:bg-white dark:focus:bg-[#1e1e1e] focus:ring-2 focus:ring-[#0969da]/30"
+                    className="w-full px-2.5 py-1 text-xs rounded-md border border-[#d0d7de] dark:border-[#3c3c3c] bg-[#f6f8fa] dark:bg-[#252526] text-[#1f2328] dark:text-[#cccccc] placeholder:text-[#848484] focus:outline-none focus:border-[#5b4bdb] focus:bg-white dark:focus:bg-[#1e1e1e] focus:ring-2 focus:ring-[#5b4bdb]/30"
                     data-testid="schedules-filter-input"
                     aria-label="Filter schedules"
                 />
@@ -327,7 +327,7 @@ export function ScheduleListPanel({
                         {userSchedules.length === 0 ? (
                             <div
                                 className={'mx-3 mb-2 px-3 py-3 text-center text-xs text-[#656d76] dark:text-[#848484] rounded-md transition-colors ' +
-                                    (dropTarget === 'user' ? 'bg-[#ddf4ff] dark:bg-blue-900/20 ring-2 ring-[#0969da]/40' : '')}
+                                    (dropTarget === 'user' ? 'bg-[#eeecfc] dark:bg-blue-900/20 ring-2 ring-[#5b4bdb]/40' : '')}
                                 onDragOver={handleDragOver}
                                 onDragEnter={(e) => handleDragEnter(e, 'user')}
                                 onDragLeave={handleDragLeave}
@@ -347,7 +347,7 @@ export function ScheduleListPanel({
                         ) : (
                             <ul
                                 className={'repo-schedule-list flex flex-col gap-0.5 rounded transition-colors py-0.5 ' +
-                                    (dropTarget === 'user' ? 'bg-[#ddf4ff]/60 dark:bg-blue-900/20 ring-2 ring-[#0969da]/40' : '')}
+                                    (dropTarget === 'user' ? 'bg-[#eeecfc]/60 dark:bg-blue-900/20 ring-2 ring-[#5b4bdb]/40' : '')}
                                 data-testid="user-schedules-list"
                                 onDragOver={handleDragOver}
                                 onDragEnter={(e) => handleDragEnter(e, 'user')}

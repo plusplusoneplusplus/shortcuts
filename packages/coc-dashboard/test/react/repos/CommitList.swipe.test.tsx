@@ -143,7 +143,7 @@ describe('CommitList — source shape (swipe)', () => {
     });
 
     it('uses correct action button colors', () => {
-        expect(source).toContain('#0078d4'); // Review blue
+        expect(source).toContain('#5b4bdb'); // Review blue
         expect(source).toContain('#8250df'); // Ask AI purple
     });
 });

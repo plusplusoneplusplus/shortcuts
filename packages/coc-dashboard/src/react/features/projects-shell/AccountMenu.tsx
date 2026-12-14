@@ -223,7 +223,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                         </span>
                     </div>
                     <div className={SEP} />
-                    <button type="button" role="menuitem" className={cn(ITEM_BASE, 'text-[#0078d4] dark:text-[#3794ff]')} data-testid="projects-classic-look" onClick={act(onClassicLook)}>
+                    <button type="button" role="menuitem" className={cn(ITEM_BASE, 'text-[#5b4bdb] dark:text-[#8577f5]')} data-testid="projects-classic-look" onClick={act(onClassicLook)}>
                         <span aria-hidden="true" className="w-4 text-center">{'↺\uFE0E'}</span>Back to classic look
                     </button>
                 </div>
@@ -232,7 +232,7 @@ export function AccountMenuView(props: AccountMenuViewProps) {
                 title={`${machineName} · ${versionLabel} · ${ws.label}`}
                 onClick={() => setOpen(o => !o)}
                 className={cn('flex min-w-0 flex-1 items-center gap-2 rounded-lg px-2 py-1 text-left hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e]', open && 'bg-[#e4e4e4] dark:bg-[#2a2d2e]')}>
-                <span className="relative flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full bg-[#0e639c] text-[11px] font-semibold text-white" aria-hidden="true">
+                <span className="relative flex h-[22px] w-[22px] flex-none items-center justify-center rounded-full bg-[#4a3bcc] text-[11px] font-semibold text-white" aria-hidden="true">
                     {initial}
                     <span className={cn('absolute -bottom-px -right-px h-[8px] w-[8px] rounded-full border-2 border-[#f3f3f3] dark:border-[#181818]', ws.color)} data-testid="projects-account-dot" />
                 </span>

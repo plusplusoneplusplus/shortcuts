@@ -249,7 +249,7 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                         </span>
                     )}
                     {isTrustedPath && results.length > 0 && (
-                        <span className="text-[10px] text-[#0078d4] ml-2" data-testid="exact-open-trusted-badge">
+                        <span className="text-[10px] text-[#5b4bdb] ml-2" data-testid="exact-open-trusted-badge">
                             trusted file
                         </span>
                     )}
@@ -280,7 +280,7 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                                     className={cn(
                                         'flex items-center px-3 py-1.5 cursor-pointer text-sm',
                                         idx === highlightIndex
-                                            ? 'bg-[#0078d4]/10 dark:bg-[#0078d4]/20'
+                                            ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/20'
                                             : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]',
                                     )}
                                     onClick={() => handleSelect(filePath)}
@@ -291,7 +291,7 @@ export function ExactOpen({ workspaceId, routingRef, open, onClose, onFileSelect
                                     <span className={cn(
                                         'font-medium truncate',
                                         isExact
-                                            ? 'text-[#0078d4] dark:text-[#3794ff]'
+                                            ? 'text-[#5b4bdb] dark:text-[#8577f5]'
                                             : 'text-[#1e1e1e] dark:text-[#cccccc]',
                                     )}>
                                         {fileName(filePath)}

@@ -43,7 +43,7 @@ export function SkillListItem({
 
     return (
         <li
-            className={`skill-item flex flex-col rounded border border-[#e0e0e0] dark:border-[#3c3c3c] hover:border-[#0078d4]/40 group${!isEnabled ? ' opacity-60' : ''}`}
+            className={`skill-item flex flex-col rounded border border-[#e0e0e0] dark:border-[#3c3c3c] hover:border-[#5b4bdb]/40 group${!isEnabled ? ' opacity-60' : ''}`}
             data-testid={`${testIdPrefix}-item-${skill.name}`}
         >
             <div
@@ -80,7 +80,7 @@ export function SkillListItem({
                             onChange={(e) => onToggle(e.target.checked)}
                             data-testid={`${testIdPrefix}-toggle-${skill.name}`}
                         />
-                        <div className="w-9 h-5 bg-gray-300 dark:bg-gray-600 peer-focus:ring-2 peer-focus:ring-[#0078d4] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#0078d4]" />
+                        <div className="w-9 h-5 bg-gray-300 dark:bg-gray-600 peer-focus:ring-2 peer-focus:ring-[#5b4bdb] rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-[#5b4bdb]" />
                     </label>
                     {!hideDelete && (deleteConfirm ? (
                         <span className="flex items-center gap-1 text-xs">

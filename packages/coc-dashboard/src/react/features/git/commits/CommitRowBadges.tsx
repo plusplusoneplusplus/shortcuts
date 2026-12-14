@@ -12,7 +12,7 @@ export function CommitRowBadges({ commit, vm }: { commit: GitCommitItem; vm: Com
         <span className="flex items-center gap-1 flex-shrink-0 self-center">
             {commentCount > 0 && (
                 <span
-                    className="inline-flex items-center justify-center min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-semibold border border-[#0078d4]/30 dark:border-[#3794ff]/35 bg-[#ddf4ff] dark:bg-[#3794ff]/15 text-[#0078d4] dark:text-[#3794ff] tabular-nums"
+                    className="inline-flex items-center justify-center min-w-[15px] h-[15px] px-1 rounded-full text-[9px] font-semibold border border-[#5b4bdb]/30 dark:border-[#8577f5]/35 bg-[#eeecfc] dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#8577f5] tabular-nums"
                     title={`${commentCount} active comment${commentCount > 1 ? 's' : ''}`}
                     data-testid={`commit-comment-badge-${commit.hash}`}
                 >
