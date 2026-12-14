@@ -2017,7 +2017,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Fetch full task data for pending tasks (metadata + payload)
     useEffect(() => {
         if (!taskId || !isPending) { setFullTask(null); return; }
-        client.queue.getTask(bareTaskId)
+        queueApi(client).getTask(bareTaskId)
             .then((data: any) => setFullTask(data?.task || null))
             .catch(() => setFullTask(null));
     }, [client, taskId, isPending, queueState.refreshVersion, bareTaskId]);
@@ -2151,7 +2151,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 }
 
                 // Queue fetch path — taskId may be bare or a processId that fell through
-                const queueData = await client.queue.getTask(bareTaskId);
+                const queueData = await queueApi(client).getTask(bareTaskId);
                 if (loadCounterRef.current !== loadId) return;
                 const loadedTask = queueData?.task ?? null;
 
@@ -2330,7 +2330,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     // Fall through to queue fetch with bare taskId
                 }
 
-                const queueData = await client.queue.getTask(bareTaskId);
+                const queueData = await queueApi(client).getTask(bareTaskId);
                 if (!active) return;
                 const refreshedTask = queueData?.task ?? null;
 
@@ -2412,7 +2412,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => () => { stopStreaming(); closeFollowUpStream(); }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
     const handleCancel = async () => {
-        await client.queue.cancel(bareTaskId);
+        await queueApi(client).cancel(bareTaskId);
         if (!standalone) queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null, repoId: workspaceId });
         onBack?.();
     };
@@ -2635,7 +2635,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (retryingTask) return;
         setRetryingTask(true);
         try {
-            const res = await client.queue.retry(bareTaskId, provider ? { provider } : undefined);
+            const res = await queueApi(client).retry(bareTaskId, provider ? { provider } : undefined);
             const newId = res?.task?.id;
             if (newId) {
                 openChatProcess(toQueueProcessId(String(newId)));

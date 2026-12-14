@@ -51,7 +51,7 @@ export async function applyRepoGroupChatAction(
             const client = getCocClientFor(baseUrl);
             const owner = { workspace: row.ownerWorkspaceId };
             if (action === 'cancel') {
-                if (row.section === 'queued' && row.queueTaskId) await client.queue.cancel(row.queueTaskId);
+                if (row.section === 'queued' && row.queueTaskId) await queueApi(client).cancel(row.queueTaskId);
                 else await chatSettings(client).cancel(row.canonicalId, owner);
             } else if (action === 'delete') await chatSettings(client).delete(row.canonicalId, owner);
             else await client.request(`/processes/${encodeURIComponent(row.canonicalId)}/${action === 'pin' || action === 'unpin' ? 'pin' : 'archive'}`, {

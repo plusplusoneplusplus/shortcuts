@@ -1,11 +1,17 @@
 /**
- * The REST-era queue page client, kept for tests only. The server serves the
+ * The REST-era queue page client (and task reads, retry, summarize, cancel), kept for tests only. The server serves the
  * queue reads and controls over ChatService now, but component tests still
  * fake them as fetches to `/api/queue/*`; the queue shim (test/shims/queue.ts)
  * routes `queueApi(client)` here for any method the client a test hands in
  * doesn't fake on `client.queue`.
  */
 import type {
+  EnqueueTaskResponse,
+  QueueImagesResponse,
+  QueueResolvedPromptResponse,
+  QueueSummarizeRequest,
+  QueueSummarizeResponse,
+  QueueTaskResponse,
   QueueHistoryResponse,
   QueueListResponse,
   QueueMoveResponse,
@@ -187,6 +193,44 @@ export class RestQueueClient {
 
   admit(taskId: string): Promise<QueueTaskMutationResponse> {
     return this.transport.request<QueueTaskMutationResponse>(`/queue/${encodePathSegment(taskId)}/admit`, { method: 'POST' });
+  }
+
+  getTask(taskId: string): Promise<QueueTaskResponse> {
+    return this.transport.request<QueueTaskResponse>(`/queue/${encodePathSegment(taskId)}`);
+  }
+
+  images(taskId: string): Promise<QueueImagesResponse> {
+    return this.transport.request<QueueImagesResponse>(`/queue/${encodePathSegment(taskId)}/images`);
+  }
+
+  resolvedPrompt(taskId: string): Promise<QueueResolvedPromptResponse> {
+    return this.transport.request<QueueResolvedPromptResponse>(`/queue/${encodePathSegment(taskId)}/resolved-prompt`);
+  }
+
+  retry(taskId: string, options?: { provider?: string }): Promise<EnqueueTaskResponse> {
+    return this.transport.request<EnqueueTaskResponse>(`/queue/${encodePathSegment(taskId)}/retry`, {
+      method: 'POST',
+      ...(options?.provider ? { body: { provider: options.provider } } : {}),
+    });
+  }
+
+  summarize(request: QueueSummarizeRequest): Promise<QueueSummarizeResponse> {
+    return this.transport.request<QueueSummarizeResponse>('/queue/summarize', {
+      method: 'POST',
+      body: {
+        processIds: [...request.processIds],
+        workspaceId: request.workspaceId,
+        userPrompt: request.userPrompt,
+        ...(request.lensChat ? { lensChat: request.lensChat } : {}),
+      },
+    });
+  }
+
+  cancel(taskId: string, options?: { reason?: string }): Promise<unknown> {
+    return this.transport.request(`/queue/${encodePathSegment(taskId)}`, {
+      method: 'DELETE',
+      body: options?.reason === undefined ? undefined : { reason: options.reason },
+    });
   }
 
   unadmit(taskId: string): Promise<QueueTaskMutationResponse> {

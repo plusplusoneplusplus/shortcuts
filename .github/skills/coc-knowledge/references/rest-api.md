@@ -241,12 +241,10 @@ Generic parent/child task registry shared by Ralph and Dreams. No REST routes: c
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/queue/models` | Resolved default-provider model IDs and Auto routing diagnostics when enabled |
-| GET | `/api/queue/:id` | Task or durable process-history reconstruction |
 | POST | `/api/queue` | Enqueue with [Provider overrides](#provider-overrides); Ask/Autopilot or internal Ralph routing. `chatStyle` persists; omitted uses server default, explicit `default` injects nothing. `config.prGate.autoMerge` starts a persisted PR chain |
 | POST | `/api/workspaces/:id/queue/generate` | Enqueue a Generate Plan chat task with Ask semantics. Accepts `provider`, `model`, `reasoningEffort` through the shared chat validation path |
-| POST | `/api/queue/:id/retry` | Fresh-chat restart of failed/cancelled Ask/Autopilot, preserving images/workspace. Optional provider resets AI defaults/routing. `201` task; unsupported non-chat/orchestrated runs or non-failed source → `409` |
-| DELETE | `/api/queue/:id` | Cancel a queued or running task |
+
+One task's detail, images and resolved prompt, retry, summarize and cancel have no REST routes: `ChatService.GetChat` with `include_queue_task` (full task row in `QueueTask.details`, finished tasks rebuilt from the stored process), `include_queue_images` (`QueueTask.images`) or `include_resolved_prompt` (`QueueTask.resolved_prompt`); `CreateChat` with `retry_chat_id` (fresh-chat restart of a failed/cancelled Ask/Autopilot chat; `model.provider` restarts it on another provider; not-failed source or orchestrated/non-chat provider switch → FailedPrecondition) or `summarize_chat_ids` (+ `project_id`, `text` as the user prompt, `lens_chat`; 1-20 ids); `StopChat` on a queued/running `queue_<id>` chat cancels its task. Server code: `queue/queue-ops.ts` (`detail`, `images`, `resolvedPrompt`, `cancel`) and `routes/queue-enqueue.ts` (`retry`, `summarize` ops). Clients: coc-api `createQueueFacade` (`getTask`, `images`, `resolvedPrompt`, `retry`, `summarize`, `cancel`), dashboard `api/queue.ts`. The model list is `ProviderService.ListModels`.
 
 ## Ralph Sessions
 
