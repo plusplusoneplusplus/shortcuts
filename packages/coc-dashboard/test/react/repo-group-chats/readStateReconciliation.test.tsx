@@ -37,7 +37,10 @@ beforeEach(() => {
     maps.clear();
     for (const baseUrl of [undefined, 'https://owner.test', 'https://other.test']) {
         maps.set(baseUrl, { seed: completedAt });
-        const domain = getCocClientFor(baseUrl).seenState;
+        // Seen state goes over ProjectService; the chat-list shim routes to a seenState fake on the client.
+        const client = getCocClientFor(baseUrl) as unknown as { seenState: Record<string, (...args: any[]) => Promise<unknown>> };
+        client.seenState = { getMap: async () => ({}), updateMany: async () => ({}), markUnseen: async () => ({ ok: true }) };
+        const domain = client.seenState;
         vi.spyOn(domain, 'getMap').mockImplementation(async () => ({ ...maps.get(baseUrl) }));
         vi.spyOn(domain, 'updateMany').mockImplementation(async (_workspaceId, entries: SeenStateEntry[]) => {
             const map = maps.get(baseUrl)!;
@@ -118,7 +121,7 @@ describe('successful concrete-owner read-state reconciliation', () => {
         const aggregate = renderHook(() => feed('https://owner.test'));
         await waitFor(() => expect(aggregate.result.current.model?.counts.unread).toBe(1));
         await waitFor(() => expect(native.result.current.unseenCount).toBe(1));
-        vi.mocked(getCocClientFor('https://owner.test').seenState.updateMany).mockRejectedValueOnce(new Error('offline'));
+        vi.mocked((getCocClientFor('https://owner.test') as any).seenState.updateMany).mockRejectedValueOnce(new Error('offline'));
         act(() => { native.result.current.markSeen('proc'); });
         await waitFor(() => expect(warning).toHaveBeenCalled());
         expect(maps.get('https://owner.test')?.proc).toBeUndefined();

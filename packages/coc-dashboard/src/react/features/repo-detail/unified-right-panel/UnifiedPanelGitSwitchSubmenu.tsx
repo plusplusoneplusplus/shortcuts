@@ -15,7 +15,7 @@ import {
     repoGroupMemberStaleReason,
 } from '../../../repos/RepoGroupGitMemberPicker';
 import { useRepoGroupMemberGitInfo } from '../../../repos/useRepoGroupMemberGitInfo';
-import { canSwitchRepoGroupGitMember, selectedRepoGroupGitMember } from '../../../repos/repoGroupGitMemberSelection';
+import { canSwitchRepoGroupGitMember, repoGroupGitLandingView, selectedRepoGroupGitMember } from '../../../repos/repoGroupGitMemberSelection';
 import { cocPageKindOf, parseCocAddress } from './unifiedPanelAddresses';
 import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
 import { setGitPageMember } from './useSplitGitPanel';
@@ -35,10 +35,10 @@ export interface UnifiedPanelGitSwitchSource {
  * for any other tab (a single repo has no `members`). The current member and a
  * pick follow the Git toolbar picker's rules: the page's explicit member wins
  * over the remembered preference, and a pick of another healthy member updates
- * that preference and points the page at the member's Branch changes in place.
- * The Git page tab shows only the detail, so landing on an empty "select a
- * commit" state would leave no way to reach the new member's commits; Branch
- * changes carries the commit switcher.
+ * that preference and points the page, in place, at what that member last
+ * showed, or its Branch changes on a first visit. The Git page tab shows only
+ * the detail, so landing on an empty "select a commit" state would leave no way
+ * to reach the new member's commits; Branch changes carries the commit switcher.
  */
 export function gitTabSwitchSource(
     tab: Pick<UnifiedPanelTab, 'ownerWorkspaceId' | 'ownerRoutingRef' | 'browserUrl'>,
@@ -56,7 +56,7 @@ export function gitTabSwitchSource(
         select: memberId => {
             if (!canSwitchRepoGroupGitMember(members, selectedId, memberId)) return;
             setPreferred(memberId);
-            setGitPageMember(tab.ownerWorkspaceId, tab.ownerRoutingRef, memberId, { type: 'branch-range' });
+            setGitPageMember(tab.ownerWorkspaceId, tab.ownerRoutingRef, memberId, repoGroupGitLandingView(tab.ownerWorkspaceId, memberId));
         },
     };
 }
@@ -105,7 +105,7 @@ export function UnifiedPanelGitSwitchSubmenu({ source, onDone, onLayoutChange }:
                         }}
                         className={`${ITEM_CLASS} ${member.stale ? DISABLED_CLASS : ENABLED_CLASS}`}
                     >
-                        <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#0078d4] dark:text-[#3794ff]">
+                        <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#5b4bdb] dark:text-[#8577f5]">
                             {checked ? '✓' : ''}
                         </span>
                         <span className="min-w-0 truncate">{label}</span>

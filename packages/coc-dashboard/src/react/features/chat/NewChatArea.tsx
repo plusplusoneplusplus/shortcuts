@@ -58,6 +58,7 @@ import { isRalphEnabled, isSentinelEnabled, isCanvasEnabled, isCronEnabled, isEf
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { EffortTierSelector } from './EffortTierSelector';
+import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import type { CustomModelEffort } from './EffortTierSelector';
 import { ChatStyleSelector } from './ChatStyleSelector';
 import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
@@ -127,6 +128,7 @@ import { queueJobHash } from '../../queue/queueJobRoute';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { inheritDraftPanelTabs } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
+import { skillsApi } from '../../api/skills';
 
 export interface NewChatAreaProps {
     workspaceId?: string;
@@ -259,6 +261,8 @@ export interface InitialChatComposerProps {
     interceptSubmit?: (rawInput: string) => boolean;
     /** Preselected AI pick (a project's default) until the user picks a provider. */
     defaultAiSelection?: ResolvedComposerAiSelection;
+    /** Set when the chat runs at a fixed effort: the effort choice gives way to this note. */
+    fixedEffortNote?: string;
 }
 
 const PROVIDER_LABELS: Record<ChatProvider, string> = {
@@ -373,6 +377,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
                 enableRalphDirectGoal: false,
                 placeholder: 'Message the orchestrator. It plans and starts threads; it never changes files itself.',
                 testIdPrefix: 'orchestrator-chat',
+                fixedEffortNote: ORCHESTRATOR_EFFORT_NOTE,
             } : {})}
         />
     );
@@ -405,6 +410,7 @@ export function InitialChatComposer({
     browserAnnotationOwner,
     interceptSubmit,
     defaultAiSelection,
+    fixedEffortNote,
 }: InitialChatComposerProps) {
     const annotationChips = useBrowserAnnotationChips(browserAnnotationOwner);
     const [input, setInput] = useState('');
@@ -732,19 +738,23 @@ export function InitialChatComposer({
 
     // Persist draft to localStorage on input/mode/model changes (debounced)
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // A page reload can land inside the debounce window, so pagehide saves at once.
     useEffect(() => {
+        const save = () => setDraft(draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride);
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = setTimeout(() => {
-            setDraft(draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride);
-        }, 300);
-        return () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current); };
+        saveTimerRef.current = setTimeout(save, 300);
+        window.addEventListener('pagehide', save);
+        return () => {
+            if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+            window.removeEventListener('pagehide', save);
+        };
     }, [draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride]);
 
     // Fetch skills when workspaceId changes
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        cloneClient.skills.listAllWorkspace(workspaceId)
+        skillsApi(cloneClient).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);
@@ -803,7 +813,7 @@ export function InitialChatComposer({
             : (effectiveModelInfo?.name || effectiveModelId || undefined);
     const effortOptions = buildEffortOptionsForModel(effectiveModelInfo?.supportedReasoningEfforts);
     // Disable the effort picker when the model's capabilities explicitly report no reasoning support.
-    const effortPickerDisabled = Boolean(effectiveModelInfo && effectiveModelInfo.capabilities?.supports.reasoningEffort === false);
+    const effortPickerDisabled = !!fixedEffortNote || Boolean(effectiveModelInfo && effectiveModelInfo.capabilities?.supports.reasoningEffort === false);
 
     // Auto-derive the effort override whenever the provider, effective model, or the
     // stored preferences change.  Stable string keys are used in deps so the effect
@@ -1421,7 +1431,7 @@ export function InitialChatComposer({
                 <button
                     type="button"
                     className={cn(
-                        'ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 min-w-0 transition-colors',
+                        'ctool inline-flex items-center gap-1 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 min-w-0 transition-colors',
                         expanded ? 'w-full max-w-none justify-between' : 'max-w-[40vw] sm:max-w-[180px]',
                     )}
                     onClick={() => {
@@ -1507,8 +1517,9 @@ export function InitialChatComposer({
                     selectedTier={selectedEffortTier}
                     onChange={handleEffortTierChange}
                     custom={activeCustomModelEffort}
-                    onCustomChange={setCustomModelEffort}
+                    onCustomChange={fixedEffortNote ? undefined : setCustomModelEffort}
                     models={pickableModels}
+                    fixedEffortNote={fixedEffortNote}
                     disabled={sending}
                     data-testid="effort-tier-selector"
                     className={className}
@@ -1523,7 +1534,7 @@ export function InitialChatComposer({
                 onChange={handleEffortChange}
                 options={effortOptions}
                 disabled={effortPickerDisabled}
-                disabledTitle="This model does not support reasoning effort selection"
+                disabledTitle={fixedEffortNote ?? 'This model does not support reasoning effort selection'}
                 className={className}
             />
         );
@@ -1626,7 +1637,7 @@ export function InitialChatComposer({
                     onClick={() => setSettingsEditorOpen(open => !open)}
                     className={cn(
                         'ctool inline-flex h-[24px] max-w-[52vw] items-center gap-1 rounded-md border border-[#d0d7de] bg-white px-2 text-[11px] text-[#1e1e1e] shadow-sm transition-colors dark:border-[#3c3c3c] dark:bg-[#1f1f1f] dark:text-[#cccccc]',
-                        'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                        'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                         'disabled:cursor-not-allowed disabled:opacity-50',
                     )}
                     title={`${compactSettingsLabel} (click to edit AI settings)`}
@@ -1635,7 +1646,7 @@ export function InitialChatComposer({
                     aria-expanded={settingsEditorOpen}
                     data-testid="compact-ai-settings-chip"
                 >
-                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 text-[#0078d4] dark:text-[#3794ff]">
+                    <svg width="11" height="11" viewBox="0 0 16 16" fill="none" aria-hidden="true" className="shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">
                         <path d="M3 4h10M5 8h6M7 12h2" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" />
                     </svg>
                     <span data-testid="compact-ai-settings-label" className="truncate font-mono text-[10.5px] font-medium text-[#5a5a5a] dark:text-[#cccccc]">
@@ -1660,7 +1671,7 @@ export function InitialChatComposer({
         return (
             <button
                 type="button"
-                className="ctool shrink-0 inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors"
+                className="ctool shrink-0 inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                 onClick={focusInputAndInsertSlash}
                 aria-label="Insert slash command"
                 title="Insert slash command (/)"
@@ -1680,7 +1691,7 @@ export function InitialChatComposer({
                 type="button"
                 disabled={sending}
                 onClick={() => fileInputRef.current?.click()}
-                className="ctool shrink-0 inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="ctool shrink-0 inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 data-testid={`${testIdPrefix}-attach-btn`}
                 aria-label="Attach file"
                 title="Attach files"
@@ -1744,7 +1755,7 @@ export function InitialChatComposer({
                         onClick={onBack}
                         data-testid={`${testIdPrefix}-back-btn`}
                         aria-label="Back to list"
-                        className="inline-flex items-center gap-1 text-sm text-[#0078d4] hover:text-[#005a9e] dark:text-[#3794ff] dark:hover:text-[#60aeff]"
+                        className="inline-flex items-center gap-1 text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8]"
                     >
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
                             <path d="M10 3L5 8l5 5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/>
@@ -1811,12 +1822,12 @@ export function InitialChatComposer({
                         'relative flex flex-col rounded-lg border bg-white dark:bg-[#1f1f1f] focus-within:ring-2 transition-[box-shadow,border-color]',
                         MODE_BORDER_COLORS[selectedMode].border,
                         MODE_BORDER_COLORS[selectedMode].ring,
-                        sessionContextDragActive && 'border-[#0078d4] ring-2 ring-[#0078d4]/60 shadow-sm',
+                        sessionContextDragActive && 'border-[#5b4bdb] ring-2 ring-[#5b4bdb]/60 shadow-sm',
                     )}
                 >
                     {sessionContextDragActive && (
                         <div
-                            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#0078d4]/70 bg-[#eaf4ff]/80 text-xs font-medium text-[#005a9e] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
+                            className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#5b4bdb]/70 bg-[#f2f1fd]/80 text-xs font-medium text-[#4a3bcc] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
                             data-testid="session-context-drop-hint"
                         >
                             Drop to copy context
@@ -2074,7 +2085,7 @@ export function InitialChatComposer({
                                     </button>
                                     <button
                                         type="button"
-                                        className="inline-flex items-center h-[24px] px-2 -ml-px rounded-r-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors"
+                                        className="inline-flex items-center h-[24px] px-2 -ml-px rounded-r-md bg-white dark:bg-[#1f1f1f] border border-[#d0d0d0] dark:border-[#3c3c3c] text-[11px] font-medium -tracking-[0.005em] text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2a2a] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                         onClick={handleOpenRalphDirectGoalDialog}
                                         data-testid={`${testIdPrefix}-ralph-start-from-goal-btn`}
                                         title="Review pasted goal text and start Ralph execution"

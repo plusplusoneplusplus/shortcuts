@@ -633,7 +633,7 @@ export function WorkItemHierarchyTree({
                         className={cn(
                             'border rounded-full bg-white dark:bg-transparent h-6 px-2 text-[11px] inline-flex items-center gap-1 whitespace-nowrap transition-colors',
                             !showDone && !showArchived
-                                ? 'border-[#0969da] text-[#0969da] bg-[#ddf4ff] dark:border-[#0969da] dark:text-[#58a6ff] dark:bg-[#0969da]/15 font-semibold'
+                                ? 'border-[#5b4bdb] text-[#5b4bdb] bg-[#eeecfc] dark:border-[#5b4bdb] dark:text-[#8577f5] dark:bg-[#5b4bdb]/15 font-semibold'
                                 : 'border-[#d0d7de] dark:border-[#555] text-[#656d76] dark:text-[#999]',
                         )}
                         onClick={() => { setShowDone(false); setShowArchived(false); }}
@@ -679,7 +679,7 @@ export function WorkItemHierarchyTree({
                                 className={cn(
                                     'border rounded-full bg-white dark:bg-transparent h-6 px-2 text-[11px] inline-flex items-center gap-1 whitespace-nowrap transition-colors',
                                     active
-                                        ? 'border-[#0969da] text-[#0969da] bg-[#ddf4ff] dark:border-[#0969da] dark:text-[#58a6ff] dark:bg-[#0969da]/15 font-semibold'
+                                        ? 'border-[#5b4bdb] text-[#5b4bdb] bg-[#eeecfc] dark:border-[#5b4bdb] dark:text-[#8577f5] dark:bg-[#5b4bdb]/15 font-semibold'
                                         : 'border-[#d0d7de] dark:border-[#555] text-[#656d76] dark:text-[#999]',
                                 )}
                                 onClick={() => onRemoteProviderFilterChange?.(option.kind)}

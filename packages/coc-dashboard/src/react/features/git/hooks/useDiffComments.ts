@@ -25,6 +25,7 @@ import { formatDiffCommentsPrompt } from '../../../utils/diffCommentPrompt';
 import { computeStorageKey, patchDiffComment, deleteDiffCommentById } from '../../../utils/diffCommentApi';
 import { GIT_REVIEW_POPOUT_CHANNEL } from '../../../contexts/GitReviewPopOutContext';
 import type { GitReviewPopOutMessage } from '../../../contexts/GitReviewPopOutContext';
+import { commentsApi } from '../../../api/comments';
 
 // ============================================================================
 // Request/Response Types
@@ -181,7 +182,7 @@ export function useDiffComments(
         if (!isCurrent()) return [];
         const ctx = contextRef.current;
         if (!wsId || !ctx) return [];
-        const comments = await cloneClient.comments.listAll(wsId, 'diff', {
+        const comments = await commentsApi(cloneClient).listAll(wsId, 'diff', {
             oldRef: ctx.oldRef,
             newRef: ctx.newRef,
         });
@@ -205,7 +206,7 @@ export function useDiffComments(
         if (!isCurrent()) throw new Error('Diff context changed');
         const ctx = contextRef.current;
         if (!ctx) throw new Error('No diff context');
-        const created = await cloneClient.comments.create(wsId, 'diff', undefined, {
+        const created = await commentsApi(cloneClient).create(wsId, 'diff', undefined, {
             context: ctx,
             selection,
             selectedText,
@@ -270,7 +271,7 @@ export function useDiffComments(
         setAiErrors(prev => { const m = new Map(prev); m.delete(id); return m; });
         try {
             const storageKey = await computeStorageKey(ctx);
-            const { aiResponse } = await cloneClient.comments.askAI(wsId, 'diff', storageKey, id, { commandId, customQuestion });
+            const { aiResponse } = await commentsApi(cloneClient).askAI(wsId, 'diff', storageKey, id, { commandId, customQuestion });
             if (isCurrent()) {
                 setComments(prev => prev.map(c => c.id === id ? { ...c, aiResponse } : c));
             }
@@ -352,7 +353,7 @@ export function useDiffComments(
         if (!ctx) throw new Error('No diff context');
         setResolving(true);
         try {
-            const data = await cloneClient.comments.resolve(wsId, 'diff', undefined, {
+            const data = await commentsApi(cloneClient).resolve(wsId, 'diff', undefined, {
                 oldRef: ctx.oldRef,
                 newRef: ctx.newRef,
                 filePath: ctx.filePath,
@@ -379,7 +380,7 @@ export function useDiffComments(
         if (!ctx) return;
         setAiLoadingIds(prev => new Set(prev).add(id));
         try {
-            const data = await cloneClient.comments.resolve(wsId, 'diff', undefined, {
+            const data = await commentsApi(cloneClient).resolve(wsId, 'diff', undefined, {
                 oldRef: ctx.oldRef,
                 newRef: ctx.newRef,
                 filePath: ctx.filePath,

@@ -17,12 +17,13 @@ import { createAnchorData, needsRelocationCheck } from '@plusplusoneplusplus/coc
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
 import { sharedTestDatabase } from '../helpers/test-database';
 import * as api from '../helpers/comment-urls';
+import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
 
 // ============================================================================
 // HTTP Helpers
 // ============================================================================
 
-function httpRequest(
+function rawHttpRequest(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -54,6 +55,11 @@ function httpRequest(
         }
         req.end();
     });
+}
+
+/** Comment URLs run over CommentService (the REST comment routes are gone). */
+function httpRequest(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    return isCommentUrl(url) ? commentRequest(url, options) : rawHttpRequest(url, options);
 }
 
 function getJSON(url: string) {

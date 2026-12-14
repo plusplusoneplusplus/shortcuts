@@ -38,6 +38,8 @@
 import { isOrchestratorProcess } from '../executors/orchestrator-profile';
 import { isOrchestratorMetadata, relayChatTitle, resolveRelaySender } from '../processes/relay-sender';
 import type { ProjectThreadsCapability } from './project-threads-tool';
+import { resolveChatImages } from '../processes/chat-image-ids';
+import type { AttachmentPayload } from '../core/attachment-utils';
 import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -123,6 +125,8 @@ export interface SendToConversationArgs {
     repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
     /** Create mode, project chats only: machine for the sandbox (`local` or a remote id from `list_remote_servers`). */
     server?: string;
+    /** Image ids (`img_…`) from the invoking chat to attach to the message. */
+    attachments?: string[];
 }
 
 /**
@@ -153,6 +157,8 @@ export type SendMessageFn = (input: {
     messagingOrigin?: MessagingJobOrigin;
     /** The invoking chat, shown on the posted turn as its sender. Display-only. */
     relayFrom?: ChatRelaySource;
+    /** Images from the invoking chat, in wire (`dataUrl`) form. */
+    attachments?: AttachmentPayload[];
 }) => Promise<{ turnIndex: number; delivery?: 'steered' | 'queued'; resultDelivery?: TrackedResultDelivery }>;
 
 /** Post mode: this request's terminal result returns to the invoking Sentinel. */
@@ -204,8 +210,12 @@ export interface SendToConversationRuntimeOptions {
     projectThreads?: ProjectThreadsCapability;
     /** A project's default model for threads its orchestrator starts (project settings). */
     projectThreadModel?: (projectId: string) => RepoGroupModelChoice | undefined;
+    /** Where a project's new threads run (its "Run chats on" server id); undefined = in the project folders. */
+    projectRunOn?: (projectId: string) => string | undefined;
     /** Reads and writes a project's instructions; powers the orchestrator's `update_project_instructions`. */
     projectInstructions?: import('./update-project-instructions-tool').ProjectInstructionsCapability;
+    /** Adds a registered repo to a project; powers the orchestrator's `add_project_repo`. */
+    projectMembership?: Pick<import('../workspaces/repo-group-handler').RepoGroupMembership, 'addMember'>;
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
     /** Start a sandbox thread on this server (sandbox + first chat once ready); powers `/mcp` `send_message` for other servers. */
@@ -277,6 +287,16 @@ export interface SendToConversationProjectThread {
     threadId: string;
     state: string;
     note: string;
+    /** Set when each finished run of the thread is handed back to the calling chat. */
+    resultDelivery?: TrackedResultDelivery;
+}
+
+/** Result fields for a started project thread; it reports back only when the server watches it. */
+function projectThreadResult(thread: { id: string; state: string; report?: unknown }, note: string): SendToConversationProjectThread {
+    return thread.report
+        ? { threadId: thread.id, state: thread.state, note: `${note} It reports back to this chat each time it finishes a run; do not poll it.`,
+            resultDelivery: { status: 'tracked', jobId: thread.id } }
+        : { threadId: thread.id, state: thread.state, note };
 }
 
 export type SendToConversationResult = SendToConversationSuccess | SendToConversationProjectThread | SendToConversationError;
@@ -391,6 +411,10 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     enum: ['high', 'normal', 'low'],
                     description: 'Create mode: queue priority. Default `normal`.',
                 },
+                attachments: {
+                    type: 'array', items: { type: 'string' },
+                    description: 'Images to send, by the img_… ids listed with the user\'s messages (max 5).',
+                },
             },
             anyOf: [
                 { properties: { action: { const: 'cancel' } }, required: ['action', 'processId'] },
@@ -412,7 +436,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 if (processId.startsWith('remote:') || args.workspaceId?.startsWith('remote:') || args.workspaceId?.includes('@')) {
                     return { error: 'Cancellation on a remote CoC server is not supported. Cancel only accepts local conversation IDs and workspace IDs.' };
                 }
-                if ((['content', 'mode', 'entryPoint', 'deliveryMode', 'title', 'model', 'provider', 'effortTier', 'priority'] as const)
+                if ((['content', 'mode', 'entryPoint', 'deliveryMode', 'title', 'model', 'provider', 'effortTier', 'priority', 'attachments'] as const)
                     .some(field => args[field] !== undefined)) {
                     return { error: 'Cancel does not accept send-only fields; use { action: "cancel", processId, workspaceId? }.' };
                 }
@@ -440,6 +464,17 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 return { error: 'Missing required field: content must be a non-empty string.' };
             }
             const content = args.content;
+
+            // --- attachments (image ids from the invoking chat) -----------------
+            if (args.attachments !== undefined && !Array.isArray(args.attachments)) {
+                return { error: 'attachments must be a list of image ids (img_…).' };
+            }
+            if (args.attachments?.length && args.mode === 'ralph') {
+                return { error: 'attachments are not supported for Ralph goals.' };
+            }
+            const images = await resolveChatImages(store, parentProcessId, args.attachments ?? []);
+            if ('error' in images) return { error: images.error, dispatchState: 'not-started' };
+            const imageIds = images.attachments.length > 0 ? [...new Set(args.attachments!)] : undefined;
 
             // --- mode (restricted to ask|autopilot) ---------------------------
             if (args.mode !== undefined && !ALLOWED_MODES.has(args.mode)) {
@@ -511,11 +546,13 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     try {
                         const result = await directory.postRemoteChat({
                             ...target, processId: targetProcessId, content,
+                            ...(images.attachments.length > 0 ? { attachments: images.attachments } : {}),
                             ...(args.mode ? { mode: args.mode } : {}),
                             ...(model ? { model } : {}),
                             ...(!model && effortTier ? { effortTier } : {}),
                             ...(args.deliveryMode ? { deliveryMode: args.deliveryMode } : {}),
-                            ...(runtime?.getRemoteResultsEnabled && parentProcessId && callerWorkspaceId ? { resultOrigin: {
+                            // Tracked admission carries no files, so a follow-up with images is sent untracked.
+                            ...(runtime?.getRemoteResultsEnabled && parentProcessId && callerWorkspaceId && images.attachments.length === 0 ? { resultOrigin: {
                                 parent: { workspaceId: callerWorkspaceId, processId: parentProcessId },
                                 title: 'Remote follow-up',
                                 requestId: remoteRequestId(parentProcessId, callerWorkspaceId, invocation.toolCallId),
@@ -550,15 +587,22 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                     parentProcessId,
                     callerWorkspaceId,
                     messagingOrigin: runtime?.messagingOrigin?.(),
+                    attachments: images.attachments,
                 });
             }
 
             // --- create mode: start a brand-new conversation ------------------
             if (args.repos !== undefined || args.server !== undefined) {
-                return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, provider, model, effortTier });
+                return startSandboxThread(args, content, { callerWorkspaceId, parentProcessId, runtime, provider, model, effortTier, imageIds });
             }
-            const orchestratorThread = !args.workspaceId && !!callerWorkspaceId && !!parentProcessId
+            const fromOrchestrator = !!callerWorkspaceId && !!parentProcessId
                 && args.mode !== 'ralph' && !!(runtime?.projectThreads || runtime?.projectThreadModel) && await isOrchestratorProcess(store, parentProcessId, callerWorkspaceId);
+            // A local repo the orchestrator names still follows the project's "Run chats on"
+            // (projectThreads.start runs it in place when it is not a project repo);
+            // a remote or unknown target runs in place.
+            const mainWorkspaceId = fromOrchestrator && args.workspaceId
+                ? await resolveLocalWorkspaceId(store, directory, args.workspaceId) : undefined;
+            const orchestratorThread = fromOrchestrator && (!args.workspaceId || !!mainWorkspaceId);
             // A thread the orchestrator starts without naming a provider, model or
             // tier uses the project's default thread model (project settings).
             const projectModel = orchestratorThread && provider === undefined && !model && effortTier === undefined
@@ -581,17 +625,16 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         ...(threadEffort ? { reasoningEffort: threadEffort } : {}),
                         ...(!threadModel && threadTier ? { effortTier: threadTier } : {}),
                         ...(typeof args.title === 'string' && args.title.trim() ? { title: args.title.trim() } : {}),
+                        ...(imageIds ? { imageIds } : {}),
+                        ...(mainWorkspaceId ? { mainWorkspaceId } : {}),
                     });
                     if (thread) {
-                        return {
-                            threadId: thread.id,
-                            state: thread.state,
-                            note: 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
-                                + '`project_threads` reports its chat and state.',
-                        };
+                        return projectThreadResult(thread, 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
+                            + '`project_threads` reports its chat and state.');
                     }
                 } catch (error) {
-                    return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}` };
+                    return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}. `
+                        + 'Tell the user and ask before starting it on another machine or in place.' };
                 }
             }
             return createNewConversation({
@@ -606,6 +649,7 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                 ...(args.entryPoint === 'grill' ? { requestId: grillingAdmissionId(parentProcessId ?? invocation.sessionId,
                     callerWorkspaceId, invocation.toolCallId) } : {}),
                 content,
+                attachments: images.attachments,
                 mode: args.mode ?? DEFAULT_MODE,
                 model: threadModel,
                 explicitProvider: threadProvider,
@@ -646,9 +690,10 @@ async function postToExistingConversation(params: {
     parentProcessId?: string;
     callerWorkspaceId?: string;
     messagingOrigin?: MessagingJobOrigin;
+    attachments?: AttachmentPayload[];
 }): Promise<SendToConversationResult> {
     const { store, sendMessage, processId, content, mode, model, effortTier, getEffortTiersForProvider, deliveryMode,
-        parentProcessId, callerWorkspaceId, messagingOrigin } = params;
+        parentProcessId, callerWorkspaceId, messagingOrigin, attachments } = params;
 
     if (deliveryMode !== undefined && !ALLOWED_DELIVERY_MODES.has(deliveryMode)) {
         return {
@@ -695,6 +740,7 @@ async function postToExistingConversation(params: {
             ...(parentProcessId ? { parentProcessId } : {}),
             ...(messagingOrigin ? { messagingOrigin } : {}),
             ...(relayFrom ? { relayFrom } : {}),
+            ...(attachments?.length ? { attachments } : {}),
         });
         return {
             processId,
@@ -729,6 +775,8 @@ async function createNewConversation(params: {
     parentProcessId?: string;
     args: SendToConversationArgs;
     content: string;
+    /** Images from the invoking chat, in wire (`dataUrl`) form. */
+    attachments?: AttachmentPayload[];
     mode: SendToConversationMode;
     model?: string;
     explicitProvider?: SendToConversationProvider;
@@ -792,9 +840,10 @@ async function createNewConversation(params: {
 
     if (target.kind === 'remote') {
         return createRemoteConversation({
-            directory, target, content, mode, title, priority, model,
+            directory, target, content, mode, title, priority, model, attachments: params.attachments,
             explicitProvider, effortTier, store, parentProcessId, entryPoint: args.entryPoint, requestId: params.requestId,
-            resultOrigin: params.remoteResultsAvailable && parentProcessId && callerWorkspaceId ? {
+            // Tracked admission carries no files, so a chat started with images is sent untracked.
+            resultOrigin: params.remoteResultsAvailable && parentProcessId && callerWorkspaceId && !params.attachments?.length ? {
                 parent: { workspaceId: callerWorkspaceId, processId: parentProcessId },
                 title: title ?? 'Remote delegated work', requestId: params.remoteRequestId,
                 ...(params.remoteResultsEnabled ? { messagingOrigin: params.messagingOrigin?.() } : {}),
@@ -910,6 +959,8 @@ async function createNewConversation(params: {
         return { error: validation.error ?? 'Failed to build the new conversation task.' };
     }
     if (params.requestId) validation.input.id = params.requestId;
+    // Decoded into the new chat's own uploads when it is enqueued.
+    if (params.attachments?.length) (validation.input.payload as Record<string, unknown>).attachments = params.attachments;
 
     const taskId = await enqueueChat(validation.input);
     const processId = toQueueProcessId(taskId);
@@ -973,7 +1024,17 @@ export function buildChatTaskSpec(params: {
     };
 }
 
-type CreateTarget =
+/** The local workspace id `requested` names (id or repo name), or undefined. Never throws. */
+async function resolveLocalWorkspaceId(store: ProcessStore, directory: WorkspaceDirectory, requested: string): Promise<string | undefined> {
+    try {
+        const target = await resolveCreateTarget({ store, directory, requested });
+        return 'kind' in target && target.kind === 'local' ? target.workspaceId : undefined;
+    } catch {
+        return undefined;
+    }
+}
+
+export type CreateTarget =
     | { kind: 'local'; workspaceId: string }
     | { kind: 'remote'; serverId: string; workspaceId: string; cloneKey: string };
 
@@ -982,7 +1043,7 @@ type CreateTarget =
  * key → that remote; a registered local ID → local; otherwise a
  * case-insensitive repo name (exact, then `name@server`) over the directory.
  */
-async function resolveCreateTarget(params: {
+export async function resolveCreateTarget(params: {
     store: ProcessStore;
     directory: WorkspaceDirectory;
     requested?: string;
@@ -1066,6 +1127,7 @@ async function createRemoteConversation(params: {
     effortTier?: SendToConversationEffortTier;
     store: ProcessStore;
     parentProcessId?: string;
+    attachments?: AttachmentPayload[];
 }): Promise<SendToConversationResult> {
     const { directory, target, content, mode, title, priority, model, explicitProvider, effortTier } = params;
     let provider = explicitProvider;
@@ -1118,6 +1180,7 @@ async function createRemoteConversation(params: {
             model,
             effortTier,
         });
+    if (params.attachments?.length && 'payload' in body) (body.payload as Record<string, unknown>).attachments = params.attachments;
     try {
         const result = await directory.startRemoteChat({
             serverId: target.serverId,
@@ -1319,6 +1382,7 @@ async function startSandboxThread(
         provider?: SendToConversationProvider;
         model?: string;
         effortTier?: SendToConversationEffortTier;
+        imageIds?: string[];
     },
 ): Promise<SendToConversationResult> {
     if (args.workspaceId !== undefined) return { error: 'Pass either repos/server (a fresh sandbox) or workspaceId (an existing folder), not both.' };
@@ -1349,13 +1413,10 @@ async function startSandboxThread(
                 ...(repo.readOnly === true ? { readOnly: true } : {}),
             })) } : {}),
             ...(args.server ? { serverId: args.server.trim() } : {}),
+            ...(ctx.imageIds ? { imageIds: ctx.imageIds } : {}),
         });
         if (!thread) return { error: 'Sandbox threads start only from chats in a project.' };
-        return {
-            threadId: thread.id,
-            state: thread.state,
-            note: 'Started in its own sandbox. Its chat starts once the sandbox is ready; `project_threads` reports its chat and state.',
-        };
+        return projectThreadResult(thread, 'Started in its own sandbox. Its chat starts once the sandbox is ready; `project_threads` reports its chat and state.');
     } catch (error) {
         return { error: `Could not start the sandbox thread: ${error instanceof Error ? error.message : String(error)}` };
     }

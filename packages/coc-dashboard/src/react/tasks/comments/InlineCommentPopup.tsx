@@ -86,7 +86,7 @@ export function InlineCommentPopup({ position, onSubmit, onCancel, label, error 
                             data-testid={`category-chip-${cat}`}
                             className={`inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] leading-tight transition-colors ${
                                 isSelected
-                                    ? 'bg-[#0078d4] text-white'
+                                    ? 'bg-[#5b4bdb] text-white'
                                     : 'text-[#848484] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
                             }`}
                             onClick={() => setSelectedCategory(cat)}

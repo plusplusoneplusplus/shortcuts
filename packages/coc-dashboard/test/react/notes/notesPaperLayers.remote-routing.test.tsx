@@ -1,14 +1,9 @@
 /**
  * @vitest-environment jsdom
  *
- * Regression tests: the notes PDF/annotation layers must route their
- * workspace-scoped REST calls through the clone's OWN server, not the local
- * origin.
+ * Regression tests: the notes PDF layers must route their workspace-scoped
+ * REST calls through the clone's OWN server, not the local origin.
  *
- * Two bugs, two severities:
- *   (A) The paper-annotations routes all begin with resolveWorkspaceOrFail, so a
- *       local-origin request for a REMOTE clone hard-404s — annotations silently
- *       never loaded or saved.
  *   (B) POST /api/quick-ask/answer?workspace= only validates the id SHAPE, then
  *       resolves the model config and runs the AI invocation against the LOCAL
  *       dataDir. A local-origin request for a remote clone answered 200 from the
@@ -16,14 +11,14 @@
  *
  * The PDF bytes themselves are the prerequisite: the notes image / local-image /
  * paper-ingest URLs are handed to `<img src>` / `data-pdf-url` / a raw fetch, so
- * on a remote clone the PDF 404'd and there was nothing to annotate.
+ * on a remote clone the PDF 404'd and there was nothing to ask about.
  *
  * These tests register a remote baseUrl, spy `fetch`, and assert every URL
  * carries the remote origin — while an unregistered LOCAL id stays relative
  * (byte-for-byte unchanged).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useRef } from 'react';
 
 const { captureMock, enabledMock } = vi.hoisted(() => ({
@@ -47,15 +42,12 @@ import {
 } from '../../../src/react/repos/cloneRegistry';
 import { PdfRegionAskLayer }
     from '../../../src/react/features/notes/editor/extensions/PdfRegionAskLayer';
-import { usePaperAnnotations }
-    from '../../../src/react/features/notes/editor/extensions/usePaperAnnotations';
 import { defaultNoteEditorIO }
     from '../../../src/react/features/notes/editor/NoteEditorIO';
 
 const REMOTE_WS = 'ws-47v03z';
 const REMOTE_BASE = 'http://127.0.0.1:4001';
 const LOCAL_WS = 'ws-local';
-const NOTE_PATH = 'papers/attention.md';
 
 const CAPTURE = {
     region: { page: 2, rect: { x: 0.1, y: 0.2, width: 0.3, height: 0.15 } },
@@ -84,9 +76,6 @@ function Harness({ workspaceId }: { workspaceId: string }) {
             <PdfRegionAskLayer
                 containerRef={ref as unknown as React.RefObject<HTMLElement | null>}
                 workspaceId={workspaceId}
-                pdfUrl=".papers/1706.03762.pdf"
-                getNotePath={() => NOTE_PATH}
-                getNoteRoot={() => 'default'}
             />
         </div>
     );
@@ -101,7 +90,7 @@ function armAndDrag() {
     fireEvent.mouseUp(document, { clientX: 320, clientY: 460 });
 }
 
-/** Drive arm → drag → ask, so both the quick-ask POST and the persist POST fire. */
+/** Drive arm → drag → ask, so the quick-ask POST fires. */
 async function askAboutARegion(workspaceId: string) {
     render(<Harness workspaceId={workspaceId} />);
     armAndDrag();
@@ -109,7 +98,7 @@ async function askAboutARegion(workspaceId: string) {
     const field = screen.getByTestId('quick-ask-input-field') as HTMLInputElement;
     fireEvent.change(field, { target: { value: 'what does this show?' } });
     fireEvent.keyDown(field, { key: 'Enter' });
-    await waitFor(() => expect(urls.some(u => u.includes('/notes/paper-annotations/annotation'))).toBe(true));
+    await waitFor(() => expect(urls.some(u => u.includes('/quick-ask/answer'))).toBe(true));
 }
 
 const find = (fragment: string) => urls.find(u => u.includes(fragment));
@@ -127,10 +116,7 @@ beforeEach(() => {
         if (url.includes('/quick-ask/answer')) {
             return Promise.resolve(jsonResponse({ answer: 'A throughput chart.', model: 'm1' }));
         }
-        if (url.includes('/notes/paper-annotations/annotation')) {
-            return Promise.resolve(jsonResponse({ annotation: { id: 'a1' } }));
-        }
-        return Promise.resolve(jsonResponse({ annotations: {} }));
+        return Promise.resolve(jsonResponse({}));
     }));
 });
 
@@ -141,55 +127,8 @@ afterEach(() => {
     vi.unstubAllGlobals();
 });
 
-describe('paper annotations — remote-clone request routing', () => {
-    it('regression: the sidecar GET goes to the remote clone server, never the local one', async () => {
-        registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);
-
-        renderHook(() => usePaperAnnotations(REMOTE_WS, () => NOTE_PATH, () => 'default', true));
-
-        await waitFor(() => expect(find('/notes/paper-annotations?')).toBeTruthy());
-        const get = find('/notes/paper-annotations?')!;
-        expect(get.startsWith(`${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/`)).toBe(true);
-        expect(get).toContain(`path=${encodeURIComponent(NOTE_PATH)}`);
-    });
-
-    it('the sidecar GET for a local (unregistered) workspace stays on the local origin', async () => {
-        renderHook(() => usePaperAnnotations(LOCAL_WS, () => NOTE_PATH, () => 'default', true));
-
-        await waitFor(() => expect(find('/notes/paper-annotations?')).toBeTruthy());
-        expect(find('/notes/paper-annotations?')!)
-            .toBe(`/api/workspaces/${LOCAL_WS}/notes/paper-annotations?path=${encodeURIComponent(NOTE_PATH)}&root=default`);
-    });
-
-    it('regression: the resolve/reopen PATCH goes to the remote clone server', async () => {
-        registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);
-
-        const { result } = renderHook(
-            () => usePaperAnnotations(REMOTE_WS, () => NOTE_PATH, () => 'default', true));
-        await waitFor(() => expect(find('/notes/paper-annotations?')).toBeTruthy());
-
-        result.current.setResolved('a1', true);
-
-        await waitFor(() => expect(find('/paper-annotations/annotation/a1')).toBeTruthy());
-        expect(find('/paper-annotations/annotation/a1')!.startsWith(REMOTE_BASE)).toBe(true);
-    });
-
-    it('regression: the follow-up turns PATCH goes to the remote clone server', async () => {
-        registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);
-
-        const { result } = renderHook(
-            () => usePaperAnnotations(REMOTE_WS, () => NOTE_PATH, () => 'default', true));
-        await waitFor(() => expect(find('/notes/paper-annotations?')).toBeTruthy());
-
-        result.current.setTurns('a1', [{ question: 'q', answer: 'a' }]);
-
-        await waitFor(() => expect(find('/paper-annotations/annotation/a1')).toBeTruthy());
-        expect(find('/paper-annotations/annotation/a1')!.startsWith(REMOTE_BASE)).toBe(true);
-    });
-});
-
-describe('quick-ask + annotation writes — remote-clone request routing', () => {
-    it('regression: the quick-ask answer and the annotation POST both hit the remote clone', async () => {
+describe('quick-ask — remote-clone request routing', () => {
+    it('regression: the quick-ask answer hits the remote clone', async () => {
         registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);
 
         await askAboutARegion(REMOTE_WS);
@@ -198,9 +137,6 @@ describe('quick-ask + annotation writes — remote-clone request routing', () =>
         // local-origin POST answers 200 from the wrong machine.
         const answer = find('/quick-ask/answer')!;
         expect(answer).toBe(`${REMOTE_BASE}/api/quick-ask/answer?workspace=${REMOTE_WS}`);
-        // (A) The persist POST must reach the server that owns the note.
-        const persist = find('/notes/paper-annotations/annotation')!;
-        expect(persist).toBe(`${REMOTE_BASE}/api/workspaces/${REMOTE_WS}/notes/paper-annotations/annotation`);
         // No local fallthrough anywhere in the flow.
         expect(urls.every(u => u.startsWith(REMOTE_BASE))).toBe(true);
     });
@@ -209,8 +145,6 @@ describe('quick-ask + annotation writes — remote-clone request routing', () =>
         await askAboutARegion(LOCAL_WS);
 
         expect(find('/quick-ask/answer')!).toBe(`/api/quick-ask/answer?workspace=${LOCAL_WS}`);
-        expect(find('/notes/paper-annotations/annotation')!)
-            .toBe(`/api/workspaces/${LOCAL_WS}/notes/paper-annotations/annotation`);
     });
 });
 

@@ -18,6 +18,8 @@ import type { FileChange, FileNode } from '../diff/FileTree';
 import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { CommitMessageModal, type CommitScope } from './CommitMessageModal';
 import { gitRun } from '../../../api/gitRun';
+import { commentsApi } from '../../../api/comments';
+import { gitApi } from '../../../api/git';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -296,7 +298,7 @@ function Section({ title, count, children, defaultExpanded = true, onStageAll, o
                 <span className="text-xs text-[#848484] flex-shrink-0 mr-1">{count}</span>
                 {onStageAll && count > 0 && (
                     <button
-                        className="text-[10px] px-1.5 py-0.5 rounded border border-[#0078d4] text-[#0078d4] hover:bg-[#0078d4] hover:text-white dark:border-[#3794ff] dark:text-[#3794ff] dark:hover:bg-[#3794ff] dark:hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
+                        className="text-[10px] px-1.5 py-0.5 rounded border border-[#5b4bdb] text-[#5b4bdb] hover:bg-[#5b4bdb] hover:text-white dark:border-[#8577f5] dark:text-[#8577f5] dark:hover:bg-[#8577f5] dark:hover:text-white transition-colors disabled:opacity-40 flex-shrink-0"
                         onClick={(e) => { e.stopPropagation(); onStageAll(); }}
                         disabled={stagingAll}
                         title="Stage all"
@@ -385,7 +387,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
     const changesRequestRef = useRef(0);
     const fetchChanges = useCallback(() => {
         const request = ++changesRequestRef.current;
-        return cloneClient.git.getWorkingTreeChanges(workspaceId)
+        return gitApi(cloneClient).getWorkingTreeChanges(workspaceId)
             .then(data => {
                 if (request !== changesRequestRef.current) return;
                 setChanges(data.changes ?? []);
@@ -405,7 +407,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
 
     // Fetch working-tree comment count for the badge in the header.
     useEffect(() => {
-        cloneClient.comments.listAll(workspaceId, 'diff', { newRef: 'working-tree' })
+        commentsApi(cloneClient).listAll(workspaceId, 'diff', { newRef: 'working-tree' })
             .then(comments => setAllWorkingComments(comments as DiffComment[]))
             .catch(() => setAllWorkingComments([]));
     }, [workspaceId, cloneClient]);
@@ -532,7 +534,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
             : { mode: 'all', fileCount: new Set(unstaged.map(c => c.filePath)).size + untrackedCount });
     };
     const generateCommitMessage = useCallback(
-        () => cloneClient.git.generateCommitMessage(workspaceId),
+        () => gitApi(cloneClient).generateCommitMessage(workspaceId),
         [cloneClient, workspaceId],
     );
     const commitWorkingTree = useCallback(async (message: string) => {
@@ -697,7 +699,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllChangesClick(); }}
                             title="Show all working changes in one view"
-                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#0078d4]/35 dark:hover:border-[#3794ff]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#0078d4] dark:hover:text-[#3794ff] transition-colors flex-shrink-0"
+                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
                             data-testid="working-tree-all-changes-btn"
                         >
                             {compact ? '≡' : '≡ All diffs'}
@@ -707,7 +709,7 @@ export function WorkingTree({ workspaceId, attachmentDestinationId, repoRoot, on
                         <button
                             onClick={(e) => { e.stopPropagation(); onAllCommentsClick(); }}
                             title="Show all working-tree comments"
-                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#0078d4]/35 dark:hover:border-[#3794ff]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#0078d4] dark:hover:text-[#3794ff] transition-colors flex-shrink-0"
+                            className="ml-1 inline-flex items-center gap-1 text-[10.5px] px-1.5 py-0.5 rounded border border-transparent hover:border-[#5b4bdb]/35 dark:hover:border-[#8577f5]/35 text-[#616161] dark:text-[#9d9d9d] hover:text-[#5b4bdb] dark:hover:text-[#8577f5] transition-colors flex-shrink-0"
                             data-testid="working-tree-all-comments-btn"
                         >
                             💬 {compact ? (allWorkingComments.length || '') : `Comments ${allWorkingComments.length > 0 ? allWorkingComments.length : ''}`}

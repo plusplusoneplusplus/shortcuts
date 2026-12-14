@@ -500,7 +500,7 @@ describe('RepoGitTab', () => {
         });
 
         it('reads the server-owned schedule instead of computing one', () => {
-            expect(source).toContain('cloneClient.git.getAutoPullStatus(workspaceId)');
+            expect(source).toContain('gitApi(cloneClient).getAutoPullStatus(workspaceId)');
             expect(source).toContain('const refreshStatus = useCallback');
         });
 
@@ -1693,7 +1693,7 @@ describe('RepoGitTab', () => {
         });
 
         it('tracks hasMore state', () => {
-            expect(source).toContain('const [hasMore, setHasMore] = useState(true)');
+            expect(source).toContain('const [hasMore, setHasMore] = useState(() => initialCache?.commits.hasMore ?? true)');
         });
 
         it('tracks isLoadingMore state', () => {
@@ -2006,7 +2006,7 @@ describe('RepoGitTab', () => {
             const m = source.match(/data-testid="git-search-bar"[\s\S]{0,400}/);
             expect(m).toBeTruthy();
             expect(m![0]).toContain('rounded-md');
-            expect(m![0]).toContain('focus-within:border-[#0078d4]');
+            expect(m![0]).toContain('focus-within:border-[#5b4bdb]');
             expect(m![0]).toContain('focus-within:ring-2');
         });
     });
@@ -2100,7 +2100,7 @@ describe('RepoGitTab', () => {
             const block = source.match(/const withCommit = \(hash: string[\s\S]*?\};/);
             expect(block).toBeTruthy();
             expect(block![0]).toContain('loadedCommit(hash)');
-            expect(block![0]).toContain('cloneClient.git.getCommit(workspaceId, hash)');
+            expect(block![0]).toContain('gitApi(cloneClient).getCommit(workspaceId, hash)');
             expect(block![0]).toContain('setRestoreNotFound(');
         });
 

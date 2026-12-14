@@ -22,6 +22,7 @@ import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
 import { gotoGitCommit } from './fixtures/git-fixtures';
 import { useClassicDiffEngine } from './fixtures/diff-engine';
+import { legacyGitRoutes } from './fixtures/git-rpc';
 
 const COMMIT_HASH = 'aabbccdd11223344556677889900aabbccdd1122';
 const FILE_PATH = 'src/index.ts';
@@ -81,11 +82,12 @@ async function setupMocks(
     wsId: string,
     commitHash: string,
 ): Promise<void> {
+    const git = legacyGitRoutes(page);
     // These assertions cover the classic viewer's DOM scroll container.
     await useClassicDiffEngine(page);
 
     // Mock git commits list
-    await page.route(
+    await git.route(
         (url: string) => new URL(url).pathname.includes(`/workspaces/${wsId}/git/commits`) &&
             !new URL(url).pathname.includes('/files'),
         (route) =>
@@ -109,7 +111,7 @@ async function setupMocks(
             }),
     );
 
-    await page.route(
+    await git.route(
         (url: string) => new URL(url).pathname === `/api/workspaces/${wsId}/git/commits/${commitHash}/files`,
         route => route.fulfill({
             status: 200,
@@ -121,7 +123,7 @@ async function setupMocks(
     );
 
     // Mock branch-range (on default branch — suppresses BranchChanges section)
-    await page.route(
+    await git.route(
         (url: string) => new URL(url).pathname.includes(`/workspaces/${wsId}/git/branch-range`),
         (route) =>
             route.fulfill({
@@ -132,7 +134,7 @@ async function setupMocks(
     );
 
     // Mock the per-file diff endpoint
-    await page.route(
+    await git.route(
         (url: string) => {
             const p = new URL(url).pathname;
             return (
@@ -150,7 +152,7 @@ async function setupMocks(
 
     // Stub the diff comment list so CommitDetail doesn't show comment errors
     await page.route(
-        (url: string) => new URL(url).pathname.endsWith('/comments') && new URL(url).searchParams.get('kind') === 'diff',
+        (url: string) => new URL(url).pathname.endsWith('/rpc/coc.v1.CommentService/ListComments'),
         (route) =>
             route.fulfill({
                 status: 200,

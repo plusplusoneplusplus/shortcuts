@@ -13,7 +13,6 @@ import {
     dateGroup,
     groupThreads,
     readThreadView,
-    sidebarThreads,
     threadMenuItems,
     withLivePullRequestStates,
     writeThreadView,
@@ -67,6 +66,30 @@ describe('dateGroup', () => {
 });
 
 describe('groupThreads', () => {
+    it('keeps genuine failures separate from waiting and offline live runs', () => {
+        const rows: ThreadItem[] = [
+            { id: 'failed', title: 'Failure', subtitle: '', state: 'failed', hostState: 'offline' },
+            { id: 'question', title: 'Question', subtitle: '', state: 'needs-you', hostState: 'offline' },
+            { id: 'running', title: 'Running', subtitle: '', state: 'working', hostState: 'offline' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting on you', ['question']], ['Offline', ['running']],
+        ]);
+    });
+
+    it('separates failed runs from threads waiting for an answer', () => {
+        const rows: ThreadItem[] = [
+            { id: 'failed', title: 'Unavailable model', state: 'failed', subtitle: '' },
+            { id: 'waiting', title: 'Question', state: 'needs-you', subtitle: '' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting on you', ['waiting']],
+        ]);
+        render(<ThreadList items={rows} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        expect(screen.getByRole('img', { name: 'Failed' })).toHaveAttribute('data-thread-stage', 'failed');
+        expect(screen.getByRole('img', { name: 'Waiting on you' })).toHaveAttribute('data-thread-stage', 'waiting');
+    });
+
     it('groups by date, newest first', () => {
         expect(groupThreads(items, '', { groupBy: 'date', sortBy: 'updated' }, NOW).map(g => [g.label, g.items.map(i => i.id)])).toEqual([
             ['Today', ['a']],
@@ -125,36 +148,6 @@ describe('threadMenuItems', () => {
 
     it('offers nothing for a remote project', () => {
         expect(threadMenuItems(items[0], {}, null)).toEqual([]);
-    });
-
-    it('offers Open in side panel first, on local and sandbox threads alike', () => {
-        const beside = { ...all, onOpenBeside: vi.fn() };
-        expect(threadMenuItems(items[0], beside, false)[0]).toMatchObject({ id: 'beside', label: 'Open in side panel' });
-        expect(threadMenuItems(items[3], beside, null).map(i => i.id)).toEqual(['beside', 'resolve']);
-    });
-});
-
-describe('sidebarThreads', () => {
-    const at = (h: number) => `2026-12-10T${String(h).padStart(2, '0')}:00:00Z`;
-    const row = (id: string, state: ThreadItem['state'], h: number, extra: Partial<ThreadItem> = {}): ThreadItem => ({ id, title: id, subtitle: '', state, activityAt: at(h), ...extra });
-
-    it('keeps waiting, review and working threads, most urgent stage first, then newest', () => {
-        const list = [
-            row('working-old', 'working', 1),
-            row('idle', 'done', 9),
-            row('review', 'done', 2, { pullRequests: [{ name: 'r', url: 'https://github.com/o/r/pull/1', state: 'open' }] }),
-            row('failed', 'failed', 3),
-            row('working-new', 'queued', 8),
-            row('resolved', 'needs-you', 9, { resolved: true }),
-            row('asks', 'needs-you', 4),
-        ];
-        expect(sidebarThreads(list).map(i => i.id)).toEqual(['asks', 'failed', 'review', 'working-new', 'working-old']);
-    });
-
-    it('lists at most the limit', () => {
-        const list = Array.from({ length: 12 }, (_, i) => row(`w${i}`, 'working', i));
-        expect(sidebarThreads(list)).toHaveLength(8);
-        expect(sidebarThreads(list, 3).map(i => i.id)).toEqual(['w11', 'w10', 'w9']);
     });
 });
 

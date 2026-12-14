@@ -6,6 +6,7 @@ import { DocumentKind, DocumentService, createCocClient, createCocTransport } fr
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { decodeDocumentId, encodeDocumentId, registerDocumentService } from '../../src/server/rpc/document-service';
+import { NotesConflictError, type NotesFileOps } from '../../src/server/notes/notes-file-ops';
 
 const PROJECT = 'group-app';
 
@@ -35,9 +36,6 @@ describe('Connect RPC: DocumentService', () => {
                 if (req.method === 'GET' && url === `/api/workspaces/${PROJECT}/artifacts`) {
                     return send(200, { artifacts: [artifact('a1'), artifact('img', { kind: 'image', updatedAt: '2026-12-13T01:00:00Z' }), null] });
                 }
-                if (req.method === 'GET' && url === `/api/workspaces/${PROJECT}/notes/tree`) {
-                    return send(200, { tree: [{ name: 'Plans', path: 'Plans', type: 'notebook', children: [{ name: 'Launch.md', path: 'Plans/Launch.md', type: 'page', lastModifiedAt: '2026-12-13T02:00:00Z' }] }] });
-                }
                 if (req.method === 'GET' && url.startsWith(`/api/workspaces/${PROJECT}/artifacts/`)) {
                     const id = url.split('/').pop()!;
                     return send(200, { artifact: { ...artifact(id, id === 'img' ? { kind: 'image' } : {}), content: '# Hello' } });
@@ -47,26 +45,34 @@ describe('Connect RPC: DocumentService', () => {
                     artifactRevision++;
                     return send(200, { artifact: artifact('a1') });
                 }
-                if (req.method === 'GET' && url.startsWith(`/api/workspaces/${PROJECT}/notes/content?`)) {return send(200, { content: '# Launch', mtime: 1765594800000 });}
-                if (req.method === 'PUT' && url === `/api/workspaces/${PROJECT}/notes/content`) {
-                    if (parsed.expectedMtime === 1) {return send(409, { error: 'conflict', currentMtime: 1765594800000 });}
-                    return send(200, { updated: true, mtime: 1765594900000 });
-                }
-                if (req.method === 'POST' && url === `/api/workspaces/${PROJECT}/notes/page`) {return send(201, { path: parsed.path, type: 'page' });}
                 if (req.method === 'POST' && url === `/api/workspaces/${PROJECT}/canvases`) {
                     return send(201, { canvas: { ...artifact('new'), type: 'markdown', title: parsed.title, processId: parsed.processId } });
                 }
-                if (req.method === 'GET' && url === `/api/workspaces/${PROJECT}/notes/search?q=launch`) {
-                    return send(200, { results: [{ path: 'Plans/Launch.md', matches: [{ line: 0, text: 'Launch.md' }, { line: 3, text: 'We launch on Friday' }] }], truncated: false });
-                }
-                if (req.method === 'DELETE' && url === `/api/workspaces/${PROJECT}/notes/path?path=Plans%2FLaunch.md`) {res.writeHead(204); return res.end();}
                 send(404, { error: 'not found' });
             });
         });
         await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
         const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
         const store = { getProcess: async (id: string) => (id === 'chat-1' ? { id, metadata: { workspaceId: PROJECT } } : undefined) } as unknown as ProcessStore;
-        const handleRpc = createRpcHandler(router => registerDocumentService(router, { store, getLocalBaseUrl: () => restUrl }));
+        const log = (method: string, url: string, body?: unknown) => { rest.push({ method, url, body }); };
+        const notes: NotesFileOps = {
+            tree: async () => ({
+                tree: [{ name: 'Plans', path: 'Plans', type: 'notebook', children: [{ name: 'Launch.md', path: 'Plans/Launch.md', type: 'page', lastModifiedAt: '2026-12-13T02:00:00Z' }] }],
+                notesRoot: '/notes', rootId: 'default', systemFolders: [],
+            }),
+            read: async (_ws, path) => { log('notes.read', path); return { content: '# Launch', mtime: 1765594800000 }; },
+            write: async (_ws, path, content, expectedMtime) => {
+                log('notes.write', path, { path, content, expectedMtime });
+                if (expectedMtime === 1) {throw new NotesConflictError(1765594800000, '# Launch');}
+                return { mtime: 1765594900000 };
+            },
+            create: async (_ws, path, type) => { log('notes.create', path); return { path, type }; },
+            rename: async () => { throw new Error('unexpected rename'); },
+            remove: async (_ws, path) => { log('notes.remove', path); },
+            order: async () => {},
+            search: async () => ({ results: [{ path: 'Plans/Launch.md', matches: [{ line: 0, text: 'Launch.md' }, { line: 3, text: 'We launch on Friday' }] }], truncated: false }),
+        };
+        const handleRpc = createRpcHandler(router => registerDocumentService(router, { store, getLocalBaseUrl: () => restUrl, notes }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
@@ -123,10 +129,10 @@ describe('Connect RPC: DocumentService', () => {
         expect(rest.at(-1)?.body).toEqual({ type: 'markdown', title: 'Plan', content: '# Plan', processId: 'chat-1' });
         rest.length = 0;
         const note = await docs().createDocument({ projectId: PROJECT, kind: DocumentKind.NOTE, path: 'Ideas/Todo.md', content: '# Todo' });
-        expect(rest.map(r => [r.method, r.url.split('?')[0]])).toEqual([
-            ['POST', `/api/workspaces/${PROJECT}/notes/page`],
-            ['PUT', `/api/workspaces/${PROJECT}/notes/content`],
-            ['GET', `/api/workspaces/${PROJECT}/notes/content`],
+        expect(rest.map(r => [r.method, r.url])).toEqual([
+            ['notes.create', 'Ideas/Todo.md'],
+            ['notes.write', 'Ideas/Todo.md'],
+            ['notes.read', 'Ideas/Todo.md'],
         ]);
         expect(note.document?.path).toBe('Ideas/Todo.md');
         await expect(docs().createDocument({ projectId: PROJECT, kind: DocumentKind.NOTE, path: 'x.txt' })).rejects.toMatchObject({ code: Code.InvalidArgument });
@@ -146,7 +152,7 @@ describe('Connect RPC: DocumentService', () => {
 
     it('deletes a note and refuses to delete an artifact', async () => {
         await docs().deleteDocument({ id: encodeDocumentId({ kind: 'note', workspaceId: PROJECT, path: 'Plans/Launch.md' }) });
-        expect(rest.at(-1)?.method).toBe('DELETE');
+        expect(rest.at(-1)).toMatchObject({ method: 'notes.remove', url: 'Plans/Launch.md' });
         await expect(docs().deleteDocument({ id: encodeDocumentId({ kind: 'artifact', workspaceId: PROJECT, artifactId: 'a1' }) }))
             .rejects.toMatchObject({ code: Code.FailedPrecondition });
     });

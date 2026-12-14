@@ -1,6 +1,6 @@
 # Dashboard SPA — Routes
 
-Onboarding, My Work Today, the Activity tab and its panel chrome, Dreams, CLI Sessions,
+Onboarding, My Work Today, the Activity tab and its panel chrome, Dreams,
 and the Memory route.
 
 ## Onboarding
@@ -20,9 +20,11 @@ default-off `myWork.todayView` flag is on.
 
 ### Data
 
-`useMyWorkTasks(active)` covers `/api/my-work/tasks*` (`getTasks`, `patchTask`, `addTask`,
-`archiveTasks`) plus `repos.syncMyWork` for the empty state's Sync. `Action Items.md` and
-`Follow Ups.md` are the source of truth.
+`useMyWorkTasks(active)` uses `myWorkApi(client)` (`api/myWork.ts`: `getTasks`, `patchTask`,
+`addTask`, `archiveTasks`, `getTimeline`) over `WorkItemService` with repo id `my_work`
+(one work item per checkbox line; `person` marks follow-ups; archive = `UpdateWorkItem`
+`archived` with an empty id). `Action Items.md` and `Follow Ups.md` are the source of truth.
+There is no Sync or Generate Summary action.
 
 Writes are optimistic → PATCH → refetch, because ids are content-derived and any write
 reflows them. A failure rolls back and shows an inline banner over a list that never
@@ -61,11 +63,11 @@ has no send mechanism of its own.
 ### Placeholders and the What-changed strip
 
 `TodayPlaceholders.tsx` renders skeleton rows on the first fetch only, an empty state
-leading with Sync and the two notes links, and a distinct no-matches state when a filter
+leading with the two notes links, and a distinct no-matches state when a filter
 is on.
 
 `WhatChangedStrip.tsx` pins above the buckets with up to five entries from
-`GET /api/my-work/timeline` (the Work Radar note `notes/Work/timeline.md`), each label
+the Work Radar note `notes/Work/timeline.md`, read with `FileService.GetFile` on the My Work notes root and parsed by coc-api `parseTimeline`, each label
 linking to its thread note. It is dismissible for the browser session (`sessionStorage`,
 key `myWork.whatChanged.dismissed`), refetches per activation like the tasks, and renders
 `null` — zero vertical pixels — when the note is absent, empty, junk, dismissed, or the
@@ -220,88 +222,4 @@ Ask-mode skill-hardening task, user-workflow cards save to Notes, and product
 cards create a new Work Item or append the recommendation to an existing one. Each next
 action runs only after the dialog submit, then records the resulting artifact as a dream
 conversion.
-
-## CLI Sessions tab
-
-`features/native-copilot-sessions/NativeCopilotSessionsPanel.tsx` (exported as
-`NativeCliSessionsPanel`) is a read-only, provider-switched view of native Copilot, Codex,
-and Claude Code CLI sessions for the active workspace. The dashboard tab strips do not
-expose this view; chat lists provide the Copilot import action directly. The feature is gated by
-`features.nativeCliSessions` / `nativeCliSessionsEnabled` (off by default;
-`useNativeCliSessionsEnabled()` tracks live runtime-config updates), reads through
-`coc-client`'s `nativeCliSessions` domain, and retains the `cli-sessions` and hidden
-`copilot-sessions` route keys for compatibility.
-
-**Everything here is read-only**: no input box, streaming, resume, follow-up, archive,
-pin, delete, retry, or turn actions, and stored HTML or scripts never execute. The one
-exception is **Import to chats** (`native-session-import-to-chats-btn`) in the detail
-header, shown only for Copilot sessions: it calls
-`client.nativeCopilotSessions.import(workspaceId, id)` and navigates to
-`#repos/<ws>/chats/<processId>` (new or already-imported chat); failures render
-`native-session-import-error`. The native store itself is never modified.
-
-### Layout and provider switching
-
-Two panes on wide screens (searchable session list left, selected-session detail right),
-stacked single-pane navigation on narrow screens.
-
-The provider switcher defaults to Copilot and renders one tab per `available` descriptor
-in the shared `AVAILABLE_NATIVE_CLI_PROVIDER_DESCRIPTORS` registry (Copilot, Codex,
-Claude). A provider staged as `planned` (`opencode`) gets no tab, and
-`parseNativeCliSessionDeepLink` rejects its hash, so the UI can only offer providers the
-server registers. Tab labels, store hints, and the external-session label all read from
-the descriptor; the header uses the shared `ProviderBadge` palette.
-
-### Search strategy
-
-The list supports text query, session-ID, branch, date-range filters, and pagination. Each
-response carries an explicit `searchStrategy`:
-
-| Provider | Strategy | Behavior |
-|---|---|---|
-| Copilot | `native-index` | Delegates to the native SQLite FTS provider |
-| Codex, Claude | `on-demand-scan` | Substring-scans JSONL transcripts |
-| any | `unavailable` | Distinct notice that transcript text cannot be searched |
-
-The panel falls back to the `searchIndexAvailable` signal when a response omits
-`searchStrategy`.
-
-Selection is deep-linked through the URL hash
-(`#repos/{wsId}/cli-sessions/{provider}/{sessionId}`, parsed and built via
-`parseNativeCliSessionDeepLink` / `buildNativeCliSessionHash`) so it survives refresh and
-back/forward and is shareable. `#repos/{wsId}/copilot-sessions/{sessionId}` parses as a
-Copilot link.
-
-### Deduplication
-
-The list route deduplicates against the Activity tab: native sessions whose provider
-session ID matches a CoC process `sdk_session_id` for the workspace (resolved via
-`ProcessStore.getSdkSessionIds(workspaceId)`) are hidden, and `deduplicatedCount` drives
-the `native-sessions-deduplicated` hint.
-
-Automated Copilot background-job sessions whose first turn matches
-`BACKGROUND_JOB_PROMPT_PREFIXES` are hidden by default and counted in
-`backgroundJobCount`, driving a `native-sessions-background-hidden` hint. The panel
-renders distinct disabled, unavailable (`store-missing` / `store-invalid`), loading,
-empty, and error states per provider.
-
-### Detail reconstruction
-
-`GET /api/workspaces/:id/native-cli-sessions/:sessionId?provider=...` returns
-provider-tagged metadata, `storePath`, `searchIndexAvailable`, `searchStrategy`, and an
-always-present `conversation: ReconstructedConversationTurn[]`.
-
-Copilot reconstruction prefers the native `session-state/<id>/events.jsonl` log and falls
-back to flat `session-store.db` turns. Codex and Claude reconstruction comes from
-defensive JSONL parsers that skip malformed or unknown records while preserving
-user/assistant messages, tool start/complete/failed timeline items, thinking/reasoning,
-data-URL images, and model metadata. Codex `event_msg` user-message image metadata merges
-into the matching user turn; `local_images` paths render as read-only markdown references
-because the chat image gallery only renders data URLs.
-
-The SPA maps each turn to `ClientConversationTurn` via `nativeConversationTurns.ts`
-(`toClientConversationTurns`), folding assistant `thinking` into a leading markdown
-blockquote since `ClientConversationTurn` has no reasoning field, and renders one
-read-only `ConversationTurnBubble` per turn under a `native-session-conversation` card
-with the selected provider passed through for avatar coloring.
 

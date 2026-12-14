@@ -1,33 +1,16 @@
 import type {
-  ClassificationBatchStatusQuery,
-  ClassificationBatchStatusResponse,
-  ClassificationStatusResponse,
-  AddPullRequestCoworkerRosterEntryRequest,
-  ClassifyDiffRequest,
-  ClassifyDiffResponse,
   ProviderConfigRequest,
-  PullRequestCoworkerCandidateSearchQuery,
-  PullRequestCoworkerCandidateSearchResponse,
-  PullRequestCoworkerRosterResponse,
-  PrReviewHistoryResponse,
-  PrSuggestionsResponse,
   PullRequestChatBinding,
   PullRequestChatBindingListResponse,
   PullRequestChatFreshResponse,
-  PullRequestChecksResponse,
   PullRequestFileDiffContentResponse,
-  PullRequestCommitsResponse,
   PullRequestListQuery,
   PullRequestListResponse,
   PullRequestReviewProgressRecord,
-  PullRequestReviewersResponse,
-  PullRequestThreadsResponse,
   RecentOpenedPullRequestsResponse,
   RecordRecentOpenedPullRequestRequest,
   SavePullRequestReviewProgressRequest,
   SanitizedProviderConfigResponse,
-  TeamPrAutoClassificationRequest,
-  TeamPrAutoClassificationResponse,
 } from '../contracts';
 import type { CocRequestOptions, NormalizedCocClientOptions, RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
@@ -60,10 +43,6 @@ type OriginPrDetailOptions = OriginPrProviderOptions & {
   force?: boolean;
 };
 
-type OriginPrReviewersOptions = OriginPrProviderOptions & {
-  force?: boolean;
-};
-
 function serializeOriginPrStateQuery(options?: OriginPrStateOptions): CocRequestOptions['query'] {
   if (!options?.workspaceId && !options?.repoId) return undefined;
   return {
@@ -93,27 +72,6 @@ function withOriginPrStateBody<T extends Record<string, unknown>>(body: T, optio
     ...(options?.workspaceId ? { workspaceId: options.workspaceId } : {}),
     ...(options?.repoId ? { repoId: options.repoId } : {}),
     ...body,
-  };
-}
-
-function serializeClassificationBatchStatusQuery(query: ClassificationBatchStatusQuery): CocRequestOptions['query'] {
-  return {
-    type: query.type,
-    identifiers: query.identifiers.join(','),
-    workspaceId: query.workspaceId,
-    repoId: query.repoId,
-  };
-}
-
-function serializeCoworkerCandidateQuery(query: PullRequestCoworkerCandidateSearchQuery): CocRequestOptions['query'] {
-  return {
-    workspaceId: query.workspaceId,
-    repoId: query.repoId,
-    query: query.query,
-    status: query.status,
-    scope: query.scope,
-    top: query.top,
-    includeRoster: query.includeRoster === true ? 'true' : undefined,
   };
 }
 
@@ -192,90 +150,6 @@ export class PullRequestsClient {
     );
   }
 
-  listCoworkerRosterForOrigin(originId: string, options?: OriginPrStateOptions): Promise<PullRequestCoworkerRosterResponse> {
-    return this.transport.request<PullRequestCoworkerRosterResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/coworker-roster`,
-      {
-        query: serializeOriginPrStateQuery(options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  addCoworkerToRosterForOrigin(
-    originId: string,
-    entry: AddPullRequestCoworkerRosterEntryRequest,
-    options?: OriginPrStateOptions,
-  ): Promise<PullRequestCoworkerRosterResponse> {
-    return this.transport.request<PullRequestCoworkerRosterResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/coworker-roster`,
-      {
-        method: 'POST',
-        body: withOriginPrStateBody({ ...entry }, options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  removeCoworkerFromRosterForOrigin(
-    originId: string,
-    coworkerKey: string,
-    options?: OriginPrStateOptions,
-  ): Promise<PullRequestCoworkerRosterResponse> {
-    return this.transport.request<PullRequestCoworkerRosterResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/coworker-roster/${encodePathSegment(coworkerKey)}`,
-      {
-        method: 'DELETE',
-        query: serializeOriginPrStateQuery(options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  searchCoworkerCandidatesForOrigin(
-    originId: string,
-    query: PullRequestCoworkerCandidateSearchQuery & { workspaceId: string; repoId?: string },
-    options?: Pick<CocRequestOptions, 'signal'>,
-  ): Promise<PullRequestCoworkerCandidateSearchResponse> {
-    return this.transport.request<PullRequestCoworkerCandidateSearchResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/coworker-candidates`,
-      {
-        query: serializeCoworkerCandidateQuery(query),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  getThreadsForOrigin(originId: string, prId: string, options: OriginPrProviderOptions): Promise<PullRequestThreadsResponse> {
-    return this.transport.request<PullRequestThreadsResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/threads`,
-      {
-        query: serializeOriginPrStateQuery(options),
-        signal: options.signal,
-      },
-    );
-  }
-
-  getReviewersForOrigin(originId: string, prId: string, options: OriginPrReviewersOptions): Promise<PullRequestReviewersResponse> {
-    return this.transport.request<PullRequestReviewersResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/reviewers`,
-      {
-        query: serializeOriginPrDetailQuery(options),
-        signal: options.signal,
-      },
-    );
-  }
-
-  getCommitsForOrigin(originId: string, prId: string, options: OriginPrProviderOptions): Promise<PullRequestCommitsResponse> {
-    return this.transport.request<PullRequestCommitsResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/commits`,
-      {
-        query: serializeOriginPrStateQuery(options),
-        signal: options.signal,
-      },
-    );
-  }
-
   getDiffForOrigin(originId: string, prId: string, options: OriginPrProviderOptions): Promise<string> {
     const reqOptions: CocRequestOptions = {
       query: serializeOriginPrStateQuery(options),
@@ -323,35 +197,6 @@ export class PullRequestsClient {
     return `/api/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/diff/files/${encodePathSegment(filePath)}?${query.toString()}`;
   }
 
-  getChecksForOrigin(originId: string, prId: string, options: OriginPrDetailOptions): Promise<PullRequestChecksResponse> {
-    return this.transport.request<PullRequestChecksResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/checks`,
-      {
-        query: serializeOriginPrDetailQuery(options),
-        signal: options.signal,
-      },
-    );
-  }
-
-  setAutoMergeForOrigin(
-    originId: string,
-    prId: string,
-    enabled: boolean,
-    options: OriginPrProviderOptions & { mergeMethod?: string },
-  ): Promise<{ enabled: boolean }> {
-    const body: Record<string, unknown> = { enabled, workspaceId: options.workspaceId };
-    if (options.repoId) body['repoId'] = options.repoId;
-    if (options.mergeMethod) body['mergeMethod'] = options.mergeMethod;
-    return this.transport.request<{ enabled: boolean }>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/${encodePathSegment(prId)}/auto-merge`,
-      {
-        method: 'POST',
-        body,
-        signal: options.signal,
-      },
-    );
-  }
-
   // ── Pull-request chat bindings ──────────────────────────────────
 
   listChatBindingsForOrigin(
@@ -391,89 +236,6 @@ export class PullRequestsClient {
     );
   }
 
-  /** Trigger on-demand AI classification of a PR's diff hunks under a canonical origin. */
-  classifyForOrigin(
-    originId: string,
-    prId: string,
-    body: ClassifyDiffRequest,
-    options?: OriginPrProviderOptions,
-  ): Promise<ClassifyDiffResponse> {
-    return this.transport.request<ClassifyDiffResponse>(
-      `/origins/${encodePathSegment(originId)}/classify-diff`,
-      {
-        method: 'POST',
-        body: withOriginPrStateBody({
-          type: 'pr',
-          identifier: `${prId}:${body.headSha}`,
-          ...(body.model ? { model: body.model } : {}),
-        }, options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Get cached classification result for a PR under a canonical origin. */
-  getClassificationForOrigin(
-    originId: string,
-    prId: string,
-    headSha: string,
-    options?: OriginPrStateOptions,
-  ): Promise<ClassificationStatusResponse> {
-    return this.transport.request<ClassificationStatusResponse>(
-      `/origins/${encodePathSegment(originId)}/classify-diff`,
-      {
-        query: {
-          type: 'pr',
-          identifier: `${prId}:${headSha}`,
-          ...serializeOriginPrStateQuery(options),
-        },
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Get cached/running status for a batch of classification identifiers. */
-  getClassificationBatchStatus(repoId: string, query: ClassificationBatchStatusQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ClassificationBatchStatusResponse> {
-    return this.transport.request<ClassificationBatchStatusResponse>(
-      `/repos/${encodePathSegment(repoId)}/classify-diff/batch-status`,
-      {
-        query: serializeClassificationBatchStatusQuery(query),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Get cached/running PR classification status for a batch of identifiers under a canonical origin. */
-  getClassificationBatchStatusForOrigin(
-    originId: string,
-    query: ClassificationBatchStatusQuery,
-    options?: Pick<CocRequestOptions, 'signal'>,
-  ): Promise<ClassificationBatchStatusResponse> {
-    return this.transport.request<ClassificationBatchStatusResponse>(
-      `/origins/${encodePathSegment(originId)}/classify-diff/batch-status`,
-      {
-        query: serializeClassificationBatchStatusQuery(query),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Trigger bounded Team PR auto-classification under a canonical origin. */
-  autoClassifyTeamForOrigin(
-    originId: string,
-    body: TeamPrAutoClassificationRequest,
-    options?: OriginPrStateOptions,
-  ): Promise<TeamPrAutoClassificationResponse> {
-    return this.transport.request<TeamPrAutoClassificationResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/team-auto-classification`,
-      {
-        method: 'POST',
-        body: withOriginPrStateBody({ ...body }, options),
-        signal: options?.signal,
-      },
-    );
-  }
-
   /** Get persisted PR pop-out reviewer progress for a canonical origin. */
   getReviewProgressForOrigin(
     originId: string,
@@ -505,43 +267,6 @@ export class PullRequestsClient {
       {
         method: 'PUT',
         body: withOriginPrStateBody({ ...body }, options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  // ── PR review suggestions ──────────────────────────────────────
-
-  /** Get cached PR suggestions under a canonical origin. */
-  getSuggestionsForOrigin(originId: string, options?: OriginPrStateOptions): Promise<PrSuggestionsResponse> {
-    return this.transport.request<PrSuggestionsResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/suggestions`,
-      {
-        query: serializeOriginPrStateQuery(options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Refresh the cached review history under a canonical origin using a selected workspace. */
-  refreshReviewHistoryForOrigin(originId: string, options?: OriginPrStateOptions): Promise<PrReviewHistoryResponse> {
-    return this.transport.request<PrReviewHistoryResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/review-history/refresh`,
-      {
-        method: 'POST',
-        query: serializeOriginPrStateQuery(options),
-        signal: options?.signal,
-      },
-    );
-  }
-
-  /** Refresh PR suggestions by re-ranking origin-scoped review history via LLM. */
-  refreshSuggestionsForOrigin(originId: string, options?: OriginPrStateOptions): Promise<PrSuggestionsResponse> {
-    return this.transport.request<PrSuggestionsResponse>(
-      `/origins/${encodePathSegment(originId)}/pull-requests/suggestions/refresh`,
-      {
-        method: 'POST',
-        query: serializeOriginPrStateQuery(options),
         signal: options?.signal,
       },
     );

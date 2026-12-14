@@ -30,13 +30,12 @@ import { PrChecksTable, PrMergeReadiness } from './PrChecksAndReadiness';
 import { PrFilesPanel } from './PrFilesPanel';
 import { PrAiAssistantDrawer } from './PrAiAssistantDrawer';
 import { PullRequestChatPlacementFrame } from './PullRequestChatPlacementFrame';
-import { SHOW_FOCUSED_DIFF } from '../../featureFlags';
-import type { ClassificationKey } from '../git/diff/diffSource';
 import { createPrDiffSource } from '../git/diff/diffSource';
 import { buildGitPrPopOutUrl } from '../../layout/Router';
 import { resolveCanonicalOriginId } from '../../repos/originScope';
 import { useGitReviewPopOut, gitReviewPrPopOutKey } from '../../contexts/GitReviewPopOutContext';
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
+import { prReads } from '../../api/pullRequests';
 import { useReviewChatPresentation } from '../git/hooks/useReviewChatPresentation';
 import type { ReviewChatTarget } from '../git/commits/commitChatPlacement';
 import {
@@ -131,19 +130,8 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         [workspaceId, remoteUrl],
     );
 
-    // Classification hook — passes undefined key when feature flag is off or no real headSha yet.
-    // Never fall back to sourceBranch: two PRs on the same branch would alias to the same key.
+    // Never fall back to sourceBranch: two PRs on the same branch would alias.
     const headSha = pr?.headSha;
-    const classificationKey: ClassificationKey | undefined =
-        SHOW_FOCUSED_DIFF && repoId && prId && headSha
-            ? {
-                type: 'pr',
-                repoId: String(repoId),
-                originId,
-                workspaceId,
-                identifier: `${prId}:${headSha}`,
-            }
-            : undefined;
     const prChatTarget = useMemo<ReviewChatTarget>(() => ({
         type: 'pr',
         workspaceId,
@@ -207,7 +195,7 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
             cloneClient.pullRequests
                 .getForOrigin(originId, prIdStr, { ...providerOptions, force })
                 .then(body => body as PullRequest),
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getThreadsForOrigin(originId, prIdStr, providerOptions)
                 .then(body => (body.threads ?? []) as CommentThread[])
                 .catch(() => [] as CommentThread[]),
@@ -218,14 +206,14 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                     kind: 'err' as const,
                     message: getSpaCocClientErrorMessage(err, 'Failed to load diff'),
                 })),
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getCommitsForOrigin(originId, prIdStr, providerOptions)
                 .then(body => ({ kind: 'ok' as const, commits: (body.commits ?? []) as PullRequestCommit[] }))
                 .catch((err: unknown) => ({
                     kind: 'err' as const,
                     message: getSpaCocClientErrorMessage(err, 'Failed to load commits'),
                 })),
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getChecksForOrigin(originId, prIdStr, providerOptions)
                 .then(body => ({ kind: 'ok' as const, checks: (body.checks ?? []) as PullRequestCheck[] }))
                 .catch((err: unknown) => ({
@@ -621,7 +609,6 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
                                 isMobile={isMobile}
                                 workspaceId={workspaceId}
                                 attachmentDestinationId={attachmentDestinationId}
-                                classificationKey={classificationKey}
                                 onPopOut={handlePopOut}
                                 diffSource={prDiffSource}
                                 headSha={headSha}

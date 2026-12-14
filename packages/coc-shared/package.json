@@ -53,6 +53,9 @@
       ],
       "models/model-reasoning": [
         "dist/models/model-reasoning.d.ts"
+      ],
+      "chat/visible-prompt-text": [
+        "dist/chat/visible-prompt-text.d.ts"
       ]
     }
   },
@@ -124,6 +127,10 @@
     "./models/model-reasoning": {
       "types": "./dist/models/model-reasoning.d.ts",
       "default": "./dist/models/model-reasoning.js"
+    },
+    "./chat/visible-prompt-text": {
+      "types": "./dist/chat/visible-prompt-text.d.ts",
+      "default": "./dist/chat/visible-prompt-text.js"
     }
   },
   "files": [

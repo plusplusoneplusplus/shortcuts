@@ -95,7 +95,7 @@ Markdown Preview and Edit selections use `shared/SelectionActionsGroup`, the cod
 selection pill. `useCanvasSelection` owns native range/textarea tracking, clipped
 positioning, focus retention and dismissal. Content, revision, mode and owner changes
 revoke actions; history is read-only. Comments keep selected text as their anchor and
-use the shared comment route (`client.comments`, `kind=artifact`, key = record id); they
+use CommentService (`commentsApi(client)`, `kind=artifact`, key = record id); they
 are stored in the record's `comments.json`, so they move and are deleted with it. The
 comments panel shows them on the shared `CommentCard` with resolve, reopen, edit, reply
 and delete.
@@ -114,7 +114,7 @@ writes discard late UI results after a server/workspace/canvas change; a batch i
 `copyImageToClipboard` copies a preview image as an `image/png` bitmap;
 `copySelectionWithInlineImages` (`utils/format.ts`) inlines images in a copied selection as
 base64 `data:` URIs in the `text/html` clipboard flavor so they survive an external paste.
-Markdown export can save to Notes, writing `canvases/<slug>.md` via `notes.saveContent`.
+Markdown export can save to Notes, writing `canvases/<slug>.md` via `notesFiles(client).saveContent` (FileService).
 
 ## Canvas types
 

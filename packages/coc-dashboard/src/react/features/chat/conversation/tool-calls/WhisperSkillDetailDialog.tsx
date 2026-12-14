@@ -12,6 +12,7 @@ import ReactDOM from 'react-dom';
 import { cn } from '../../../../ui';
 import type { SkillInfo } from '../../../../shared';
 import { getCocClientForWorkspace } from '../../../../repos/cloneRegistry';
+import { skillsApi } from '../../../../api/skills';
 
 export type SkillDetailState =
     | { status: 'loading' }
@@ -86,14 +87,14 @@ async function fetchSkillDetail(workspaceId: string | undefined, name: string): 
     const client = getCocClientForWorkspace(workspaceId);
     if (workspaceId) {
         try {
-            const res = await client.skills.detailWorkspace(workspaceId, name);
+            const res = await skillsApi(client).detailWorkspace(workspaceId, name);
             if (res?.skill) return res.skill;
         } catch {
             // Fall through to the global endpoint.
         }
     }
     try {
-        const res = await client.skills.detailGlobal(name);
+        const res = await skillsApi(client).detailGlobal(name);
         return res?.skill ?? null;
     } catch {
         return null;
@@ -313,7 +314,7 @@ function SkillDetailDialog({ request, state, boundaryRect, onClose }: SkillDetai
                             {request.name}
                         </span>
                         {skill?.version && (
-                            <span className="shrink-0 text-[10px] bg-[#e8f0fe] dark:bg-[#1a3a5c] text-[#1a73e8] dark:text-[#8ab4f8] px-1.5 py-0.5 rounded" data-testid="skill-detail-version">
+                            <span className="shrink-0 text-[10px] bg-[#e5e2fb] dark:bg-[#2b2752] text-[#1a73e8] dark:text-[#8ab4f8] px-1.5 py-0.5 rounded" data-testid="skill-detail-version">
                                 v{skill.version}
                             </span>
                         )}

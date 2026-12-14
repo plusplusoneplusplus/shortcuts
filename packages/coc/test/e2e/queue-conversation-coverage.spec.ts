@@ -34,6 +34,24 @@ import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedWorkspace, request, updateServerSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
 
+/** Answer skill listings (ExtensionService.ListExtensions with the skill kind) with these skills. */
+async function fakeSkills(page: Page, skills: { name: string; description: string }[]): Promise<void> {
+    await page.route('**/rpc/coc.v1.ExtensionService/ListExtensions', async (route) => {
+        const req = route.request().postDataJSON() as { kinds?: string[] } | null;
+        if (!req?.kinds?.includes('EXTENSION_KIND_SKILL')) { await route.continue(); return; }
+        await route.fulfill({
+            status: 200,
+            contentType: 'application/json',
+            body: JSON.stringify({
+                extensions: skills.map(s => ({
+                    id: `skill:${s.name}`, kind: 'EXTENSION_KIND_SKILL', name: s.name, description: s.description,
+                    installed: true, supported: true, enabled: true, origin: 'SKILL_ORIGIN_REPO', source: 'repo',
+                })),
+            }),
+        });
+    });
+}
+
 // ---------------------------------------------------------------------------
 // Shared helpers
 // ---------------------------------------------------------------------------
@@ -462,19 +480,11 @@ test.describe('Slash Command Menu', () => {
             });
             await waitForTaskStatus(serverUrl, task.id as string, ['completed', 'failed']);
 
-            // Intercept GET /workspaces/:id/skills/all to return mock skills
-            await page.route('**/api/workspaces/*/skills/all', async (route) => {
-                await route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify({
-                        merged: [
-                            { name: 'impl', description: 'Implement code changes' },
-                            { name: 'review', description: 'Review code' },
-                        ],
-                    }),
-                });
-            });
+            // Fake the repo's skills (ExtensionService.ListExtensions for skills)
+            await fakeSkills(page, [
+                { name: 'impl', description: 'Implement code changes' },
+                { name: 'review', description: 'Review code' },
+            ]);
 
             // Navigate via repo activity route so workspaceId is passed
             await gotoRepoActivity(page, serverUrl, wsId, task.id as string);
@@ -518,13 +528,7 @@ test.describe('Slash Command Menu', () => {
             });
             await waitForTaskStatus(serverUrl, task.id as string, ['completed', 'failed']);
 
-            await page.route('**/api/workspaces/*/skills/all', async (route) => {
-                await route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ merged: [{ name: 'impl', description: 'Implement' }] }),
-                });
-            });
+            await fakeSkills(page, [{ name: 'impl', description: 'Implement' }]);
 
             await gotoRepoActivity(page, serverUrl, wsId, task.id as string);
             await page.waitForTimeout(500);

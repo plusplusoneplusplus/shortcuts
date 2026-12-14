@@ -69,7 +69,7 @@ Reuse existing views. Do not add a second editor, terminal manager, search backe
 ## Automation
 
 - Every hosted chat publishes its owner and process into `chatAutomationChats` keyed by `(panel scope, chat id)`.
-- The panel layers one unstored `coc://automation` tab into that chat's view (`withChatAutomationTab`). It cannot be closed or moved, and it never decides whether the dock opens or collapses. Beside host tabs (a Projects thread opened in the side panel) the strip renders it as one more host-style pill right after them, before the divider; without host tabs it leads the resource row.
+- The panel layers one unstored `coc://automation` tab into that chat's view (`withChatAutomationTab`). It cannot be closed or moved, and it never decides whether the dock opens or collapses. Beside host tabs (Projects view Threads/Context) the strip renders it as one more host-style pill right after them, before the divider; without host tabs it leads the resource row.
 - `useChatAutomation` reads the chat's crons, its non-bound `ci-failure` triggers, its pending usage-limit auto-retry (`metadata.usageLimitRetry` from a conversation-free process read, only while crons are enabled) from the owning server. Triggers bound to anything (retired Sentinel rules) are not listed. It refreshes on that server's cron, wakeup and trigger events plus a 30s poll. The label counts active and paused rows. Rows offer Pause/Resume and Delete; the auto-retry row offers Retry now and Delete (cancel) instead of Pause.
 - The header cron badge stays only for chats with no panel host.
 

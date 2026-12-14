@@ -3,13 +3,13 @@ import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
 import { timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
+    AttachmentSchema, AutoCompactSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
     type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
-import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
+import { ProjectSchema, ProjectService, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
-import { ModelSchema, ProviderService } from '../gen/coc/v1/provider_pb';
+import { EffortTierSchema, ModelSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
@@ -17,22 +17,24 @@ import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
+import { EventService } from '../gen/coc/v1/event_pb';
+import { createEventService } from '../events';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { defaultMockData, type MockData } from './fixtures';
-import { RepoService } from '../gen/coc/v1/repo_pb';
+import { FileService } from '../gen/coc/v1/file_pb';
+import { createMockFileService } from './mock-files';
 import { GitService } from '../gen/coc/v1/git_pb';
-import { createMockGitService, createMockRepoService, defaultMockRepos, type MockRepo } from './mock-repo';
+import { blankMockRepo, createMockGitService, defaultMockRepos, type MockRepo } from './mock-repo';
 import { PullRequestService } from '../gen/coc/v1/pull_request_pb';
 import { createMockPullRequestService, defaultMockPullRequests, type MockPullRequest } from './mock-pull-requests';
 import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
 import { createMockWorkItemService, defaultMockWorkItems } from './mock-work-items';
-import { SkillService } from '../gen/coc/v1/skill_pb';
 import { commandsFor } from '../commands';
-import { PluginService } from '../gen/coc/v1/plugin_pb';
-import { createMockPluginService, defaultMockPlugins } from './mock-plugins';
+import { ExtensionService } from '../gen/coc/v1/extension_pb';
+import { createMockExtensionService, defaultMockExtensions } from './mock-extensions';
 import { EnvironmentService } from '../gen/coc/v1/environment_pb';
 import { createMockEnvironmentService, defaultMockEnvironments } from './mock-environments';
-import { createMockSkillService, defaultMockSkills } from './mock-skills';
+import { createMockSkills, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
 import { RemoteServerService } from '../gen/coc/v1/remote_server_pb';
@@ -40,8 +42,11 @@ import { AdminService } from '../gen/coc/v1/admin_pb';
 import { createMockAdminService, defaultMockLogs } from './mock-admin';
 import { createMockSettingService, defaultMockSettingDefinitions } from './mock-settings';
 import { SettingService } from '../gen/coc/v1/setting_pb';
+import { CommentService } from '../gen/coc/v1/comment_pb';
+import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
+import { createMockChatList } from './mock-chat-list';
 
 
 export interface MockServiceOptions {
@@ -239,7 +244,59 @@ async function reply(store: MockStore, chat: Chat, prompt: string, delayMs: numb
     store.touch(chat, { state: chat.state === ChatState.WORKING ? ChatState.IDLE : chat.state, statusLine: '', preview: text.slice(0, 120) });
 }
 
+/**
+ * Git contents for every repo ListRepos lists, so GitService and FileService
+ * serve the same repos: listed repos the fixtures give no contents get a
+ * blank one, and fixture contents for unlisted ids are listed too.
+ */
+function mockReposFor(listed: Repo[], contents: Record<string, MockRepo>): Record<string, MockRepo> {
+    for (const r of listed) {
+        const known = contents[r.id];
+        if (known) {known.rootPath ??= r.rootPath;}
+        else {contents[r.id] = blankMockRepo(r.name, r.rootPath);}
+    }
+    for (const id of Object.keys(contents)) {
+        if (!listed.some(r => r.id === id)) {listed.push(create(RepoSchema, { id, name: id, rootPath: contents[id].rootPath ?? '' }));}
+    }
+    return contents;
+}
+
 /** Every CoC service, implemented over one in-memory store. */
+/** UpdateChat masks for chat settings, applied like the server does. */
+const SETTINGS_PATHS = new Set(['metadata', 'auto_compact', 'auto_compact.paused', 'restart_resume', 'usage_limit', 'pad']);
+
+function applyChatSettings(target: Chat, input: Chat, paths: string[], padRevision: bigint): void {
+    if (paths.includes('metadata')) {
+        const next: Record<string, unknown> = { ...(target.metadata ?? {}) };
+        for (const [key, value] of Object.entries(input.metadata ?? {})) {
+            if (['workspaceId', 'botControl', 'autoCompact'].includes(key)) {throw new ConnectError(`metadata.${key} is managed by the server`, Code.InvalidArgument);}
+            if (value === null) {delete next[key];} else {next[key] = value;}
+        }
+        target.metadata = next as Chat['metadata'];
+    }
+    if (paths.includes('auto_compact')) {
+        target.autoCompact = create(AutoCompactSchema, { enabled: !!input.autoCompact?.enabled, thresholdTokens: input.autoCompact?.thresholdTokens ?? 0n });
+    }
+    if (paths.includes('auto_compact.paused') && target.autoCompact) {target.autoCompact.pausedReason = '';}
+    if (paths.includes('restart_resume')) {
+        if (!target.restartResume) {throw new ConnectError('the chat has no pending restart resume', Code.FailedPrecondition);}
+        target.restartResume = undefined;
+    }
+    if (paths.includes('usage_limit')) {
+        if (!target.usageLimit) {throw new ConnectError('the chat has no pending usage-limit retry', Code.FailedPrecondition);}
+        target.usageLimit = undefined;
+    }
+    if (paths.includes('pad')) {
+        const current = target.pad ?? create(ChatPadSchema, {});
+        if (padRevision !== current.revision) {throw new ConnectError('Chat Pad has changed. Reload before saving.', Code.Aborted);}
+        const now = timestampFromDate(new Date());
+        target.pad = create(ChatPadSchema, {
+            rows: (input.pad?.rows ?? []).map((r, i) => ({ id: r.id || `row-${current.revision + 1n}-${i}`, key: r.key, value: r.value, updatedAt: now, updatedBy: 'user' })),
+            note: input.pad?.note ?? '', revision: current.revision + 1n,
+        });
+    }
+}
+
 export function createMockServices(options: MockServiceOptions = {}) {
     const store = new MockStore(options.data ?? defaultMockData());
     const delayMs = options.replyDelayMs ?? 60;
@@ -248,6 +305,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const startedAt = timestampFromDate(new Date());
     /** Replies, then sends the next queued message, as the server drains its queue. */
     const startReply = (chat: Chat, text: string) => {
+        // A new turn ends any usage-limit wait, as UsageLimitRetryService does.
+        if (chat.usageLimit) {store.touch(chat, { usageLimit: undefined });}
         void reply(store, chat, text, delayMs).then(() => {
             const next = chat.queued.shift();
             if (!next || !store.data.chats.includes(chat)) {return;}
@@ -281,10 +340,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
     let served: ConnectRouter | undefined;
     const server: ServiceImpl<typeof ServerService> = {
         getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', methods: served ? servedMethods(served) : [] }) }),
+        // The mock keeps no usage history: empty aggregates.
+        getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
+        getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
+            excludedNonCompleted: 0, excludedNoFirstToken: 0, excludedNoTokenUsage: 0, generatedAt: timestampFromDate(new Date()) }),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
+        ...createMockChatList(() => store.data.chats),
         listProjects: (req) => {
             const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(byRecent);
             const { items, next } = page(all, req.pageSize, req.pageToken);
@@ -326,6 +390,26 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 });
         },
         listRepos: () => ({ repos: [...store.data.repos].sort((a, b) => a.name.localeCompare(b.name)) }),
+        createRepo: (req) => {
+            const rootPath = req.rootPath.trim().replace(/[\\/]+$/, '');
+            if (!rootPath) {throw new ConnectError('root_path is required', Code.InvalidArgument);}
+            if (!rootPath.startsWith('/') && !/^[a-zA-Z]:[\\/]/.test(rootPath)) {throw new ConnectError('root_path must be absolute', Code.InvalidArgument);}
+            const known = store.data.repos.find(r => r.rootPath === rootPath);
+            if (known) {return { repo: known };}
+            const name = req.name.trim() || rootPath.slice(Math.max(rootPath.lastIndexOf('/'), rootPath.lastIndexOf('\\')) + 1) || rootPath;
+            const repo = create(RepoSchema, { id: store.id('repo'), name, rootPath });
+            store.data.repos.push(repo);
+            repos[repo.id] = blankMockRepo(name, rootPath);
+            return { repo };
+        },
+        deleteRepo: (req) => {
+            if (!req.id) {throw new ConnectError('id is required', Code.InvalidArgument);}
+            const at = store.data.repos.findIndex(r => r.id === req.id);
+            if (at < 0) {throw new ConnectError(`repo ${req.id} not found`, Code.NotFound);}
+            store.data.repos.splice(at, 1);
+            delete repos[req.id];
+            return {};
+        },
         listEnvironments: () => ({ environments: store.data.environments }),
         deleteProject: (req) => {
             store.project(req.id);
@@ -348,8 +432,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
         return found;
     };
     const effortsOf = (id: string) => modelEfforts.get(id) ?? {};
+    const effortTiers = new Map<string, Record<string, EffortTier>>();
     const provider: ServiceImpl<typeof ProviderService> = {
-        listProviders: () => ({ providers: store.data.providers, defaultProvider: store.data.defaultProvider }),
+        listProviders: (req) => ({
+            providers: store.data.providers.map(p => create(ProviderSchema, {
+                ...clone(ProviderSchema, p), enabled: true, ...(req.statusOnly ? { models: [] } : {}),
+            })),
+            defaultProvider: store.data.defaultProvider,
+        }),
         listModels: (req) => {
             const off = disabledModels.get(req.provider) ?? new Set<string>();
             return { models: providerById(req.provider).models.map(m => create(ModelSchema, {
@@ -369,6 +459,24 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (req.effort) {next[req.modelId] = req.effort;} else {delete next[req.modelId];}
             modelEfforts.set(req.provider, next);
             return { efforts: next };
+        },
+        getEffortTiers: (req) => { providerById(req.provider); return { tiers: effortTiers.get(req.provider) ?? {}, defaults: {} }; },
+        setEffortTiers: (req) => {
+            const known = new Set(providerById(req.provider).models.map(m => m.id));
+            const next: Record<string, EffortTier> = {};
+            for (const [key, tier] of Object.entries(req.tiers)) {
+                if (!['very-low', 'low', 'medium', 'high'].includes(key)) {throw new ConnectError(`Invalid tier key: ${key}`, Code.InvalidArgument);}
+                if (!known.has(tier.model)) {throw new ConnectError(`Model "${tier.model}" is not in the ${req.provider} catalog`, Code.InvalidArgument);}
+                next[key] = create(EffortTierSchema, { model: tier.model, effort: tier.effort, source: 'config' });
+            }
+            effortTiers.set(req.provider, next);
+            return { tiers: next, defaults: {} };
+        },
+        installProvider: (req) => { providerById(req.provider); return { status: 'installed', message: `${req.provider} is already installed` }; },
+        queryModel: (req) => {
+            providerById(req.provider);
+            if (!req.prompt.trim()) {throw new ConnectError('prompt is required', Code.InvalidArgument);}
+            return { response: `Mock answer to: ${req.prompt.trim()}`, model: req.model, sessionId: 'mock-session', durationMs: 1n };
         },
     };
 
@@ -445,7 +553,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 store.touch(target, { archived: true });
                 return { chat: store.touch(moved, moved.pinned ? { archived: false } : {}) };
             }
-            applyMask(target, req.chat, req.updateMask, ['title', 'pinned', 'unread', 'state', 'archived', 'projectId', 'folderId']);
+            applyMask(target, req.chat, { $typeName: 'google.protobuf.FieldMask', paths: paths.filter(p => !SETTINGS_PATHS.has(p)) } as FieldMask,
+                ['title', 'pinned', 'unread', 'state', 'archived', 'projectId', 'folderId']);
+            applyChatSettings(target, req.chat, paths, req.padRevision);
             // Like the server: a pinned chat is always visible.
             return { chat: store.change(target, paths.includes('pinned') && target.pinned ? { archived: false } : {}) };
         },
@@ -580,15 +690,34 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const repoId = req.chatId ? store.chat(req.chatId).repoId : req.repoId;
             return { commands: commandsFor(skills.visible(repoId)) };
         },
+        // The mock keeps no prompt index: a project's chat titles stand in for first prompts.
+        listRecentPrompts: (req) => {
+            if (!req.projectId) {return { prompts: [] };}
+            const titles = store.data.chats.filter(c => c.projectId === req.projectId).sort(byRecent).map(c => c.title).filter(Boolean);
+            return { prompts: [...new Set(titles)].slice(0, req.limit > 0 ? Math.min(req.limit, 200) : 50) };
+        },
+        // The mock runs no Ralph loops or dreams, so no chat groups.
+        listChatGroups: () => ({ groups: [] }),
+        // History-only completion: the rest of the newest earlier user prompt that starts with the prefix.
+        completePrompt: (req) => {
+            const prefix = req.prefix;
+            if (prefix.trim().length < 2) {return { completion: '', source: '', historySource: '' };}
+            const prompts = store.data.messages.filter(m => m.role === Role.USER)
+                .map(textOf)
+                .reverse();
+            const hit = prompts.find(text => text.startsWith(prefix) && text.length > prefix.length);
+            return hit ? { completion: hit.slice(prefix.length), source: 'history', historySource: 'initial' } : { completion: '', source: '', historySource: '' };
+        },
         compactChat: (req) => {
             const target = store.chat(req.chatId);
+            if (req.cancel) {throw new ConnectError('Compaction is no longer queued.', Code.FailedPrecondition);}
             idleOrThrow(target);
             const text = req.instructions.trim() ? `Compacted the conversation, focusing on: ${req.instructions.trim()}` : 'Compacted the conversation.';
             const message = create(MessageSchema, { id: store.id('msg'), chatId: target.id, role: Role.ASSISTANT, createdAt: timestampFromDate(new Date()),
                 parts: [{ id: 'p1', kind: { case: 'text', value: text } }] });
             store.data.messages.push(message);
             store.emit({ message });
-            return { chat: store.touch(target, { contextPercent: Math.min(target.contextPercent, 3) || 3 }) };
+            return { chat: store.touch(target, { contextPercent: Math.min(target.contextPercent, 3) || 3 }), state: CompactState.COMPLETED, messagesRemoved: 2, tokensRemoved: 1000n };
         },
         watchChats(req, context) {
             const sent = new Set<string>();
@@ -640,7 +769,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const device: ServiceImpl<typeof DeviceService> = {
         startPairing: (req) => {
             if (req.mode === PairingMode.UNSPECIFIED) {throw new ConnectError('mode is required', Code.InvalidArgument);}
-            if (req.mode === PairingMode.SSH && !req.sshHost) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
+            if (req.mode === PairingMode.SSH && !req.sshHost.trim()) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
             const id = store.id('pair');
             const expiresAt = new Date(Date.now() + 10 * 60_000);
             const secret = `secret-${id}`;
@@ -803,12 +932,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const list = runs.get(target.id) ?? [];
             return { runs: list.length > 0 ? list : target.lastRun ? [target.lastRun] : [] };
         },
+        // The mock has no dreams: no cards, and running them is NotFound.
+        listDreamCards: () => ({ cards: [], automationId: '' }),
+        updateDreamCard: (req) => { throw new ConnectError(`dream card ${req.card?.id ?? ''} not found`, Code.NotFound); },
     };
 
     const messagingState = new MockMessaging(new Date(), delayMs);
     const messaging = createMockMessagingService(messagingState);
-    const repos = options.repos ?? defaultMockRepos();
-    const repo = createMockRepoService(repos);
+    const repos = mockReposFor(store.data.repos, options.repos ?? defaultMockRepos());
+    const files = createMockFileService(repos);
     const git = createMockGitService(repos);
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
     // A work item run works in a chat in its repo, as on the real server.
@@ -827,13 +959,17 @@ export function createMockServices(options: MockServiceOptions = {}) {
         startReply(runChat, text);
         return runChat.id;
     });
-    const skills = createMockSkillService(defaultMockSkills());
+    const skills = createMockSkills(defaultMockSkills());
     const sandboxes = createMockSandboxService(defaultMockSandboxes());
     const remoteServers = createMockRemoteServerService(defaultMockRemoteServers());
     const admin = createMockAdminService(defaultMockLogs());
     const settings = createMockSettingService(defaultMockSettingDefinitions());
-    const plugins = createMockPluginService(defaultMockPlugins());
+    const extensions = createMockExtensionService(defaultMockExtensions(), skills);
     const environments = createMockEnvironmentService(defaultMockEnvironments());
+    const comments = createMockCommentService();
+    const events = createEventService({
+        watchChats: chat.watchChats, watchChat: chat.watchChat, watchProjects: project.watchProjects, watchMessages: messaging.watchMessages, heartbeatMs,
+    });
 
     const routes = (router: ConnectRouter) => {
         served = router;
@@ -845,18 +981,19 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(ProjectService, project);
         router.service(ProviderService, provider);
         router.service(ChatService, chat);
-        router.service(RepoService, repo);
+        router.service(FileService, files);
         router.service(GitService, git);
         router.service(PullRequestService, pullRequests);
         router.service(WorkItemService, workItems);
-        router.service(SkillService, skills);
         router.service(SandboxService, sandboxes);
         router.service(RemoteServerService, remoteServers);
         router.service(AdminService, admin);
         router.service(SettingService, settings);
-        router.service(PluginService, plugins);
+        router.service(ExtensionService, extensions);
         router.service(EnvironmentService, environments);
+        router.service(CommentService, comments);
+        router.service(EventService, events);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, EnvironmentService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, FileService, GitService, PullRequestService, WorkItemService, SandboxService, RemoteServerService, AdminService, SettingService, ExtensionService, EnvironmentService, CommentService, MessagingService, EventService] };
 }

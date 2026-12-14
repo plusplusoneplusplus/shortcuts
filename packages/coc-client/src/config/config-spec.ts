@@ -52,7 +52,6 @@ export const DEFAULT_BUNDLED_SKILLS: readonly string[] = [
     'cron',
     'canvas',
     'ultra-ralph',
-    'classify-diff',
     'dream',
     'trace-callstack',
     'propose-diff',
@@ -317,24 +316,6 @@ export const CONFIG_SPEC = {
                 group: 'devTools', order: 30, label: 'Pull Requests Tab',
                 hint: 'Pull request list tab in repo view.',
                 testId: 'toggle-pull-requests-enabled',
-            },
-        }),
-        /** AI-suggested reviews: surfaces a ranked "For You" section in the PR queue. Disabled by default. */
-        suggestions: bool({
-            default: false, runtime: 'live', runtimeFlag: 'pullRequestsSuggestionsEnabled',
-            ui: {
-                group: 'devTools', order: 40, label: 'PR Review Suggestions', dependsOn: 'pullRequests.enabled',
-                hint: "AI-ranked suggestions for which open PRs to review, based on your review history. Adds a 'For You' filter pill to the PR queue.",
-                testId: 'toggle-pull-requests-suggestions-enabled',
-            },
-        }),
-        /** Automatically classify open Team PR diffs. Disabled by default. */
-        autoClassifyTeam: bool({
-            default: false, runtime: 'live', runtimeFlag: 'pullRequestsAutoClassifyTeamEnabled',
-            ui: {
-                group: 'devTools', order: 50, label: 'Auto-classify Team PRs', dependsOn: 'pullRequests.enabled',
-                hint: 'Automatically queues lightweight diff classification for open Pull Requests tab Team roster PRs.',
-                testId: 'toggle-pull-requests-auto-classify-team-enabled',
             },
         }),
     },
@@ -878,14 +859,6 @@ export const CONFIG_SPEC = {
     /** Development feature flags. */
     features: {
         autoMemoryPromotion: bool({ default: false }),
-        focusedDiff: bool({
-            default: false, runtime: 'live', runtimeFlag: 'focusedDiffEnabled',
-            ui: {
-                group: 'review', order: 10, label: 'Focused Diff',
-                hint: 'AI-powered hunk classification for PR diffs. Highlights logic changes and dims mechanical edits.',
-                testId: 'toggle-focused-diff-enabled',
-            },
-        }),
         /** Direct commit SHA lookup in the Git tab. Disabled by default. */
         gitCommitLookup: bool({ default: false, sourceTracked: false }),
         /** Searchable changed-file navigation from diff headers. Enabled by default. */
@@ -946,15 +919,6 @@ export const CONFIG_SPEC = {
         }),
         /** Auto agent provider routing in Admin -> AI Provider. Disabled by default. */
         autoAgentProviderRouting: bool({ default: false, runtime: 'restartRequired', runtimeFlag: 'autoAgentProviderRoutingEnabled' }),
-        /** Read-only native Copilot/Codex/Claude CLI sessions tab. Disabled by default. */
-        nativeCliSessions: bool({
-            default: false, runtime: 'live', runtimeFlag: 'nativeCliSessionsEnabled',
-            ui: {
-                group: 'dashboard', order: 60, label: 'Native CLI sessions', badge: 'experimental',
-                hint: 'Read-only CLI Sessions tab that lists native Copilot, Codex, and Claude Code sessions for the active workspace.',
-                testId: 'toggle-native-cli-sessions-enabled',
-            },
-        }),
         teamsBridgeObservability: bool({
             default: false, runtime: 'live', runtimeFlag: 'teamsBridgeObservabilityEnabled',
             ui: {
@@ -1048,15 +1012,6 @@ export const CONFIG_SPEC = {
                 tab: 'chat', group: 'dashboard', order: 62, label: 'Quick Ask side-notes', badge: 'experimental',
                 hint: 'Select text in an assistant chat message to run a cheap one-shot AI lookup, attached as a clickable side-note bubble (never posted into the main thread).',
                 testId: 'toggle-quick-ask-sidenotes-enabled',
-            },
-        }),
-        /** Ingest and embed a local PDF when a lone arXiv link is pasted into Notes. Disabled by default. */
-        arxivPaperIngest: bool({
-            default: false, runtime: 'live', runtimeFlag: 'arxivPaperIngestEnabled',
-            ui: {
-                tab: 'editors', group: 'editorNotes', order: 10, label: 'Automatic arXiv PDF ingest', badge: 'experimental',
-                hint: 'Pasting a lone arXiv link in the Notes editor downloads a local PDF copy and embeds it in the note.',
-                testId: 'toggle-arxiv-paper-ingest-enabled',
             },
         }),
         /** Sliding scope switcher (My Work · My Life · active workspace) in the remote-first header. Disabled by default. */

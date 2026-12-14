@@ -32,18 +32,12 @@ vi.mock('../../../src/react/features/git/diff/FileDiffPanel', () => ({
         </div>;
     },
 }));
-vi.mock('../../../src/react/layout/popoutGitReview/PopOutClassificationToolbar', () => ({
-    PopOutClassificationToolbar: () => null,
-}));
 vi.mock('../../../src/react/features/git/hooks/useReviewChatPresentation', () => ({
     useReviewChatPresentation: () => ({ chatOpen: false, presentation: 'side-panel' }),
 }));
 vi.mock('../../../src/react/features/git/commits/PrChatPanel', () => ({ PrChatPanel: () => null }));
 vi.mock('../../../src/react/shared/ModalJobAiControls', () => ({
     useModalJobAiSelection: () => ({ resolved: { provider: 'copilot' } }),
-}));
-vi.mock('../../../src/react/features/git/diff/useClassification', () => ({
-    useClassification: () => ({ state: { status: 'idle', activeFilters: new Set() } }),
 }));
 vi.mock('../../../src/react/features/git/diff/usePrReviewProgress', () => ({
     usePrReviewProgress: () => ({

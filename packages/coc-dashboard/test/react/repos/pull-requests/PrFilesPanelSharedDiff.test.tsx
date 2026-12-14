@@ -7,8 +7,6 @@
  *     shared header's `headerActions` slot
  *   - mobile keeps the slim viewer sliced from the combined diff
  *   - no DiffSource (e.g. unit renders) still falls back to the slim viewer
- *   - classification results reach FileDiffPanel as `getHunkClassification` /
- *     `hunkActiveFilters` so filtered-out hunks collapse inline
  *
  * FileDiffPanel itself is mocked — it has its own suite, and mocking keeps this
  * one focused on the branch + prop wiring.
@@ -19,47 +17,10 @@ import { render, screen, fireEvent, cleanup, act } from '@testing-library/react'
 import { PrFilesPanel } from '../../../../src/react/features/pull-requests/PrFilesPanel';
 import { parseDiffFileList } from '../../../../src/react/features/git/diff';
 import type { DiffSource } from '../../../../src/react/features/git/diff/diffSource';
-import type { UseClassificationReturn } from '../../../../src/react/features/git/diff/useClassification';
 import { applyRuntimeConfigPatch } from '../../../../src/react/utils/config';
 import { ReviewContentSearchController } from '../../../../src/react/features/git/diff/reviewContentSearchController';
 
 const hideViewed = () => { const status = screen.getByLabelText('Change status filter') as HTMLSelectElement; fireEvent.change(status, { target: { value: `${status.value}:unviewed` } }); };
-
-vi.mock('../../../../src/react/shared/ModalJobAiControls', () => ({
-    useModalJobAiSelection: () => ({
-        provider: 'copilot',
-        setProvider: vi.fn(),
-        agentProviders: [{ id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true }],
-        providersLoading: false,
-        useEffortTierMode: false,
-        effortTierMap: {},
-        selectedEffortTier: 'medium',
-        setEffortTier: vi.fn(),
-        modelCommand: {
-            modelMenuVisible: false,
-            modelFilter: '',
-            filteredModels: [],
-            modelHighlightIndex: 0,
-            modelOverride: null,
-            setModelOverride: vi.fn(),
-            handleModelSelect: vi.fn(),
-            showModelMenu: vi.fn(),
-            dismissModelMenu: vi.fn(),
-            handleModelKeyDown: vi.fn(),
-            setModelFilter: vi.fn(),
-        },
-        defaultModelId: undefined,
-        defaultModelLabel: undefined,
-        validModelOverride: null,
-        effortOverride: null,
-        setEffortOverride: vi.fn(),
-        effortOptions: [],
-        effortPickerDisabled: false,
-        resolved: { provider: 'copilot' },
-    }),
-    isChatProvider: () => true,
-    isSelectableProvider: () => true,
-}));
 
 /** Captured props of the last FileDiffPanel render. */
 let lastPanelProps: any = null;
@@ -84,11 +45,6 @@ const putReviewProgressMock = vi.fn();
 vi.mock('../../../../src/react/features/git/diff/reviewProgressApi', () => ({
     fetchReviewProgress: (...args: any[]) => fetchReviewProgressMock(...args),
     putReviewProgress: (...args: any[]) => putReviewProgressMock(...args),
-}));
-
-let currentClassification: UseClassificationReturn | undefined;
-vi.mock('../../../../src/react/features/git/diff/useClassification', () => ({
-    useClassification: () => currentClassification,
 }));
 
 const diffText = [
@@ -124,27 +80,8 @@ function makeSource(): DiffSource {
     };
 }
 
-function makeClassification(overrides: Partial<UseClassificationReturn> = {}): UseClassificationReturn {
-    return {
-        state: {
-            status: 'ready',
-            activeFilters: new Set(['logic']),
-            result: null,
-            error: null,
-        },
-        classify: vi.fn(),
-        toggleFilter: vi.fn(),
-        setFilters: vi.fn(),
-        getFileBadge: () => undefined,
-        isFileDimmed: () => false,
-        getHunkClassification: () => ({ category: 'logic', intensity: 'high' }),
-        ...overrides,
-    } as unknown as UseClassificationReturn;
-}
-
 beforeEach(() => {
     lastPanelProps = null;
-    currentClassification = undefined;
     fetchReviewProgressMock.mockReset();
     putReviewProgressMock.mockReset();
     fetchReviewProgressMock.mockResolvedValue({
@@ -232,22 +169,6 @@ describe('PrFilesPanel — desktop adopts the shared FileDiffPanel', () => {
         expect(lastPanelProps.attachmentDestinationId).toBeUndefined();
     });
 
-    it('hides classification in Monaco and restores it on reported Classic fallback', () => {
-        currentClassification = makeClassification();
-        const props = {
-            files: parsedFiles, diffText, workspaceId: 'ws-1', diffSource: makeSource(),
-            classificationKey: { type: 'pr' as const, repoId: 'repo-1', identifier: '7:head' },
-        };
-        const view = render(<PrFilesPanel {...props} />);
-        expect(screen.queryByTestId('classification-filter-bar')).toBeNull();
-        act(() => lastPanelProps.onDiffEngineChange('legacy'));
-        expect(screen.getByTestId('classification-filter-bar')).toBeTruthy();
-        act(() => lastPanelProps.onDiffEngineChange('monaco'));
-        expect(screen.queryByTestId('classification-filter-bar')).toBeNull();
-        act(() => lastPanelProps.onDiffEngineChange('legacy'));
-        view.rerender(<PrFilesPanel {...props} diffSource={{ ...props.diffSource, cacheKey: 'pr:next-head' }} />);
-        expect(screen.queryByTestId('classification-filter-bar')).toBeNull();
-    });
     it('renders FileDiffPanel for the selected file and drops the slim panel', () => {
         render(<PrFilesPanel files={parsedFiles} diffText={diffText} workspaceId="ws-1" diffSource={makeSource()} />);
 
@@ -325,43 +246,6 @@ describe('PrFilesPanel — slim viewer fallbacks', () => {
         expect(screen.getByTestId('pr-diff-panel-empty').textContent)
             .toContain('No file changes in this pull request.');
         expect(screen.queryByTestId('file-diff-panel')).not.toBeInTheDocument();
-    });
-});
-
-describe('PrFilesPanel — hunk classification reaches the shared panel', () => {
-    it('forwards getHunkClassification and the active filters once results are ready on the classic viewer', () => {
-        currentClassification = makeClassification();
-        render(
-            <PrFilesPanel
-                files={parsedFiles}
-                diffText={diffText}
-                workspaceId="ws-1"
-                diffSource={makeSource()}
-                classificationKey={{ type: 'pr', repoId: 'repo-1', identifier: '7:abc' }}
-            />,
-        );
-        act(() => lastPanelProps.onDiffEngineChange('legacy'));
-
-        expect(lastPanelProps.getHunkClassification).toBe(currentClassification!.getHunkClassification);
-        expect(Array.from(lastPanelProps.hunkActiveFilters)).toEqual(['logic']);
-    });
-
-    it('forwards nothing while classification is still idle', () => {
-        currentClassification = makeClassification({
-            state: { status: 'idle', activeFilters: new Set(['logic']) } as any,
-        });
-        render(
-            <PrFilesPanel
-                files={parsedFiles}
-                diffText={diffText}
-                workspaceId="ws-1"
-                diffSource={makeSource()}
-                classificationKey={{ type: 'pr', repoId: 'repo-1', identifier: '7:abc' }}
-            />,
-        );
-
-        expect(lastPanelProps.getHunkClassification).toBeUndefined();
-        expect(lastPanelProps.hunkActiveFilters).toBeUndefined();
     });
 });
 

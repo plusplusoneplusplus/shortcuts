@@ -20,6 +20,8 @@ import { ThemeProvider } from './layout/ThemeProvider';
 import { TopBar } from './layout/TopBar';
 import { GlobalStatusDock } from './layout/GlobalStatusDock';
 import { SecurityBanner } from './layout/SecurityBanner';
+import { ServerUpdateBanner } from './layout/server-update/ServerUpdateBanner';
+import { useServerUpdateNotice } from './layout/server-update/useServerUpdateNotice';
 import { BottomNav } from './layout/BottomNav';
 import { MobileScopeBar } from './layout/MobileScopeBar';
 import { Router } from './layout/Router';
@@ -159,13 +161,17 @@ function AppInner() {
     }, [appDispatch, applyGlobalPreferences]);
 
     const bootstrapQueue = useQueueBootstrap();
+    const serverUpdate = useServerUpdateNotice();
+    const checkServerUpdate = serverUpdate.check;
 
     const handleConnect = useCallback(async () => {
         await Promise.all([
             bootstrapQueue(),
             loadGlobalPreferences(false),
+            // A (re)connect may reach a restarted server with new code.
+            checkServerUpdate(),
         ]);
-    }, [bootstrapQueue, loadGlobalPreferences]);
+    }, [bootstrapQueue, loadGlobalPreferences, checkServerUpdate]);
 
     const getWorkItemEventScopeIds = useCallback((scopeId: string): string[] => {
         const ids = new Set<string>([scopeId]);
@@ -256,9 +262,6 @@ function AppInner() {
             case 'schedule-triggered':
             case 'schedule-run-complete':
                 window.dispatchEvent(new CustomEvent('schedule-changed', { detail: msg }));
-                break;
-            case 'templates-changed':
-                window.dispatchEvent(new CustomEvent('templates-changed', { detail: msg }));
                 break;
             case 'notes-changed':
                 if (msg.workspaceId) {
@@ -462,6 +465,11 @@ function AppInner() {
                     (black) window, matching the detail-pane fill on the chat
                     view. */}
                 <div className="flex flex-col h-full bg-white dark:bg-[#1e1e1e]">
+                    <ServerUpdateBanner
+                        visible={serverUpdate.visible}
+                        onReload={serverUpdate.reload}
+                        onDismiss={serverUpdate.dismiss}
+                    />
                     <SecurityBanner />
                     {projectsShell ? (
                         <div className="flex-1 overflow-hidden min-h-0">

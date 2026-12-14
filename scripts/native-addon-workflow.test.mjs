@@ -105,17 +105,15 @@ test("every job that spawns the symbols language server restores its executable 
     }
 });
 
-// The WKWebView helper is macOS-only and spawned. CI lints and tests the crate,
-// builds the debug binary the real-helper suite spawns, ships both darwin
-// arches, and runs the real-WKWebView e2e with the helper made executable again.
-test("macOS CI builds, tests and runs the real WKWebView helper", () => {
+// The WKWebView helper is macOS-only and spawned. Its crate is tested in its
+// own repo (submodule sdks/skiff); CI builds the debug binary the real-helper
+// suite spawns, ships both darwin arches, and runs the real-WKWebView e2e with
+// the helper made executable again.
+test("macOS CI builds and runs the real WKWebView helper", () => {
     const native = jobBlock(ci, "coc-native");
     const checks = jobBlock(ci, "native-rust-checks");
-    for (const command of ["cargo clippy --locked", "cargo test --locked"]) {
-        assert.match(checks, new RegExp(`${command} --manifest-path "\\$manifest" -p skiff`),
-            `native-rust-checks must run ${command} for skiff`);
-    }
-    const debugBuild = native.indexOf("cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff\n");
+    assert.doesNotMatch(checks, /-p skiff\b|skiff\/Cargo\.toml/, "skiff's lint and tests run in its own repo");
+    const debugBuild = native.indexOf("cargo build --locked --manifest-path packages/coc-native/sdks/skiff/Cargo.toml --target-dir packages/coc-native/rust/target\n");
     assert.ok(debugBuild >= 0 && debugBuild < native.indexOf("npm run test:run -w packages/coc-native"),
         "the debug helper must exist before the real-helper suite");
     assert.match(native, /CARGO_BUILD_TARGET=x86_64-apple-darwin node scripts\/build-wkwebview\.mjs/);
@@ -171,6 +169,25 @@ test("every node_modules cache is keyed by OS and architecture", () => {
     for (const key of keys) {
         assert.equal(key, "${{ runner.os }}-${{ runner.arch }}-node-modules-${{ hashFiles('package-lock.json') }}");
     }
+});
+
+// A node_modules copy saved on a pull request is private to it; at ~900 MB per
+// OS those copies overflowed the 10 GB cache and evicted main's native
+// binaries. Pull requests restore only; main warms the cache on every push.
+test("node_modules is saved from main only, and every push warms it", () => {
+    const steps = loadAction("node-deps").runs.steps;
+    assert.ok(!steps.some((step) => /^actions\/cache@/.test(step.uses ?? "")), "node-deps must not save from pull requests");
+    const restore = steps.find((step) => step.id === "cache");
+    assert.match(restore.uses, /^actions\/cache\/restore@/);
+    const save = steps.find((step) => /^actions\/cache\/save@/.test(step.uses ?? ""));
+    assert.ok(save, "node-deps saves on main");
+    assert.equal(save.if, "steps.cache.outputs.cache-hit != 'true' && github.event_name != 'pull_request'");
+    assert.equal(save.with.key, "${{ steps.cache.outputs.cache-primary-key }}");
+    assert.equal(save.with.path, restore.with.path);
+    const warm = jobOf("node-modules-warm");
+    assert.equal(warm.if, "github.event_name == 'push'");
+    assert.deepEqual(warm.strategy.matrix.os, ["ubuntu-latest", "macos-15", "windows-latest"]);
+    assert.ok(jobOf("node-modules-warm").steps.some((step) => step.uses === "./.github/actions/node-deps"));
 });
 
 test("the Rust target cache is saved from main only", () => {
@@ -416,7 +433,7 @@ test('the coc-native TypeScript build stays free of the Rust toolchain', () => {
 // that builds and caches apart from the main addon.
 test('native SDKs are submodules linked into their own addon, tested in their own repos', () => {
     const modules = readFileSync(new URL('../.gitmodules', import.meta.url), 'utf8');
-    for (const repo of ['auth-sdk', 'messaging-sdk']) {
+    for (const repo of ['auth-sdk', 'messaging-sdk', 'skiff']) {
         assert.ok(modules.includes(`path = packages/coc-native/sdks/${repo}\n`), `${repo} submodule path`);
         assert.ok(modules.includes(`url = https://github.com/plusplusoneplusplus/${repo}.git`), `${repo} submodule url`);
     }
@@ -424,11 +441,11 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
         assert.ok(!modules.includes(`sdks/${old}`), `${old} merged into messaging-sdk`);
     }
     const rustRoot = new URL('../packages/coc-native/rust/', import.meta.url);
-    for (const gone of ['auth', 'teams', 'whatsapp', 'messaging-connector']) {
+    for (const gone of ['auth', 'teams', 'whatsapp', 'messaging-connector', 'skiff']) {
         assert.equal(existsSync(new URL(`${gone}/Cargo.toml`, rustRoot)), false, `${gone} moved to its own repo`);
     }
     const workspace = readFileSync(new URL('Cargo.toml', rustRoot), 'utf8');
-    assert.match(workspace, /^members = \["base", "core", "lsp", "napi", "skiff"\]$/m);
+    assert.match(workspace, /^members = \["base", "core", "lsp", "napi"\]$/m);
     assert.doesNotMatch(workspace, /sdks|auth-sdk/, 'the main addon no longer builds the SDKs');
     const mainAddon = readFileSync(new URL('napi/Cargo.toml', rustRoot), 'utf8');
     assert.doesNotMatch(mainAddon, /sdks\/|^(auth|teams|whatsapp|messaging-connector) = /m);
@@ -462,7 +479,10 @@ test('native SDKs are submodules linked into their own addon, tested in their ow
     const main = caches.find((step) => step.id === 'native-cache');
     const sdks = caches.find((step) => step.id === 'sdks-cache');
     assert.ok(main && sdks);
-    assert.doesNotMatch(main.with.key, /sdks/, 'an SDK bump does not rebuild the main addon');
+    assert.doesNotMatch(main.with.key, /sdks\/(?!skiff\/)/, 'an SDK bump does not rebuild the main addon');
+    // The skiff helper is built and cached with the main binaries, not the SDK addon.
+    assert.match(main.with.key, /'packages\/coc-native\/sdks\/skiff\/\*\*'/);
+    assert.match(sdks.with.key, /'!packages\/coc-native\/sdks\/skiff\/\*\*'/);
     assert.ok(!main.with.path.split('\n').includes('packages/coc-native/*.node'), 'the main cache never restores a stale SDK addon');
     assert.match(sdks.with.key, /packages\/coc-native\/sdks\/\*\*/);
     assert.doesNotMatch(sdks.with.key, /coc-native\/rust/, 'a change to CoC\'s Rust does not rebuild the SDKs');
@@ -578,6 +598,7 @@ test("coc-native reuses binaries built from the same sources", () => {
         return found;
     };
     const binInputs = ["steps.native-key.outputs.rustc", "'packages/coc-native/rust/**'", "'!packages/coc-native/rust/target/**'",
+        "'packages/coc-native/sdks/skiff/**'",
         "'packages/coc-native/scripts/**'", "'packages/coc-native/src/native-bindings.ts'", "'packages/coc-native/package.json'",
         "'scripts/stage-native-binaries.mjs'", "runner.os", "runner.arch"];
     const cache = named("Reuse native binaries built from the same sources");
@@ -598,7 +619,9 @@ test("coc-native reuses binaries built from the same sources", () => {
     assert.equal(tested.id, "native-tested");
     assert.equal(tested.uses, "actions/cache/restore@v5");
     assert.equal(tested.with["lookup-only"], true);
-    for (const input of [...binInputs.filter((input) => !input.includes("native-bindings")), "'packages/coc-native/src/**'", "'packages/coc-native/test/**'",
+    // The tested marker covers every submodule under sdks/, skiff included.
+    for (const input of [...binInputs.filter((input) => !input.includes("native-bindings") && !input.includes("sdks/skiff")),
+        "'packages/coc-native/sdks/**'", "'packages/coc-native/src/**'", "'packages/coc-native/test/**'",
         "'packages/coc-native/tsconfig.json'", "'packages/coc-native/vitest.config.ts'"]) {
         assert.ok(tested.with.key.includes(input), `the tested marker key must cover ${input}`);
     }
@@ -780,7 +803,7 @@ test("main runs the full suite nightly, and a push only refreshes the native cac
     assert.ok("workflow_dispatch" in on);
     for (const [name, job] of Object.entries(ciWorkflow.jobs)) {
         const pushSkipped = /(^|\$\{\{ .*&& )github\.event_name != 'push'( && | \}\}|$)/.test(job.if ?? "");
-        if (["changes", "coc-native", "ci"].includes(name)) {
+        if (["changes", "coc-native", "node-modules-warm", "ci"].includes(name)) {
             assert.ok(!pushSkipped, `${name} must run on a push to main`);
         } else if (name !== "coc-coverage") {
             assert.ok(pushSkipped, `${name} must skip a push to main and run nightly instead`);

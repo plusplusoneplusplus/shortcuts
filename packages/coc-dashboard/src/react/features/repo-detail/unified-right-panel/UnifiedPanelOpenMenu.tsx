@@ -605,7 +605,7 @@ export function UnifiedPanelOpenMenu({
                     // default, which is black and unreadable on the dark popover.
                     const rowClass = cn(
                         'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-[#cccccc]',
-                        selected ? 'bg-[#0078d4]/10 dark:bg-[#0078d4]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
+                        selected ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
                     );
                     if (item.type === 'file') {
                         const matched = splitIndices(item.file.path, item.file.indices ?? []);
@@ -737,11 +737,12 @@ export function UnifiedPanelOpenMenu({
                             data-testid={`unified-panel-open-${item.action.id}`}
                         >
                             <span aria-hidden className="opacity-60">{ACTION_ICONS[item.action.id]}</span>
-                            <span className="truncate text-[#1f1f1f] dark:text-[#cccccc]">
+                            {/* The label never gives way: a long reason truncates instead (full text in the tooltip). */}
+                            <span className="flex-none whitespace-nowrap text-[#1f1f1f] dark:text-[#cccccc]" data-testid="unified-panel-open-label">
                                 {item.action.id === 'canvas' && creating ? 'Creating artifact…' : item.action.label}
                             </span>
                             {disabled && item.action.disabledReason && (
-                                <span className="ml-auto truncate text-[10px] text-[#8a8a8a]">{item.action.disabledReason}</span>
+                                <span className="ml-auto min-w-0 truncate text-[10px] text-[#8a8a8a]">{item.action.disabledReason}</span>
                             )}
                             {!disabled && item.action.hint && (
                                 <span className="ml-auto text-[10px] text-[#8a8a8a]">{item.action.hint}</span>
@@ -826,7 +827,7 @@ export function UnifiedPanelOpenMenu({
                                 onClick={() => void openExtension(extension)}
                                 className={cn(
                                     'flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-xs text-[#1f1f1f] dark:text-[#cccccc]',
-                                    index === flyout.cursor ? 'bg-[#0078d4]/10 dark:bg-[#0078d4]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
+                                    index === flyout.cursor ? 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25' : 'hover:bg-[#f0f0f0] dark:hover:bg-[#37373d]',
                                 )}
                                 data-testid={`unified-panel-open-menu-extension-${extension.extensionKey}`}
                             >

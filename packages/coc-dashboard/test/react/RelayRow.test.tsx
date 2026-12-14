@@ -6,12 +6,13 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
 import {
     isRelayToolName,
     parseDelegatedResultJson,
     relayItemFromToolCall,
     relayItemFromTurn,
+    relayPreview,
 } from '../../src/react/features/chat/conversation/relayMessages';
 import { RelayRow } from '../../src/react/features/chat/conversation/RelayRow';
 import { ConversationTurnBubble } from '../../src/react/features/chat/conversation/ConversationTurnBubble';
@@ -60,6 +61,24 @@ describe('relay model', () => {
         expect(relayItemFromTurn({ role: 'assistant', content: 'x', turnSource: { source: 'chat', chatId: 'a' } })).toBeNull();
     });
 
+    it('drops the mode, style and skills blocks the server put ahead of a relayed message', () => {
+        const content = '<coc-chat-mode>\nThis chat has been switched to autopilot mode.\n</coc-chat-mode>\n\n'
+            + '<chat-style>\nDirect\n</chat-style>\nFix the preview path.';
+        const item = relayItemFromTurn({ role: 'user', content, turnIndex: 2,
+            turnSource: { source: 'chat', chatId: 'o', role: 'orchestrator' } });
+        expect(item?.content).toBe('Fix the preview path.');
+        expect(relayItemFromTurn({ role: 'user', content: '<chat-style>\nDirect\n</chat-style>\n',
+            turnSource: { source: 'chat', chatId: 'o' } })?.content).toBeUndefined();
+    });
+
+    it('previews a message as its first line of plain text', () => {
+        expect(relayPreview('## Plan\n\nDo it')).toBe('Plan');
+        expect(relayPreview('\n- **Fix** the [link](http://x) `now`')).toBe('Fix the link now');
+        expect(relayPreview('x'.repeat(300))).toHaveLength(160);
+        expect(relayPreview('---\n')).toBeUndefined();
+        expect(relayPreview(undefined)).toBeUndefined();
+    });
+
     it('reads a delegated result: title, summary, outcome and thread link', () => {
         const parsed = parseDelegatedResultJson(review(JSON.stringify({
             title: 'Fix Safari export', outcome: 'failed', summary: 'Tests failed.',
@@ -69,6 +88,24 @@ describe('relay model', () => {
         expect(parseDelegatedResultJson('ordinary')).toBeNull();
         const item = relayItemFromTurn({ role: 'user', content: review(JSON.stringify({ title: 'T', outcome: 'failed' })) });
         expect(item).toMatchObject({ kind: 'result', error: 'Failed', target: { title: 'T' } });
+    });
+
+    it('reads a project thread result: title, outcome, failure reason and the thread link from its links', () => {
+        const content = `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+            title: 'Fix login', outcome: 'failed', summary: 'Partial work', reason: 'Usage limit reached',
+            thread: { serverIdentity: 'remote-identity', workspaceId: 'sandbox-sb1', processId: 'queue_thread', threadId: 'rc1' },
+            links: ['#chat-references/remote-identity/sandbox-sb1/queue_thread', 'https://github.com/acme/app/pull/12'],
+        })}`;
+        expect(parseDelegatedResultJson(content)).toEqual({
+            title: 'Fix login', summary: 'Usage limit reached', outcome: 'failed', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread',
+        });
+        expect(relayItemFromTurn({ role: 'user', content, turnIndex: 3 })).toMatchObject({
+            kind: 'result', target: { orchestrator: false, title: 'Fix login', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread' },
+            content: 'Usage limit reached', error: 'Failed',
+        });
+        // A completed run shows its summary; a thread on a server of unknown identity has no link to guess.
+        const done = `${THREAD_RESULT_PREFIX}\n${JSON.stringify({ title: 'T', outcome: 'completed', summary: 'Opened PR #12', links: ['https://github.com/acme/app/pull/12'] })}`;
+        expect(parseDelegatedResultJson(done)).toEqual({ title: 'T', summary: 'Opened PR #12', outcome: 'completed' });
     });
 
     it('keeps relay calls out of the whisper summary', () => {
@@ -115,19 +152,47 @@ describe('RelayRow', () => {
         expect(links[0].getAttribute('href')).toBe('#repos/w/chats/c');
         expect(links[0].textContent).toBe('View thread');
     });
+
+    it('shows a lone message with a one-line preview, and does not repeat its label when opened', () => {
+        render(<RelayRow items={[items[2]]} />);
+        expect(screen.getByTestId('relay-row-preview').textContent).toBe('· Yes, open it now.');
+        fireEvent.click(screen.getByTestId('relay-row-summary'));
+        expect(screen.queryByTestId('relay-row-preview')).toBeNull();
+        expect(screen.queryByTestId('relay-item-label')).toBeNull();
+        expect(screen.getByTestId('relay-row').textContent!.match(/From orchestrator/g)).toHaveLength(1);
+        expect(screen.getByTestId('relay-item').textContent).toContain('Yes, open it now.');
+    });
+
+    it('keeps a lone message\'s failure visible when opened', () => {
+        render(<RelayRow items={[{ ...items[0], error: 'No slot' }]} defaultOpen />);
+        expect(screen.getByTestId('relay-item-label').textContent).toBe('No slot');
+    });
 });
 
 describe('ConversationTurnBubble with relay turns', () => {
     it('shows a message from another chat as a From row, not a user bubble', () => {
         render(<ConversationTurnBubble turn={{ role: 'user', content: 'Yes, open it now.', timeline: [],
             turnSource: { source: 'chat', chatId: 'queue_o', role: 'orchestrator' } } as any} />);
-        expect(screen.getByTestId('relay-row-summary').textContent).toBe('From orchestrator');
+        expect(screen.getByTestId('relay-row-summary').textContent).toBe('From orchestrator· Yes, open it now.');
         expect(document.querySelector('.turn-bubble')).toBeNull();
     });
 
     it('shows a delegated result as a Result from row', () => {
         render(<ConversationTurnBubble turn={{ role: 'user', content: review('{"title":"Fix Safari export"}'), timeline: [] } as any} />);
         expect(screen.getByTestId('relay-row-summary').textContent).toBe('Result from Fix Safari export');
+    });
+
+    it('lets a reply that is only tool calls sit close to the next row', () => {
+        const toolOnly = { role: 'assistant', content: '', timeline: [
+            { type: 'tool-start', timestamp: '2026-12-14T00:00:00Z', toolCall: { id: 'a', toolName: 'bash', args: { command: 'ls' }, status: 'running' } },
+            { type: 'tool-complete', timestamp: '2026-12-14T00:00:01Z', toolCall: { id: 'a', toolName: 'bash', args: { command: 'ls' }, status: 'completed', result: 'x' } },
+        ] };
+        const { unmount } = render(<ConversationTurnBubble turn={toolOnly as any} />);
+        expect(document.querySelector('.turn-body')?.className).not.toContain('pb-6');
+        unmount();
+        render(<ConversationTurnBubble turn={{ ...toolOnly, content: 'Done.', timeline: [...toolOnly.timeline,
+            { type: 'content', timestamp: '2026-12-14T00:00:02Z', content: 'Done.' }] } as any} />);
+        expect(document.querySelector('.turn-body')?.className).toContain('pb-6');
     });
 
     it('leaves assistant turns alone', () => {

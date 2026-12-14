@@ -10,11 +10,14 @@ import { buildChats, type ProcessSummaryLike, type ShellChat } from './projectsM
 
 export const PROJECT_CHATS_LIMIT = 200;
 export const PROJECT_CHATS_REFRESH_MS = 5000;
+const NO_CHATS: ShellChat[] = [];
 
 export interface ProjectChatsState {
     chats: ShellChat[];
     /** The project has more chats than the newest {@link PROJECT_CHATS_LIMIT} loaded. */
     truncated: boolean;
+    /** A read for this project has come back, so an empty `chats` really means none. */
+    loaded: boolean;
     loading: boolean;
     error: string | null;
     refresh: () => void;
@@ -27,19 +30,12 @@ export interface ProjectChatsState {
  * into the project that owns the repo (`project-chat-ownership.ts`).
  */
 export function useProjectChats(selectionId: string | null, workspaceId: string | null): ProjectChatsState {
-    const [chats, setChats] = useState<ShellChat[]>([]);
-    const [truncated, setTruncated] = useState(false);
+    // The list and the error carry the project they belong to, so the first
+    // render after a switch shows neither the old project's list nor its error.
+    const [data, setData] = useState<{ key: string; chats: ShellChat[]; truncated: boolean } | null>(null);
+    const [failure, setFailure] = useState<{ key: string; message: string } | null>(null);
     const [loading, setLoading] = useState(false);
-    const [error, setError] = useState<string | null>(null);
-    const current = useRef<string | null>(null);
     const reload = useRef<() => void>(() => {});
-
-    useEffect(() => {
-        current.current = selectionId;
-        setChats([]);
-        setTruncated(false);
-        setError(null);
-    }, [selectionId]);
 
     useEffect(() => {
         if (!selectionId || !workspaceId) {
@@ -60,14 +56,17 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
             processes
                 .summaries({ workspace: workspaceId, limit: PROJECT_CHATS_LIMIT }, { signal: controller.signal })
                 .then(page => {
-                    if (controller.signal.aborted || current.current !== selectionId) return;
-                    setChats(buildChats(page.summaries as unknown as ProcessSummaryLike[]));
-                    setTruncated(typeof page.total === 'number' && page.total > page.summaries.length);
-                    setError(null);
+                    if (controller.signal.aborted) return;
+                    setData({
+                        key: selectionId,
+                        chats: buildChats(page.summaries as unknown as ProcessSummaryLike[]),
+                        truncated: typeof page.total === 'number' && page.total > page.summaries.length,
+                    });
+                    setFailure(null);
                 })
                 .catch(err => {
-                    if (controller.signal.aborted || current.current !== selectionId) return;
-                    setError(err instanceof Error ? err.message : String(err));
+                    if (controller.signal.aborted) return;
+                    setFailure({ key: selectionId, message: err instanceof Error ? err.message : String(err) });
                 })
                 .finally(() => {
                     pending = false;
@@ -95,5 +94,13 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
     }, [selectionId, workspaceId]);
 
     const refresh = useCallback(() => reload.current(), []);
-    return { chats, truncated, loading, error, refresh };
+    const own = data && data.key === selectionId ? data : null;
+    return {
+        chats: own?.chats ?? NO_CHATS,
+        truncated: own?.truncated ?? false,
+        loaded: own !== null,
+        loading,
+        error: failure && failure.key === selectionId ? failure.message : null,
+        refresh,
+    };
 }

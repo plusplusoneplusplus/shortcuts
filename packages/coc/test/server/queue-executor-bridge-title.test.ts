@@ -437,9 +437,9 @@ describe('CLITaskExecutor — Title Generation', () => {
         expect(promptArg).toContain('Focus on what was actually done or discussed');
     });
 
-    it('should skip title generation when no assistant response', async () => {
-        // The title generator requires at least one assistant response before
-        // generating a title. When only user turns are present it returns early.
+    it('should generate a title from the user text when there is no assistant response', async () => {
+        // A chat stopped before the first reply has only a user turn; it still
+        // gets a title, built from the user's text alone.
         mockChatAndTitleResponses('AI response text', 'Fix Auth Bug');
         const executor = new CLITaskExecutor(store, { aiService: sdkMocks.service as any });
 
@@ -459,8 +459,9 @@ describe('CLITaskExecutor — Title Generation', () => {
 
         await delay(50);
 
-        // Should NOT call title generation — an assistant response is required
-        expect(getTitleCalls()).toHaveLength(0);
+        expect(getTitleCalls()).toHaveLength(1);
+        expect(getTitlePrompt()).toContain('Fix the authentication bug');
+        expect(getTitlePrompt()).not.toContain('Assistant:');
     });
 
     it('should re-sync persisted AI title to displayName on follow-up turns', async () => {

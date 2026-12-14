@@ -1,5 +1,5 @@
 /**
- * Tests for ChatExecutor, AutopilotExecutor, and ClassificationExecutor.
+ * Tests for ChatExecutor and AutopilotExecutor.
  *
  * Verified for each executor:
  * - Happy path: AI SDK called with correct agentMode, systemMessage, returns result
@@ -18,13 +18,12 @@ import * as os from 'os';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache } from '@plusplusoneplusplus/coc-agent-sdk';
-import { toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId, USER_STOP_INTERRUPTION_REASON } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
 import { readDangerousCommandAudit } from '../../../src/server/executors/dangerous-command-audit';
 import { ChatExecutor } from '../../../src/server/executors/chat-executor';
 import { AutopilotExecutor } from '../../../src/server/executors/autopilot-executor';
-import { ClassificationExecutor } from '../../../src/server/executors/classification-executor';
 import { SOURCE_LOCATION_MARKDOWN_LINK_SYSTEM_MESSAGE } from '../../../src/server/executors/prompt-builder';
 import { DEFAULT_AGENT_INSTRUCTIONS, GLOBAL_SYSTEM_PROMPT_TAG } from '../../../src/server/executors/system-message-builder';
 import type { ChatModeAIOptions, ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
@@ -118,32 +117,6 @@ function makeChatTask(mode: 'ask' | 'autopilot', id = 'task-1'): QueuedTask {
         config: {},
         displayName: 'Hello',
     };
-}
-
-function makeClassificationTask(
-    id = 'task-classify-1',
-    payloadOverrides: Record<string, unknown> = {},
-): QueuedTask {
-    return {
-        id,
-        type: 'pr-classification',
-        priority: 'normal',
-        status: 'running',
-        createdAt: Date.now(),
-        payload: {
-            kind: 'pr-classification',
-            prompt: 'Classify PR #42',
-            workspaceId: 'ws-1',
-            repoId: 'repo-1',
-            prId: '42',
-            headSha: 'deadbeef',
-            workingDirectory: '/fake/ws',
-            skills: ['classify-diff'],
-            ...payloadOverrides,
-        },
-        config: {},
-        displayName: 'Classify PR #42',
-    } as unknown as QueuedTask;
 }
 
 // ============================================================================
@@ -1363,88 +1336,6 @@ describe('AutopilotExecutor system message', () => {
     });
 });
 
-describe('ClassificationExecutor ask-mode behavior', () => {
-    let store: ReturnType<typeof createMockProcessStore>;
-
-    beforeEach(() => {
-        store = createMockProcessStore();
-        sdkMocks.resetAll();
-        sdkMocks.mockIsAvailable.mockResolvedValue({ available: true });
-        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'ok', sessionId: 's1', toolCalls: [] });
-    });
-
-    it('runs classification in interactive ask mode with the read-only directive on the turn', async () => {
-        const executor = new ClassificationExecutor(store, makeOptions(store));
-        const task = makeClassificationTask('task-classify-ask-mode');
-
-        await executor.execute(task, 'Classify PR #42');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.mode).toBe('interactive');
-        expect(call.systemMessage?.mode).toBe('append');
-        expect(call.systemMessage?.content).not.toContain('<coc-read-only-mode>');
-        expect(call.prompt).toContain(READ_ONLY_SYSTEM_MESSAGE.trim());
-    });
-
-    it('stays cold (no keepWarm) — a one-shot background job must not retain the client', async () => {
-        const executor = new ClassificationExecutor(store, makeOptions(store));
-        const task = makeClassificationTask('task-classify-cold');
-
-        await executor.execute(task, 'Classify PR #42');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.keepWarm).toBeUndefined();
-        expect(call.warmKey).toBeUndefined();
-    });
-
-    it('splits repo instructions: shared half in the system prompt, ask half on the turn', async () => {
-        const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-classify-ask-instructions-'));
-        try {
-            const instructionDir = path.join(tmpRoot, '.github', 'coc');
-            fs.mkdirSync(instructionDir, { recursive: true });
-            fs.writeFileSync(path.join(instructionDir, 'instructions.md'), 'Base classification instruction\n');
-            fs.writeFileSync(path.join(instructionDir, 'instructions-ask.md'), 'Ask classification instruction\n');
-            fs.writeFileSync(path.join(instructionDir, 'instructions-autopilot.md'), 'Autopilot classification instruction\n');
-
-            const executor = new ClassificationExecutor(store, makeOptions(store));
-            const task = makeClassificationTask('task-classify-ask-instructions', {
-                workingDirectory: tmpRoot,
-            });
-
-            await executor.execute(task, 'Classify PR #42');
-
-            const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-            const content = call.systemMessage?.content ?? '';
-            // Base half in the system prompt, ask half on the user turn.
-            expect(content).toContain('Base classification instruction');
-            expect(content).not.toContain('Ask classification instruction');
-            expect(content).not.toContain('Autopilot classification instruction');
-            expect(call.prompt).toContain('Ask classification instruction');
-            expect(call.prompt).not.toContain('Autopilot classification instruction');
-        } finally {
-            fs.rmSync(tmpRoot, { recursive: true, force: true });
-        }
-    });
-
-    it('keeps saveClassification available when running in ask mode', async () => {
-        const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-classify-save-tool-'));
-        try {
-            const executor = new ClassificationExecutor(store, makeOptions(store), dataDir);
-            const task = makeClassificationTask('task-classify-save-tool');
-
-            await executor.execute(task, 'Classify PR #42');
-
-            const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-            const toolNames = (call.tools ?? []).map((t: any) => t.name);
-            expect(call.mode).toBe('interactive');
-            expect(toolNames).toContain('saveClassification');
-            expect(call.systemMessage?.content).toContain('saveClassification');
-        } finally {
-            fs.rmSync(dataDir, { recursive: true, force: true });
-        }
-    });
-});
-
 // ============================================================================
 // Ralph grilling phase — ask_user clarification protocol
 // ============================================================================
@@ -1804,74 +1695,6 @@ describe('ChatBaseExecutor selected skills', () => {
         expect(call.prompt).not.toContain('<skill name=');
     });
 
-    it('reads top-level skills from pr-classification payloads', async () => {
-        const executor = new ClassificationExecutor(store, makeOptions(store));
-        const task: QueuedTask = {
-            id: 'task-classify-skill',
-            type: 'pr-classification',
-            priority: 'normal',
-            status: 'running',
-            createdAt: Date.now(),
-            payload: {
-                kind: 'pr-classification',
-                prompt: 'Classify PR #42',
-                workspaceId: 'ws-1',
-                repoId: 'repo-1',
-                prId: '42',
-                headSha: 'deadbeef',
-                workingDirectory: '/fake/ws',
-                skills: ['classify-diff'],
-            },
-            config: {},
-            displayName: 'classification skill test',
-        } as unknown as QueuedTask;
-
-        await executor.execute(task, 'Classify PR #42');
-
-        const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-        expect(call.prompt).toContain('<selected_skills>');
-        expect(call.prompt).toContain('The user explicitly selected these skills: classify-diff.');
-        expect(call.prompt).toContain('Classify PR #42');
-        expect(call.prompt.indexOf('<selected_skills>')).toBeLessThan(call.prompt.indexOf('Classify PR #42'));
-        expect(call.mode).toBe('interactive');
-    });
-
-    it('adds resolved SKILL.md paths for top-level classification skills', async () => {
-        const skillsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-classify-skill-'));
-        try {
-            fs.mkdirSync(path.join(skillsDir, 'classify-diff'), { recursive: true });
-            fs.writeFileSync(path.join(skillsDir, 'classify-diff', 'SKILL.md'), '# Classify diff');
-            const executor = new ClassificationExecutor(store, makeOptions(store, {
-                resolveSkillConfig: vi.fn().mockResolvedValue({ skillDirectories: [skillsDir], disabledSkills: undefined }),
-            }));
-            const task: QueuedTask = {
-                id: 'task-classify-skill-path',
-                type: 'pr-classification',
-                priority: 'normal',
-                status: 'running',
-                createdAt: Date.now(),
-                payload: {
-                    kind: 'pr-classification',
-                    prompt: 'Classify commit abc123',
-                    workspaceId: 'ws-1',
-                    repoId: 'repo-1',
-                    prId: '42',
-                    headSha: 'deadbeef',
-                    workingDirectory: '/fake/ws',
-                    skills: ['classify-diff'],
-                },
-                config: {},
-                displayName: 'classification skill path test',
-            } as unknown as QueuedTask;
-
-            await executor.execute(task, 'Classify commit abc123');
-
-            const call = sdkMocks.mockSendMessage.mock.calls[0][0];
-            expect(call.prompt).toContain(`- classify-diff: ${path.join(skillsDir, 'classify-diff', 'SKILL.md')}`);
-        } finally {
-            fs.rmSync(skillsDir, { recursive: true, force: true });
-        }
-    });
 });
 
 // ============================================================================
@@ -2455,5 +2278,45 @@ describe('background-task snapshot teardown', () => {
         await expect(executor.execute(makeChatTask('ask', 'task-bg-throw'), 'Hello')).rejects.toThrow();
 
         expect(backgroundTasksRegistry.get(toQueueProcessId('task-bg-throw'))).toBeUndefined();
+    });
+});
+
+describe('ChatBaseExecutor user Stop before any output', () => {
+    beforeEach(() => {
+        sdkMocks.resetAll();
+    });
+
+    it('settles the empty reply as a Stopped turn instead of leaving it streaming', async () => {
+        const store = createMockProcessStore();
+        const inFlightTurns = new Map<string, InFlightTurn>();
+        const executor = new ChatExecutor(store, makeOptions(store, { provider: 'copilot', inFlightTurns }));
+        const task = makeChatTask('ask', 'stop-before-output');
+        const cancelledTasks = new Set<string>();
+        sdkMocks.mockSendMessage.mockImplementation(async () => {
+            cancelledTasks.add(task.id);
+            inFlightTurns.get(toQueueProcessId(task.id))!.controller.abort();
+            throw new Error('Copilot SDK error: Request aborted');
+        });
+
+        const runner = new ProcessLifecycleRunner(store, undefined, vi.fn());
+        const result = await runner.run(task, {
+            cancelledTasks,
+            executeByTypeFn: (queued, prompt) => executor.execute(queued, prompt),
+            executeFollowUpFn: vi.fn(),
+            getWorkingDirectoryFn: () => process.cwd(),
+        });
+
+        expect(result.success).toBe(false);
+        expect(store.processes.get(toQueueProcessId(task.id))?.status).toBe('cancelled');
+
+        const turns = store.processes.get(toQueueProcessId(task.id))?.conversationTurns ?? [];
+        const assistant = turns.filter(turn => turn.role === 'assistant');
+        expect(assistant).toHaveLength(1);
+        expect(assistant[0]).toMatchObject({
+            content: '',
+            interrupted: true,
+            interruptionReason: USER_STOP_INTERRUPTION_REASON,
+        });
+        expect(assistant[0].streaming).toBeFalsy();
     });
 });

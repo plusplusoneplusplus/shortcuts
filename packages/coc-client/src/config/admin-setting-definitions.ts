@@ -61,7 +61,7 @@ export type AdminSettingValueSpec =
 
 // ── UI specs (admin Features card) ────────────────────────────────────────────
 
-export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'editorNotes' | 'devTools' | 'workItems' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';
+export type FeatureGroupId = 'dashboard' | 'uiGeneral' | 'uiChat' | 'editorFiles' | 'devTools' | 'workItems' | 'aiModes' | 'review' | 'infrastructure' | 'browserAutomation' | 'browserPages' | 'teamsBridge' | 'teamsOwnCommands' | 'teamsReactionDelegation' | 'teamsOutboundCompliance' | 'sandboxes' | 'voice';
 
 export interface FeatureGroupSpec {
     id: FeatureGroupId;
@@ -75,7 +75,6 @@ export const FEATURE_CARD_GROUPS: readonly FeatureGroupSpec[] = [
     { id: 'uiGeneral', heading: 'Layout & Navigation', testId: 'feature-group-ui-general' },
     { id: 'uiChat', heading: 'Chat Interface', testId: 'feature-group-ui-chat' },
     { id: 'editorFiles', heading: 'Editors & Files', testId: 'feature-group-editor-files' },
-    { id: 'editorNotes', heading: 'Notes Editor', testId: 'feature-group-editor-notes' },
     { id: 'devTools', heading: 'Development Tools', testId: 'feature-group-dev-tools' },
     { id: 'workItems', heading: 'Work Items', testId: 'feature-group-work-items' },
     { id: 'aiModes', heading: 'AI Execution Modes', testId: 'feature-group-ai-modes' },
@@ -99,9 +98,9 @@ export type AdminSettingBadge = 'restart' | 'experimental' | 'preview';
  * `SettingsSubTab`; `'teams'` is the Connectors → Teams page, `'browser'` the Admin → Browser
  * page, `'sandboxes'` the Admin → Sandboxes page and `'voice'` the Admin → Voice page. Kept local so this module stays free of SPA imports.
  */
-export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'editors' | 'features' | 'integrations' | 'teams' | 'browser' | 'sandboxes' | 'voice';
+export type FeatureSettingTab = 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'teams' | 'browser' | 'sandboxes' | 'voice';
 
-export const FEATURE_SETTING_TABS: readonly FeatureSettingTab[] = ['ai', 'chat', 'appearance', 'editors', 'features', 'integrations', 'teams', 'browser', 'sandboxes', 'voice'];
+export const FEATURE_SETTING_TABS: readonly FeatureSettingTab[] = ['ai', 'chat', 'appearance', 'features', 'integrations', 'teams', 'browser', 'sandboxes', 'voice'];
 
 export interface AdminSettingUiSpec {
     /** Settings tab the row renders on. Defaults to `'features'` when omitted. */

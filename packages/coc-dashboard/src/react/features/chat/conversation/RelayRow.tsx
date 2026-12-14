@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { MarkdownView } from '../../../shared/MarkdownView';
 import { chatMarkdownToHtml } from './markdownHtml';
 import {
+    relayPreview,
     relayTargetText,
     relayVerb,
     relayViewLabel,
@@ -60,16 +61,18 @@ function Chevron({ open }: { open: boolean }) {
 export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayItem[]; wsId?: string; defaultOpen?: boolean }) {
     const [open, setOpen] = useState(defaultOpen);
     if (items.length === 0) return null;
+    // A lone message says what it was about without opening it.
+    const preview = !open && items.length === 1 ? relayPreview(items[0].content) : undefined;
     return (
-        <div className="relay-row my-1.5 text-[13px] text-[#616161] dark:text-[#9a9a9a]" data-testid="relay-row">
+        <div className="relay-row py-0.5 text-[13px] text-[#616161] dark:text-[#9a9a9a]" data-testid="relay-row">
             <button
                 type="button"
-                className="flex max-w-full items-center gap-1 bg-transparent p-0 text-left text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
+                className="flex w-full max-w-full items-center gap-1 bg-transparent p-0 text-left text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
                 aria-expanded={open}
                 onClick={() => setOpen(value => !value)}
                 data-testid="relay-row-summary"
             >
-                <span className="min-w-0">
+                <span className={preview ? 'max-w-[60%] flex-shrink-0 truncate' : 'min-w-0'}>
                     {items.map((item, i) => (
                         <span key={item.key}>
                             <ItemLabel item={item} first={i === 0} />
@@ -77,24 +80,32 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
                         </span>
                     ))}
                 </span>
+                {preview && (
+                    <span className="min-w-0 truncate text-[#8a8a8a] dark:text-[#7d7d7d]" title={preview} data-testid="relay-row-preview">
+                        <span aria-hidden="true">· </span>{preview}
+                    </span>
+                )}
                 <Chevron open={open} />
             </button>
             {open && (
-                <div className="mt-2 flex flex-col gap-3" data-testid="relay-row-items">
+                <div className="mt-1.5 flex flex-col gap-3" data-testid="relay-row-items">
                     {items.map(item => (
                         <div key={item.key} className="min-w-0" data-testid="relay-item" data-relay-kind={item.kind}>
-                            <div className="flex items-center gap-1.5 text-[12.5px]">
-                                <ItemLabel item={item} first />
-                                {item.running && <span className="text-[#848484]">· sending…</span>}
-                                {item.error && <span className="text-[#c4314b] dark:text-[#f48771]">· {item.error}</span>}
-                            </div>
+                            {/* The summary above already names a lone message; only its state is added here. */}
+                            {(items.length > 1 || item.running || item.error) && (
+                                <div className="flex items-center gap-1.5 text-[12.5px]" data-testid="relay-item-label">
+                                    {items.length > 1 && <ItemLabel item={item} first />}
+                                    {item.running && <span className="text-[#848484]">{items.length > 1 ? '· ' : ''}sending…</span>}
+                                    {item.error && <span className="text-[#c4314b] dark:text-[#f48771]">{items.length > 1 || item.running ? '· ' : ''}{item.error}</span>}
+                                </div>
+                            )}
                             {item.content && (
                                 <div className="relay-item-body mt-0.5 text-[13.5px] text-[#1e1e1e] dark:text-[#dedede]">
                                     <MarkdownView html={chatMarkdownToHtml(item.content, wsId)} />
                                 </div>
                             )}
                             {item.target.href && (
-                                <a href={item.target.href} className="mt-0.5 inline-block text-[12.5px] text-[#0078d4] underline underline-offset-2 dark:text-[#3794ff]"
+                                <a href={item.target.href} className="mt-0.5 inline-block text-[12.5px] text-[#5b4bdb] underline underline-offset-2 dark:text-[#8577f5]"
                                     data-testid="relay-view-link">
                                     {relayViewLabel(item.target)}
                                 </a>

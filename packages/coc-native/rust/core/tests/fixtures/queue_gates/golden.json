@@ -1,0 +1,7586 @@
+{
+ "scenarios": [
+  {
+   "name": "activation records only gated work with a repository",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "g1",
+       "repoId": "r1",
+       "config": {
+        "prGate": {
+         "chainId": "c1",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "g1",
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r1"
+      ],
+      [
+       "change",
+       "added",
+       "g1"
+      ],
+      [
+       "taskAdded",
+       "g1"
+      ]
+     ],
+     "queue": [
+      "g1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateKeys",
+      "r1"
+     ],
+     "result": [
+      "chainId",
+      "implementTaskId"
+     ],
+     "events": [],
+     "queue": [
+      "g1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateJson",
+      "r1"
+     ],
+     "result": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}",
+     "events": [],
+     "queue": [
+      "g1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-activated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [
+      "g1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "g2",
+       "repoId": "r1",
+       "config": {
+        "prGate": {
+         "chainId": "c2",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "g2",
+     "events": [
+      [
+       "change",
+       "added",
+       "g2"
+      ],
+      [
+       "taskAdded",
+       "g2"
+      ]
+     ],
+     "queue": [
+      "g1",
+      "g2"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "n1",
+       "repoId": "r1"
+      }
+     ],
+     "result": "n1",
+     "events": [
+      [
+       "change",
+       "added",
+       "n1"
+      ],
+      [
+       "taskAdded",
+       "n1"
+      ]
+     ],
+     "queue": [
+      "g1",
+      "g2",
+      "n1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "e1",
+       "repoId": "r2",
+       "config": {
+        "prGate": {
+         "chainId": "",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "e1",
+     "events": [
+      [
+       "change",
+       "added",
+       "e1"
+      ],
+      [
+       "taskAdded",
+       "e1"
+      ]
+     ],
+     "queue": [
+      "g1",
+      "g2",
+      "n1",
+      "e1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "x1",
+       "config": {
+        "prGate": {
+         "chainId": "c9",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "x1",
+     "events": [
+      [
+       "change",
+       "added",
+       "x1"
+      ],
+      [
+       "taskAdded",
+       "x1"
+      ]
+     ],
+     "queue": [
+      "g1",
+      "g2",
+      "n1",
+      "e1",
+      "x1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "g3",
+       "repoId": "r3",
+       "config": {
+        "prGate": {
+         "chainId": "c3",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "g3",
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r3"
+      ],
+      [
+       "change",
+       "added",
+       "g3"
+      ],
+      [
+       "taskAdded",
+       "g3"
+      ]
+     ],
+     "queue": [
+      "g1",
+      "g2",
+      "n1",
+      "e1",
+      "x1",
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": [
+       [
+        "r1",
+        {
+         "chainId": "c1",
+         "implementTaskId": "g1"
+        }
+       ],
+       [
+        "r3",
+        {
+         "chainId": "c3",
+         "implementTaskId": "g3"
+        }
+       ]
+      ]
+     },
+     "events": [],
+     "queue": [
+      "g1",
+      "g2",
+      "n1",
+      "e1",
+      "x1",
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGate",
+      "r2"
+     ],
+     "result": "$undefined",
+     "events": [],
+     "queue": [
+      "g1",
+      "g2",
+      "n1",
+      "e1",
+      "x1",
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateKeys",
+      "r9"
+     ],
+     "result": null,
+     "events": [],
+     "queue": [
+      "g1",
+      "g2",
+      "n1",
+      "e1",
+      "x1",
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-activated",
+       "r3",
+       "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [
+      "g1",
+      "g2",
+      "n1",
+      "e1",
+      "x1",
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "peek"
+     ],
+     "result": "$item:g1",
+     "events": [],
+     "queue": [
+      "g1",
+      "g2",
+      "n1",
+      "e1",
+      "x1",
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "dequeue"
+     ],
+     "result": "$item:g1",
+     "events": [],
+     "queue": [
+      "g2",
+      "n1",
+      "e1",
+      "x1",
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "peek"
+     ],
+     "result": "$item:e1",
+     "events": [],
+     "queue": [
+      "g2",
+      "n1",
+      "e1",
+      "x1",
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "updates merge like Object.assign and only matching chains change",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "g1",
+       "repoId": "r1",
+       "config": {
+        "prGate": {
+         "chainId": "c1",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "g1",
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r1"
+      ],
+      [
+       "change",
+       "added",
+       "g1"
+      ],
+      [
+       "taskAdded",
+       "g1"
+      ]
+     ],
+     "queue": [
+      "g1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "markStarted",
+      "g1"
+     ],
+     "result": "$item:g1",
+     "events": [
+      [
+       "change",
+       "updated",
+       "g1"
+      ],
+      [
+       "taskStarted",
+       "g1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateBaseline",
+      "r1",
+      "c1",
+      "g1",
+      "base"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateBaseline",
+      "r1",
+      "c1",
+      "g1",
+      "base"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateBaseline",
+      "r1",
+      "c1",
+      "other",
+      "base2"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateBaseline",
+      "r1",
+      "c9",
+      "g1",
+      "base2"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateBaseline",
+      "r2",
+      "c1",
+      "g1",
+      "base2"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-activated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateCompletion",
+      "r1",
+      "c1",
+      "g1",
+      {
+       "endSha": "end",
+       "commitShas": [
+        "a",
+        "b"
+       ],
+       "implementProcessId": "queue_g1",
+       "outcome": "commits-recorded"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end\",\"commitShas\":[\"a\",\"b\"],\"implementProcessId\":\"queue_g1\",\"outcome\":\"commits-recorded\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateKeys",
+      "r1"
+     ],
+     "result": [
+      "chainId",
+      "implementTaskId",
+      "baselineSha",
+      "endSha",
+      "commitShas",
+      "implementProcessId",
+      "outcome"
+     ],
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end\",\"commitShas\":[\"a\",\"b\"],\"implementProcessId\":\"queue_g1\",\"outcome\":\"commits-recorded\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateCompletion",
+      "r1",
+      "c1",
+      "g1",
+      {
+       "endSha": "end2",
+       "commitShas": [],
+       "outcome": "no-commits",
+       "reason": "no commits produced"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end2\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"no-commits\",\"reason\":\"no commits produced\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateJson",
+      "r1"
+     ],
+     "result": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end2\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"no-commits\",\"reason\":\"no commits produced\"}",
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end2\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"no-commits\",\"reason\":\"no commits produced\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateCompletionEntries",
+      "r1",
+      "c1",
+      "g1",
+      [
+       [
+        "reason",
+        "$undefined"
+       ],
+       [
+        "endSha",
+        "end3"
+       ],
+       [
+        "outcome",
+        "committed"
+       ]
+      ]
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateKeys",
+      "r1"
+     ],
+     "result": [
+      "chainId",
+      "implementTaskId",
+      "baselineSha",
+      "endSha",
+      "commitShas",
+      "implementProcessId",
+      "outcome",
+      "reason"
+     ],
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateJson",
+      "r1"
+     ],
+     "result": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\"}",
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateSubmission",
+      "r1",
+      "c1",
+      {
+       "submissionStatus": "pending"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"submissionStatus\":\"pending\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateSubmission",
+      "r1",
+      "c2",
+      {
+       "submissionStatus": "submitted"
+      }
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"submissionStatus\":\"pending\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateSubmission",
+      "r2",
+      "c1",
+      {
+       "submissionStatus": "submitted"
+      }
+     ],
+     "result": false,
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"submissionStatus\":\"pending\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateSubmission",
+      "r1",
+      "c1",
+      {
+       "submissionStatus": "submitted",
+       "prUrl": "https://example.test/pr/7",
+       "prNumber": 7
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/7\",\"prNumber\":7}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateSubmissionEntries",
+      "r1",
+      "c1",
+      [
+       [
+        "submissionStatus",
+        "failed"
+       ],
+       [
+        "reason",
+        "boom"
+       ],
+       [
+        "prNumber",
+        "$undefined"
+       ],
+       [
+        "prUrl",
+        "$undefined"
+       ]
+      ]
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateKeys",
+      "r1"
+     ],
+     "result": [
+      "chainId",
+      "implementTaskId",
+      "baselineSha",
+      "endSha",
+      "commitShas",
+      "implementProcessId",
+      "outcome",
+      "reason",
+      "submissionStatus",
+      "prUrl",
+      "prNumber"
+     ],
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateJson",
+      "r1"
+     ],
+     "result": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\"}",
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateSubmission",
+      "r1",
+      "c1",
+      {
+       "reason": "boom"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateSubmission",
+      "r1",
+      "c1",
+      {}
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateSubmission",
+      "r1",
+      "c1",
+      {
+       "prNumber": 1.5,
+       "taskKind": "pr-submit"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber",
+        "taskKind"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\",\"prNumber\":1.5,\"taskKind\":\"pr-submit\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end\",\"commitShas\":[\"a\",\"b\"],\"implementProcessId\":\"queue_g1\",\"outcome\":\"commits-recorded\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end2\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"no-commits\",\"reason\":\"no commits produced\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"submissionStatus\":\"pending\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/7\",\"prNumber\":7}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\",\"prNumber\":1.5,\"taskKind\":\"pr-submit\"}",
+       [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber",
+        "taskKind"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber",
+        "taskKind"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\",\"prNumber\":1.5,\"taskKind\":\"pr-submit\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "mutateGateCopy",
+      "r1"
+     ],
+     "result": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\",\"prNumber\":1.5,\"taskKind\":\"pr-submit\"}",
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber",
+        "taskKind"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\",\"prNumber\":1.5,\"taskKind\":\"pr-submit\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGate",
+      "r1"
+     ],
+     "result": {
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "reason": "boom",
+      "submissionStatus": "failed",
+      "prNumber": 1.5,
+      "taskKind": "pr-submit"
+     },
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber",
+        "taskKind"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\",\"prNumber\":1.5,\"taskKind\":\"pr-submit\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": [
+       [
+        "r1",
+        {
+         "chainId": "c1",
+         "implementTaskId": "g1",
+         "baselineSha": "base",
+         "endSha": "end3",
+         "commitShas": [],
+         "implementProcessId": "queue_g1",
+         "outcome": "committed",
+         "reason": "boom",
+         "submissionStatus": "failed",
+         "prNumber": 1.5,
+         "taskKind": "pr-submit"
+        }
+       ]
+      ]
+     },
+     "events": [],
+     "queue": [],
+     "running": [
+      "g1"
+     ],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId",
+        "baselineSha",
+        "endSha",
+        "commitShas",
+        "implementProcessId",
+        "outcome",
+        "reason",
+        "submissionStatus",
+        "prUrl",
+        "prNumber",
+        "taskKind"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"g1\",\"baselineSha\":\"base\",\"endSha\":\"end3\",\"commitShas\":[],\"implementProcessId\":\"queue_g1\",\"outcome\":\"committed\",\"reason\":\"boom\",\"submissionStatus\":\"failed\",\"prNumber\":1.5,\"taskKind\":\"pr-submit\"}"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "name": "release promotes the next chain and keeps Map order",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a1",
+       "repoId": "r9",
+       "payload": {
+        "repoId": "r1"
+       },
+       "config": {
+        "prGate": {
+         "chainId": "ca",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "a1",
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r1"
+      ],
+      [
+       "change",
+       "added",
+       "a1"
+      ],
+      [
+       "taskAdded",
+       "a1"
+      ]
+     ],
+     "queue": [
+      "a1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b1",
+       "payload": {
+        "repoId": "r2"
+       },
+       "config": {
+        "prGate": {
+         "chainId": "cb",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "b1",
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r2"
+      ],
+      [
+       "change",
+       "added",
+       "b1"
+      ],
+      [
+       "taskAdded",
+       "b1"
+      ]
+     ],
+     "queue": [
+      "a1",
+      "b1"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a2",
+       "payload": {
+        "repoId": "r1"
+       },
+       "config": {
+        "prGate": {
+         "chainId": "ca",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "a2",
+     "events": [
+      [
+       "change",
+       "added",
+       "a2"
+      ],
+      [
+       "taskAdded",
+       "a2"
+      ]
+     ],
+     "queue": [
+      "a1",
+      "b1",
+      "a2"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a3",
+       "payload": {
+        "repoId": "r1"
+       },
+       "config": {
+        "prGate": {
+         "chainId": "cc",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "a3",
+     "events": [
+      [
+       "change",
+       "added",
+       "a3"
+      ],
+      [
+       "taskAdded",
+       "a3"
+      ]
+     ],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a4",
+       "payload": {
+        "repoId": "r1"
+       },
+       "config": {
+        "prGate": {
+         "chainId": "cd",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "a4",
+     "events": [
+      [
+       "change",
+       "added",
+       "a4"
+      ],
+      [
+       "taskAdded",
+       "a4"
+      ]
+     ],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": [
+       [
+        "r1",
+        {
+         "chainId": "ca",
+         "implementTaskId": "a1"
+        }
+       ],
+       [
+        "r2",
+        {
+         "chainId": "cb",
+         "implementTaskId": "b1"
+        }
+       ]
+      ]
+     },
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "peek"
+     ],
+     "result": "$item:a1",
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "releaseRepoGate",
+      "r1",
+      "cz"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "releaseRepoGate",
+      "r3"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "releaseRepoGate",
+      "r1",
+      "ca"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-released",
+       null
+      ],
+      [
+       "repo-gate-released",
+       "r1"
+      ],
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r1"
+      ]
+     ],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cc\",\"implementTaskId\":\"a3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-activated",
+       "r1",
+       "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ],
+      [
+       "repo-gate-activated",
+       "r2",
+       "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ],
+      [
+       "repo-gate-released",
+       "r1",
+       "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ],
+      [
+       "repo-gate-activated",
+       "r1",
+       "{\"chainId\":\"cc\",\"implementTaskId\":\"a3\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cc\",\"implementTaskId\":\"a3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": [
+       [
+        "r2",
+        {
+         "chainId": "cb",
+         "implementTaskId": "b1"
+        }
+       ],
+       [
+        "r1",
+        {
+         "chainId": "cc",
+         "implementTaskId": "a3"
+        }
+       ]
+      ]
+     },
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cc\",\"implementTaskId\":\"a3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "peek"
+     ],
+     "result": "$item:b1",
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cc\",\"implementTaskId\":\"a3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "releaseRepoGate",
+      "r1"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-released",
+       null
+      ],
+      [
+       "repo-gate-released",
+       "r1"
+      ],
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r1"
+      ]
+     ],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": [
+       [
+        "r2",
+        {
+         "chainId": "cb",
+         "implementTaskId": "b1"
+        }
+       ],
+       [
+        "r1",
+        {
+         "chainId": "ca",
+         "implementTaskId": "a1"
+        }
+       ]
+      ]
+     },
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "failOnChange",
+      "repo-gate-released"
+     ],
+     "result": "$undefined",
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "releaseRepoGate",
+      "r1",
+      "cd"
+     ],
+     "result": false,
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": [
+       [
+        "r2",
+        {
+         "chainId": "cb",
+         "implementTaskId": "b1"
+        }
+       ],
+       [
+        "r1",
+        {
+         "chainId": "ca",
+         "implementTaskId": "a1"
+        }
+       ]
+      ]
+     },
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-released",
+       "r1",
+       "{\"chainId\":\"cc\",\"implementTaskId\":\"a3\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ],
+      [
+       "repo-gate-activated",
+       "r1",
+       "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"ca\",\"implementTaskId\":\"a1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "releaseRepoGate",
+      "r1"
+     ],
+     "result": {
+      "$throws": "repo-gate-released persistence failed"
+     },
+     "events": [
+      [
+       "change",
+       "repo-gate-released",
+       null
+      ]
+     ],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"cb\",\"implementTaskId\":\"b1\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "releaseRepoGate",
+      "r2",
+      "cb"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-released",
+       null
+      ],
+      [
+       "repo-gate-released",
+       "r2"
+      ]
+     ],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": []
+     },
+     "events": [],
+     "queue": [
+      "a1",
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "dequeue"
+     ],
+     "result": "$item:a1",
+     "events": [],
+     "queue": [
+      "b1",
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "dequeue"
+     ],
+     "result": "$item:b1",
+     "events": [],
+     "queue": [
+      "a2",
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "dequeue"
+     ],
+     "result": "$item:a2",
+     "events": [],
+     "queue": [
+      "a3",
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "dequeue"
+     ],
+     "result": "$item:a3",
+     "events": [],
+     "queue": [
+      "a4"
+     ],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "dequeue"
+     ],
+     "result": "$item:a4",
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    }
+   ]
+  },
+  {
+   "name": "restore keeps the given shape and its Map position",
+   "trace": [
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "a",
+       "repoId": "r1",
+       "config": {
+        "prGate": {
+         "chainId": "c1",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "a",
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r1"
+      ],
+      [
+       "change",
+       "added",
+       "a"
+      ],
+      [
+       "taskAdded",
+       "a"
+      ]
+     ],
+     "queue": [
+      "a"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"a\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "b",
+       "repoId": "r2",
+       "config": {
+        "prGate": {
+         "chainId": "c2",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "b",
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r2"
+      ],
+      [
+       "change",
+       "added",
+       "b"
+      ],
+      [
+       "taskAdded",
+       "b"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"a\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "restoreRepoGate",
+      "r1",
+      {
+       "implementTaskId": "gone",
+       "prNumber": 3,
+       "chainId": "cz",
+       "commitShas": [
+        "q"
+       ],
+       "submissionStatus": "submitted",
+       "prUrl": "https://example.test/pr/3",
+       "baselineSha": "b0",
+       "endSha": "e0",
+       "outcome": "commits-recorded",
+       "implementProcessId": "queue_gone",
+       "taskKind": "pr-submit",
+       "reason": "r"
+      }
+     ],
+     "result": "$undefined",
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ],
+       "json": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b0\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "restoreRepoGate",
+      "r3",
+      {
+       "chainId": "c3",
+       "implementTaskId": "t3"
+      }
+     ],
+     "result": "$undefined",
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ],
+       "json": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b0\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": [
+       [
+        "r1",
+        {
+         "implementTaskId": "gone",
+         "prNumber": 3,
+         "chainId": "cz",
+         "commitShas": [
+          "q"
+         ],
+         "submissionStatus": "submitted",
+         "prUrl": "https://example.test/pr/3",
+         "baselineSha": "b0",
+         "endSha": "e0",
+         "outcome": "commits-recorded",
+         "implementProcessId": "queue_gone",
+         "taskKind": "pr-submit",
+         "reason": "r"
+        }
+       ],
+       [
+        "r2",
+        {
+         "chainId": "c2",
+         "implementTaskId": "b"
+        }
+       ],
+       [
+        "r3",
+        {
+         "chainId": "c3",
+         "implementTaskId": "t3"
+        }
+       ]
+      ]
+     },
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ],
+       "json": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b0\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-activated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"a\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ],
+      [
+       "repo-gate-activated",
+       "r2",
+       "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ],
+       "json": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b0\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateJson",
+      "r1"
+     ],
+     "result": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b0\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}",
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ],
+       "json": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b0\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateBaseline",
+      "r1",
+      "cz",
+      "gone",
+      "b1"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ],
+       "json": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b1\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "recordRepoGateSubmission",
+      "r1",
+      "cz",
+      {
+       "submissionStatus": "pending"
+      }
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-updated",
+       null
+      ],
+      [
+       "repo-gate-updated",
+       "r1"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ],
+       "json": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"pending\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b1\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateKeys",
+      "r1"
+     ],
+     "result": [
+      "implementTaskId",
+      "prNumber",
+      "chainId",
+      "commitShas",
+      "submissionStatus",
+      "prUrl",
+      "baselineSha",
+      "endSha",
+      "outcome",
+      "implementProcessId",
+      "taskKind",
+      "reason"
+     ],
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ],
+       "json": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"pending\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b1\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "peek"
+     ],
+     "result": "$item:b",
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ],
+       "json": "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"pending\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b1\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}"
+      },
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "releaseRepoGate",
+      "r1",
+      "cz"
+     ],
+     "result": true,
+     "events": [
+      [
+       "change",
+       "repo-gate-released",
+       null
+      ],
+      [
+       "repo-gate-released",
+       "r1"
+      ],
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r1"
+      ]
+     ],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"a\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": [
+       [
+        "r2",
+        {
+         "chainId": "c2",
+         "implementTaskId": "b"
+        }
+       ],
+       [
+        "r3",
+        {
+         "chainId": "c3",
+         "implementTaskId": "t3"
+        }
+       ],
+       [
+        "r1",
+        {
+         "chainId": "c1",
+         "implementTaskId": "a"
+        }
+       ]
+      ]
+     },
+     "events": [],
+     "queue": [
+      "a",
+      "b"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r2",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c2\",\"implementTaskId\":\"b\"}"
+      },
+      {
+       "repoId": "r3",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"t3\"}"
+      },
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c1\",\"implementTaskId\":\"a\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "reset"
+     ],
+     "result": "$undefined",
+     "events": [
+      [
+       "change",
+       "cleared",
+       null
+      ]
+     ],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": []
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"submitted\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b1\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}",
+       [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ]
+      ],
+      [
+       "repo-gate-updated",
+       "r1",
+       "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"pending\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b1\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}",
+       [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ]
+      ],
+      [
+       "repo-gate-released",
+       "r1",
+       "{\"implementTaskId\":\"gone\",\"prNumber\":3,\"chainId\":\"cz\",\"commitShas\":[\"q\"],\"submissionStatus\":\"pending\",\"prUrl\":\"https://example.test/pr/3\",\"baselineSha\":\"b1\",\"endSha\":\"e0\",\"outcome\":\"commits-recorded\",\"implementProcessId\":\"queue_gone\",\"taskKind\":\"pr-submit\",\"reason\":\"r\"}",
+       [
+        "implementTaskId",
+        "prNumber",
+        "chainId",
+        "commitShas",
+        "submissionStatus",
+        "prUrl",
+        "baselineSha",
+        "endSha",
+        "outcome",
+        "implementProcessId",
+        "taskKind",
+        "reason"
+       ]
+      ],
+      [
+       "repo-gate-activated",
+       "r1",
+       "{\"chainId\":\"c1\",\"implementTaskId\":\"a\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    }
+   ]
+  },
+  {
+   "name": "a failed admission releases only the gate it took",
+   "trace": [
+    {
+     "step": [
+      "failOnChange",
+      "repo-gate-activated"
+     ],
+     "result": "$undefined",
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "g1",
+       "repoId": "r1",
+       "config": {
+        "prGate": {
+         "chainId": "c1",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": {
+      "$throws": "repo-gate-activated persistence failed"
+     },
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "change",
+       "removed",
+       "g1"
+      ],
+      [
+       "change",
+       "repo-gate-released",
+       null
+      ]
+     ],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": []
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "failOnChange",
+      "added"
+     ],
+     "result": "$undefined",
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "g2",
+       "repoId": "r1",
+       "config": {
+        "prGate": {
+         "chainId": "c2",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": {
+      "$throws": "added persistence failed"
+     },
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r1"
+      ],
+      [
+       "change",
+       "added",
+       "g2"
+      ],
+      [
+       "change",
+       "removed",
+       "g2"
+      ],
+      [
+       "change",
+       "repo-gate-released",
+       null
+      ]
+     ],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": []
+     },
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-activated",
+       "r1",
+       "{\"chainId\":\"c2\",\"implementTaskId\":\"g2\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [],
+     "running": [],
+     "history": [],
+     "state": []
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "g3",
+       "repoId": "r1",
+       "config": {
+        "prGate": {
+         "chainId": "c3",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": "g3",
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r1"
+      ],
+      [
+       "change",
+       "added",
+       "g3"
+      ],
+      [
+       "taskAdded",
+       "g3"
+      ]
+     ],
+     "queue": [
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "failOnChange",
+      "added"
+     ],
+     "result": "$undefined",
+     "events": [],
+     "queue": [
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "g4",
+       "repoId": "r1",
+       "config": {
+        "prGate": {
+         "chainId": "c4",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": {
+      "$throws": "added persistence failed"
+     },
+     "events": [
+      [
+       "change",
+       "added",
+       "g4"
+      ],
+      [
+       "change",
+       "removed",
+       "g4"
+      ]
+     ],
+     "queue": [
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "failOnChange",
+      "added"
+     ],
+     "result": "$undefined",
+     "events": [],
+     "queue": [
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "enqueue",
+      {
+       "id": "g5",
+       "repoId": "r2",
+       "config": {
+        "prGate": {
+         "chainId": "c5",
+         "autoMerge": true
+        }
+       }
+      }
+     ],
+     "result": {
+      "$throws": "added persistence failed"
+     },
+     "events": [
+      [
+       "change",
+       "repo-gate-activated",
+       null
+      ],
+      [
+       "repo-gate-activated",
+       "r2"
+      ],
+      [
+       "change",
+       "added",
+       "g5"
+      ],
+      [
+       "change",
+       "removed",
+       "g5"
+      ],
+      [
+       "change",
+       "repo-gate-released",
+       null
+      ]
+     ],
+     "queue": [
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getRepoGates"
+     ],
+     "result": {
+      "$map": [
+       [
+        "r1",
+        {
+         "chainId": "c3",
+         "implementTaskId": "g3"
+        }
+       ]
+      ]
+     },
+     "events": [],
+     "queue": [
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "gateEvents"
+     ],
+     "result": [
+      [
+       "repo-gate-activated",
+       "r1",
+       "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ],
+      [
+       "repo-gate-activated",
+       "r2",
+       "{\"chainId\":\"c5\",\"implementTaskId\":\"g5\"}",
+       [
+        "chainId",
+        "implementTaskId"
+       ]
+      ]
+     ],
+     "events": [],
+     "queue": [
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    },
+    {
+     "step": [
+      "getQueued"
+     ],
+     "result": [
+      "$item:g3"
+     ],
+     "events": [],
+     "queue": [
+      "g3"
+     ],
+     "running": [],
+     "history": [],
+     "state": [
+      {
+       "repoId": "r1",
+       "keys": [
+        "chainId",
+        "implementTaskId"
+       ],
+       "json": "{\"chainId\":\"c3\",\"implementTaskId\":\"g3\"}"
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "transitions": [
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "c1",
+    "g1"
+   ],
+   "before": [],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "c2",
+    "g2"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r3",
+    "c3",
+    "g3"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "g3"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c3",
+    "implementTaskId": "g3"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    "g1",
+    {
+     "keys": [
+      "baselineSha"
+     ],
+     "baselineSha": "base"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    "g1",
+    {
+     "keys": [
+      "baselineSha"
+     ],
+     "baselineSha": "base"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    "other",
+    {
+     "keys": [
+      "baselineSha"
+     ],
+     "baselineSha": "base2"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c9",
+    "g1",
+    {
+     "keys": [
+      "baselineSha"
+     ],
+     "baselineSha": "base2"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "update",
+   "args": [
+    "r2",
+    "c1",
+    "g1",
+    {
+     "keys": [
+      "baselineSha"
+     ],
+     "baselineSha": "base2"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    "g1",
+    {
+     "keys": [
+      "endSha",
+      "commitShas",
+      "implementProcessId",
+      "outcome"
+     ],
+     "endSha": "end",
+     "commitShas": [
+      "a",
+      "b"
+     ],
+     "implementProcessId": "queue_g1",
+     "outcome": "commits-recorded"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end",
+      "commitShas": [
+       "a",
+       "b"
+      ],
+      "implementProcessId": "queue_g1",
+      "outcome": "commits-recorded"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha",
+     "endSha",
+     "commitShas",
+     "implementProcessId",
+     "outcome"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base",
+    "endSha": "end",
+    "commitShas": [
+     "a",
+     "b"
+    ],
+    "implementProcessId": "queue_g1",
+    "outcome": "commits-recorded"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    "g1",
+    {
+     "keys": [
+      "endSha",
+      "commitShas",
+      "outcome",
+      "reason"
+     ],
+     "endSha": "end2",
+     "commitShas": [],
+     "outcome": "no-commits",
+     "reason": "no commits produced"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end",
+      "commitShas": [
+       "a",
+       "b"
+      ],
+      "implementProcessId": "queue_g1",
+      "outcome": "commits-recorded"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end2",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "no-commits",
+      "reason": "no commits produced"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha",
+     "endSha",
+     "commitShas",
+     "implementProcessId",
+     "outcome",
+     "reason"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base",
+    "endSha": "end2",
+    "commitShas": [],
+    "implementProcessId": "queue_g1",
+    "outcome": "no-commits",
+    "reason": "no commits produced"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    "g1",
+    {
+     "keys": [
+      "reason",
+      "endSha",
+      "outcome"
+     ],
+     "endSha": "end3",
+     "outcome": "committed"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end2",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "no-commits",
+      "reason": "no commits produced"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha",
+     "endSha",
+     "commitShas",
+     "implementProcessId",
+     "outcome",
+     "reason"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base",
+    "endSha": "end3",
+    "commitShas": [],
+    "implementProcessId": "queue_g1",
+    "outcome": "committed"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    null,
+    {
+     "keys": [
+      "submissionStatus"
+     ],
+     "submissionStatus": "pending"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "submissionStatus": "pending"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha",
+     "endSha",
+     "commitShas",
+     "implementProcessId",
+     "outcome",
+     "reason",
+     "submissionStatus"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base",
+    "endSha": "end3",
+    "commitShas": [],
+    "implementProcessId": "queue_g1",
+    "outcome": "committed",
+    "submissionStatus": "pending"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c2",
+    null,
+    {
+     "keys": [
+      "submissionStatus"
+     ],
+     "submissionStatus": "submitted"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "submissionStatus": "pending"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "submissionStatus": "pending"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "update",
+   "args": [
+    "r2",
+    "c1",
+    null,
+    {
+     "keys": [
+      "submissionStatus"
+     ],
+     "submissionStatus": "submitted"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "submissionStatus": "pending"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "submissionStatus": "pending"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    null,
+    {
+     "keys": [
+      "submissionStatus",
+      "prUrl",
+      "prNumber"
+     ],
+     "submissionStatus": "submitted",
+     "prUrl": "https://example.test/pr/7",
+     "prNumber": 7
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "submissionStatus": "pending"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus",
+       "prUrl",
+       "prNumber"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "submissionStatus": "submitted",
+      "prUrl": "https://example.test/pr/7",
+      "prNumber": 7
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha",
+     "endSha",
+     "commitShas",
+     "implementProcessId",
+     "outcome",
+     "reason",
+     "submissionStatus",
+     "prUrl",
+     "prNumber"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base",
+    "endSha": "end3",
+    "commitShas": [],
+    "implementProcessId": "queue_g1",
+    "outcome": "committed",
+    "submissionStatus": "submitted",
+    "prUrl": "https://example.test/pr/7",
+    "prNumber": 7
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    null,
+    {
+     "keys": [
+      "submissionStatus",
+      "reason",
+      "prNumber",
+      "prUrl"
+     ],
+     "submissionStatus": "failed",
+     "reason": "boom"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus",
+       "prUrl",
+       "prNumber"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "submissionStatus": "submitted",
+      "prUrl": "https://example.test/pr/7",
+      "prNumber": 7
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus",
+       "prUrl",
+       "prNumber"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "reason": "boom",
+      "submissionStatus": "failed"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha",
+     "endSha",
+     "commitShas",
+     "implementProcessId",
+     "outcome",
+     "reason",
+     "submissionStatus",
+     "prUrl",
+     "prNumber"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base",
+    "endSha": "end3",
+    "commitShas": [],
+    "implementProcessId": "queue_g1",
+    "outcome": "committed",
+    "reason": "boom",
+    "submissionStatus": "failed"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    null,
+    {
+     "keys": [
+      "reason"
+     ],
+     "reason": "boom"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus",
+       "prUrl",
+       "prNumber"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "reason": "boom",
+      "submissionStatus": "failed"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus",
+       "prUrl",
+       "prNumber"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "reason": "boom",
+      "submissionStatus": "failed"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha",
+     "endSha",
+     "commitShas",
+     "implementProcessId",
+     "outcome",
+     "reason",
+     "submissionStatus",
+     "prUrl",
+     "prNumber"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base",
+    "endSha": "end3",
+    "commitShas": [],
+    "implementProcessId": "queue_g1",
+    "outcome": "committed",
+    "reason": "boom",
+    "submissionStatus": "failed"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    null,
+    {
+     "keys": []
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus",
+       "prUrl",
+       "prNumber"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "reason": "boom",
+      "submissionStatus": "failed"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus",
+       "prUrl",
+       "prNumber"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "reason": "boom",
+      "submissionStatus": "failed"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha",
+     "endSha",
+     "commitShas",
+     "implementProcessId",
+     "outcome",
+     "reason",
+     "submissionStatus",
+     "prUrl",
+     "prNumber"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base",
+    "endSha": "end3",
+    "commitShas": [],
+    "implementProcessId": "queue_g1",
+    "outcome": "committed",
+    "reason": "boom",
+    "submissionStatus": "failed"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "c1",
+    null,
+    {
+     "keys": [
+      "prNumber",
+      "taskKind"
+     ],
+     "prNumber": 1.5,
+     "taskKind": "pr-submit"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus",
+       "prUrl",
+       "prNumber"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "reason": "boom",
+      "submissionStatus": "failed"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId",
+       "baselineSha",
+       "endSha",
+       "commitShas",
+       "implementProcessId",
+       "outcome",
+       "reason",
+       "submissionStatus",
+       "prUrl",
+       "prNumber",
+       "taskKind"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1",
+      "baselineSha": "base",
+      "endSha": "end3",
+      "commitShas": [],
+      "implementProcessId": "queue_g1",
+      "outcome": "committed",
+      "reason": "boom",
+      "submissionStatus": "failed",
+      "prNumber": 1.5,
+      "taskKind": "pr-submit"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId",
+     "baselineSha",
+     "endSha",
+     "commitShas",
+     "implementProcessId",
+     "outcome",
+     "reason",
+     "submissionStatus",
+     "prUrl",
+     "prNumber",
+     "taskKind"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1",
+    "baselineSha": "base",
+    "endSha": "end3",
+    "commitShas": [],
+    "implementProcessId": "queue_g1",
+    "outcome": "committed",
+    "reason": "boom",
+    "submissionStatus": "failed",
+    "prNumber": 1.5,
+    "taskKind": "pr-submit"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "ca",
+    "a1"
+   ],
+   "before": [],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "ca",
+    "implementTaskId": "a1"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r2",
+    "cb",
+    "b1"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "cb",
+    "implementTaskId": "b1"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "ca",
+    "a2"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "cc",
+    "a3"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "cd",
+    "a4"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "release",
+   "args": [
+    "r1",
+    "cz"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "release",
+   "args": [
+    "r3",
+    null
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "cc",
+    "a3"
+   ],
+   "before": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    },
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cc",
+      "implementTaskId": "a3"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "cc",
+    "implementTaskId": "a3"
+   }
+  },
+  {
+   "op": "release",
+   "args": [
+    "r1",
+    "ca"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "ca",
+    "implementTaskId": "a1"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "ca",
+    "a1"
+   ],
+   "before": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    },
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "ca",
+    "implementTaskId": "a1"
+   }
+  },
+  {
+   "op": "release",
+   "args": [
+    "r1",
+    null
+   ],
+   "before": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    },
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cc",
+      "implementTaskId": "a3"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "cc",
+    "implementTaskId": "a3"
+   }
+  },
+  {
+   "op": "release",
+   "args": [
+    "r1",
+    "cd"
+   ],
+   "before": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    },
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    },
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "release",
+   "args": [
+    "r1",
+    null
+   ],
+   "before": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    },
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "ca",
+      "implementTaskId": "a1"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "ca",
+    "implementTaskId": "a1"
+   }
+  },
+  {
+   "op": "release",
+   "args": [
+    "r2",
+    "cb"
+   ],
+   "before": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "cb",
+      "implementTaskId": "b1"
+     }
+    }
+   ],
+   "after": [],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "cb",
+    "implementTaskId": "b1"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "c1",
+    "a"
+   ],
+   "before": [],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "a"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "a"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r2",
+    "c2",
+    "b"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "a"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "a"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c2",
+    "implementTaskId": "b"
+   }
+  },
+  {
+   "op": "restore",
+   "args": [
+    "r1",
+    {
+     "keys": [
+      "implementTaskId",
+      "prNumber",
+      "chainId",
+      "commitShas",
+      "submissionStatus",
+      "prUrl",
+      "baselineSha",
+      "endSha",
+      "outcome",
+      "implementProcessId",
+      "taskKind",
+      "reason"
+     ],
+     "implementTaskId": "gone",
+     "prNumber": 3,
+     "chainId": "cz",
+     "commitShas": [
+      "q"
+     ],
+     "submissionStatus": "submitted",
+     "prUrl": "https://example.test/pr/3",
+     "baselineSha": "b0",
+     "endSha": "e0",
+     "outcome": "commits-recorded",
+     "implementProcessId": "queue_gone",
+     "taskKind": "pr-submit",
+     "reason": "r"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "a"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "implementTaskId",
+       "prNumber",
+       "chainId",
+       "commitShas",
+       "submissionStatus",
+       "prUrl",
+       "baselineSha",
+       "endSha",
+       "outcome",
+       "implementProcessId",
+       "taskKind",
+       "reason"
+      ],
+      "implementTaskId": "gone",
+      "prNumber": 3,
+      "chainId": "cz",
+      "commitShas": [
+       "q"
+      ],
+      "submissionStatus": "submitted",
+      "prUrl": "https://example.test/pr/3",
+      "baselineSha": "b0",
+      "endSha": "e0",
+      "outcome": "commits-recorded",
+      "implementProcessId": "queue_gone",
+      "taskKind": "pr-submit",
+      "reason": "r"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "restore",
+   "args": [
+    "r3",
+    {
+     "keys": [
+      "chainId",
+      "implementTaskId"
+     ],
+     "chainId": "c3",
+     "implementTaskId": "t3"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "implementTaskId",
+       "prNumber",
+       "chainId",
+       "commitShas",
+       "submissionStatus",
+       "prUrl",
+       "baselineSha",
+       "endSha",
+       "outcome",
+       "implementProcessId",
+       "taskKind",
+       "reason"
+      ],
+      "implementTaskId": "gone",
+      "prNumber": 3,
+      "chainId": "cz",
+      "commitShas": [
+       "q"
+      ],
+      "submissionStatus": "submitted",
+      "prUrl": "https://example.test/pr/3",
+      "baselineSha": "b0",
+      "endSha": "e0",
+      "outcome": "commits-recorded",
+      "implementProcessId": "queue_gone",
+      "taskKind": "pr-submit",
+      "reason": "r"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "implementTaskId",
+       "prNumber",
+       "chainId",
+       "commitShas",
+       "submissionStatus",
+       "prUrl",
+       "baselineSha",
+       "endSha",
+       "outcome",
+       "implementProcessId",
+       "taskKind",
+       "reason"
+      ],
+      "implementTaskId": "gone",
+      "prNumber": 3,
+      "chainId": "cz",
+      "commitShas": [
+       "q"
+      ],
+      "submissionStatus": "submitted",
+      "prUrl": "https://example.test/pr/3",
+      "baselineSha": "b0",
+      "endSha": "e0",
+      "outcome": "commits-recorded",
+      "implementProcessId": "queue_gone",
+      "taskKind": "pr-submit",
+      "reason": "r"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "cz",
+    "gone",
+    {
+     "keys": [
+      "baselineSha"
+     ],
+     "baselineSha": "b1"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "implementTaskId",
+       "prNumber",
+       "chainId",
+       "commitShas",
+       "submissionStatus",
+       "prUrl",
+       "baselineSha",
+       "endSha",
+       "outcome",
+       "implementProcessId",
+       "taskKind",
+       "reason"
+      ],
+      "implementTaskId": "gone",
+      "prNumber": 3,
+      "chainId": "cz",
+      "commitShas": [
+       "q"
+      ],
+      "submissionStatus": "submitted",
+      "prUrl": "https://example.test/pr/3",
+      "baselineSha": "b0",
+      "endSha": "e0",
+      "outcome": "commits-recorded",
+      "implementProcessId": "queue_gone",
+      "taskKind": "pr-submit",
+      "reason": "r"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "implementTaskId",
+       "prNumber",
+       "chainId",
+       "commitShas",
+       "submissionStatus",
+       "prUrl",
+       "baselineSha",
+       "endSha",
+       "outcome",
+       "implementProcessId",
+       "taskKind",
+       "reason"
+      ],
+      "implementTaskId": "gone",
+      "prNumber": 3,
+      "chainId": "cz",
+      "commitShas": [
+       "q"
+      ],
+      "submissionStatus": "submitted",
+      "prUrl": "https://example.test/pr/3",
+      "baselineSha": "b1",
+      "endSha": "e0",
+      "outcome": "commits-recorded",
+      "implementProcessId": "queue_gone",
+      "taskKind": "pr-submit",
+      "reason": "r"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "implementTaskId",
+     "prNumber",
+     "chainId",
+     "commitShas",
+     "submissionStatus",
+     "prUrl",
+     "baselineSha",
+     "endSha",
+     "outcome",
+     "implementProcessId",
+     "taskKind",
+     "reason"
+    ],
+    "implementTaskId": "gone",
+    "prNumber": 3,
+    "chainId": "cz",
+    "commitShas": [
+     "q"
+    ],
+    "submissionStatus": "submitted",
+    "prUrl": "https://example.test/pr/3",
+    "baselineSha": "b1",
+    "endSha": "e0",
+    "outcome": "commits-recorded",
+    "implementProcessId": "queue_gone",
+    "taskKind": "pr-submit",
+    "reason": "r"
+   }
+  },
+  {
+   "op": "update",
+   "args": [
+    "r1",
+    "cz",
+    null,
+    {
+     "keys": [
+      "submissionStatus"
+     ],
+     "submissionStatus": "pending"
+    }
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "implementTaskId",
+       "prNumber",
+       "chainId",
+       "commitShas",
+       "submissionStatus",
+       "prUrl",
+       "baselineSha",
+       "endSha",
+       "outcome",
+       "implementProcessId",
+       "taskKind",
+       "reason"
+      ],
+      "implementTaskId": "gone",
+      "prNumber": 3,
+      "chainId": "cz",
+      "commitShas": [
+       "q"
+      ],
+      "submissionStatus": "submitted",
+      "prUrl": "https://example.test/pr/3",
+      "baselineSha": "b1",
+      "endSha": "e0",
+      "outcome": "commits-recorded",
+      "implementProcessId": "queue_gone",
+      "taskKind": "pr-submit",
+      "reason": "r"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "implementTaskId",
+       "prNumber",
+       "chainId",
+       "commitShas",
+       "submissionStatus",
+       "prUrl",
+       "baselineSha",
+       "endSha",
+       "outcome",
+       "implementProcessId",
+       "taskKind",
+       "reason"
+      ],
+      "implementTaskId": "gone",
+      "prNumber": 3,
+      "chainId": "cz",
+      "commitShas": [
+       "q"
+      ],
+      "submissionStatus": "pending",
+      "prUrl": "https://example.test/pr/3",
+      "baselineSha": "b1",
+      "endSha": "e0",
+      "outcome": "commits-recorded",
+      "implementProcessId": "queue_gone",
+      "taskKind": "pr-submit",
+      "reason": "r"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "implementTaskId",
+     "prNumber",
+     "chainId",
+     "commitShas",
+     "submissionStatus",
+     "prUrl",
+     "baselineSha",
+     "endSha",
+     "outcome",
+     "implementProcessId",
+     "taskKind",
+     "reason"
+    ],
+    "implementTaskId": "gone",
+    "prNumber": 3,
+    "chainId": "cz",
+    "commitShas": [
+     "q"
+    ],
+    "submissionStatus": "pending",
+    "prUrl": "https://example.test/pr/3",
+    "baselineSha": "b1",
+    "endSha": "e0",
+    "outcome": "commits-recorded",
+    "implementProcessId": "queue_gone",
+    "taskKind": "pr-submit",
+    "reason": "r"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "c1",
+    "a"
+   ],
+   "before": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    },
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "a"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "a"
+   }
+  },
+  {
+   "op": "release",
+   "args": [
+    "r1",
+    "cz"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "implementTaskId",
+       "prNumber",
+       "chainId",
+       "commitShas",
+       "submissionStatus",
+       "prUrl",
+       "baselineSha",
+       "endSha",
+       "outcome",
+       "implementProcessId",
+       "taskKind",
+       "reason"
+      ],
+      "implementTaskId": "gone",
+      "prNumber": 3,
+      "chainId": "cz",
+      "commitShas": [
+       "q"
+      ],
+      "submissionStatus": "pending",
+      "prUrl": "https://example.test/pr/3",
+      "baselineSha": "b1",
+      "endSha": "e0",
+      "outcome": "commits-recorded",
+      "implementProcessId": "queue_gone",
+      "taskKind": "pr-submit",
+      "reason": "r"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "implementTaskId",
+     "prNumber",
+     "chainId",
+     "commitShas",
+     "submissionStatus",
+     "prUrl",
+     "baselineSha",
+     "endSha",
+     "outcome",
+     "implementProcessId",
+     "taskKind",
+     "reason"
+    ],
+    "implementTaskId": "gone",
+    "prNumber": 3,
+    "chainId": "cz",
+    "commitShas": [
+     "q"
+    ],
+    "submissionStatus": "pending",
+    "prUrl": "https://example.test/pr/3",
+    "baselineSha": "b1",
+    "endSha": "e0",
+    "outcome": "commits-recorded",
+    "implementProcessId": "queue_gone",
+    "taskKind": "pr-submit",
+    "reason": "r"
+   }
+  },
+  {
+   "op": "reset",
+   "args": [],
+   "before": [
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "b"
+     }
+    },
+    {
+     "repoId": "r3",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "t3"
+     }
+    },
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "a"
+     }
+    }
+   ],
+   "after": [],
+   "result": null
+  },
+  {
+   "op": "release",
+   "args": [
+    "r1",
+    null
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c1",
+      "implementTaskId": "g1"
+     }
+    }
+   ],
+   "after": [],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c1",
+    "implementTaskId": "g1"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "c2",
+    "g2"
+   ],
+   "before": [],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "g2"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c2",
+    "implementTaskId": "g2"
+   }
+  },
+  {
+   "op": "release",
+   "args": [
+    "r1",
+    null
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c2",
+      "implementTaskId": "g2"
+     }
+    }
+   ],
+   "after": [],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c2",
+    "implementTaskId": "g2"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "c3",
+    "g3"
+   ],
+   "before": [],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "g3"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c3",
+    "implementTaskId": "g3"
+   }
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r1",
+    "c4",
+    "g4"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "g3"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "g3"
+     }
+    }
+   ],
+   "result": null
+  },
+  {
+   "op": "activate",
+   "args": [
+    "r2",
+    "c5",
+    "g5"
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "g3"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "g3"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c5",
+      "implementTaskId": "g5"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c5",
+    "implementTaskId": "g5"
+   }
+  },
+  {
+   "op": "release",
+   "args": [
+    "r2",
+    null
+   ],
+   "before": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "g3"
+     }
+    },
+    {
+     "repoId": "r2",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c5",
+      "implementTaskId": "g5"
+     }
+    }
+   ],
+   "after": [
+    {
+     "repoId": "r1",
+     "gate": {
+      "keys": [
+       "chainId",
+       "implementTaskId"
+      ],
+      "chainId": "c3",
+      "implementTaskId": "g3"
+     }
+    }
+   ],
+   "result": {
+    "keys": [
+     "chainId",
+     "implementTaskId"
+    ],
+    "chainId": "c5",
+    "implementTaskId": "g5"
+   }
+  }
+ ]
+}

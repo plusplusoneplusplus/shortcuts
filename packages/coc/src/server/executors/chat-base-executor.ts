@@ -53,7 +53,7 @@ import {
 } from '@plusplusoneplusplus/forge';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
-import type { ChatMode, ChatPayload, ChatProvider, PrClassificationPayload } from '../tasks/task-types';
+import type { ChatMode, ChatPayload, ChatProvider } from '../tasks/task-types';
 import { normalizeChatModeOrDefault } from '../tasks/task-types';
 import { saveImagesToTempFiles, cleanupTempDir, rehydrateImagesIfNeeded } from './image-store';
 import { BaseExecutor } from './base-executor';
@@ -76,6 +76,7 @@ import { buildChatTurnSystemMessage } from './chat-turn-system-message';
 import { buildChatModeDirective, loadChatModeInstructions, persistChatModeContextOnUserTurn, prependChatModeDirective } from './chat-mode-directive';
 import { resolveChatTurnPolicy } from './chat-turn-policy-resolver';
 import { assertIncomingImageFiles, assertChatImageTransport, assertCopilotImageModel, cleanupChatAttachmentTempDir, getChatImageAttachments } from './chat-image-policy';
+import { chatImageIdsBlock } from '../processes/chat-image-ids';
 import { buildChatTurnSendOptions, buildMcpOAuthHandler } from './chat-turn-runner';
 import { chatPluginDirectories } from '../plugins';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
@@ -374,8 +375,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      * Whether this executor's turns should keep the provider client process warm
      * after a clean completion (warm-client keep-alive). Interactive chat-process
      * turns (manual ask, queued follow-up, autopilot, ralph) opt in so the next
-     * turn reuses a live process; one-shot background executors (classification,
-     * task-generation, note-create, resolve-comments) inherit the cold default so
+     * turn reuses a live process; one-shot background executors
+     * (task-generation, note-create, resolve-comments) inherit the cold default so
      * they never hold a child process past their single run. The SDK service only
      * acts on this for providers that can stay warm (Copilot/Codex); Claude
      * ignores it and stays cold. Default: cold.
@@ -649,6 +650,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
          * Receives the resolved context so a follow-up can consult it.
          */
         shouldInjectRepoGroup: (context: RepoGroupChatContext | undefined) => boolean;
+        /** This turn's image data URLs; their ids ride the prompt so the agent can forward them. */
+        images?: readonly unknown[];
     }): Promise<{
         prompt: string;
         /**
@@ -687,7 +690,8 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         );
 
         return {
-            prompt: appendRemoteRepoRefs(appendRepoGroupContext(withSkills, injectedRepoGroupContext), remoteRepoRefs),
+            prompt: appendRemoteRepoRefs(appendRepoGroupContext(withSkills, injectedRepoGroupContext), remoteRepoRefs)
+                + chatImageIdsBlock(input.images),
             repoGroupContext,
         };
     }
@@ -745,10 +749,15 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         else if (opts.imageTempDir) cleanupTempDir(opts.imageTempDir);
         if (opts.pasteCleanup) { opts.pasteCleanup(); }
         opts.dispose?.();
-        // Cancel any pending ask-user questions before cleanup
+        // A turn that ended on its own can leave a question open: a Codex
+        // code-mode `exec` returns before the user answers and the model ends
+        // the turn. Keep such questions (detached) so the answer starts a
+        // resume turn. Stop cancels them.
+        const keepQuestions = !opts.controller.signal.aborted
+            && this.getAskUserHandles(processId)?.hasPending?.() === true;
         this.cancelAskUserHandles(processId);
         try {
-            await this.clearPendingAskUser(processId);
+            await this.settlePendingAskUserAtTurnEnd(processId, keepQuestions);
         } catch (err) {
             getLogger().debug(
                 LogCategory.AI,
@@ -1296,13 +1305,14 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 processId,
                 prompt: effectivePrompt,
                 workspaceId: taskWorkspaceId,
-                selectedSkillNames: resolvePayloadSkillNames(payload as unknown as ChatPayload | PrClassificationPayload),
+                selectedSkillNames: resolvePayloadSkillNames(payload as unknown as ChatPayload),
                 skillDirectories,
                 disabledSkills,
                 // Unconditional: this path only ever opens a brand-new SDK
                 // session, which is exactly the first-turn case the follow-up
                 // path re-injects for.
                 shouldInjectRepoGroup: () => true,
+                images: payloadImages as unknown[] | undefined,
             });
             effectivePrompt = decorated.prompt;
             const repoGroupContext = decorated.repoGroupContext;
@@ -1331,6 +1341,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                     );
                 },
                 requestedEffort: task.config.reasoningEffort,
+                // `pinWarm` is set exactly for project orchestrator chats, which
+                // run at a fixed, lowest effort.
+                lowestEffort: pinWarm,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, taskProvider, effectiveAiService),
             });
@@ -1492,14 +1505,16 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
             const partial = this.capturePartialTurn(processId);
 
-            if (partial.hasPartial) {
+            // A reply the user stopped is always settled as a Stopped turn, even
+            // with no output: otherwise its streaming placeholder is left behind.
+            if (partial.hasPartial || turnAbort.signal.aborted) {
                 const errorMsg = err instanceof Error ? err.message : String(err);
                 try {
                     await this.appendFinalConversationTurn(
                         processId,
                         (turnIndex) => ({
                             role: 'assistant' as const,
-                            content: partial.content || `Error: ${errorMsg}`,
+                            content: partial.content || (turnAbort.signal.aborted ? '' : `Error: ${errorMsg}`),
                             timestamp: new Date(),
                             turnIndex,
                             timeline: partial.timeline,
@@ -1534,7 +1549,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     }
 }
 
-function resolvePayloadSkillNames(payload: ChatPayload | PrClassificationPayload): string[] | undefined {
+function resolvePayloadSkillNames(payload: ChatPayload): string[] | undefined {
     const topLevelSkills = (payload as unknown as { skills?: unknown }).skills;
     if (Array.isArray(topLevelSkills)) {
         return topLevelSkills.filter((skill): skill is string => typeof skill === 'string');

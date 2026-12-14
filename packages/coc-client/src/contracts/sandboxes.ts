@@ -209,6 +209,8 @@ export interface SandboxChat {
     parentProcessId?: string;
     /** Last activity (last event, else start). */
     activityAt?: string;
+    /** When its latest run finished (completed, failed or cancelled). */
+    endTime?: string;
     /** Unanswered ask-user questions: the chat is waiting on the user. */
     pendingAskUserCount?: number;
     /** Start of the chat's latest reply. */
@@ -401,6 +403,19 @@ export interface ProjectSandboxSetup {
  */
 export type RemoteProjectChatState = 'preparing' | 'started' | 'failed' | 'uncertain';
 
+/**
+ * Reporting a thread's finished runs back to the chat that started it:
+ * `watching` until its next run finishes, `reported` once that result reached
+ * the chat, `failed` when it could not (with `reason`), `stopped` once the
+ * thread is gone or resolved.
+ */
+export interface RemoteProjectChatReport {
+    state: 'watching' | 'reported' | 'failed' | 'stopped';
+    /** When the last result reached the chat. */
+    reportedAt?: string;
+    reason?: string;
+}
+
 /** A local project's link to a chat it started in a remote sandbox. */
 export interface RemoteProjectChat {
     id: string;
@@ -444,6 +459,8 @@ export interface RemoteProjectChat {
     sandboxChats?: SandboxChat[];
     /** The project orchestrator chat that started this thread, when one did. */
     parentProcessId?: string;
+    /** Whether the thread's results go back to `parentProcessId` (threads started by a chat only). */
+    report?: RemoteProjectChatReport;
 }
 
 export interface StartRemoteProjectChatRequest {
@@ -460,6 +477,10 @@ export interface StartRemoteProjectChatRequest {
     repos?: SandboxRepoRequest[];
     /** Machine to run on instead of the project's "Run chats on": `local` or a remote server id. */
     serverId?: string;
+    /** Images (`img_…` ids) from the `parentProcessId` chat to attach to the first message. */
+    imageIds?: string[];
+    /** Project repo (workspace id) to check out first (server-internal callers). */
+    mainWorkspaceId?: string;
 }
 
 export interface RemoteProjectChatsResponse {

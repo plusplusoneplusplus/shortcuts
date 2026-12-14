@@ -22,7 +22,7 @@ function responseText(result: unknown): string | undefined {
 }
 
 /** Only the last request's finished assistant output is eligible as a summary. */
-function storedResponse(process: AIProcess | undefined): string | undefined {
+export function storedResponse(process: Pick<AIProcess, 'conversationTurns' | 'result'> | undefined): string | undefined {
     const turns = process?.conversationTurns ?? [];
     for (let i = turns.length - 1; i >= 0; i--) {
         const turn = turns[i];

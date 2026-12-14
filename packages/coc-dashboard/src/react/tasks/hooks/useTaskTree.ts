@@ -6,6 +6,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
+import { commentsApi } from '../../api/comments';
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -342,7 +343,7 @@ export function useTaskTree(wsId: string): UseTaskTreeResult {
         const tasksClient = client.tasks;
         Promise.all([
             tasksClient.getTree(wsId, { showArchived: true }),
-            client.comments.counts(wsId, 'file').catch(() => null),
+            commentsApi(client).counts(wsId, 'file').catch(() => null),
         ]).then(([tasksData, countsData]) => {
             const filteredTree = tasksData && typeof tasksData === 'object'
                 ? filterGitMetadataFolders(tasksData as TaskFolder)

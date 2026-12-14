@@ -22,6 +22,9 @@ import { RemoteChatAdmissionError } from '../../../src/server/servers/workspace-
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
+import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
+import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -86,6 +89,8 @@ describe('remote project chats', () => {
         host = new SandboxService({ dataDir: path.join(tmp, 'remote'), store: hostStore, isEnabled: () => true, maxSandboxes: () => 10, git: runner, startChat: remoteStartChat });
         const remoteRoutes: Route[] = [];
         registerSandboxRoutes(remoteRoutes, host);
+        // The origin reads a finished thread's final reply through the host's own process route.
+        registerApiProcessRoutes({ routes: remoteRoutes, store: hostStore } as never);
         remote = await listen(remoteRoutes, createMcpRequestHandler({
             isEnabled: () => true,
             getClient: () => ({}) as never,
@@ -184,6 +189,34 @@ describe('remote project chats', () => {
         } finally {
             fs.rmSync(upload, { recursive: true, force: true });
         }
+    });
+
+    describe('images from the orchestrator chat', () => {
+        const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+        const wire = () => ({ name: `${chatImageId(PNG)}.png`, mimeType: 'image/png', size: expect.any(Number), dataUrl: PNG });
+        beforeEach(async () => {
+            await localStore.addProcess({ id: 'orch-1', type: 'chat', status: 'completed', promptPreview: '', fullPrompt: '', startTime: new Date(),
+                conversationTurns: [{ role: 'user', content: 'see this', images: [PNG], timestamp: new Date(), turnIndex: 0, timeline: [] }] } as never);
+        });
+
+        it('attaches the named images to the first message once the sandbox is ready', async () => {
+            const created = await chats.start(groupId, { content: 'Fix what the screenshot shows', parentProcessId: 'orch-1', imageIds: [chatImageId(PNG)] });
+            await settle(created.sandboxId);
+            expect(startRemoteChat.mock.calls[0][0].body.payload.attachments).toEqual([wire()]);
+        });
+
+        it('sends them with the first chat over the remote\'s /mcp', async () => {
+            remoteKind = 'devtunnel';
+            const created = await chats.start(groupId, { content: 'Fix it', parentProcessId: 'orch-1', imageIds: [chatImageId(PNG)] });
+            await settle(created.sandboxId);
+            expect(remoteStartChat.mock.calls[0][1].attachments).toEqual([wire()]);
+        });
+
+        it('refuses an id the chat does not hold before creating a sandbox', async () => {
+            await expect(chats.start(groupId, { content: 'Fix it', parentProcessId: 'orch-1', imageIds: ['img_0123456789'] }))
+                .rejects.toMatchObject({ status: 400, message: expect.stringContaining('Unknown attachment id') });
+            expect(await host.list()).toHaveLength(0);
+        });
     });
 
     it('sends no attachments when the first message names no upload', async () => {
@@ -298,6 +331,31 @@ describe('remote project chats', () => {
         expect(sandbox.repos.map(r => [r.url, r.readOnly])).toEqual([[URL_DOCS, true]]);
         await host.waitForPrepared(created.sandboxId);
         await expect(chats.start(groupId, { content: 'Go', serverId: 'nowhere' })).rejects.toThrow("Server 'nowhere' is not registered");
+    });
+
+    it('starts a thread that names a project repo in the project\'s sandbox, with that repo checked out first', async () => {
+        const created = (await chats.startThread(groupId, { content: 'Fix the docs', mainWorkspaceId: 'ws-docs' }))!;
+        expect(created).toMatchObject({ serverId: 'devbox', state: 'preparing' });
+        const sandbox = (await host.get(created.sandboxId))!;
+        expect(sandbox.repos.map(r => [r.url, r.readOnly])).toEqual([[URL_DOCS, true]]);
+        expect(sandbox.available?.map(r => r.url)).toEqual([URL_APP]);
+        await host.waitForPrepared(created.sandboxId);
+
+        // The project itself is no particular repo: the usual main repo.
+        const plain = (await chats.startThread(groupId, { content: 'Go', mainWorkspaceId: groupId }))!;
+        expect((await host.get(plain.sandboxId))!.repos.map(r => r.url)).toEqual([URL_APP]);
+        await host.waitForPrepared(plain.sandboxId);
+    });
+
+    it('leaves a thread in place when the project runs in its folders or the named repo is not a sandbox repo', async () => {
+        await localStore.registerWorkspace({ id: 'ws-other', name: 'other', rootPath: path.join(tmp, 'clones', 'other'), remoteUrl: URL_APP });
+        expect(await chats.startThread(groupId, { content: 'Go', mainWorkspaceId: 'ws-other' })).toBeUndefined();
+        await localStore.updateWorkspace('ws-docs', { remoteUrl: undefined });
+        expect(await chats.startThread(groupId, { content: 'Go', mainWorkspaceId: 'ws-docs' })).toBeUndefined();
+        await updateRepoGroup(localData, localStore, groupId, { runOn: null });
+        expect(await chats.startThread(groupId, { content: 'Go' })).toBeUndefined();
+        expect(await chats.startThread(groupId, { content: 'Go', mainWorkspaceId: 'ws-app' })).toBeUndefined();
+        expect(await chats.startThread('group-missing', { content: 'Go' })).toBeUndefined();
     });
 
     it('starts the thread over the remote\'s /mcp when the remote is reached through a tunnel', async () => {
@@ -424,5 +482,249 @@ describe('remote project chats', () => {
         localStore.getDatabase().close();
         expect(() => chats.hasPending()).not.toThrow();
         expect(chats.hasPending()).toBe(false);
+    });
+    describe('results back to the chat that started the thread', () => {
+        let reportRun: ReturnType<typeof vi.fn>;
+        let reporting: RemoteProjectChats;
+        const ORCHESTRATOR = 'queue_orchestrator';
+
+        function createReporting() {
+            return new RemoteProjectChats({
+                dataDir: localData,
+                store: localStore,
+                remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0,
+                    serverIdentity: 'remote-identity', ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
+                directory: { startRemoteChat },
+                serverIdentity: 'local-identity',
+                reportRun,
+            });
+        }
+
+        beforeEach(() => {
+            reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
+            reporting = createReporting();
+        });
+
+        async function startThread(parentProcessId: string | null = ORCHESTRATOR) {
+            const created = await reporting.start(groupId, { content: 'Fix the login bug', ...(parentProcessId ? { parentProcessId } : {}) });
+            await host.waitForPrepared(created.sandboxId);
+            await reporting.advance();
+            await reporting.advance();
+            return { created, sandbox: (await host.get(created.sandboxId))! };
+        }
+
+        /** The thread's chat on the host, after a run that ended at `endTime`. */
+        async function finishRun(workspaceId: string, reply: string, endTime: string, status: 'completed' | 'failed' | 'cancelled' = 'completed', error?: string) {
+            const existing = await hostStore.getProcess('queue_task-1');
+            const turns = [...(existing?.conversationTurns ?? [])];
+            turns.push({ role: 'user', content: 'do it', timestamp: new Date(endTime), turnIndex: turns.length, timeline: [] } as any);
+            turns.push({ role: 'assistant', content: reply, timestamp: new Date(endTime), turnIndex: turns.length, timeline: [] } as any);
+            const fields = { status, endTime: new Date(endTime), lastEventAt: new Date(endTime), conversationTurns: turns, ...(error ? { error } : {}) };
+            if (existing) await hostStore.updateProcess('queue_task-1', fields as any);
+            else await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', promptPreview: 'Fix the login bug', startTime: new Date(endTime),
+                workingDirectory: tmp, metadata: { workspaceId, type: 'chat' }, ...fields } as any);
+        }
+
+        it('reports each finished run once, with the thread\'s final reply, PRs and owner identity', async () => {
+            const { created, sandbox } = await startThread();
+            expect(created.report).toEqual({ state: 'watching' });
+
+            // Still running: nothing to report.
+            await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Fix',
+                workingDirectory: tmp, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' } } as any);
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+
+            await finishRun(sandbox.workspaceId, 'Fixed the login bug and opened PR #12.', '2026-12-14T01:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            const first = reportRun.mock.calls[0][0] as ThreadRunReport;
+            expect(first).toMatchObject({
+                projectId: groupId, parentProcessId: ORCHESTRATOR, outcome: 'completed',
+                summary: 'Fixed the login bug and opened PR #12.', serverIdentity: 'remote-identity',
+                link: { id: created.id, processId: 'queue_task-1', workspaceId: sandbox.workspaceId, serverLabel: 'Devbox', branch: sandbox.branch },
+            });
+
+            // The same run is never reported twice, across passes or a new instance (restart).
+            await reporting.report();
+            const restarted = new RemoteProjectChats({
+                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun,
+                remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
+            });
+            await restarted.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect((await reporting.list(groupId))[0].report).toMatchObject({ state: 'reported', reportedAt: expect.any(String) });
+
+            // A follow-up run (whoever sent it) is a new run with its own key.
+            await finishRun(sandbox.workspaceId, 'CI fixed; PR #12 is green.', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(2);
+            const second = reportRun.mock.calls[1][0] as ThreadRunReport;
+            expect(second.summary).toBe('CI fixed; PR #12 is green.');
+            expect(second.key).not.toBe(first.key);
+        });
+
+        it('reports a failed run with its error', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Partial work', '2026-12-14T01:00:00.000Z', 'failed', 'Usage limit reached');
+            await reporting.report();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Usage limit reached', summary: 'Partial work' });
+        });
+
+        it('reports only the final message of a run with several assistant messages and prior history', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Previous run result', '2026-12-14T00:00:00.000Z');
+            await finishRun(sandbox.workspaceId, "I'll inventory...", '2026-12-14T01:00:00.000Z');
+            const process = (await hostStore.getProcess('queue_task-1'))!;
+            const timestamp = new Date('2026-12-14T01:00:00.000Z');
+            const progress = 'Cleanup progress. '.repeat(1000);
+            await hostStore.updateProcess(process.id, { conversationTurns: [...process.conversationTurns!,
+                { role: 'assistant', content: 'Checking parked sandboxes.', timestamp, turnIndex: 4, timeline: [] },
+                { role: 'assistant', content: progress + 'Removed three parked sandboxes.', timestamp, turnIndex: 5,
+                    timeline: [
+                        { type: 'content', content: progress, timestamp },
+                        { type: 'tool-complete', timestamp },
+                        { type: 'content', content: 'Removed three parked sandboxes.', timestamp },
+                    ] },
+            ] });
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'completed', summary: 'Removed three parked sandboxes.' });
+        });
+
+        it('reports a tool-only failed follow-up without reusing the previous reply or preview', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Previous run result', '2026-12-14T00:00:00.000Z');
+            await finishRun(sandbox.workspaceId, '', '2026-12-14T01:00:00.000Z', 'failed', 'Tool failed');
+            await reporting.report();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Tool failed', summary: '' });
+        });
+
+        it.each(['running', 'completed'] as const)('waits when another run is %s between the listing and result read', async status => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Done', '2026-12-14T01:00:00.000Z');
+            const getHistory = hostStore.getProcessHistory;
+            const original = getHistory.getMockImplementation()!;
+            getHistory.mockImplementationOnce(async (...args) => {
+                await hostStore.updateProcess('queue_task-1', { status, endTime: new Date('2026-12-14T01:30:00.000Z') });
+                return original(...args);
+            });
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            await finishRun(sandbox.workspaceId, 'Next run done', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ summary: 'Next run done', key: 'run:completed:2026-12-14T02:00:00.000Z' });
+        });
+
+        it.each(['precision mismatch', 'read failure'])('falls back once after three reads across a restart: %s', async failure => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Listed result', '2026-12-14T01:00:00.123Z');
+            const getHistory = hostStore.getProcessHistory;
+            const original = getHistory.getMockImplementation()!;
+            getHistory.mockImplementation(async (...args) => {
+                if (failure === 'read failure') throw new Error('Result unavailable');
+                const history = await original(...args);
+                return { ...history!, process: { ...history!.process, endTime: new Date('2026-12-14T01:00:00.000Z') } };
+            });
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            reporting = createReporting();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({
+                outcome: 'completed', summary: 'Listed result', key: 'run:completed:2026-12-14T01:00:00.123Z',
+                reason: expect.stringContaining('listed run preview'),
+            });
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect((await reporting.list(groupId))[0]).not.toHaveProperty('reportReadRetry');
+        });
+
+        it('counts failed reads separately for each run and preserves its terminal outcome', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Previous result', '2026-12-14T01:00:00.000Z');
+            hostStore.getProcessHistory.mockRejectedValue(new Error('Result unavailable'));
+            await reporting.report();
+            await reporting.report();
+            await finishRun(sandbox.workspaceId, '', '2026-12-14T02:00:00.000Z', 'failed');
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({
+                outcome: 'failed', key: 'run:failed:2026-12-14T02:00:00.000Z',
+                reason: expect.stringContaining('Could not verify'),
+            });
+        });
+
+        it('uses a successful result read without a preview fallback after transient read failures', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Final reply', '2026-12-14T01:00:00.000Z');
+            hostStore.getProcessHistory.mockRejectedValueOnce(new Error('Result unavailable'));
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ summary: 'Final reply' });
+            expect(reportRun.mock.calls[0][0]).not.toHaveProperty('reason');
+        });
+
+        it('does not watch threads no chat started, or links made before reporting existed', async () => {
+            const { created } = await startThread(null);
+            expect(created.report).toBeUndefined();
+            expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toBeUndefined();
+            // The default instance (no reporter) never arms a report.
+            const plain = await chats.start(groupId, { content: 'Other', parentProcessId: ORCHESTRATOR });
+            expect(plain.report).toBeUndefined();
+        });
+
+        it('retries a failed delivery a bounded number of times, then records the failure and moves on', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Done', '2026-12-14T01:00:00.000Z');
+            reportRun.mockImplementation(async () => { throw new Error('database busy'); });
+            for (let i = 0; i < 29; i++) await reporting.report();
+            expect((await reporting.list(groupId))[0].report).toEqual({ state: 'watching' });
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(30);
+            expect((await reporting.list(groupId))[0].report).toMatchObject({ state: 'failed', reason: 'database busy' });
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(30);
+
+            // A busy parent costs no attempt; a later run is still reported.
+            reportRun.mockImplementation(async () => ({ state: 'wait' as const, reason: 'busy' }));
+            await finishRun(sandbox.workspaceId, 'Again', '2026-12-14T03:00:00.000Z');
+            await reporting.report();
+            await reporting.report();
+            reportRun.mockImplementation(async () => ({ state: 'reported' as const }));
+            await reporting.report();
+            expect((await reporting.list(groupId))[0].report).toMatchObject({ state: 'reported' });
+        });
+
+        it('waits while the host is offline and stops watching once the sandbox is removed', async () => {
+            const { created, sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Done', '2026-12-14T01:00:00.000Z');
+            remoteOnline = false;
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            remoteOnline = true;
+            await host.remove(created.sandboxId);
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            expect((await reporting.list(groupId))[0].report).toMatchObject({ state: 'stopped', reason: 'The sandbox was removed.' });
+        });
+
+        it('reports a thread that never started, once', async () => {
+            startRemoteChat.mockRejectedValueOnce(new RemoteChatAdmissionError('Remote refused the chat', 'rejected'));
+            const { created } = await startThread();
+            expect((await reporting.list(groupId))[0].state).toBe('failed');
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', summary: 'Remote refused the chat', key: 'start:failed', link: { id: created.id } });
+        });
     });
 });

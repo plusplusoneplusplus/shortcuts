@@ -93,7 +93,7 @@ describe('isThreadResolved', () => {
         expect(threadStage(item('working'))).toBe('working');
         expect(threadStage(item('queued'))).toBe('working');
         expect(threadStage(item('needs-you'))).toBe('waiting');
-        expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('waiting');
+        expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('failed');
         expect(threadStage(item('done', '2026-12-12T03:00:00Z'))).toBe('idle');
         expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{}] })).toBe('review');
         // Merged or closed PRs leave nothing to review: the thread is Idle.
@@ -106,7 +106,7 @@ describe('isThreadResolved', () => {
         expect(itemStage({ state: 'done' })).toBe('idle');
         expect(itemStage({ state: 'done', pullRequests: [{}] })).toBe('review');
         expect(itemStage({ state: 'done', resolved: true })).toBe('resolved');
-        expect(itemStage({ state: 'failed' })).toBe('waiting');
+        expect(itemStage({ state: 'failed' })).toBe('failed');
     });
 
     it('drops only chats someone marked resolved from Recents', () => {
@@ -206,10 +206,11 @@ describe('panelThreads with an orchestrator', () => {
                 { processId: 'p4', status: 'failed' },
             ],
         };
+        const localSandbox = expect.objectContaining({ kind: 'local-sandbox' });
         expect(sandboxChildThreads(link)).toEqual([
-            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00Z' },
-            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'needs-you', activityAt: '2026-12-10T11:00:00Z' },
-            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00Z' },
+            { id: 'sandbox:rc1:p2', linkId: 'rc1', processId: 'p2', title: 'Write tests', subtitle: 'Running the suite', state: 'working', activityAt: '2026-12-10T11:30:00Z', location: localSandbox },
+            { id: 'sandbox:rc1:p3', linkId: 'rc1', processId: 'p3', title: 'Check docs', subtitle: 'Which docs?', state: 'done', activityAt: '2026-12-10T11:00:00Z', location: localSandbox },
+            { id: 'sandbox:rc1:p4', linkId: 'rc1', processId: 'p4', title: 'Untitled chat', subtitle: '', state: 'failed', activityAt: '2026-12-10T11:00:00Z', location: localSandbox },
         ]);
         const items = panelThreads([], { kind: 'project', project }, null, { sandbox: [link] });
         expect(items.map(i => i.id)).toEqual(['sandbox:rc1', 'sandbox:rc1:p2', 'sandbox:rc1:p3', 'sandbox:rc1:p4']);
@@ -222,6 +223,14 @@ describe('panelThreads with an orchestrator', () => {
 });
 
 describe('sandboxThreadState', () => {
+    it('uses the latest chat state after an earlier link failure and stale question', () => {
+        expect(sandboxThreadState({ state: 'failed', chatStatus: 'completed', pendingAskUserCount: 1 })).toBe('done');
+        expect(sandboxThreadState({ state: 'uncertain', chatStatus: 'running' })).toBe('working');
+        const completed = buildChats([{ id: 'completed', status: 'completed', pendingAskUserCount: 1 }]);
+        const rows = panelThreads(completed, { kind: 'project', project }, null);
+        expect(itemStage(rows[0])).toBe('idle');
+        expect(groupThreads(rows, '').some(group => group.label === 'Waiting on you' && group.items.length > 0)).toBe(false);
+    });
     it('maps link and chat states', () => {
         expect(sandboxThreadState({ state: 'preparing' })).toBe('queued');
         expect(sandboxThreadState({ state: 'failed' })).toBe('failed');
@@ -273,7 +282,8 @@ describe('groupThreads', () => {
 
     it('groups by stage in a fixed order and drops empty groups', () => {
         expect(groupThreads(items, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
-            ['Waiting on you', ['c2', 'c3']],
+            ['Failed', ['c2']],
+            ['Waiting on you', ['c3']],
             ['Working', ['t1']],
             ['Idle', ['c1']],
         ]);

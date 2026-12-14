@@ -16,6 +16,7 @@ import { Button, Spinner } from '../../../ui';
 import { formatRelativeTime } from '../../../utils/format';
 import { FileDiffPanel } from '../../git/diff/FileDiffPanel';
 import { createCommitDiffSource, getGitReviewClient } from '../../git/diff/diffSource';
+import { gitApi } from '../../../api/git';
 
 export const FILE_HISTORY_PAGE_SIZE = 50;
 
@@ -46,8 +47,8 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
     const requestRef = useRef(0);
 
     const fetchPage = useCallback(
-        (skip: number) => getGitReviewClient(workspaceId, routingRef)
-            .git.listFileHistory(workspaceId, filePath, { limit: FILE_HISTORY_PAGE_SIZE, skip }),
+        (skip: number) => gitApi(getGitReviewClient(workspaceId, routingRef))
+            .listFileHistory(workspaceId, filePath, { limit: FILE_HISTORY_PAGE_SIZE, skip }),
         [workspaceId, routingRef, filePath],
     );
 
@@ -133,7 +134,7 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
             <div className="flex flex-shrink-0 items-center gap-2 border-b border-[#e5e5e5] px-2 py-1 dark:border-[#333]">
                 <button
                     type="button"
-                    className="rounded px-1.5 py-0.5 text-[11px] text-[#0078d4] hover:bg-[#f0f0f0] dark:text-[#3794ff] dark:hover:bg-[#37373d]"
+                    className="rounded px-1.5 py-0.5 text-[11px] text-[#5b4bdb] hover:bg-[#f0f0f0] dark:text-[#8577f5] dark:hover:bg-[#37373d]"
                     onClick={onClose}
                     data-testid="file-history-back"
                 >
@@ -170,7 +171,7 @@ export function UnifiedFileHistory({ workspaceId, routingRef, filePath, onClose 
                         data-testid={`file-history-row-${commit.shortHash}`}
                     >
                         <span className="flex min-w-0 items-center gap-2 text-[13px] text-[#1f1f1f] dark:text-[#cccccc]">
-                            <span className="flex-shrink-0 font-mono text-[11px] text-[#0078d4] dark:text-[#3794ff]">{commit.shortHash}</span>
+                            <span className="flex-shrink-0 font-mono text-[11px] text-[#5b4bdb] dark:text-[#8577f5]">{commit.shortHash}</span>
                             <span className="min-w-0 truncate">{commit.subject}</span>
                         </span>
                         <span className="flex min-w-0 items-center gap-2 text-[11px] text-[#848484]">

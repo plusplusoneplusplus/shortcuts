@@ -239,42 +239,6 @@ describe('NoteChatPanel — rendered behavior', () => {
         });
     });
 
-    describe('whole-paper chat grounding (Goal 3, AC-03)', () => {
-        const grounding = '<paper_reference path=".papers/1802.05799.txt">read it</paper_reference>\n\n';
-
-        it('rides the paper grounding directive as the composer pending prefix on its own', () => {
-            renderPanel({ paperGrounding: grounding });
-            expect(hoisted.composerProps.pendingPrefix).toBe(grounding);
-        });
-
-        it('leads the paper grounding before note references in the combined prefix', () => {
-            const refs = [makeRef({ id: 'r1' })];
-            renderPanel({ references: refs, paperGrounding: grounding });
-            expect(hoisted.composerProps.pendingPrefix).toBe(grounding + formatNoteReferences(refs));
-        });
-
-        it('clears both references and paper grounding via the success-only clear callback', () => {
-            const onClearReferences = vi.fn();
-            const onClearPaperGrounding = vi.fn();
-            renderPanel({
-                references: [makeRef()],
-                onClearReferences,
-                paperGrounding: grounding,
-                onClearPaperGrounding,
-            });
-            expect(onClearReferences).not.toHaveBeenCalled();
-            expect(onClearPaperGrounding).not.toHaveBeenCalled();
-            hoisted.composerProps.onClearPendingPrefix();
-            expect(onClearReferences).toHaveBeenCalledTimes(1);
-            expect(onClearPaperGrounding).toHaveBeenCalledTimes(1);
-        });
-
-        it('omits the pending prefix when neither references nor paper grounding are present', () => {
-            renderPanel({ references: [], paperGrounding: null });
-            expect(hoisted.composerProps.pendingPrefix).toBeUndefined();
-        });
-    });
-
     describe('submission adapter — flush ordering and AI-selection mapping (AC-03/AC-06/AC-07)', () => {
         it('flushes onBeforeSend before calling createChat', async () => {
             const onBeforeSend = vi.fn(async () => {

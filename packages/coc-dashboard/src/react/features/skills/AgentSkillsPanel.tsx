@@ -293,7 +293,7 @@ export function AgentSkillsPanel({
                                 items={resolutionItems}
                                 onMove={groupMode ? undefined : (folder, delta) => void controller.moveExtraSkillFolder(folder, delta)}
                             />
-                            <div className="ask-footer-note">Changes are saved automatically · PATCH /api/workspaces/{workspaceId}/skills-config</div>
+                            <div className="ask-footer-note">Changes are saved automatically</div>
                         </>
                     ) : null}
                 </section>

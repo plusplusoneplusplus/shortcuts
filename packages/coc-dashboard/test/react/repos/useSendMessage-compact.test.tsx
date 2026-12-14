@@ -379,7 +379,7 @@ describe('useSendMessage — Compact now', () => {
         let resolve!: (value: any) => void;
         compactSpy.mockReturnValue(new Promise(done => { resolve = done; }));
         const compactClient = new CocClient({ baseUrl: 'https://group-owner.test' });
-        const ownerCompact = vi.spyOn(compactClient.processes, 'compact').mockImplementation(compactSpy);
+        const ownerCompact = ((compactClient.processes as any).compact = vi.fn()).mockImplementation(compactSpy);
         const options = makeOptions({ compactClient, workspaceId: 'remote:server:group', owningWorkspaceId: 'raw-group',
             followUpInputRef: { current: 'unfinished draft' }, setCompacting: vi.fn(),
             sourceSelectionId: 'remote:server:group', images: ['data:image/png;base64,draft'] });

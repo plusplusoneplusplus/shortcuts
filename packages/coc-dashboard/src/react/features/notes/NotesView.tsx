@@ -24,7 +24,6 @@ import { useApp } from '../../contexts/AppContext';
 import { buildNoteHash } from '../../layout/Router';
 import { scrollToHeadingByText } from '@plusplusoneplusplus/tiptap-kit/toc';
 import { useNoteReferences } from './editor/useNoteReferences';
-import { formatPaperChatGrounding } from './editor/extensions/paperChatGrounding';
 import { useNotesRoots } from './hooks/useNotesRoots';
 import { ReviewChatPlacementFrame } from '../git/reviewChat/ReviewChatPlacementFrame';
 import { useReviewChatPresentation } from '../git/hooks/useReviewChatPresentation';
@@ -198,20 +197,6 @@ export function NotesView({
 
     const noteRefs = useNoteReferences();
 
-    // ── Whole-paper chat grounding (Goal 3, AC-03) ──────────────────────────
-    // The "💬 Chat about this paper" action on a cached-paper PDF embed opens the
-    // Notes chat with a grounding directive (pointing the model at the paper's
-    // `.papers/<id>.txt` sidecar) prepended to the next message.
-    const [paperGrounding, setPaperGrounding] = useState<string | null>(null);
-    const handleChatAboutPaper = useCallback((paperTextRelPath: string) => {
-        setPaperGrounding(formatPaperChatGrounding(paperTextRelPath));
-        // Ensure the chat panel is open so the user can type their question with
-        // the paper already attached as grounding.
-        if (!chatPanelOpen) handleToggleChatPanel();
-    }, [chatPanelOpen, handleToggleChatPanel]);
-    // Drop any pending paper grounding when the selected note changes so it never
-    // rides a message about a different note.
-    useEffect(() => { setPaperGrounding(null); }, [selectedPathState]);
 
     // ── Notes roots (multi-root support) ────────────────────────────────────
 
@@ -625,8 +610,6 @@ export function NotesView({
             references={noteRefs.references}
             onRemoveReference={noteRefs.removeReference}
             onClearReferences={noteRefs.clearReferences}
-            paperGrounding={paperGrounding}
-            onClearPaperGrounding={() => setPaperGrounding(null)}
             onHasChatChange={setHasNoteChat}
             presentation={noteChatWindowMode}
             onMinimize={noteChatWindowMode === 'lens' ? minimizeNoteChat : undefined}
@@ -660,7 +643,7 @@ export function NotesView({
                 >
                     <button
                         type="button"
-                        className={`w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]${sidebarPeeking ? ' bg-[#e8e8e8] text-[#333] ring-1 ring-[#007acc]/40 dark:bg-[#2d2d2d] dark:text-[#ddd]' : ''}`}
+                        className={`w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]${sidebarPeeking ? ' bg-[#e8e8e8] text-[#333] ring-1 ring-[#5b4bdb]/40 dark:bg-[#2d2d2d] dark:text-[#ddd]' : ''}`}
                         onClick={isCompact ? () => setCompactSidebarOpen((open) => !open) : toggleSidebarCollapsed}
                         aria-label={railButtonLabel}
                         aria-expanded={isCompact ? compactSidebarOpen : !sidebarCollapsed}
@@ -731,7 +714,7 @@ export function NotesView({
             {!sidebarCollapsedDesktop && !isMobile && (
                 <div className="relative flex items-stretch flex-shrink-0 group">
                     <div
-                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#007acc]/40 active:bg-[#007acc]/60 transition-colors${sidebarResize.isDragging ? ' bg-[#007acc]/60' : ''}`}
+                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#5b4bdb]/40 active:bg-[#5b4bdb]/60 transition-colors${sidebarResize.isDragging ? ' bg-[#5b4bdb]/60' : ''}`}
                         onMouseDown={sidebarResize.handleMouseDown}
                         onTouchStart={sidebarResize.handleTouchStart}
                         data-testid="notes-sidebar-resize-handle"
@@ -761,7 +744,7 @@ export function NotesView({
                 {isMobile && (
                     <div className="h-10 flex items-center px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                         <button
-                            className="text-xs text-[#0078d4] hover:underline"
+                            className="text-xs text-[#5b4bdb] hover:underline"
                             onClick={() => setSidebarOpen(true)}
                             data-testid="notes-mobile-menu-btn"
                         >
@@ -770,7 +753,7 @@ export function NotesView({
                         <div className="flex-1" />
                         {selectedPath && noteViewMode === 'rich' && (
                             <button
-                                className="text-xs text-[#0078d4] hover:underline"
+                                className="text-xs text-[#5b4bdb] hover:underline"
                                 onClick={() => setCommentsPanelOpen((v) => !v)}
                                 data-testid="notes-mobile-comments-btn"
                             >
@@ -802,7 +785,6 @@ export function NotesView({
                     hasExistingChat={hasNoteChat}
                     onNavigateToNote={handleNavigateToNote}
                     onAddNoteReference={chatVisible ? noteRefs.addReference : undefined}
-                    onChatAboutPaper={isDefaultRoot ? handleChatAboutPaper : undefined}
                     isDefaultRoot={isDefaultRoot}
                     root={rootParam}
                 />
@@ -812,7 +794,7 @@ export function NotesView({
             {commentsVisible && (
                 <>
                     <div
-                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#007acc]/40 active:bg-[#007acc]/60 transition-colors${commentsPanelResize.isDragging ? ' bg-[#007acc]/60' : ''}`}
+                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#5b4bdb]/40 active:bg-[#5b4bdb]/60 transition-colors${commentsPanelResize.isDragging ? ' bg-[#5b4bdb]/60' : ''}`}
                         onMouseDown={commentsPanelResize.handleMouseDown}
                         onTouchStart={commentsPanelResize.handleTouchStart}
                         data-testid="notes-comments-resize-handle"
@@ -872,7 +854,7 @@ export function NotesView({
             {chatVisible && noteChatPresentation === 'side-panel' && (
                 <>
                     <div
-                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#007acc]/40 active:bg-[#007acc]/60 transition-colors${chatPanelResize.isDragging ? ' bg-[#007acc]/60' : ''}`}
+                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#5b4bdb]/40 active:bg-[#5b4bdb]/60 transition-colors${chatPanelResize.isDragging ? ' bg-[#5b4bdb]/60' : ''}`}
                         onMouseDown={chatPanelResize.handleMouseDown}
                         onTouchStart={chatPanelResize.handleTouchStart}
                         data-testid="notes-chat-resize-handle"

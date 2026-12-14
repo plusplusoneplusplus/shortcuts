@@ -369,7 +369,7 @@ export function buildChromeBarHtml(options: { macInset?: boolean } = {}): string
     font-family: inherit; font-size: 12px; text-overflow: ellipsis;
     -webkit-app-region: no-drag;
   }
-  #popout-url:focus { border-color: #58a6ff; text-overflow: clip; }
+  #popout-url:focus { border-color: #8577f5; text-overflow: clip; }
   button {
     min-width: 26px; height: 26px; padding: 0 6px; border-radius: 4px;
     border: 1px solid #30363d; background: #21262d; color: #e6edf3; cursor: pointer;

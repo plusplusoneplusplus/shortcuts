@@ -194,16 +194,16 @@ export function TaskTreeItem({
             className={cn(
                 'flex items-center gap-2 px-2 py-1.5 cursor-pointer text-xs transition-colors',
                 'hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
-                isOpen && 'bg-[#0078d4]/10 dark:bg-[#3794ff]/10',
-                isActiveFolder && 'bg-[#0078d4]/[0.12] dark:bg-[#3794ff]/[0.12]',
-                isSelected && 'bg-[#0078d4]/5',
+                isOpen && 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10',
+                isActiveFolder && 'bg-[#5b4bdb]/[0.12] dark:bg-[#8577f5]/[0.12]',
+                isSelected && 'bg-[#5b4bdb]/5',
                 isContext && 'opacity-50',
                 isArchived && 'opacity-60 italic',
                 isFuture && 'opacity-60 italic',
                 isArchiveFolder && 'opacity-60 italic',
                 !isFolder && 'miller-file-row',
                 isDragSource && 'opacity-40',
-                isDropTarget && 'ring-2 ring-[#0078d4] dark:ring-[#3794ff] bg-[#0078d4]/10 dark:bg-[#3794ff]/10',
+                isDropTarget && 'ring-2 ring-[#5b4bdb] dark:ring-[#8577f5] bg-[#5b4bdb]/10 dark:bg-[#8577f5]/10',
             )}
             draggable={!isContext}
             onDragStart={handleDragStart}
@@ -240,7 +240,7 @@ export function TaskTreeItem({
             {!isFolder && path && !isContext && (
                 <input
                     type="checkbox"
-                    className="task-checkbox flex-shrink-0 accent-[#0078d4]"
+                    className="task-checkbox flex-shrink-0 accent-[#5b4bdb]"
                     checked={isSelected}
                     onChange={handleCheckboxChange}
                     onClick={(e) => e.stopPropagation()}
@@ -301,7 +301,7 @@ export function TaskTreeItem({
 
             {/* Comment count badge */}
             {commentCount > 0 && (
-                <span className="flex-shrink-0 text-[10px] bg-[#0078d4] text-white px-1 py-px rounded-full min-w-[16px] text-center">
+                <span className="flex-shrink-0 text-[10px] bg-[#5b4bdb] text-white px-1 py-px rounded-full min-w-[16px] text-center">
                     {commentCount}
                 </span>
             )}

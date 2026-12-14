@@ -5,6 +5,7 @@ import { useBrowserToolEnabled } from '../../features/chat/hooks/useBrowserMode'
 import { finishBrowserControlActivity, getBrowserControlActivity, subscribeBrowserControlActivity } from './browser-control-activity';
 import { getBrowserTakeover, subscribeBrowserTakeover } from './browser-takeover';
 import { desktopBrowserBridge } from './browser-bridge';
+import { chatSettings } from '../../api/chatSettings';
 
 export function BrowserControlBadge({ workspaceId, tabId, routingRef, viewId }: {
     workspaceId: string;
@@ -39,7 +40,7 @@ export function BrowserControlBadge({ workspaceId, tabId, routingRef, viewId }: 
         setStopping(true);
         setError(null);
         try {
-            await client.processes.cancel(processId, { workspace: workspaceId });
+            await chatSettings(client).cancel(processId, { workspace: workspaceId });
             if (activity.turnId) desktopBrowserBridge()?.control?.finish?.(activity.turnId);
             finishBrowserControlActivity(workspaceId, processId, baseUrl, activity.turnId);
         } catch {
@@ -51,7 +52,7 @@ export function BrowserControlBadge({ workspaceId, tabId, routingRef, viewId }: 
     };
 
     return <div className="flex items-center gap-1.5 shrink-0" data-testid="browser-control-badge">
-        <span className="rounded bg-[#ddf4ff] text-[#0969da] dark:bg-[#0969da]/20 dark:text-[#79c0ff] px-2 py-0.5 text-xs" role="status">AI controlling</span>
+        <span className="rounded bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#5b4bdb]/20 dark:text-[#79c0ff] px-2 py-0.5 text-xs" role="status">AI controlling</span>
         <button type="button" className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] px-2 py-0.5 text-xs hover:bg-black/5 dark:hover:bg-white/5"
             onClick={() => { void stop(); }} disabled={stopping} aria-label="Stop AI browser control">
             {stopping ? 'Stopping…' : 'Stop'}

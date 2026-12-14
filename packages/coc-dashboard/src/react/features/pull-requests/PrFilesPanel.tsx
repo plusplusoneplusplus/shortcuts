@@ -1,6 +1,5 @@
 /** PR file metadata and actions adapt to the shared review navigator; diff transport stays provider-owned. */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { cn } from '../../ui';
 import type { FileChange } from '../git/diff/FileTree';
 import { SideBySideDiffViewer } from '../git/diff/SideBySideDiffViewer';
 import type { DiffLine, UnifiedDiffViewerHandle } from '../git/diff/UnifiedDiffViewer';
@@ -8,22 +7,14 @@ import { DiffFindWidget } from '../git/diff/DiffFindWidget';
 import { useDiffFind } from '../git/diff/useDiffFind';
 import { useDiffFindShortcut } from '../git/diff/useDiffFindShortcut';
 import { extractFileDiffFromCombined } from '../git/diff/diffSource';
-import { SHOW_FOCUSED_DIFF } from '../../featureFlags';
-import type { HunkCategory } from '@plusplusoneplusplus/coc-client';
-import { HUNK_CATEGORIES, CATEGORY_LABELS } from '@plusplusoneplusplus/coc-client';
-import type { UseClassificationReturn } from '../git/diff/useClassification';
-import { useClassification } from '../git/diff/useClassification';
-import type { ClassificationKey, DiffSource } from '../git/diff/diffSource';
+import type { DiffSource } from '../git/diff/diffSource';
 import { FileDiffPanel, type ReviewContentSearchTarget } from '../git/diff/FileDiffPanel';
 import { useReviewContentSearchController } from '../git/diff/useReviewContentSearchController';
 import { reviewFileKey } from '../git/diff/gitReviewFiles';
-import { useFileDiffEngineState } from '../git/hooks/useFileDiffEngineState';
 import { ReviewFiles, type ReviewFileRenderContext } from '../git/diff/ReviewFiles';
 import { useCloneBaseUrl } from '../../repos/cloneRouting';
 import { usePrReviewProgress } from '../git/diff/usePrReviewProgress';
 import type { ReviewProgressClientKey } from '../git/diff/reviewProgressApi';
-import { useModalJobAiSelection } from '../../shared/ModalJobAiControls';
-import { ClassifyDiffAiControls } from '../git/diff/ClassifyDiffAiControls';
 
 export interface PrFilesPanelProps {
     files: FileChange[];
@@ -35,12 +26,10 @@ export interface PrFilesPanelProps {
     diffText?: string;
     /** When true (small viewports), the split stacks vertically. */
     isMobile?: boolean;
-    /** Workspace ID — enables classification and scoped AI provider preference. */
+    /** Workspace ID — enables the shared review diff panel. */
     workspaceId?: string;
     /** Concrete clone owner used for selection attachment routing. */
     attachmentDestinationId?: string;
-    /** Classification key — enables focused-diff filter bar when provided. */
-    classificationKey?: ClassificationKey;
     /** Explicit pop-out action — opens the separate review window for the file. */
     onPopOut?: (filePath: string) => void;
     /**
@@ -64,213 +53,13 @@ export interface PrFilesPanelProps {
     reviewPersistence?: ReviewProgressClientKey;
 }
 
-// ── Classification badge dots ────────────────────────────────────────
-
-const BADGE_COLORS: Record<HunkCategory, string> = {
-    logic: 'text-orange-500 dark:text-orange-400',
-    mechanical: 'text-gray-400 dark:text-gray-500',
-    test: 'text-blue-500 dark:text-blue-400',
-    simple: 'text-sky-500 dark:text-sky-400',
-    generated: 'text-purple-500 dark:text-purple-400',
-};
-
-function ClassificationBadge({ category, intensity }: { category: HunkCategory; intensity: 'high' | 'low' }) {
-    const color = BADGE_COLORS[category];
-    const filled = intensity === 'high' ? 2 : 1;
-    return (
-        <span
-            className={cn('ml-1 shrink-0 text-[10px] tracking-tight', color)}
-            title={`${CATEGORY_LABELS[category]} (${intensity})`}
-            data-testid="classification-badge"
-        >
-            {filled >= 1 ? '●' : '○'}{filled >= 2 ? '●' : '○'}
-        </span>
-    );
-}
-
-// ── Classification info popover ──────────────────────────────────────
-
-const CATEGORY_DESCRIPTIONS: Record<HunkCategory, string> = {
-    logic: 'Behavior changes — new features, bug fixes, conditional changes',
-    mechanical: 'Refactors, renames, moves, signature cascades with no behavior change',
-    test: 'Test file additions/updates, fixtures, mocks',
-    simple: 'Straightforward deterministic functions with no I/O, branching, or side effects',
-    generated: 'Lock files, codegen output, auto-formatted files',
-};
-
-function ClassificationInfoPopover({ onClose }: { onClose: () => void }) {
-    useEffect(() => {
-        function handleKeyDown(e: KeyboardEvent) {
-            if (e.key === 'Escape') onClose();
-        }
-        document.addEventListener('keydown', handleKeyDown);
-        return () => document.removeEventListener('keydown', handleKeyDown);
-    }, [onClose]);
-
-    return (
-        <>
-            {/* Backdrop */}
-            <div
-                className="fixed inset-0 z-40"
-                onClick={onClose}
-                data-testid="classification-info-backdrop"
-            />
-            {/* Popover */}
-            <div
-                role="dialog"
-                aria-label="Classification Guide"
-                className="absolute right-0 top-full z-50 mt-1 w-72 rounded-md border border-gray-200 bg-white p-3 shadow-lg dark:border-gray-600 dark:bg-gray-800"
-                data-testid="classification-info-popover"
-            >
-                <div className="mb-2 flex items-center justify-between">
-                    <span className="text-xs font-semibold text-gray-800 dark:text-gray-100">Classification Guide</span>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
-                        aria-label="Close"
-                        data-testid="classification-info-close"
-                    >
-                        ✕
-                    </button>
-                </div>
-                <p className="mb-2 text-[10px] text-gray-500 dark:text-gray-400">
-                    AI classifies each @@ hunk by change type:
-                </p>
-                <ul className="space-y-1.5">
-                    {HUNK_CATEGORIES.map(cat => (
-                        <li key={cat} className="text-[11px]">
-                            <span className={cn('font-medium', BADGE_COLORS[cat])}>
-                                ● {CATEGORY_LABELS[cat]}
-                            </span>
-                            <br />
-                            <span className="ml-3 text-[10px] text-gray-500 dark:text-gray-400">
-                                {CATEGORY_DESCRIPTIONS[cat]}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-                <div className="mt-2 border-t border-gray-200 pt-2 text-[10px] text-gray-500 dark:border-gray-600 dark:text-gray-400">
-                    <p><span className="font-medium">Intensity:</span> ●● high &nbsp; ●○ low</p>
-                    <p className="mt-0.5">Dimmed hunks are in unchecked categories.</p>
-                </div>
-            </div>
-        </>
-    );
-}
-
-// ── Classification filter bar ───────────────────────────────────────
-
-interface ClassificationFilterBarProps {
-    classification: UseClassificationReturn;
-    aiSelection: ReturnType<typeof useModalJobAiSelection>;
-}
-
-function ClassificationFilterBar({ classification, aiSelection }: ClassificationFilterBarProps) {
-    const { state, classify, toggleFilter, setFilters } = classification;
-    const { status, activeFilters, error } = state;
-    const isLoading = status === 'loading';
-    const isReady = status === 'ready';
-    const [showInfo, setShowInfo] = useState(false);
-
-    return (
-        <div
-            className="relative flex shrink-0 flex-wrap items-center gap-1.5 border-b border-gray-200 bg-gray-50/70 px-2 py-1 dark:border-gray-700 dark:bg-gray-800/40"
-            data-testid="classification-filter-bar"
-        >
-            {/* AI provider / effort-tier / model controls */}
-            <ClassifyDiffAiControls
-                selection={aiSelection}
-                disabled={isLoading}
-                testIdPrefix="classify"
-            />
-
-            {/* Classify button */}
-            <button
-                type="button"
-                onClick={classify}
-                disabled={isLoading}
-                className={cn(
-                    'inline-flex h-[22px] items-center gap-1 rounded border px-1.5 text-[10px] font-semibold uppercase leading-none',
-                    isLoading
-                        ? 'cursor-wait border-gray-300 bg-gray-100 text-gray-400 dark:border-gray-600 dark:bg-gray-700 dark:text-gray-500'
-                        : 'border-indigo-400 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-500 dark:bg-indigo-900/30 dark:text-indigo-200 dark:hover:bg-indigo-900/50',
-                )}
-                data-testid="classify-button"
-            >
-                {isLoading ? (
-                    <>
-                        <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-current border-t-transparent" />
-                        Classifying…
-                    </>
-                ) : isReady ? (
-                    'Re-classify'
-                ) : (
-                    'Classify'
-                )}
-            </button>
-
-            {/* Category checkboxes (shown once results are available) */}
-            {isReady && (
-                <>
-                    <span className="mx-0.5 h-3 w-px bg-gray-300 dark:bg-gray-600" />
-                    {HUNK_CATEGORIES.map(cat => (
-                        <label
-                            key={cat}
-                            className={cn('inline-flex cursor-pointer items-center gap-0.5 text-[11px] font-medium', BADGE_COLORS[cat])}
-                            data-testid={`classification-filter-label-${cat}`}
-                        >
-                            <input
-                                type="checkbox"
-                                checked={activeFilters.has(cat)}
-                                onChange={() => toggleFilter(cat)}
-                                className="h-3 w-3 rounded border-gray-300 text-indigo-500 focus:ring-indigo-500 dark:border-gray-600"
-                                data-testid={`classification-filter-${cat}`}
-                            />
-                            {CATEGORY_LABELS[cat]}
-                        </label>
-                    ))}
-                    <button
-                        type="button"
-                        onClick={() => setFilters(new Set(HUNK_CATEGORIES))}
-                        className="ml-0.5 text-[10px] text-indigo-600 hover:underline dark:text-indigo-300"
-                        data-testid="classification-filter-all"
-                    >
-                        All
-                    </button>
-                </>
-            )}
-
-            {/* Error indicator */}
-            {status === 'error' && error && (
-                <span className="text-[10px] text-red-600 dark:text-red-400" data-testid="classify-error">
-                    {error}
-                </span>
-            )}
-
-            {/* Info icon */}
-            <button
-                type="button"
-                onClick={() => setShowInfo(!showInfo)}
-                className="ml-auto inline-flex h-[18px] w-[18px] items-center justify-center rounded-full text-[11px] text-gray-400 hover:bg-gray-200 hover:text-gray-600 dark:hover:bg-gray-700 dark:hover:text-gray-200"
-                aria-label="Classification info"
-                data-testid="classification-info-button"
-            >
-                ⓘ
-            </button>
-
-            {showInfo && <ClassificationInfoPopover onClose={() => setShowInfo(false)} />}
-        </div>
-    );
-}
-
 // ── Main component ──────────────────────────────────────────────────
 
-/** Reset all transient selection, classification and progress on exact owner/comparison changes. */
+/** Reset all transient selection and progress on exact owner/comparison changes. */
 export function PrFilesPanel(props: PrFilesPanelProps) {
     const endpoint = useCloneBaseUrl(props.attachmentDestinationId ?? props.diffSource?.routingTarget ?? props.workspaceId);
     const identity = JSON.stringify([props.workspaceId, props.attachmentDestinationId, endpoint, props.diffSource?.routingTarget,
-        props.diffSource?.cacheKey, props.diffSource?.fileContextRefs, props.headSha, props.reviewPersistence, props.classificationKey]);
+        props.diffSource?.cacheKey, props.diffSource?.fileContextRefs, props.headSha, props.reviewPersistence]);
     return <PrFilesBody key={identity} {...props} identity={identity} />;
 }
 
@@ -280,27 +69,18 @@ function PrFilesBody({
     isMobile = false,
     workspaceId,
     attachmentDestinationId,
-    classificationKey,
     onPopOut,
     diffSource,
     headSha,
     reviewPersistence,
     identity,
 }: PrFilesPanelProps & { identity: string }) {
-    const aiSelection = useModalJobAiSelection({ workspaceId, mode: 'ask' });
-    const classificationHook = useClassification(classificationKey, aiSelection.resolved, { workspaceId });
     const [activePath, setActivePath] = useState<string>(files[0]?.path ?? '');
     const [contentSearchTarget, setContentSearchTarget] = useState<ReviewContentSearchTarget>();
     const fetchFileContent = diffSource?.fetchFileContent;
     const controller = useReviewContentSearchController(identity, files.map(file => ({ id: reviewFileKey(file), path: file.path })),
         fetchFileContent ? file => fetchFileContent(file.path) : undefined, diffText);
     useEffect(() => setContentSearchTarget(undefined), [controller]);
-    const { classificationEnabled, onDiffEngineChange } = useFileDiffEngineState(
-        !isMobile && diffSource && workspaceId && activePath
-            ? `${workspaceId}\u0000${diffSource.cacheKey}\u0000${activePath}` : null,
-    );
-    const classification: UseClassificationReturn | undefined =
-        SHOW_FOCUSED_DIFF && classificationKey && classificationEnabled ? classificationHook : undefined;
 
     // Review progress — same hook and same persistence key as the pop-out review
     // window, so marking a file reviewed here shows up there and vice versa.
@@ -327,18 +107,15 @@ function PrFilesBody({
     // keeps the slim viewer so the stacked layout stays light.
     const useSharedPanel = (!isMobile || !!contentSearchTarget) && !!diffSource && !!workspaceId;
 
-    const classificationReady = classification?.state.status === 'ready';
     function renderDiff({ file, paths, select, target, toggleViewed }: ReviewFileRenderContext) {
         if (useSharedPanel && diffSource && workspaceId) {
             return <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden" data-testid="pr-shared-diff-panel">
                 <FileDiffPanel key={`pr-${diffSource.cacheKey}-${file.path}`} workspaceId={workspaceId}
                     attachmentDestinationId={attachmentDestinationId} filePath={file.path}
                     source={{ ...diffSource, files: paths, fetchFileList: undefined }} showSourceLabel={false} onNavigateToFile={select}
-                    initialHunkTarget={target} contentSearchTarget={contentSearchTarget} onDiffEngineChange={onDiffEngineChange}
+                    initialHunkTarget={target} contentSearchTarget={contentSearchTarget}
                     headerActions={<PrPopOutButton filePath={file.path} onPopOut={onPopOut} />}
-                    isReviewed={isReviewed(file.path)} onToggleReviewed={toggleViewed}
-                    getHunkClassification={classificationReady ? classification!.getHunkClassification : undefined}
-                    hunkActiveFilters={classificationReady ? classification!.state.activeFilters : undefined} />
+                    isReviewed={isReviewed(file.path)} onToggleReviewed={toggleViewed} />
             </div>;
         }
         return <PrInlineDiffPanel key={file.path} filePath={file.path}
@@ -350,15 +127,9 @@ function PrFilesBody({
             onSelect={path => { setContentSearchTarget(undefined); setActivePath(path); }}
             contentSearch={controller && workspaceId ? { controller, onOpenMatch: (file, match) => setContentSearchTarget({ ...match, filePath: file.path }) } : undefined}
             reviewedFiles={reviewProgress.state.reviewedFiles} onToggleReviewed={toggleReviewed}
-            header={{ below: classification ? <ClassificationFilterBar classification={classification} aiSelection={aiSelection} /> : undefined }}
-            isFileDimmed={classification?.isFileDimmed}
-            rowDetails={file => {
-                const badge = classification?.getFileBadge(file.path);
-                return <>
-                    {!isReviewed(file.path) && <PrReviewMark path={file.path} visitedFiles={reviewProgress.state.visitedFiles} />}
-                    {badge && <ClassificationBadge category={badge.category} intensity={badge.intensity} />}
-                </>;
-            }}
+            rowDetails={file => !isReviewed(file.path)
+                ? <PrReviewMark path={file.path} visitedFiles={reviewProgress.state.visitedFiles} />
+                : null}
             renderFile={renderDiff}
             renderEmpty={<PrInlineDiffPanel filePath="" diff={null} hasFiles={files.length > 0} onPopOut={onPopOut} />} />
     </div>;

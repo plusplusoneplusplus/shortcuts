@@ -24,12 +24,14 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
     const { useContext } = await import('react');
     const { WorkspaceOwnerContext } = await import('../../../../src/react/repos/workspaceOwnerContext');
     return {
-        ChatDetail: (props: { taskId: string; workspaceId: string; sourceBaseUrl?: string; sourceSelectionId?: string }) => {
+        ChatDetail: (props: { taskId: string; workspaceId: string; sourceBaseUrl?: string; sourceSelectionId?: string; onOpenProcess?: (id: string) => void }) => {
             // The owner context is what routes the chat's file previews and explorer reads.
             const owner = useContext(WorkspaceOwnerContext);
             return (
                 <div data-testid="chat-detail" data-task={props.taskId} data-ws={props.workspaceId} data-base={props.sourceBaseUrl} data-sel={props.sourceSelectionId}
-                    data-owner-ws={owner?.workspaceId} data-owner-base={owner?.baseUrl} data-owner-sel={owner?.selectionId} />
+                    data-owner-ws={owner?.workspaceId} data-owner-base={owner?.baseUrl} data-owner-sel={owner?.selectionId}>
+                    <button onClick={() => props.onOpenProcess?.('queue_restart')}>Open restarted chat</button>
+                </div>
             );
         },
     };
@@ -58,7 +60,7 @@ function chat(over: Partial<RemoteProjectChat> = {}): RemoteProjectChat {
         id: 'rc1', projectId: 'group-a', serverId: 'srv', serverLabel: 'Build box', sandboxId: 'sb1',
         workspaceId: 'sandbox-sb1', title: 'Fix login', state: 'started', processId: 'queue_1',
         createdAt: '2026-12-11T00:00:00Z', updatedAt: '2026-12-11T00:00:00Z', online: true,
-        baseUrl: 'http://remote:4000', branch: 'coc/fix-login-sb1', sandboxStatus: 'ready', chatStatus: 'running',
+        baseUrl: 'http://remote:4000', branch: 'coc/fix-login-sb1', sandboxStatus: 'ready', chatStatus: over.state && over.state !== 'started' ? undefined : 'running',
         ...over,
     };
 }
@@ -71,15 +73,20 @@ describe('remote chat routes', () => {
 });
 
 describe('remoteChatNote / remoteChatLabel', () => {
+    it('shows the current run after an earlier admission failure', () => {
+        const completed = chat({ state: 'failed', error: 'old failure', chatStatus: 'completed' });
+        expect(remoteChatNote(completed)).toBeNull();
+        expect(remoteChatLabel(completed)).toBe('completed');
+    });
     it('explains each state', () => {
-        expect(remoteChatNote(chat({ state: 'preparing' }))).toBe('Making the sandbox on Build box…');
-        expect(remoteChatNote(chat({ state: 'failed', error: 'clone failed' }))).toBe('Could not start: clone failed');
-        expect(remoteChatNote(chat({ state: 'uncertain' }))).toMatch(/did not confirm/);
+        expect(remoteChatNote(chat({ state: 'preparing', chatStatus: undefined }))).toBe('Making the sandbox on Build box…');
+        expect(remoteChatNote(chat({ state: 'failed', error: 'clone failed', chatStatus: undefined }))).toBe('Could not start: clone failed');
+        expect(remoteChatNote(chat({ state: 'uncertain', chatStatus: undefined }))).toMatch(/did not confirm/);
         expect(remoteChatNote(chat({ online: false }))).toBe('Build box is offline.');
         expect(remoteChatNote(chat({ sandboxStatus: 'removed' }))).toBe('The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.');
         expect(remoteChatNote(chat({ sandboxStatus: 'parked', branch: 'coc/fix-1' }))).toBe('The sandbox is closed; its work is kept on coc/fix-1. Send a message to continue and it comes back.');
         expect(remoteChatNote(chat())).toBeNull();
-        expect(remoteChatLabel(chat({ state: 'preparing' }))).toBe('preparing');
+        expect(remoteChatLabel(chat({ state: 'preparing', chatStatus: undefined }))).toBe('preparing');
         expect(remoteChatLabel(chat({ online: false }))).toBe('offline');
         expect(remoteChatLabel(chat())).toBe('running');
     });
@@ -169,7 +176,7 @@ describe('RemoteChatRows', () => {
         const rows = screen.getAllByTestId('projects-remote-chat');
         expect(rows).toHaveLength(2);
         expect(rows[0]).toHaveAttribute('href', '#repos/group-a/remote-chats/rc1');
-        expect(rows[0]).toHaveTextContent('on Build box');
+        expect(screen.getAllByTestId('projects-remote-chat-row-location')[0]).toHaveAttribute('aria-label', expect.stringContaining('Runs on Build box'));
         expect(rows[1]).toHaveTextContent('preparing');
     });
 
@@ -181,6 +188,22 @@ describe('RemoteChatRows', () => {
 
 describe('RemoteChatPane', () => {
     beforeEach(() => { request.mockReset(); window.location.hash = ''; });
+
+    it.each(['local', 'srv'])('keeps a restart on %s inside the owning project', async serverId => {
+        request.mockResolvedValue({ chats: [chat({ serverId, ...(serverId === 'local' ? { baseUrl: undefined } : {}) })] });
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByText('Open restarted chat'));
+        expect(parseShellRoute(window.location.hash)).toEqual({ kind: 'remote-chat', selectionId: 'group-a', linkId: 'rc1', processId: 'queue_restart' });
+    });
+
+    it('lets an embedded host keep the restarted chat in its thread panel', async () => {
+        request.mockResolvedValue({ chats: [chat()] });
+        const onOpenProcess = vi.fn();
+        render(<RemoteChatPane project={project} linkId="rc1" embedded onOpenProcess={onOpenProcess} />);
+        fireEvent.click(await screen.findByText('Open restarted chat'));
+        expect(onOpenProcess).toHaveBeenCalledWith('queue_restart');
+        expect(window.location.hash).toBe('');
+    });
 
     it('shows a started chat from the remote server', async () => {
         request.mockResolvedValue({ chats: [chat()] });
@@ -194,7 +217,7 @@ describe('RemoteChatPane', () => {
         expect(detail).toHaveAttribute('data-owner-ws', 'sandbox-sb1');
         expect(detail).toHaveAttribute('data-owner-base', 'http://remote:4000');
         expect(detail).toHaveAttribute('data-owner-sel', 'remote:srv:sandbox-sb1');
-        expect(screen.getByText('coc/fix-login-sb1')).toBeInTheDocument();
+        expect(screen.getByTestId('projects-remote-chat-location')).toHaveAttribute('aria-label', expect.stringContaining('In its own sandbox · coc/fix-login-sb1'));
         expect(request).toHaveBeenCalledWith('/repo-groups/group-a/remote-chats');
     });
 

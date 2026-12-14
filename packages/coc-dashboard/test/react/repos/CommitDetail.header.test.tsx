@@ -66,22 +66,6 @@ vi.mock('../../../src/react/features/git/diff/UnifiedDiffViewer', () => ({
     parseDiffFileList: () => [],
 }));
 
-vi.mock('../../../src/react/features/git/diff/useClassification', () => ({
-    useClassification: () => ({
-        state: { status: 'idle', activeFilters: new Set(), error: undefined, result: undefined },
-        classify: vi.fn(),
-        toggleFilter: vi.fn(),
-        setFilters: vi.fn(),
-        isFileDimmed: () => false,
-        getFileBadge: () => undefined,
-        getHunkClassification: () => null,
-        provider: 'copilot',
-        setProvider: vi.fn(),
-        model: undefined,
-        setModel: vi.fn(),
-    }),
-}));
-
 vi.mock('../../../src/react/hooks/useAgentProviders', () => ({
     useAgentProviders: () => ({
         providers: [{ id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true }],

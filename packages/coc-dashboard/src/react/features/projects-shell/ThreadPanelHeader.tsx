@@ -1,7 +1,7 @@
 /**
- * ThreadPanelHeader — the one header row of a thread opened in the Projects
- * side panel, beside what the main area shows: close, the thread's stage and
- * title, the chat's "i" details, and a way to open it in the main area. The embedded chat hides its own header, so
+ * ThreadPanelHeader — the one header row of a thread opened inside the
+ * Projects panel's Threads tab, as in the Claude app: back to the list, the
+ * thread's stage and title, the chat's "i" details, a way out to the full-width chat. The embedded chat hides its own header, so
  * the title is never shown twice. Under it, an outputs bar lists the thread's
  * artifacts (its pull requests stay on its row in the list).
  */
@@ -10,6 +10,7 @@ import type { KeyboardEvent as ReactKeyboardEvent, ReactNode } from 'react';
 import { ChatMetadataButton, type ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { ThreadStageBadge, ThreadStageDot } from './ThreadStateDot';
 import type { ThreadStage } from './projectsModel';
+import { RunLocationIcon, type RunLocation } from './RunLocationIcon';
 
 export interface ThreadPanelHeaderProps {
     title: string;
@@ -17,18 +18,20 @@ export interface ThreadPanelHeaderProps {
     stage: ThreadStage;
     /** The last run failed: the dot stays red. */
     failed?: boolean;
-    /** The thread's own chat route, for the main area. */
+    /** The full-width chat route. */
     href: string;
     /** The embedded chat's header details, once it has loaded. */
     meta: ChatHeaderMetadata | null;
-    onClose: () => void;
+    onBack: () => void;
     /** The thread's outputs (artifacts), shown under the title row. */
     outputs?: ReactNode;
+    /** Where the thread runs: an icon after the title, the machine in its tip. */
+    location?: RunLocation;
 }
 
-const CLOSE_ICON = (
+const BACK_ICON = (
     <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M4 4l8 8M12 4l-8 8" />
+        <path d="M10 3 5 8l5 5" />
     </svg>
 );
 
@@ -40,18 +43,19 @@ const OPEN_FULL_ICON = (
 
 const ICON_BUTTON = 'flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#616161] no-underline hover:bg-[#ececec] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2a2d2e] dark:hover:text-white';
 
-export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onClose, outputs }: ThreadPanelHeaderProps) {
+export function ThreadPanelHeader({ title, stage, failed = false, href, meta, onBack, outputs, location }: ThreadPanelHeaderProps) {
     return (
         <div className="flex flex-none flex-col gap-0.5 border-b border-[#e0e0e0] px-1.5 py-1.5 dark:border-[#2b2b2b]" data-testid="projects-panel-thread-header">
             <div className="flex min-w-0 items-center gap-1.5">
-                <button type="button" onClick={onClose} aria-label="Close" title="Close (Esc)" data-testid="projects-panel-close" className={ICON_BUTTON}>
-                    {CLOSE_ICON}
+                <button type="button" onClick={onBack} aria-label="Back to threads" title="Back to threads (Esc)" data-testid="projects-panel-back" className={ICON_BUTTON}>
+                    {BACK_ICON}
                 </button>
                 <ThreadStageDot stage={stage} failed={failed} />
                 <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-[#1e1e1e] dark:text-[#e0e0e0]" title={title} data-testid="projects-panel-thread-title">{title}</span>
+                {location && <RunLocationIcon location={location} focusable className="mx-0.5" testId="projects-panel-thread-location" />}
                 <ThreadStageBadge stage={stage} />
                 {meta && <ChatMetadataButton {...meta} triggerClassName={ICON_BUTTON} />}
-                <a href={href} aria-label="Open in main area" title="Open in main area" data-testid="projects-panel-open-full" className={ICON_BUTTON}>
+                <a href={href} aria-label="Open full width" title="Open full width" data-testid="projects-panel-open-full" className={ICON_BUTTON}>
                     {OPEN_FULL_ICON}
                 </a>
             </div>
@@ -61,14 +65,14 @@ export function ThreadPanelHeader({ title, stage, failed = false, href, meta, on
 }
 
 /**
- * Esc in an opened thread closes it, unless it belongs to
+ * Esc in an opened thread goes back to the list, unless it belongs to
  * something else: a field being typed in, an open menu or dialog.
  */
-export function closeOnEscape(event: ReactKeyboardEvent, onClose: () => void): void {
+export function backOnEscape(event: ReactKeyboardEvent, onBack: () => void): void {
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     const target = event.target;
     if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], [role="menu"], [role="listbox"]')) return;
     if (document.querySelector('[role="dialog"], [role="menu"]')) return;
     event.preventDefault();
-    onClose();
+    onBack();
 }

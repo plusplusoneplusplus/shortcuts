@@ -18,10 +18,10 @@ import {
     resolvePathInExecutionContext,
     resolveWorkspaceExecutionContext,
 } from '@plusplusoneplusplus/coc-core/platform';
+import { readSkillDirectory, readSkillFolder } from '@plusplusoneplusplus/coc-native';
 import { sendJSON } from '../core/api-handler';
 import { handleAPIError, notFound, badRequest, internalError } from '../errors';
 import { resolveWorkspaceOrFail } from '../shared/handler-utils';
-import { createSkillRouteHandlers } from './skill-route-handlers';
 import { getRepoDataPath } from '../paths';
 import { loadConfigFile } from '../../config';
 import {
@@ -55,7 +55,7 @@ function dedupByName<T extends { name: string }>(skills: T[]): T[] {
     });
 }
 
-function getSkillsInstallPath(workspaceRoot: string): string {
+export function getSkillsInstallPath(workspaceRoot: string): string {
     return resolvePathForHostFilesystem(workspaceRoot, DEFAULT_SKILLS_SETTINGS.installPath);
 }
 
@@ -234,81 +234,8 @@ export async function getCachedWorkspaceSkills(
 }
 
 // ============================================================================
-// Parsing helpers
+// Skill folder reads (native)
 // ============================================================================
-
-export const VERSION_REGEX = /^version:\s*["']?(.+?)["']?\s*$/m;
-export const VARIABLES_REGEX = /^variables:\s*\[([^\]]+)\]/m;
-export const OUTPUT_REGEX = /^output:\s*\[([^\]]+)\]/m;
-
-export function parseSkillMd(content: string): {
-    description?: string;
-    version?: string;
-    variables?: string[];
-    output?: string[];
-    promptBody?: string;
-} {
-    let description: string | undefined;
-    let version: string | undefined;
-    let variables: string[] | undefined;
-    let output: string[] | undefined;
-    let promptBody: string | undefined;
-
-    const fmMatch = content.match(FRONTMATTER_REGEX);
-    if (fmMatch) {
-        const fm = fmMatch[1];
-        description = parseYamlDescription(fm);
-        const verMatch = fm.match(VERSION_REGEX);
-        if (verMatch) version = verMatch[1];
-        const varMatch = fm.match(VARIABLES_REGEX);
-        if (varMatch) {
-            variables = varMatch[1].split(',').map(v => v.trim().replace(/["']/g, '')).filter(v => v.length > 0);
-        }
-        const outMatch = fm.match(OUTPUT_REGEX);
-        if (outMatch) {
-            output = outMatch[1].split(',').map(v => v.trim().replace(/["']/g, '')).filter(v => v.length > 0);
-        }
-        // Prompt body = everything after frontmatter
-        promptBody = content.slice(fmMatch[0].length).trim() || undefined;
-    } else {
-        description = extractDescriptionFromMarkdown(content);
-        promptBody = content.trim() || undefined;
-    }
-
-    return { description, version, variables, output, promptBody };
-}
-
-export function listDirectoryFiles(dirPath: string): string[] {
-    if (!fs.existsSync(dirPath)) return [];
-    try {
-        return fs.readdirSync(dirPath).filter(f => {
-            try { return fs.statSync(path.join(dirPath, f)).isFile(); } catch { return false; }
-        }).sort();
-    } catch { return []; }
-}
-
-function applyParsedSkill(skill: SkillInfo, parsed: ReturnType<typeof parseSkillMd>): void {
-    skill.description = parsed.description;
-    skill.version = parsed.version;
-    skill.variables = parsed.variables;
-    skill.output = parsed.output;
-    skill.promptBody = parsed.promptBody;
-}
-
-function buildSkillFromDir(skillDir: string, skillName: string): SkillInfo {
-    const skill: SkillInfo = { name: skillName };
-    const skillMdPath = path.join(skillDir, 'SKILL.md');
-    try {
-        const content = fs.readFileSync(skillMdPath, 'utf-8');
-        const parsed = parseSkillMd(content);
-        applyParsedSkill(skill, parsed);
-    } catch {
-        // ignore
-    }
-    skill.references = listDirectoryFiles(path.join(skillDir, 'references'));
-    skill.scripts    = listDirectoryFiles(path.join(skillDir, 'scripts'));
-    return skill;
-}
 
 /**
  * List responses carry each skill's frontmatter, name and file lists only.
@@ -319,149 +246,19 @@ export function toSkillSummaries<T extends { promptBody?: string }>(skills: T[])
     return skills.map(({ promptBody: _body, ...summary }) => summary);
 }
 
-export function listInstalledSkills(installPath: string): SkillInfo[] {
-    if (!fs.existsSync(installPath)) {
-        return [];
-    }
-
-    const skills: SkillInfo[] = [];
-
-    try {
-        const entries = fs.readdirSync(installPath, { withFileTypes: true });
-        for (const entry of entries) {
-            if (!entry.isDirectory()) continue;
-            const skillDir = path.join(installPath, entry.name);
-            const skillMdPath = path.join(skillDir, 'SKILL.md');
-            if (!fs.existsSync(skillMdPath)) continue;
-
-            skills.push(buildSkillFromDir(skillDir, entry.name));
-        }
-    } catch {
-        // ignore
-    }
-
-    return skills;
-}
-
 /**
- * Async {@link listInstalledSkills}: the same result, read without blocking the
- * event loop. Skill folders can sit on slow storage (OneDrive, network shares),
- * where a synchronous scan stalls every other request on the server.
+ * The skills in one folder: every directory (not a link) holding a SKILL.md,
+ * with its frontmatter fields and `references/` and `scripts/` files. Read
+ * natively off the event loop — skill folders can sit on slow storage
+ * (OneDrive, network shares). A missing or unreadable folder lists nothing.
  */
 export async function readInstalledSkills(installPath: string): Promise<SkillInfo[]> {
-    let entries: fs.Dirent[];
-    try {
-        entries = await fs.promises.readdir(installPath, { withFileTypes: true });
-    } catch {
-        return [];
-    }
-    const skills = await Promise.all(entries.filter(entry => entry.isDirectory()).map(async (entry): Promise<SkillInfo | null> => {
-        const skillDir = path.join(installPath, entry.name);
-        let content: string;
-        try {
-            content = await fs.promises.readFile(path.join(skillDir, 'SKILL.md'), 'utf-8');
-        } catch (err) {
-            // Missing SKILL.md: not a skill. Unreadable: listed without details, like the sync reader.
-            if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
-            content = '';
-        }
-        const skill: SkillInfo = { name: entry.name };
-        if (content) applyParsedSkill(skill, parseSkillMd(content));
-        const [references, scripts] = await Promise.all([
-            readDirectoryFiles(path.join(skillDir, 'references')),
-            readDirectoryFiles(path.join(skillDir, 'scripts')),
-        ]);
-        skill.references = references;
-        skill.scripts = scripts;
-        return skill;
-    }));
-    return skills.filter((skill): skill is SkillInfo => skill !== null);
+    return readSkillFolder(installPath);
 }
 
-async function readDirectoryFiles(dirPath: string): Promise<string[]> {
-    try {
-        const entries = await fs.promises.readdir(dirPath, { withFileTypes: true });
-        const files = await Promise.all(entries.map(async entry => {
-            if (entry.isFile()) return entry.name;
-            if (!entry.isSymbolicLink()) return null;
-            try { return (await fs.promises.stat(path.join(dirPath, entry.name))).isFile() ? entry.name : null; } catch { return null; }
-        }));
-        return files.filter((name): name is string => name !== null).sort();
-    } catch {
-        return [];
-    }
-}
-
-export function getSkillDetail(installPath: string, skillName: string): SkillInfo | null {
-    const skillDir = path.join(installPath, skillName);
-    const skillMdPath = path.join(skillDir, 'SKILL.md');
-    if (!fs.existsSync(skillMdPath)) return null;
-
-    return buildSkillFromDir(skillDir, skillName);
-}
-
-export const FRONTMATTER_REGEX = /^---\r?\n([\s\S]*?)\r?\n---/;
-export const DESCRIPTION_REGEX = /^description:\s*["']?(.+?)["']?\s*$/m;
-
-/**
- * Parse the `description` field from YAML frontmatter, handling both
- * single-line values and YAML block scalars (`|` and `>`).
- */
-export function parseYamlDescription(frontmatter: string): string | undefined {
-    // Try block scalar (| or >) first
-    const blockMatch = frontmatter.match(/^description:\s*([|>])[-+]?\s*$/m);
-    if (blockMatch) {
-        const style = blockMatch[1]; // '|' or '>'
-        const startIdx = blockMatch.index! + blockMatch[0].length;
-        const rest = frontmatter.slice(startIdx).replace(/^\r?\n/, '');
-        const lines = rest.split(/\r?\n/);
-        const descLines: string[] = [];
-        for (const line of lines) {
-            if (/^\s+\S/.test(line)) {
-                descLines.push(line.replace(/^\s+/, ''));
-            } else if (line.trim() === '' && descLines.length > 0) {
-                descLines.push('');
-            } else {
-                break;
-            }
-        }
-        while (descLines.length > 0 && descLines[descLines.length - 1] === '') {
-            descLines.pop();
-        }
-        if (descLines.length === 0) return undefined;
-        return style === '|' ? descLines.join('\n') : descLines.join(' ');
-    }
-
-    // Fall back to single-line match
-    const singleMatch = frontmatter.match(DESCRIPTION_REGEX);
-    return singleMatch ? singleMatch[1] : undefined;
-}
-
-export function extractDescriptionFromMarkdown(content: string): string | undefined {
-    // Try YAML frontmatter first
-    const fmMatch = content.match(FRONTMATTER_REGEX);
-    if (fmMatch) {
-        const desc = parseYamlDescription(fmMatch[1]);
-        if (desc) {
-            return desc;
-        }
-    }
-
-    // Fallback: first non-heading, non-fence, non-delimiter line after optional heading
-    const lines = content.split('\n').map(l => l.trim()).filter(l => l.length > 0);
-    if (lines.length === 0) return undefined;
-
-    let startIndex = 0;
-    if (lines[0].startsWith('#')) startIndex = 1;
-
-    for (let i = startIndex; i < lines.length; i++) {
-        const line = lines[i];
-        if (!line.startsWith('#') && !line.startsWith('---') && !line.startsWith('```')) {
-            return line.length > 100 ? line.substring(0, 97) + '...' : line;
-        }
-    }
-
-    return undefined;
+/** One installed skill, or null when `<installPath>/<skillName>/SKILL.md` does not exist. */
+export async function getSkillDetail(installPath: string, skillName: string): Promise<SkillInfo | null> {
+    return readSkillDirectory(path.join(installPath, skillName), skillName);
 }
 
 // ============================================================================
@@ -645,204 +442,4 @@ export async function loadSkillsForWorkspace(
     }
 
     return skills;
-}
-
-// ============================================================================
-// Route Registration
-// ============================================================================
-
-/**
- * Register skill management API routes on the given route table.
- * @param dataDir - Optional data directory for reading preferences (skill usage ordering).
- * @param readSkillFolderOptions - Reader for the complete global folder-source
- *   config. A legacy string-array return is accepted for existing embedders.
- */
-export function registerSkillRoutes(
-    routes: Route[],
-    store: ProcessStore,
-    dataDir?: string,
-    readSkillFolderOptions: () => SkillFolderOptions | string[] = readConfiguredSkillFolderOptions,
-): void {
-
-    const readOptions = (): SkillFolderOptions => {
-        const value = readSkillFolderOptions();
-        return Array.isArray(value) ? { globalExtraFolders: value } : value;
-    };
-
-    // GET /api/workspaces/:id/skills — List installed skills (including global and extra folders)
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills$/,
-        handler: async (_req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-            const folderOptions = readOptions();
-            const rawSkills = await getCachedWorkspaceSkills(ws, dataDir, store, folderOptions);
-            const skills = await filterVisibleSkillsForWorkspace(rawSkills, ws, dataDir);
-            sendJSON(res, 200, { skills: toSkillSummaries(skills) });
-        },
-    });
-
-    // GET /api/workspaces/:id/skills/bundled — List bundled skills
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills\/bundled$/,
-        handler: async (_req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const installPath = getSkillsInstallPath(ws.rootPath);
-            const bundledSkills = getBundledSkills(installPath);
-            sendJSON(res, 200, { skills: bundledSkills });
-        },
-    });
-
-    // POST /api/workspaces/:id/skills/scan — Scan a GitHub URL for skills
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills\/scan$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const installPath = getSkillsInstallPath(ws.rootPath);
-            const { handleScan } = createSkillRouteHandlers({ installPath, sourceRoot: ws.rootPath });
-            await handleScan(req, res);
-            skillCache.delete(ws.id);
-        },
-    });
-
-    // GET /api/workspaces/:id/skills-path — Resolve skills folder path and skill count for a workspace
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills-path$/,
-        handler: async (_req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const skillsPath = getSkillsInstallPath(ws.rootPath);
-            const accessible = fs.existsSync(skillsPath);
-            const skillCount = accessible ? listInstalledSkills(skillsPath).length : 0;
-            sendJSON(res, 200, { path: skillsPath, skillCount, accessible });
-        },
-    });
-
-    // POST /api/workspaces/:id/skills/install — Install skills
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills\/install$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const installPath = getSkillsInstallPath(ws.rootPath);
-            const { handleInstall } = createSkillRouteHandlers({ installPath, sourceRoot: ws.rootPath });
-            await handleInstall(req, res);
-            skillCache.delete(ws.id);
-        },
-    });
-
-    // GET /api/workspaces/:id/skills/:name/file?path=<rel> — Read a single file
-    // inside a skill's folder (works for repo, global, linked-repo, extra-folder).
-    // The relative path is resolved against the skill's folder and must remain
-    // within it; the file size is capped at 1 MiB and returned as utf-8 text.
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills\/([^/]+)\/file$/,
-        handler: async (req, res, match) => {
-            const skillName = decodeURIComponent(match![2]);
-            if (RESERVED_SKILL_NAMES.has(skillName)) {
-                return handleAPIError(res, badRequest(`Invalid skill name: ${skillName}`));
-            }
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const url = new URL(req.url ?? '', 'http://localhost');
-            const relPath = url.searchParams.get('path');
-            if (!relPath) {
-                return handleAPIError(res, badRequest('`path` query parameter is required'));
-            }
-
-            const skills = await loadSkillsForWorkspace(ws, dataDir, store, readOptions());
-            const skill = skills.find(s => s.name === skillName);
-            if (!skill || !skill.folderPath) {
-                return handleAPIError(res, notFound('Skill'));
-            }
-
-            const skillDir = path.join(skill.folderPath, skillName);
-            const absFilePath = path.resolve(skillDir, relPath);
-            if (!isWithinDirectory(absFilePath, skillDir)) {
-                return handleAPIError(res, badRequest('Invalid file path'));
-            }
-
-            try {
-                if (!fs.existsSync(absFilePath)) {
-                    return handleAPIError(res, notFound('File'));
-                }
-                const stat = fs.statSync(absFilePath);
-                if (!stat.isFile()) {
-                    return handleAPIError(res, badRequest('Not a file'));
-                }
-                if (stat.size > 1024 * 1024) {
-                    return handleAPIError(res, badRequest('File too large (max 1 MiB)'));
-                }
-                const content = fs.readFileSync(absFilePath, 'utf-8');
-                sendJSON(res, 200, { path: relPath, content, size: stat.size });
-            } catch (err: any) {
-                return handleAPIError(res, internalError(`Failed to read file: ${err.message}`));
-            }
-        },
-    });
-
-    // GET /api/workspaces/:id/skills/:name — Get single skill detail
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills\/([^/]+)$/,
-        handler: async (_req, res, match) => {
-            const skillName = decodeURIComponent(match![2]);
-
-            // Reject route-collision names
-            if (RESERVED_SKILL_NAMES.has(skillName)) {
-                return handleAPIError(res, badRequest(`Invalid skill name: ${skillName}`));
-            }
-
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            if (path.basename(skillName) !== skillName) {
-                return handleAPIError(res, badRequest('Invalid skill name'));
-            }
-            const skills = await loadSkillsForWorkspace(ws, dataDir, store, readOptions());
-            const skill = skills.find(candidate => candidate.name === skillName);
-            if (!skill) {
-                return handleAPIError(res, notFound('Skill'));
-            }
-            skill.relativePath = skill.source === 'repo'
-                ? path.join(DEFAULT_SKILLS_SETTINGS.installPath, skillName)
-                : path.join(skill.folderPath ?? '', skillName);
-            sendJSON(res, 200, { skill });
-        },
-    });
-
-    // DELETE /api/workspaces/:id/skills/:name — Delete an installed skill
-    routes.push({
-        method: 'DELETE',
-        pattern: /^\/api\/workspaces\/([^/]+)\/skills\/([^/]+)$/,
-        handler: async (_req, res, match) => {
-            const skillName = decodeURIComponent(match![2]);
-
-            // Reject route-collision names
-            if (RESERVED_SKILL_NAMES.has(skillName)) {
-                return handleAPIError(res, badRequest(`Invalid skill name: ${skillName}`));
-            }
-
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const installPath = getSkillsInstallPath(ws.rootPath);
-            const { handleDelete } = createSkillRouteHandlers({ installPath, sourceRoot: ws.rootPath });
-            await handleDelete(res, skillName);
-            skillCache.delete(ws.id);
-        },
-    });
 }

@@ -1,3 +1,4 @@
+import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createChatActions } from '../../../src/server/processes/chat-actions';
 import * as http from 'http';
@@ -13,7 +14,8 @@ import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 import type { Route } from '../../../src/server/types';
 import { createBotControlMetadata } from '../../../src/server/messaging/bot-control-metadata';
 import { processOperationAdmission } from '../../../src/server/processes/process-operation-admission';
-import { registerPinArchiveRoutes } from '../../../src/server/processes/pin-archive-handler';
+import { createRepoChatHistoryOps } from '../../../src/server/processes/repo-chat-history-ops';
+import { sendJSON } from '../../../src/server/core/api-handler';
 
 describe('process REST bot control boundary', () => {
     let dir: string;
@@ -40,7 +42,22 @@ describe('process REST bot control boundary', () => {
             },
             getLiveFeatureFlags,
         });
-        registerPinArchiveRoutes(routes, store, getEnabled);
+        registerChatSettingsTestRoutes(routes, ({
+            routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
+            bridge: {
+                executeFollowUp: vi.fn(async () => {}),
+                isSessionAlive: vi.fn(async () => false),
+                getTask: id => tasks.get(id),
+                cancelProcess: vi.fn(async () => {}),
+            },
+            getLiveFeatureFlags,
+        }) as any);
+        // Pinned rows are ChatService.ListChats (repo_id + pinned_only) over createRepoChatHistoryOps; serve them on the old path.
+        const chatList = createRepoChatHistoryOps({ store, bridge: {} as never, botManagedConversationsEnabled: getEnabled });
+        routes.push({
+            method: 'GET', pattern: /^\/api\/workspaces\/([^/]+)\/pinned$/,
+            handler: async (_req, res, match) => sendJSON(res, 200, { entries: await chatList.pinned(decodeURIComponent(match![1])) }),
+        });
         const server = http.createServer(createRouter({ routes, spaHtml: '' }));
         servers.push(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -382,8 +399,8 @@ describe('process REST bot control boundary', () => {
     it('preserves control and workspace on full metadata replacement and ordinary patching', async () => {
         await add('teams');
         for (const body of [
-            { metadata: { type: 'chat', provider: 'codex', model: 'test-model' } },
-            { metadataPatch: { set: { customField: 'safe-value' }, unset: ['workspaceId'] } },
+            { metadataPatch: { set: { provider: 'codex', model: 'test-model' } } },
+            { metadataPatch: { set: { customField: 'safe-value' } } },
             { customTitle: 'Renamed conversation' },
         ]) {
             const response = await request('/api/processes/managed', 'PATCH', body);
@@ -430,7 +447,7 @@ describe('process REST bot control boundary', () => {
                 return result;
             });
         });
-        const patch = request('/api/processes/queue_managed', 'PATCH', { metadata: { type: 'chat', model: 'test-model' } });
+        const patch = request('/api/processes/queue_managed', 'PATCH', { metadataPatch: { set: { model: 'test-model' } } });
         await observed;
         release();
         await claim;
@@ -456,7 +473,7 @@ describe('process REST bot control boundary', () => {
             WHEN NEW.id = 'managed'
             BEGIN SELECT RAISE(ABORT, 'test write failure'); END;
         `);
-        const response = await request('/api/processes/managed', 'PATCH', { metadata: { type: 'chat', model: 'test-model' } });
+        const response = await request('/api/processes/managed', 'PATCH', { metadataPatch: { set: { model: 'test-model' } } });
         expect(response.status).toBe(500);
         expect((await store.getProcess('managed'))?.metadata?.botControl).toEqual(createBotControlMetadata('teams'));
         store.getDatabase().exec('DROP TRIGGER reject_public_patch');

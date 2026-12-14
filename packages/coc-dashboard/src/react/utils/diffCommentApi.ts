@@ -10,6 +10,7 @@ import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import type { DiffComment, DiffCommentContext } from '../../comments/diff-comment-types';
 import type { UpdateDiffCommentRequest } from '../features/git/hooks/useDiffComments';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
+import { commentsApi } from '../api/comments';
 
 // ============================================================================
 // Storage key
@@ -51,7 +52,7 @@ export async function listDiffCommentsForRange(
     newRef: string,
     client?: CocClient,
 ): Promise<DiffComment[]> {
-    return await (client ?? getCocClientForWorkspace(wsId)).comments.listAll(wsId, 'diff', { oldRef, newRef }) as DiffComment[];
+    return await commentsApi(client ?? getCocClientForWorkspace(wsId)).listAll(wsId, 'diff', { oldRef, newRef }) as DiffComment[];
 }
 
 export async function patchDiffComment(
@@ -63,7 +64,7 @@ export async function patchDiffComment(
 ): Promise<DiffComment> {
     // Route to the workspace's clone (AC-07): remote clones hit their own server,
     // local/unknown ids resolve to the default origin (unchanged).
-    return await (client ?? getCocClientForWorkspace(wsId)).comments.update(wsId, 'diff', storageKey, id, updates) as DiffComment;
+    return await commentsApi(client ?? getCocClientForWorkspace(wsId)).update(wsId, 'diff', storageKey, id, updates) as DiffComment;
 }
 
 export async function deleteDiffCommentById(
@@ -72,5 +73,5 @@ export async function deleteDiffCommentById(
     id: string,
     client?: CocClient,
 ): Promise<void> {
-    await (client ?? getCocClientForWorkspace(wsId)).comments.delete(wsId, 'diff', storageKey, id);
+    await commentsApi(client ?? getCocClientForWorkspace(wsId)).delete(wsId, 'diff', storageKey, id);
 }

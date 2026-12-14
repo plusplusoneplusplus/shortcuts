@@ -28,8 +28,9 @@
  */
 
 import { EnvironmentStore, environmentRepoKey } from '../environments/environment-store';
+import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
+import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import type {
     ApplySandboxRequest,
     CreateSandboxRequest,
@@ -52,11 +53,20 @@ import { SandboxError, repoKey, type SandboxCopySource, type SandboxService } fr
 import { parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-sandboxes';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
 import { findLocalAttachmentPaths, forwardLocalAttachments } from './forward-attachments';
+import { resolveChatImages } from '../processes/chat-image-ids';
 import { callRemoteMcpTool } from '../servers/remote-mcp-client';
+import { threadRunSummary } from './thread-run-reports';
 
 const COLLECTION = 'remote-project-chats';
 const ADVANCE_JOB_ID = 'remote-project-chats:advance';
 const ADVANCE_EVERY_MS = 3_000;
+const REPORT_JOB_ID = 'remote-project-chats:report';
+const REPORT_EVERY_MS = 10_000;
+/** Transient delivery failures for one run are retried this many times (about five minutes), then recorded as failed. */
+const MAX_REPORT_ATTEMPTS = 30;
+/** Fall back to the listed run after repeated failures to read its exact result. */
+const MAX_RESULT_READ_ATTEMPTS = 3;
+const TERMINAL_CHAT_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 const REQUEST_TIMEOUT_MS = 10_000;
 /** A sandbox still preparing after this long is marked failed. */
 const PREPARE_DEADLINE_MS = 60 * 60 * 1000;
@@ -73,6 +83,8 @@ interface PendingStart {
      * sent along as attachments because a remote server can't read them.
      */
     attachmentPaths?: string[];
+    /** Images (`img_…` ids) of the link's parent chat, resolved again when the message is sent. */
+    imageIds?: string[];
 }
 
 /** Stored link: the public shape plus the first message while it waits. */
@@ -80,7 +92,38 @@ interface StoredLink extends RemoteProjectChat {
     pending?: PendingStart;
     /** The host queues the first message itself (a thread started over its `/mcp`); read it from `sandbox.firstChat`. */
     firstChatOnHost?: boolean;
+    /** The last run handed back to the parent chat (or given up on); the same run is never reported twice. */
+    reportKey?: string;
+    /** Failed delivery attempts for the run being reported. */
+    reportRetry?: { key: string; attempts: number };
+    /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
+    reportReadRetry?: { key: string; attempts: number };
 }
+
+/**
+ * One finished run of a thread a chat started (or the thread's failed start),
+ * to hand back to that chat. Read from the thread's host; never from the thread's own words about where to send it.
+ */
+export interface ThreadRunReport {
+    projectId: string;
+    /** The chat that started the thread, in `projectId`. */
+    parentProcessId: string;
+    link: RemoteProjectChat;
+    /** The same run always has the same key. */
+    key: string;
+    outcome: 'completed' | 'failed' | 'cancelled';
+    /** The run's final reply, else its latest reply preview or start error. */
+    summary: string;
+    reason?: string;
+    /** Durable identity of the server the thread's chat lives on, when known. */
+    serverIdentity?: string;
+}
+
+/**
+ * `reported`: the parent chat has it. `wait`: the parent is busy; try again later.
+ * `retry`: delivery failed; try again a bounded number of times. `failed`: give up on this run (`reason` is shown).
+ */
+export type ThreadRunReportOutcome = { state: 'reported' } | { state: 'wait' | 'retry' | 'failed'; reason: string };
 
 export interface RemoteProjectChatsOptions {
     dataDir: string;
@@ -94,6 +137,11 @@ export interface RemoteProjectChatsOptions {
     /** Queue a `POST /api/queue` chat body on this server; resolves to the process id. */
     enqueueLocalChat?: (taskSpec: Record<string, unknown>) => Promise<string>;
     scheduler?: BackgroundScheduler;
+    /**
+     * Hands a thread's finished run back to the chat that started it. Without
+     * it, threads are not watched for results.
+     */
+    reportRun?: (report: ThreadRunReport) => Promise<ThreadRunReportOutcome>;
     fetchImpl?: typeof fetch;
     /** Calls a tool on a remote's `/mcp` (tests replace it). */
     callMcpTool?: (baseUrl: string, name: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -114,6 +162,10 @@ interface SandboxHost {
     list(origin: string): Promise<SandboxInfo[]>;
     /** Queue a chat body; resolves to the process id. */
     startChat(taskSpec: Record<string, unknown>): Promise<string>;
+    /** A chat's latest finished reply and error, for result reports. */
+    readResult(workspaceId: string, chat: SandboxChat): Promise<{ reply: string; error?: string } | undefined>;
+    /** Durable identity of the server the sandboxes live on, when known. */
+    serverIdentity?: string;
     /**
      * Start a sandbox thread in one call: the host makes the sandbox and queues
      * `firstChat` once it is ready. Remotes reached through a tunnel do this over
@@ -130,8 +182,8 @@ interface SandboxHost {
  * The repos a new project sandbox checks out, and the ones it can add later:
  * the project's first writable repo (or its first repo) up front, the rest on demand.
  */
-export function splitSandboxRepos(repos: SandboxRepoRequest[]): { checkout: SandboxRepoRequest[]; available: SandboxRepoRequest[] } {
-    const main = repos.find(repo => !repo.readOnly) ?? repos[0];
+export function splitSandboxRepos(repos: SandboxRepoRequest[], preferred?: SandboxRepoRequest): { checkout: SandboxRepoRequest[]; available: SandboxRepoRequest[] } {
+    const main = (preferred && repos.includes(preferred) ? preferred : undefined) ?? repos.find(repo => !repo.readOnly) ?? repos[0];
     return main ? { checkout: [main], available: repos.filter(repo => repo !== main) } : { checkout: [], available: [] };
 }
 
@@ -158,6 +210,7 @@ export class RemoteProjectChats {
     private readonly fetchImpl: typeof fetch;
     private readonly now: () => Date;
     private advancing?: Promise<void>;
+    private reporting?: Promise<void>;
 
     constructor(private readonly options: RemoteProjectChatsOptions) {
         this.links = new DocumentCollection<StoredLink>(options.store.getDatabase(), COLLECTION);
@@ -169,6 +222,30 @@ export class RemoteProjectChats {
             enabled: () => this.hasPending(),
             run: () => this.advance(),
         });
+        options.scheduler?.register({
+            id: REPORT_JOB_ID,
+            when: { every: REPORT_EVERY_MS },
+            enabled: () => this.hasWatched(),
+            run: () => this.report(),
+        });
+    }
+
+    /**
+     * A new project thread (orchestrator or outside MCP client) in a sandbox, or
+     * `undefined` when it runs in place instead: the project runs its chats in
+     * its folders and names no repos or server, or `mainWorkspaceId` is not one
+     * of the project's repos with a remote URL.
+     */
+    async startThread(projectId: string, request: StartRemoteProjectChatRequest): Promise<RemoteProjectChat | undefined> {
+        const group = readRepoGroup(this.options.dataDir, projectId);
+        if (!group || !(group.runOn || request.repos || request.serverId)) return undefined;
+        const { mainWorkspaceId, ...rest } = request;
+        const main = mainWorkspaceId && mainWorkspaceId !== projectId ? mainWorkspaceId : undefined;
+        if (!main) return this.start(projectId, rest);
+        if (rest.repos || !group.members.includes(main)) return undefined;
+        const workspaces = await this.options.store.getWorkspaces();
+        if (!workspaces.some(ws => ws.id === main && ws.remoteUrl?.trim())) return undefined;
+        return this.start(projectId, { ...rest, mainWorkspaceId: main });
     }
 
     /** Create the remote sandbox and record the chat; the first message is queued once it is ready. */
@@ -193,6 +270,8 @@ export class RemoteProjectChats {
         const copy: Array<SandboxCopySource | undefined> = [];
         // Folders with no remote stay on this computer: the thread is told they are not in its sandbox.
         const folders: string[] = [];
+        // The member repo the caller named, checked out first.
+        let mainIndex: number | undefined;
         // Explicit repos are URLs only; the manager validates them. Otherwise the project's members.
         for (const repo of request.repos ?? []) {
             repos.push({ url: repo.url, ...(repo.baseRef ? { baseRef: repo.baseRef } : {}), ...(repo.readOnly ? { readOnly: true } : {}) });
@@ -207,6 +286,7 @@ export class RemoteProjectChats {
             }
             const setup = group.sandboxSetup?.[memberId];
             const branch = group.remoteRepos?.find(e => e.workspaceId === memberId)?.branch;
+            if (memberId === request.mainWorkspaceId) mainIndex = repos.length;
             repos.push({
                 url,
                 ...(branch ? { baseRef: branch } : {}),
@@ -228,7 +308,7 @@ export class RemoteProjectChats {
                 : 'Add a repo to the project first');
         }
         // Only the main repo is checked out up front; the chat adds the others when it needs them.
-        const { checkout, available } = splitSandboxRepos(repos);
+        const { checkout, available } = splitSandboxRepos(repos, mainIndex === undefined ? undefined : repos[mainIndex]);
         const checkoutCopy = checkout.map(repo => copy[repos.indexOf(repo)]);
 
         // A thread that names no model gets the project's default thread model.
@@ -243,6 +323,9 @@ export class RemoteProjectChats {
         const title = (request.title?.trim() || content.split('\n')[0]).slice(0, 80);
         const linkId = `rc${randomBytes(6).toString('hex')}`;
         // Uploads the message names, and the project's pinned files, go to another server's thread with its first message.
+        const images = await resolveChatImages(this.options.store, request.parentProcessId, request.imageIds ?? []);
+        if ('error' in images) throw new SandboxError(400, images.error);
+        const imageIds = images.attachments.length > 0 ? [...new Set(request.imageIds!)] : undefined;
         const forwardPaths = serverId === LOCAL_SANDBOX_SERVER_ID ? []
             : [...findLocalAttachmentPaths(content), ...pinnedProjectFilePaths(this.options.dataDir, projectId, group.pinnedFiles)];
         // Files pinned from the project's repos, named by repo: the sandbox checks the repos out at its own paths.
@@ -259,13 +342,14 @@ export class RemoteProjectChats {
         const origin = { server: this.options.serverIdentity, project: projectId, ...(instructions ? { instructions } : {}) };
         const firstChat = (): CreateSandboxRequest['firstChat'] => {
             const forwarded = forwardPaths.length > 0 ? forwardLocalAttachments(content, forwardPaths) : { content, attachments: [] };
+            const attachments = [...forwarded.attachments, ...images.attachments];
             return {
                 content: forwarded.content, mode,
                 ...(request.provider ? { provider: request.provider } : {}),
                 ...(request.model ? { model: request.model } : {}),
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
                 ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
-                ...(forwarded.attachments.length > 0 ? { attachments: forwarded.attachments } : {}),
+                ...(attachments.length > 0 ? { attachments } : {}),
             };
         };
         let sandbox: SandboxInfo | undefined;
@@ -295,6 +379,8 @@ export class RemoteProjectChats {
             createdAt: stamp,
             updatedAt: stamp,
             ...(request.parentProcessId ? { parentProcessId: request.parentProcessId } : {}),
+            // Only new threads a chat starts report back; older links are never backfilled.
+            ...(request.parentProcessId && this.options.reportRun ? { report: { state: 'watching' as const } } : {}),
             ...(host.startThread ? { firstChatOnHost: true } : { pending: {
                 content, mode,
                 ...(request.provider ? { provider: request.provider } : {}),
@@ -302,6 +388,7 @@ export class RemoteProjectChats {
                 ...(typeof request.reasoningEffort === 'string' && request.reasoningEffort ? { reasoningEffort: request.reasoningEffort } : {}),
                 ...(typeof request.effortTier === 'string' && request.effortTier ? { effortTier: request.effortTier } : {}),
                 ...(forwardPaths.length > 0 ? { attachmentPaths: forwardPaths } : {}),
+                ...(imageIds ? { imageIds } : {}),
             } }),
         };
         this.links.put(projectId, link.id, link);
@@ -418,6 +505,137 @@ export class RemoteProjectChats {
         }
     }
 
+    /**
+     * Hand each watched thread's newly finished run back to the chat that
+     * started it, once. Pulls each host's sandbox listing (the host never calls
+     * back), so it survives restarts and works the same for local and remote
+     * sandboxes. Safe to call concurrently.
+     */
+    report(): Promise<void> {
+        this.reporting ??= this.reportOnce().finally(() => { this.reporting = undefined; });
+        return this.reporting;
+    }
+
+    /** Whether any thread's results still go back to a chat. False when the store can't be read. */
+    hasWatched(): boolean {
+        if (!this.options.reportRun) return false;
+        try {
+            return this.links.listWorkspaceIds().some(projectId => this.links.list(projectId).some(isWatched));
+        } catch {
+            return false;
+        }
+    }
+
+    private async reportOnce(): Promise<void> {
+        if (!this.options.reportRun) return;
+        // One listing per host and pass, shared by its threads.
+        const listings = new Map<string, Promise<Map<string, SandboxInfo> | undefined>>();
+        for (const projectId of this.links.listWorkspaceIds()) {
+            for (const link of this.links.list(projectId)) {
+                if (!isWatched(link)) continue;
+                try {
+                    await this.reportLink(link, listings);
+                } catch (error) {
+                    console.error(`[remote-project-chats] Could not report thread ${link.id}:`, error);
+                }
+            }
+        }
+    }
+
+    private async reportLink(link: StoredLink, listings: Map<string, Promise<Map<string, SandboxInfo> | undefined>>): Promise<void> {
+        const host = this.host(link.serverId);
+        if (link.state === 'failed' || link.state === 'uncertain') {
+            return this.deliverRun(link, {
+                key: `start:${link.state}`,
+                outcome: 'failed',
+                summary: link.error ?? 'The thread did not start.',
+                ...(link.state === 'uncertain' ? { reason: 'Its first message may or may not have been queued. Check the thread before starting it again.' } : {}),
+                serverIdentity: host?.serverIdentity,
+            });
+        }
+        if (!host) return this.stopWatching(link, 'The server this thread runs on is not registered any more.');
+        if (!host.reachable || !link.processId) return;
+        let listing = listings.get(link.serverId);
+        if (!listing) {
+            listing = host.list(`${this.options.serverIdentity}:${link.projectId}`)
+                .then(sandboxes => new Map(sandboxes.map(sb => [sb.id, sb])), () => undefined);
+            listings.set(link.serverId, listing);
+        }
+        const live = await listing;
+        if (!live) return; // Offline or failing: try again next pass.
+        const sandbox = live.get(link.sandboxId);
+        if (!sandbox || sandbox.status === 'removed') return this.stopWatching(link, 'The sandbox was removed.');
+        const chat = sandbox.chats?.find(c => c.processId === link.processId);
+        if (!chat) return;
+        if (chat.resolvedAt) return this.stopWatching(link, 'The thread was resolved.');
+        if (!TERMINAL_CHAT_STATUSES.has(chat.status)) return;
+        // endTime is set once per finished run; older hosts only report activity.
+        const key = `run:${chat.status}:${chat.endTime ?? chat.activityAt ?? ''}`;
+        if (key === link.reportKey) return;
+        const result = await host.readResult(sandbox.workspaceId, chat).catch(() => undefined);
+        const current = this.links.get(link.projectId, link.id);
+        if (!current || !isWatched(current)) return;
+        if (!result) {
+            const attempts = Math.min(MAX_RESULT_READ_ATTEMPTS,
+                (current.reportReadRetry?.key === key ? current.reportReadRetry.attempts : 0) + 1);
+            this.links.put(link.projectId, link.id, { ...current, reportReadRetry: { key, attempts } });
+            if (attempts < MAX_RESULT_READ_ATTEMPTS) return;
+        } else if (current.reportReadRetry) {
+            const { reportReadRetry: _readRetry, ...rest } = current;
+            this.links.put(link.projectId, link.id, rest);
+        }
+        return this.deliverRun(link, {
+            key,
+            outcome: chat.status as ThreadRunReport['outcome'],
+            summary: result ? result.reply : chat.lastReplyPreview ?? '',
+            ...(!result ? { reason: 'Could not verify the final reply after three reads; summary uses the listed run preview.' }
+                : chat.status === 'failed' && result.error ? { reason: result.error } : {}),
+            serverIdentity: host.serverIdentity,
+        }, sandbox);
+    }
+
+    private async deliverRun(
+        link: StoredLink,
+        run: Pick<ThreadRunReport, 'key' | 'outcome' | 'summary' | 'reason' | 'serverIdentity'>,
+        sandbox?: SandboxInfo,
+    ): Promise<void> {
+        if (run.key === link.reportKey) return;
+        const hostLabel = this.host(link.serverId)?.label;
+        let outcome: ThreadRunReportOutcome;
+        try {
+            outcome = await this.options.reportRun!({
+                projectId: link.projectId,
+                parentProcessId: link.parentProcessId!,
+                link: {
+                    ...publicLink(link, hostLabel),
+                    ...(sandbox ? { branch: sandbox.branch, sandboxStatus: sandbox.status, ...pullRequestsOf(sandbox) } : {}),
+                },
+                ...run,
+            });
+        } catch (error) {
+            outcome = { state: 'retry', reason: error instanceof Error ? error.message : String(error) };
+        }
+        // Re-read: the link may have been removed or advanced while delivering.
+        const current = this.links.get(link.projectId, link.id);
+        if (!current || !isWatched(current)) return;
+        if (outcome.state === 'wait') return; // Waiting on a busy chat costs no attempt.
+        const attempts = (current.reportRetry?.key === run.key ? current.reportRetry.attempts : 0) + 1;
+        const { reportRetry: _retry, ...rest } = current;
+        if (outcome.state === 'retry' && attempts < MAX_REPORT_ATTEMPTS) {
+            this.links.put(link.projectId, link.id, { ...current, reportRetry: { key: run.key, attempts } });
+            return;
+        }
+        this.links.put(link.projectId, link.id, outcome.state === 'reported'
+            ? { ...rest, reportKey: run.key, report: { state: 'reported', reportedAt: this.now().toISOString() } }
+            : { ...rest, reportKey: run.key, report: { ...current.report!, state: 'failed', reason: outcome.reason.slice(0, 500) } });
+    }
+
+    private async stopWatching(link: StoredLink, reason: string): Promise<void> {
+        const current = this.links.get(link.projectId, link.id);
+        if (!current || !isWatched(current)) return;
+        this.links.put(link.projectId, link.id, { ...current, report: { ...current.report!, state: 'stopped', reason } });
+    }
+
     private async advanceOnce(): Promise<void> {
         for (const projectId of this.links.listWorkspaceIds()) {
             for (const link of this.links.list(projectId)) {
@@ -466,6 +684,13 @@ export class RemoteProjectChats {
         const forwarded = pending.attachmentPaths?.length
             ? forwardLocalAttachments(pending.content, pending.attachmentPaths)
             : { content: pending.content, attachments: [] };
+        const images = await resolveChatImages(this.options.store, link.parentProcessId, pending.imageIds ?? []);
+        if ('error' in images) return this.finish(link, { state: 'failed', sandboxStatus: 'ready', error: images.error });
+        const attachments = [...forwarded.attachments, ...images.attachments];
+        // A thread in a sandbox on this server shows its first message as "From orchestrator".
+        const relayFrom = link.parentProcessId && link.serverId === LOCAL_SANDBOX_SERVER_ID
+            ? await resolveRelaySender(this.options.store, link.parentProcessId)
+            : undefined;
         try {
             const taskSpec = buildChatTaskSpec({
                 workspaceId: sandbox.workspaceId,
@@ -478,7 +703,11 @@ export class RemoteProjectChats {
                 ...(pending.reasoningEffort ? { reasoningEffort: pending.reasoningEffort } : {}),
                 ...(!pending.model && pending.effortTier ? { effortTier: pending.effortTier as SendToConversationEffortTier } : {}),
             });
-            if (forwarded.attachments.length > 0) (taskSpec.payload as Record<string, unknown>).attachments = forwarded.attachments;
+            if (attachments.length > 0) (taskSpec.payload as Record<string, unknown>).attachments = attachments;
+            if (relayFrom) {
+                const payload = taskSpec.payload as Record<string, unknown>;
+                payload.context = { ...(payload.context as Record<string, unknown> | undefined), relayFrom };
+            }
             const processId = await host.startChat(taskSpec);
             await this.finish(link, { state: 'started', processId, sandboxStatus: 'ready', branch: sandbox.branch });
         } catch (error) {
@@ -511,6 +740,14 @@ export class RemoteProjectChats {
             list: async origin => (await this.request(baseUrl!, `/api/sandboxes?origin=${encodeURIComponent(origin)}`))?.sandboxes ?? [],
             purge: async id => { await this.request(baseUrl!, `/api/sandboxes/${encodeURIComponent(id)}?purge=true`, { method: 'DELETE' }); },
             startChat: async body => (await this.options.directory.startRemoteChat({ serverId: server.id, kind: 'queue', body })).processId,
+            readResult: async (workspaceId, chat) => {
+                const { processId } = chat;
+                const body = await this.request(baseUrl!, `/api/processes/${encodeURIComponent(processId)}?workspaceId=${encodeURIComponent(workspaceId)}&turnsLimit=4`);
+                const proc = body?.process;
+                if (!proc || proc.id !== processId || !sameFinishedRun(proc, chat)) return undefined;
+                return { reply: threadRunSummary(proc), ...(typeof proc.error === 'string' ? { error: proc.error } : {}) };
+            },
+            ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}),
             // Remotes reached through a tunnel arrive on loopback, so their `/mcp` takes the thread.
             ...(server.kind !== 'url' ? { startThread: (body: CreateSandboxRequest) => this.startRemoteThread(baseUrl!, body) } : {}),
         };
@@ -541,6 +778,12 @@ export class RemoteProjectChats {
             list: origin => sandboxes.list(origin),
             purge: async id => { await sandboxes.remove(id, { purge: true }); },
             startChat: enqueueLocalChat,
+            readResult: async (workspaceId, chat) => {
+                const proc = await this.options.store.getProcess(chat.processId, workspaceId);
+                if (!proc || proc.metadata?.workspaceId !== workspaceId || !sameFinishedRun(proc, chat)) return undefined;
+                return { reply: threadRunSummary(proc), ...(proc.error ? { error: proc.error } : {}) };
+            },
+            serverIdentity: this.options.serverIdentity,
         };
     }
 
@@ -558,9 +801,22 @@ export class RemoteProjectChats {
     }
 }
 
+function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime'>, chat: SandboxChat): boolean {
+    return process.status === chat.status && (!chat.endTime
+        || (!!process.endTime && new Date(process.endTime).getTime() === new Date(chat.endTime).getTime()));
+}
+
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
-    const { pending: _pending, firstChatOnHost: _firstChatOnHost, ...rest } = link;
+    const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry,
+        reportReadRetry: _readRetry, ...rest } = link;
     return { ...rest, ...(serverLabel ? { serverLabel } : {}) };
+}
+
+/** A thread whose results still go back to the chat that started it. */
+function isWatched(link: StoredLink): boolean {
+    if (!link.parentProcessId || !link.report || link.report.state === 'stopped' || link.state === 'preparing') return false;
+    // A failed start is reported once.
+    return link.state === 'started' || !link.reportKey;
 }
 
 function setupFailuresOf(sandbox: SandboxInfo): { setupFailures?: Array<{ name: string; output?: string }> } {

@@ -72,6 +72,7 @@ function buildTierTitle(tier: EffortTierKey, tiers: LocalEffortTiersMap, autoPro
 /** Heading + detail lines for the trigger's hover tip: the model and effort the chip stands for. */
 export function effortTierTip(
     tier: EffortTierKey, tiers: LocalEffortTiersMap, autoProviderMode: boolean, custom: CustomModelEffort | null,
+    fixedEffortNote?: string,
 ): { heading: string; lines: string[] } {
     if (custom) {
         return {
@@ -83,6 +84,7 @@ export function effortTierTip(
     if (autoProviderMode) return { heading, lines: ['Provider and model resolved by Auto at scheduling time'] };
     const entry = tiers[tier];
     if (!entry?.model) return { heading, lines: ['Not configured in Admin'] };
+    if (fixedEffortNote) return { heading, lines: [`Model: ${entry.model}`, fixedEffortNote] };
     return { heading, lines: [`Model: ${entry.model}`, `Reasoning effort: ${formatReasoningEffort(entry.reasoningEffort)}`] };
 }
 
@@ -118,6 +120,11 @@ export interface EffortTierSelectorProps {
     onCustomChange?: (custom: CustomModelEffort | null) => void;
     /** The selected provider's model catalog for the custom panel. */
     models?: readonly ModelInfo[];
+    /**
+     * Set when the chat runs at a fixed effort: tiers only pick the model, the
+     * tiers' efforts are hidden, and this note explains it under the list.
+     */
+    fixedEffortNote?: string;
 }
 
 export function EffortTierSelector({
@@ -137,6 +144,7 @@ export function EffortTierSelector({
     custom = null,
     onCustomChange,
     models = [],
+    fixedEffortNote,
     ...rest
 }: EffortTierSelectorProps) {
     const owner = useWorkspaceOwner(workspaceId);
@@ -183,7 +191,7 @@ export function EffortTierSelector({
     const selectedLabel = activeCustom
         ? `${modelLabel(activeCustom.model, models)} · ${effortChipLabel(activeCustom.reasoningEffort)}`
         : TIER_LABELS[selectedTier];
-    const tip = effortTierTip(selectedTier, tiers, autoProviderMode, activeCustom);
+    const tip = effortTierTip(selectedTier, tiers, autoProviderMode, activeCustom, fixedEffortNote);
     const draftModel = models.find(m => m.id === draft.model);
 
     function openCustomPanel() {
@@ -205,9 +213,9 @@ export function EffortTierSelector({
         const chipClass = (active: boolean) => cn(
             'flex-1 px-1 py-1 rounded-sm text-[11.5px] transition-colors',
             active
-                ? 'bg-[#0e639c] text-white font-semibold'
+                ? 'bg-[#4a3bcc] text-white font-semibold'
                 : 'text-[#5a5a5a] dark:text-[#bbb] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
-            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+            'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
         );
         return (
             <div className="px-2.5 py-1.5 text-[12px] text-[#1e1e1e] dark:text-[#cccccc]" data-testid="effort-tier-custom-panel">
@@ -229,7 +237,7 @@ export function EffortTierSelector({
                         const model = models.find(m => m.id === e.target.value);
                         setDraft(d => ({ model: e.target.value, reasoningEffort: effortForModel(d.reasoningEffort, model) }));
                     }}
-                    className="w-full h-7 px-1.5 rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] font-mono text-[11.5px] focus:outline-none focus:border-[#0078d4]"
+                    className="w-full h-7 px-1.5 rounded border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] font-mono text-[11.5px] focus:outline-none focus:border-[#5b4bdb]"
                     data-testid="effort-tier-custom-model"
                 >
                     {models.map(m => <option key={m.id} value={m.id}>{m.name || m.id}</option>)}
@@ -270,7 +278,7 @@ export function EffortTierSelector({
                         type="button"
                         disabled={!draftModel}
                         onClick={() => { onCustomChange?.({ model: draft.model, reasoningEffort: draft.reasoningEffort }); closeMenu(); }}
-                        className="px-4 h-[26px] rounded bg-[#0e639c] hover:bg-[#1177bb] text-white text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-4 h-[26px] rounded bg-[#4a3bcc] hover:bg-[#6a5ce0] text-white text-[12px] font-semibold disabled:opacity-50 disabled:cursor-not-allowed"
                         data-testid="effort-tier-custom-apply"
                     >Use</button>
                 </div>
@@ -315,10 +323,10 @@ export function EffortTierSelector({
                     mobileTapTarget ? 'h-8 w-8 justify-center px-0 sm:w-auto sm:px-2 lg:h-[22px] lg:px-1.5' : 'h-[22px] px-1.5',
                     'text-[#5a5a5a] dark:text-[#cccccc]',
                     'hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e]',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                     'min-w-0 max-w-[40vw] transition-colors',
                     activeCustom
-                        ? 'sm:max-w-[220px] bg-[#e5f1fb] dark:bg-[#04395e] ring-1 ring-[#0078d4]/40 dark:ring-[#3794ff]/50'
+                        ? 'sm:max-w-[220px] bg-[#e5f1fb] dark:bg-[#2b2752] ring-1 ring-[#5b4bdb]/40 dark:ring-[#8577f5]/50'
                         : 'sm:max-w-[140px]',
                     'disabled:opacity-50 disabled:cursor-not-allowed',
                 )}
@@ -340,7 +348,7 @@ export function EffortTierSelector({
                     data-testid="effort-tier-label"
                 >
                     {activeCustom
-                        ? <span className="text-[#0e639c] dark:text-[#cfe6ff]">✎ {selectedLabel}</span>
+                        ? <span className="text-[#4a3bcc] dark:text-[#cfe6ff]">✎ {selectedLabel}</span>
                         : <>{!compact && <span className={prefixClassName}>Effort: </span>}{selectedLabel}</>}
                 </span>
                 <svg
@@ -404,11 +412,12 @@ export function EffortTierSelector({
                                     <span className="font-medium leading-tight min-w-0 truncate">{TIER_LABELS[tier]}</span>
                                     {!autoProviderMode && tiers[tier]?.model && (
                                         <span className="ml-auto pl-3 font-mono text-[10.5px] text-[#848484] dark:text-[#777] truncate" data-testid={`effort-tier-hint-${tier}`}>
-                                            {modelLabel(tiers[tier]!.model, models)} · {formatReasoningEffort(tiers[tier]!.reasoningEffort).toLowerCase()}
+                                            {modelLabel(tiers[tier]!.model, models)}
+                                            {!fixedEffortNote && <> · {formatReasoningEffort(tiers[tier]!.reasoningEffort).toLowerCase()}</>}
                                         </span>
                                     )}
                                     {isSelected && isConfigured && (
-                                        <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className={cn('shrink-0 text-[#0078d4] dark:text-[#3794ff]', !tiers[tier]?.model || autoProviderMode ? 'ml-auto' : 'ml-1')}>
+                                        <svg width="10" height="10" viewBox="0 0 16 16" fill="none" aria-hidden="true" className={cn('shrink-0 text-[#5b4bdb] dark:text-[#8577f5]', !tiers[tier]?.model || autoProviderMode ? 'ml-auto' : 'ml-1')}>
                                             <path d="M3 8l4 4 6-7" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" />
                                         </svg>
                                     )}
@@ -416,6 +425,11 @@ export function EffortTierSelector({
                             );
                         })}
                     </div>
+                    {fixedEffortNote && (
+                        <div className="mt-0.5 border-t border-[#e0e0e0] px-2 py-1.5 text-[11px] leading-snug text-[#848484] dark:border-[#3c3c3c] dark:text-[#999]" data-testid="effort-tier-fixed-note">
+                            {fixedEffortNote}
+                        </div>
+                    )}
                     {onCustomChange && (
                         <>
                             <div role="presentation" className="my-0.5 border-t border-[#e0e0e0] dark:border-[#3c3c3c]" />
@@ -429,7 +443,7 @@ export function EffortTierSelector({
                                     'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer',
                                     activeCustom ? 'bg-[#f3f3f3] dark:bg-[#2a2d2e]' : '',
                                     'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
-                                    'disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                                    'disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                                 )}
                                 data-testid="effort-tier-custom"
                             >
@@ -454,7 +468,7 @@ export function EffortTierSelector({
                         className={cn(
                             'w-full flex items-center gap-1.5 px-2 py-1.5 text-left text-[12px] transition-colors cursor-pointer',
                             'text-[#5a5a5a] dark:text-[#999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e]',
-                            'hover:text-[#1e1e1e] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                            'hover:text-[#1e1e1e] dark:hover:text-[#cccccc] disabled:opacity-50 disabled:cursor-not-allowed focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                         )}
                         data-testid="effort-tier-configure"
                     >

@@ -26,4 +26,27 @@ describe('limitToolOutputs', () => {
         expect(outputOf(m)).toBe('héllo world');
         expect(limitToolOutputs(m, 0).parts[0]).toEqual(m.parts[0]);
     });
+
+    it('cuts each string in the input JSON and keeps it valid JSON', () => {
+        const input = JSON.stringify({ path: 'a.ts', content: 'x'.repeat(5000), edits: [{ old: 'y'.repeat(300) }], line: 4 });
+        const m = create(MessageSchema, { parts: [{ id: 'tool-w', kind: { case: 'toolCall', value: { name: 'write', inputJson: input, output: 'ok' } } }] });
+        const part = limitToolOutputs(m, 100).parts[0];
+        const json = part.kind.case === 'toolCall' ? part.kind.value.inputJson : '';
+        expect(JSON.parse(json)).toEqual({ path: 'a.ts', content: 'x'.repeat(100), edits: [{ old: 'y'.repeat(100) }], line: 4 });
+        expect(part.kind.case === 'toolCall' && part.kind.value.output).toBe('ok');
+        // Small inputs stay byte-for-byte.
+        expect(limitToolOutputs(m, 100_000).parts[0]).toEqual(m.parts[0]);
+    });
+
+    it('drops input that stays far over the cap or is not JSON', () => {
+        const many = JSON.stringify({ files: Array.from({ length: 200 }, (_, i) => `file-${i}.ts`) });
+        const broken = '{"a": ' + 'z'.repeat(500);
+        const of = (inputJson: string) => {
+            const m = create(MessageSchema, { parts: [{ id: 'tool-x', kind: { case: 'toolCall', value: { name: 'x', inputJson } } }] });
+            const part = limitToolOutputs(m, 50).parts[0];
+            return part.kind.case === 'toolCall' ? part.kind.value.inputJson : undefined;
+        };
+        expect(of(many)).toBe('');
+        expect(of(broken)).toBe('');
+    });
 });

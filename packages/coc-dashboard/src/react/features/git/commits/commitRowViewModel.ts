@@ -19,7 +19,7 @@ const AVATAR_PALETTE: ReadonlyArray<{ bg: string; fg: string }> = [
     { bg: 'linear-gradient(135deg, #06b6d4, #155e75)', fg: '#fff' },
     { bg: 'linear-gradient(135deg, #8b5cf6, #5b21b6)', fg: '#fff' },
     { bg: 'linear-gradient(135deg, #ec4899, #9d174d)', fg: '#fff' },
-    { bg: 'linear-gradient(135deg, #0078d4, #0050b3)', fg: '#fff' },
+    { bg: 'linear-gradient(135deg, #5b4bdb, #0050b3)', fg: '#fff' },
 ];
 
 export function getAuthorInitials(name: string): string {
@@ -96,7 +96,6 @@ export interface CommitRowViewModel {
     hasFixups: boolean;
     groupColor: string | undefined;
     commentCount: number;
-    isClassified: boolean;
     avatar: { initials: string; palette: { bg: string; fg: string } };
 }
 
@@ -112,11 +111,10 @@ export function buildCommitRowViewModel(input: {
     fixupGroups: FixupGroupMap;
     groupColors: readonly string[];
     commentCount: number;
-    classifiedHashes?: ReadonlySet<string>;
 }): CommitRowViewModel {
     const {
         commit, index, commitCount, selectedHash, selectedHashes, unpushedCount,
-        group, hasGroupAtNextIndex, fixupGroups, groupColors, commentCount, classifiedHashes,
+        group, hasGroupAtNextIndex, fixupGroups, groupColors, commentCount,
     } = input;
 
     const fixupEntry = fixupGroups.fixupEntries.get(commit.hash);
@@ -139,7 +137,6 @@ export function buildCommitRowViewModel(input: {
                 ? groupColors[targetGroup.colorSlot]
                 : undefined,
         commentCount,
-        isClassified: !!classifiedHashes?.has(commit.hash),
         avatar: { initials: getAuthorInitials(commit.author), palette: getAuthorPalette(commit.author) },
     };
 }

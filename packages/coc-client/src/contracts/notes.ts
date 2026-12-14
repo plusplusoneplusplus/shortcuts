@@ -71,8 +71,6 @@ export interface CreateNoteNodeResponse {
 export interface RenameNoteNodeResponse {
   oldPath: string;
   newPath: string;
-  /** Number of per-note chat binding rows moved by the cascade. */
-  bindingsMoved?: number;
 }
 
 export interface NoteChatBinding {

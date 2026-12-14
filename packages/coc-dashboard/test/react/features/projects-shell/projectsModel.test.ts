@@ -10,6 +10,7 @@ import {
     statusLine,
     buildChats,
     buildProjectSections,
+    chatTitle,
     chatHash,
     findChatForTask,
     findProject,
@@ -21,7 +22,6 @@ import {
     artifactHash,
     splitProjects,
     projectHash,
-    threadHash,
     readPinned,
     resolvePinned,
     threadState,
@@ -101,6 +101,9 @@ describe('splitProjects', () => {
 });
 
 describe('threadState', () => {
+    it.each(['completed', 'failed', 'cancelled'] as const)('ignores stale pending questions after %s', status => {
+        expect(threadState({ id: 'chat', status, pendingAskUserCount: 2 })).toBe(status === 'completed' ? 'done' : status);
+    });
     it('maps process status and pending questions', () => {
         expect(threadState({ id: '1', status: 'running' })).toBe('working');
         expect(threadState({ id: '1', status: 'running', pendingAskUserCount: 1 })).toBe('needs-you');
@@ -151,6 +154,22 @@ describe('buildChats', () => {
         expect(findChatForTask(chats, 'a1x')?.thread?.summary.id).toBe('a1x');
         expect(findChatForTask(chats, 'b')?.thread).toBeNull();
         expect(findChatForTask(chats, 'nope')).toBeNull();
+    });
+});
+
+describe('chatTitle', () => {
+    const STYLE_BLOCK = '<chat-style>\nSelected style: Direct.\nLead with the answer or action, then only what the user needs.\n</chat-style>';
+    // promptPreview is cut at 80 characters, so an old preview ends inside the block.
+    const cutPreview = `${STYLE_BLOCK}\n\nFix the title`.substring(0, 77) + '...';
+
+    it('never shows the hidden style block of a stopped chat', () => {
+        expect(chatTitle({ id: 'x', status: 'cancelled', promptPreview: cutPreview })).toBe('Untitled chat');
+        expect(chatTitle({ id: 'x', status: 'cancelled', promptPreview: `${STYLE_BLOCK}\n\nFix the title` })).toBe('Fix the title');
+    });
+
+    it('prefers custom and generated titles over the prompt', () => {
+        expect(chatTitle({ id: 'x', customTitle: 'Mine', title: 'Generated', promptPreview: 'Prompt' })).toBe('Mine');
+        expect(chatTitle({ id: 'x', title: 'Generated', promptPreview: cutPreview })).toBe('Generated');
     });
 });
 
@@ -294,22 +313,5 @@ describe('panel thread in the hash', () => {
         expect(withPanelThread('#repos/g1/chats/orch?agent=a&thread=t2', null)).toBe('#repos/g1/chats/orch?agent=a');
         expect(withPanelThread('#repos/g1/chats/orch?thread=t2', null)).toBe('#repos/g1/chats/orch');
         expect(panelThreadFromHash(withPanelThread('#x', 't 1'))).toBe('t 1');
-    });
-});
-
-describe('project pages and thread routes', () => {
-    it('reads a project page from the hash and builds its link', () => {
-        expect(parseShellRoute('#repos/g1/project?view=threads')).toEqual({ kind: 'project', selectionId: 'g1', view: 'threads' });
-        expect(parseShellRoute('#repos/g1/project?view=context')).toEqual({ kind: 'project', selectionId: 'g1', view: 'context' });
-        expect(parseShellRoute('#repos/g1/project?view=bogus')).toEqual({ kind: 'project', selectionId: 'g1' });
-        expect(parseShellRoute('#repos/g1/project?thread=t1')).toEqual({ kind: 'project', selectionId: 'g1' });
-        expect(projectHash('g1', 'threads')).toBe('#repos/g1/project?view=threads');
-        expect(projectHash('g1')).toBe('#repos/g1/project');
-    });
-
-    it('opens a thread on its own chat route, a sandbox thread on its remote chat route', () => {
-        expect(threadHash('g1', { id: 't1' })).toBe('#repos/g1/chats/t1');
-        expect(threadHash('g1', { id: 'sandbox:l1', linkId: 'l1' })).toBe('#repos/g1/remote-chats/l1');
-        expect(threadHash('g1', { id: 'x', linkId: 'l1', processId: 'p2' })).toBe('#repos/g1/remote-chats/l1/p2');
     });
 });

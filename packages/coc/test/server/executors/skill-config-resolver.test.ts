@@ -817,6 +817,7 @@ describe('resolveEffectiveSkillPaths', () => {
             status: 'available',
             path: nestedRoot,
             skillCount: 1,
+            configured: container,
         }]);
     });
 
@@ -852,6 +853,7 @@ describe('resolveEffectiveSkillPaths', () => {
             status: 'available',
             path: nestedRoot,
             skillCount: 1,
+            configured: 'skill-container',
         }]);
     });
 

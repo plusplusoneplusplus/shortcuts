@@ -61,6 +61,30 @@ export function hasProviderSegmentBoundary(
     return false;
 }
 
+/**
+ * The model a user turn switched to, or undefined when it kept the selection.
+ *
+ * A user turn's `model` is the selection it was sent with, and the composer
+ * resends it on every reply. An assistant turn's `model` is what the provider
+ * reported running, which is often a resolved name for an alias or `auto`.
+ * So compare with the previous user turn's selection, not the last reply's
+ * reported model. Only when the previous user turn ran on the default (no
+ * selection) does the nearest reported model stand in for it.
+ */
+export function modelSwitchTarget(
+    turns: ClientConversationTurn[],
+    index: number,
+): string | undefined {
+    const current = turns[index];
+    if (current?.role !== 'user' || !current.model || index === 0) return undefined;
+
+    const previousUser = turns.slice(0, index).reverse().find(turn => turn.role === 'user');
+    // Previous message used the default: fall back to the nearest recorded model.
+    const previous = previousUser?.model
+        ?? turns.slice(0, index).reverse().find(turn => turn.model)?.model;
+    return previous === current.model ? undefined : current.model;
+}
+
 function compareConversationTurns(a: ClientConversationTurn, b: ClientConversationTurn): number {
     const ai = a.turnIndex;
     const bi = b.turnIndex;
@@ -508,36 +532,24 @@ export function ConversationArea({
                                     </div>
                                 ) : null;
 
-                                // Detect model change: show divider when a user turn
-                                // introduces a different model than the previous model-bearing turn,
-                                // or when switching from the default (no model field) for the first time
-                                let modelDivider: React.ReactNode = null;
-                                if (turn.role === 'user' && turn.model) {
-                                    let prevModel: string | undefined;
-                                    let hasPriorTurns = false;
-                                    for (let j = i - 1; j >= 0; j--) {
-                                        hasPriorTurns = true;
-                                        if (sortedTurns[j].model) { prevModel = sortedTurns[j].model; break; }
-                                    }
-                                    if (hasPriorTurns && prevModel !== turn.model) {
-                                        modelDivider = (
-                                            <div
-                                                className="model-divider flex items-center gap-3 mt-3.5 mb-2"
-                                                data-testid="model-change-divider"
-                                            >
-                                                <span className="model-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap">
-                                                    switched to{' '}
-                                                    <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]">
-                                                        {turn.model}
-                                                    </strong>
-                                                </span>
-                                                <div className="model-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
-                                            </div>
-                                        );
-                                    }
-                                }
+                                // Show a divider only when a user turn changes the model selection.
+                                const switchedModel = modelSwitchTarget(sortedTurns, i);
+                                const modelDivider = switchedModel ? (
+                                    <div
+                                        className="model-divider flex items-center gap-3 mt-3.5 mb-2"
+                                        data-testid="model-change-divider"
+                                    >
+                                        <span className="model-divider-label font-mono text-[10.5px] uppercase tracking-[0.1em] text-[#6b7280] dark:text-[#9aa0a6] whitespace-nowrap">
+                                            switched to{' '}
+                                            <strong className="font-semibold text-[#1f2328] dark:text-[#cccccc]">
+                                                {switchedModel}
+                                            </strong>
+                                        </span>
+                                        <div className="model-divider-rule flex-1 h-px bg-[#e5e7eb] dark:bg-[#3c3c3c]" />
+                                    </div>
+                                ) : null;
 
-                                // Detect mode change: same pattern as the model divider above.
+                                // Detect mode change: a user turn whose mode differs from the previous mode-bearing turn.
                                 let modeDivider: React.ReactNode = null;
                                 if (turn.role === 'user' && turn.mode) {
                                     let prevMode: string | undefined;
@@ -582,7 +594,7 @@ export function ConversationArea({
                                             className={cn(
                                                 'flex items-start gap-2',
                                                 isSelecting && 'cursor-pointer',
-                                                isSelected && 'ring-2 ring-[#0078d4] ring-offset-1 rounded-lg',
+                                                isSelected && 'ring-2 ring-[#5b4bdb] ring-offset-1 rounded-lg',
                                             )}
                                             onClick={isSelecting ? (e: React.MouseEvent) => onTurnClick?.(idx, e) : undefined}
                                         >
@@ -592,7 +604,7 @@ export function ConversationArea({
                                                         type="checkbox"
                                                         checked={isSelected ?? false}
                                                         readOnly
-                                                        className="w-4 h-4 accent-[#0078d4] pointer-events-none"
+                                                        className="w-4 h-4 accent-[#5b4bdb] pointer-events-none"
                                                         aria-label={`Select turn ${idx}`}
                                                     />
                                                 </div>
@@ -695,7 +707,7 @@ export function ConversationArea({
             <button
                 data-testid="scroll-to-bottom-btn"
                 className={cn(
-                    'absolute bottom-4 right-4 z-10 flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-[#0078d4] text-white shadow-md hover:bg-[#106ebe] text-sm pointer-events-none opacity-0 transition-opacity',
+                    'absolute bottom-4 right-4 z-10 flex items-center justify-center w-11 h-11 sm:w-8 sm:h-8 rounded-full bg-[#5b4bdb] text-white shadow-md hover:bg-[#4a3bcc] text-sm pointer-events-none opacity-0 transition-opacity',
                     isScrolledUp && 'visible pointer-events-auto opacity-100',
                 )}
                 onClick={onScrollToBottom}
@@ -707,20 +719,20 @@ export function ConversationArea({
             {isSelecting && selectedCount > 0 && (
                 <div
                     data-testid="selection-action-bar"
-                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-[#0078d4] text-white shadow-lg text-sm"
+                    className="absolute bottom-4 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2 rounded-full bg-[#5b4bdb] text-white shadow-lg text-sm"
                 >
                     <span className="font-medium">{selectedCount} turn{selectedCount !== 1 ? 's' : ''} selected</span>
                     <button
                         data-testid="copy-selected-html-btn"
                         onClick={onCopySelected}
-                        className="px-3 py-1 rounded-full bg-white text-[#0078d4] font-medium hover:bg-[#e8f3ff] transition-colors"
+                        className="px-3 py-1 rounded-full bg-white text-[#5b4bdb] font-medium hover:bg-[#f2f1fd] transition-colors"
                     >
                         Copy HTML
                     </button>
                     <button
                         data-testid="cancel-selection-btn"
                         onClick={onCancelSelection}
-                        className="px-2 py-1 rounded-full hover:bg-[#106ebe] transition-colors"
+                        className="px-2 py-1 rounded-full hover:bg-[#4a3bcc] transition-colors"
                     >
                         ✕
                     </button>

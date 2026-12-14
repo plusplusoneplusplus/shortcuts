@@ -18,11 +18,19 @@ service ProjectService {
   // ListRepos returns the repos and folders this server knows, for adding
   // context to a project.
   rpc ListRepos(ListReposRequest) returns (ListReposResponse);
+  // CreateRepo makes a folder on the server known as a repo; the server picks
+  // its id. A folder that is already known answers its existing repo.
+  // INVALID_ARGUMENT when root_path is blank or not absolute.
+  rpc CreateRepo(CreateRepoRequest) returns (CreateRepoResponse);
+  // DeleteRepo forgets a repo. Its folder and its chats stay.
+  rpc DeleteRepo(DeleteRepoRequest) returns (DeleteRepoResponse);
   // ListEnvironments returns where a project's chats can run.
   rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
   // WatchProjects streams the project list: every project first, then
   // `synced` once, then each project again whole when it changes, and
   // removals. Idle streams get a heartbeat every 15 seconds.
+  // Deprecated: subscribe through EventService.Watch instead; this RPC goes
+  // away once clients have moved.
   rpc WatchProjects(WatchProjectsRequest) returns (stream WatchProjectsResponse);
 
   // Context: the folders and GitHub / Azure DevOps / git repos a project's
@@ -41,6 +49,25 @@ service ProjectService {
   // ListRemoteRepos lists what a connected account can reach, for the Add
   // context pickers. FAILED_PRECONDITION when no account is signed in.
   rpc ListRemoteRepos(ListRemoteReposRequest) returns (ListRemoteReposResponse);
+
+  // Chat list layout of one repo or project (scope_id: a repo id or a
+  // project id). Folders are a manual organizing layer over its chats; a chat
+  // is filed with ChatService.UpdateChat folder_id.
+  rpc ListChatFolders(ListChatFoldersRequest) returns (ListChatFoldersResponse);
+  // CreateChatFolder puts the new folder at the top.
+  rpc CreateChatFolder(CreateChatFolderRequest) returns (CreateChatFolderResponse);
+  rpc UpdateChatFolder(UpdateChatFolderRequest) returns (UpdateChatFolderResponse);
+  // DeleteChatFolder unfiles its chats and chat groups; they stay.
+  rpc DeleteChatFolder(DeleteChatFolderRequest) returns (DeleteChatFolderResponse);
+  // ListChatGroupPlacements returns the chat groups (Ralph sessions, spawned
+  // trees)
+  // that are pinned or filed in a folder.
+  rpc ListChatGroupPlacements(ListChatGroupPlacementsRequest) returns (ListChatGroupPlacementsResponse);
+  rpc UpdateChatGroupPlacement(UpdateChatGroupPlacementRequest) returns (UpdateChatGroupPlacementResponse);
+  // GetChatList returns which chats were read, and when.
+  rpc GetChatList(GetChatListRequest) returns (GetChatListResponse);
+  // UpdateChatList reorders the Pinned section or records chats as read.
+  rpc UpdateChatList(UpdateChatListRequest) returns (UpdateChatListResponse);
 }
 
 message Project {
@@ -167,6 +194,23 @@ message ListReposResponse {
   // By name.
   repeated Repo repos = 1;
 }
+
+message CreateRepoRequest {
+  // Absolute path of the folder on the server.
+  string root_path = 1;
+  // Display name; empty = the folder's name.
+  string name = 2;
+}
+
+message CreateRepoResponse {
+  Repo repo = 1;
+}
+
+message DeleteRepoRequest {
+  string id = 1;
+}
+
+message DeleteRepoResponse {}
 
 message Environment {
   // Value for Project.environment_id.
@@ -336,4 +380,140 @@ message RemoteEntry {
 
 message ListRemoteReposResponse {
   repeated RemoteEntry entries = 1;
+}
+
+// A user-made folder in a repo's or project's chat list.
+message ChatFolder {
+  // Opaque id, unique within the scope.
+  string id = 1;
+  string name = 2;
+  // One of the preset color names: "purple", "green", "amber", "blue", "red",
+  // "pink". Empty on create = "blue".
+  string color = 3;
+  // Manual order, ascending; ties put the newer folder first.
+  double sort_index = 4;
+  google.protobuf.Timestamp created_at = 5;
+  google.protobuf.Timestamp updated_at = 6;
+}
+
+message ListChatFoldersRequest {
+  string scope_id = 1;
+}
+
+message ListChatFoldersResponse {
+  // In display order.
+  repeated ChatFolder folders = 1;
+}
+
+message CreateChatFolderRequest {
+  string scope_id = 1;
+  // name and, optionally, color.
+  ChatFolder folder = 2;
+}
+
+message CreateChatFolderResponse {
+  ChatFolder folder = 1;
+}
+
+message UpdateChatFolderRequest {
+  string scope_id = 1;
+  // id plus the fields to change.
+  ChatFolder folder = 2;
+  // "name", "color" or "sort_index".
+  google.protobuf.FieldMask update_mask = 3;
+}
+
+message UpdateChatFolderResponse {
+  ChatFolder folder = 1;
+}
+
+message DeleteChatFolderRequest {
+  string scope_id = 1;
+  string id = 2;
+}
+
+message DeleteChatFolderResponse {
+  // Chats that were in the folder.
+  repeated string unfiled_chat_ids = 1;
+  // Chat groups that were in the folder.
+  repeated ChatGroupPlacement unfiled_groups = 2;
+}
+
+// A group of chats shown as one row: a Ralph session ("ralph-session") or a
+// chat with the chats it spawned ("spawned-tree").
+message ChatGroupPlacement {
+  string type = 1;
+  string id = 2;
+  // Set while pinned; the Pinned section sorts newest first.
+  google.protobuf.Timestamp pinned_at = 3;
+  // The folder it is filed in; empty when in none.
+  string folder_id = 4;
+}
+
+message ListChatGroupPlacementsRequest {
+  string scope_id = 1;
+}
+
+message ListChatGroupPlacementsResponse {
+  // Groups that are pinned or filed.
+  repeated ChatGroupPlacement groups = 1;
+}
+
+message UpdateChatGroupPlacementRequest {
+  string scope_id = 1;
+  // type and id plus the fields to change.
+  ChatGroupPlacement group = 2;
+  // "pinned" (pins when group.pinned_at is set, unpins when not) or
+  // "folder_id" (empty takes it out of its folder; only "ralph-session" and
+  // "spawned-tree" groups can be filed).
+  google.protobuf.FieldMask update_mask = 3;
+}
+
+message UpdateChatGroupPlacementResponse {
+  ChatGroupPlacement group = 1;
+}
+
+// One row of the Pinned section: a chat or a chat group.
+message PinnedItem {
+  oneof item {
+    string chat_id = 1;
+    ChatGroupPlacement group = 2;
+  }
+  google.protobuf.Timestamp pinned_at = 3;
+}
+
+message ChatList {
+  string scope_id = 1;
+  // Chat id -> when the user last read it. Chats missing here were never read.
+  map<string, google.protobuf.Timestamp> read_at = 2;
+  // Chats with activity after they were last read.
+  int32 unread_count = 3;
+}
+
+message GetChatListRequest {
+  string scope_id = 1;
+  // Only fill unread_count.
+  bool unread_count_only = 2;
+}
+
+message GetChatListResponse {
+  ChatList chat_list = 1;
+}
+
+message UpdateChatListRequest {
+  string scope_id = 1;
+  // "pin_order": restamp pins so the Pinned section shows pin_order top
+  // first (items that are not pinned are skipped; at most 500).
+  // "read_at": record the given chats as read at the given times; other
+  // chats keep theirs. To mark one chat unread, UpdateChat its unread field.
+  google.protobuf.FieldMask update_mask = 2;
+  repeated PinnedItem pin_order = 3;
+  map<string, google.protobuf.Timestamp> read_at = 4;
+}
+
+message UpdateChatListResponse {
+  ChatList chat_list = 1;
+  // After "pin_order": the chats it restamped, then every pinned group,
+  // newest pin first.
+  repeated PinnedItem pinned = 2;
 }

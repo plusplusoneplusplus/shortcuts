@@ -7,18 +7,28 @@
 //! without a JavaScript runtime. The addon in `../napi` wraps these modules,
 //! one thin N-API module per capability.
 
+pub mod acp;
 pub mod ado;
+pub mod child_process;
+pub mod codex;
+pub mod connector;
 pub mod content_search;
 pub mod cron;
 pub mod dangerous_command;
+pub mod devtunnel;
 pub mod git;
 pub mod github;
+pub mod jsonrpc_stdio;
 pub mod mcp_oauth;
 pub mod notes_fs;
 pub mod notes_index;
+pub mod notes_sync;
 pub mod pty;
+pub mod queue_scheduler;
+pub mod queue_state;
 pub mod repo_files;
 pub mod repo_index;
+pub mod skills;
 pub mod sqlite;
 pub mod store;
 pub mod symbol_index;

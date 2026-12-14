@@ -33,7 +33,7 @@ describe('Button', () => {
     it('applies primary variant class by default', () => {
         render(<Button>Primary</Button>);
         const btn = screen.getByRole('button');
-        expect(btn.className).toContain('bg-[#0078d4]');
+        expect(btn.className).toContain('bg-[#5b4bdb]');
     });
 
     it('applies secondary variant class', () => {

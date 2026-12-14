@@ -290,7 +290,7 @@ describe('truncatePath', () => {
 
 describe('RepoCard', () => {
     const repo = makeRepo({
-        workspace: { id: 'ws-1', name: 'My Repo', rootPath: '/path/to/repo', color: '#0078d4' },
+        workspace: { id: 'ws-1', name: 'My Repo', rootPath: '/path/to/repo', color: '#5b4bdb' },
         gitInfo: { branch: 'main', dirty: false, isGitRepo: true },
         stats: { success: 5, failed: 1, running: 2 },
         taskCount: 3,
@@ -539,7 +539,7 @@ describe('AddRepoDialog', () => {
     });
 
     it('renders edit mode title', () => {
-        const repos = [makeRepo({ workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#0078d4' } })];
+        const repos = [makeRepo({ workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#5b4bdb' } })];
         render(<Wrap><AddRepoDialog open onClose={() => {}} editId="ws-1" repos={repos} onSuccess={() => {}} /></Wrap>);
         expect(screen.getByText('Edit Repository')).toBeDefined();
     });
@@ -564,7 +564,7 @@ describe('AddRepoDialog', () => {
     });
 
     it('does not render browse button in edit mode', () => {
-        const repos = [makeRepo({ workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#0078d4' } })];
+        const repos = [makeRepo({ workspace: { id: 'ws-1', name: 'R', rootPath: '/r', color: '#5b4bdb' } })];
         render(<Wrap><AddRepoDialog open onClose={() => {}} editId="ws-1" repos={repos} onSuccess={() => {}} /></Wrap>);
         expect(screen.queryByText('Browse')).toBeNull();
     });
@@ -770,7 +770,7 @@ describe('RepoDetail', () => {
         });
         {
             render(<Wrap><RepoDetail repo={repo} repos={[repo]} onRefresh={() => {}} /></Wrap>);
-            // The badge with task count is the bg-[#0078d4] rounded-full span
+            // The badge with task count is the bg-[#5b4bdb] rounded-full span
             const badges = document.querySelectorAll('span.rounded-full');
             const taskBadge = Array.from(badges).find(b => b.textContent === '5');
             expect(taskBadge).not.toBeUndefined();

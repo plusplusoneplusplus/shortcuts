@@ -14,7 +14,7 @@ Ghost text is wired into three inputs: `EnqueueDialog` and `NewChatArea` (both s
 Browser (React SPA)                     Server (Node)
 RichTextInput                           registerPromptSuggestionRoutes
   └─ ghost overlay                        └─ PromptAutocompleteService
-usePromptAutocomplete ── HTTP ─► GET /api/prompt-suggestions
+usePromptAutocomplete ── RPC ─► ChatService.CompletePrompt
   (debounce 150ms)      ◄── JSON     ├─ deterministic history fallback
                                      │    (ProcessStore.getBestPromptCompletion)
                                      └─ AI generation
@@ -32,7 +32,7 @@ The `mode` query parameter selects the strategy: `history` (deterministic only),
 
 ## Server: PromptAutocompleteService
 
-The single entry point, owned by `prompt-suggestion-handler.ts` and registered once at boot through `registerPromptSuggestionRoutes`.
+The single entry point, owned by `prompt-suggestion-ops.ts` (`createPromptSuggestionOps`, built once at boot) and served as `ChatService.CompletePrompt` (an empty `completion` = none; the dashboard maps it back to null).
 
 ### Request flow
 
@@ -96,8 +96,8 @@ Streaming offers no benefit — the SDK buffers the full response before deliver
 ## REST API
 
 ```
-GET /api/prompt-suggestions?prefix=<encoded>&workspaceId=<id>&processId=<id>
-                           &surface=<queue|follow-up>&mode=<hybrid|ai|history>
+POST /rpc/coc.v1.ChatService/CompletePrompt
+{ prefix, projectId?, chatId?, surface?: queue|follow-up, mode?: hybrid|ai|history }
 ```
 
 ```json
@@ -108,13 +108,13 @@ GET /api/prompt-suggestions?prefix=<encoded>&workspaceId=<id>&processId=<id>
 }
 ```
 
-Errors are **never** propagated: any thrown exception in the handler returns `{ "completion": null }`, so an autocomplete hiccup cannot break typing.
+Errors are **never** propagated: any thrown exception in the ops returns `{ "completion": null }`, so an autocomplete hiccup cannot break typing.
 
 ## Client hooks
 
 | Hook | Responsibility |
 |------|----------------|
-| `usePromptAutocomplete` | Debounce typing, fire `GET /api/prompt-suggestions`, drop stale responses, expose `{ completion, accept, dismiss }`. |
+| `usePromptAutocomplete` | Debounce typing, call `ChatService.CompletePrompt` (dashboard `api/promptSuggestions.ts`), drop stale responses, expose `{ completion, accept, dismiss }`. |
 | `usePromptAutocompleteEnabled` | Module-level shared state seeded once from `GET /api/preferences`. Default `true`; flips `false` only when the server pref says so. |
 
 | `useWordHint` | Client-only English and software word hint. Lazy-`import()`s `data/english-words.ts` (google-10000-english, no-swears, frequency order) and `data/tech-words.ts` (cspell `dict-software-terms` + `dict-fullstack`, letter-only 5+ letter words not in the English list) once, appended so every tech term ranks below every English word, then `computeWordHint` (`utils/wordHint.ts`) runs synchronously: cursor at end, trailing `[A-Za-z]{3,}` after start/whitespace/`(`/`"`/`'`, not inside an open backtick span, not already a dictionary word, at most 2 dictionary matches, best-ranked match adds ≥ 2 letters; ALL-CAPS input gets an uppercase suffix. Exposes `{ completion, dismiss }`; dismissal holds until the text changes. Gated by admin flag `features.composerWordHint` (default on, runtime `composerWordHintEnabled`, `useComposerWordHintEnabled`), independent of `promptAutocomplete.enabled`. |
@@ -179,7 +179,7 @@ Measured on Windows against `gpt-4.1` after pre-warm and warm-client reuse: cach
 | File | Covers |
 |------|--------|
 | `packages/coc/test/server/prompt-autocomplete-service.test.ts` | Deterministic vs AI fallback, cache, model override, hybrid default, prefix-stripping in `validateAiCompletion`. |
-| `packages/coc/test/server/prompt-suggestion-handler.test.ts` | Query parsing, silent disable, error swallowing. |
+| `packages/coc/test/server/prompt-suggestion-ops.test.ts` | Request handling, silent disable, error swallowing. |
 | `packages/coc/test/server/preferences-handler.test.ts` | Validator round-trip and bounds for `promptAutocomplete.ai.*`. |
 | `packages/coc-dashboard/test/react/hooks/usePromptAutocomplete.test.ts` | Debounce, stale-response drop, Escape dismissal, cursor-at-end gating. |
 | `packages/coc-dashboard/test/react/RichTextInput.ghostText.test.tsx` | Overlay render condition, Tab acceptance, transparent-mirror sizing. |
@@ -190,7 +190,7 @@ Measured on Windows against `gpt-4.1` after pre-warm and warm-client reuse: cach
 
 ## Sources
 
-- `packages/coc/src/server/processes/prompt-autocomplete-service.ts`, `prompt-suggestion-handler.ts`
+- `packages/coc/src/server/processes/prompt-autocomplete-service.ts`, `prompt-suggestion-ops.ts`
 - `packages/coc/src/server/preferences-handler.ts` (`promptAutocomplete` schema + validator)
 - `.../coc-dashboard/src/react/hooks/usePromptAutocomplete.ts`, `usePromptAutocompleteEnabled.ts`, `useWordHint.ts`, `feature-flags/useComposerWordHintEnabled.ts`
 - `.../coc-dashboard/src/react/utils/wordHint.ts`, `.../coc-dashboard/src/react/data/english-words.ts`, `tech-words.ts`

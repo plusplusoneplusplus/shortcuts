@@ -17,7 +17,7 @@ vi.mock('../../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({ isMobile: false, isTablet: false, isDesktop: true, breakpoint: 'desktop' }),
 }));
 vi.mock('../../../../src/react/features/projects-shell/useProjectChats', () => ({
-    useProjectChats: () => ({ chats: [], loading: false, error: null, reload: vi.fn() }),
+    useProjectChats: () => ({ chats: [], truncated: false, loaded: true, loading: false, error: null, refresh: vi.fn() }),
 }));
 vi.mock('../../../../src/react/features/projects-shell/InboxView', () => ({
     InboxView: () => null,
@@ -25,8 +25,6 @@ vi.mock('../../../../src/react/features/projects-shell/InboxView', () => ({
 }));
 vi.mock('../../../../src/react/features/projects-shell/ProjectView', () => ({
     ProjectView: () => <div data-testid="stub-project-view" />,
-    useProjectThreads: () => ({ rows: [], actions: { onOpen: () => {} }, artifacts: [], artifactWorkspace: null }),
-    scopeHasThreads: () => false,
 }));
 vi.mock('../../../../src/react/features/projects-shell/ProjectDialogs', () => ({
     NewProjectDialog: () => null,

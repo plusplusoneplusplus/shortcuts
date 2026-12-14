@@ -294,6 +294,7 @@ import { applyBrowserAnnotationEvents, getBrowserAnnotationChips, newChatBrowser
     resetBrowserAnnotationChipsForTest, sendImmediateBrowserAnnotation } from '../../../src/react/shared/file-path/browser-annotation-chips';
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
 import { InitialChatComposer, NewChatArea } from '../../../src/react/features/chat/NewChatArea';
+import { ORCHESTRATOR_EFFORT_NOTE } from '../../../src/react/features/chat/orchestratorEffort';
 import {
     createFileSelectionContextPayload,
     createDiffSelectionContextDragPayload,
@@ -631,6 +632,16 @@ describe('NewChatArea', () => {
         expect(getBrowserAnnotationChips(f.owner)[0].image).toBe(f.image);
     });
 
+    it('saves the unsent draft on pagehide without waiting for the debounce', () => {
+        render(<NewChatArea workspaceId="ws-1" />);
+        fireEvent.change(screen.getByTestId('new-chat-input'), { target: { value: 'Typed just before reload' } });
+        mockDraftStore.setDraft.mockClear();
+        act(() => { window.dispatchEvent(new Event('pagehide')); });
+        expect(mockDraftStore.setDraft).toHaveBeenCalledTimes(1);
+        expect(mockDraftStore.setDraft.mock.calls[0][0]).toBe('new-chat:ws-1');
+        expect(mockDraftStore.setDraft.mock.calls[0][1]).toBe('Typed just before reload');
+    });
+
     it('removes a first-message chip and its original pin', async () => {
         const f = annotationFixture();
         await f.session.start();
@@ -794,6 +805,13 @@ describe('NewChatArea', () => {
         expect(payload.mode).toBe('ask');
         expect(payload.context).toMatchObject({ orchestrator: true });
         expect(payload.prompt).toContain('Ship the export fix');
+    });
+
+    it('shows a project orchestrator\'s effort as fixed instead of offering a choice', async () => {
+        render(<NewChatArea workspaceId="group-p" orchestrator />);
+        const pill = await screen.findByTestId('effort-pill-trigger-btn') as HTMLButtonElement;
+        expect(pill.disabled).toBe(true);
+        expect(pill.getAttribute('title')).toBe(ORCHESTRATOR_EFFORT_NOTE);
     });
 
     it('send button is enabled after typing', () => {
@@ -1430,7 +1448,7 @@ describe('NewChatArea', () => {
 
             expect(dataTransfer.dropEffect).toBe('copy');
             expect(screen.getByTestId('session-context-drop-hint').textContent).toBe('Drop to copy context');
-            expect(screen.getByTestId('chat-input-bar').className).toContain('ring-[#0078d4]/60');
+            expect(screen.getByTestId('chat-input-bar').className).toContain('ring-[#5b4bdb]/60');
 
             fireEvent.drop(screen.getByTestId('chat-input-stack'), { dataTransfer });
             expect(screen.queryByTestId('session-context-drop-hint')).toBeNull();

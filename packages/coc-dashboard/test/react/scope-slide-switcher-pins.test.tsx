@@ -67,7 +67,7 @@ import { __resetPinnedScopesStore } from '../../src/react/features/remote-shell/
 import { MY_WORK_WORKSPACE_ID } from '../../src/react/repos/MyWorkView';
 
 const repo = (id: string, name: string, remoteUrl: string) => ({
-    workspace: { id, name, color: '#0078d4', remoteUrl, rootPath: `/r/${id}` },
+    workspace: { id, name, color: '#5b4bdb', remoteUrl, rootPath: `/r/${id}` },
     gitInfo: { isGitRepo: true, branch: 'main', dirty: false, remoteUrl },
 });
 

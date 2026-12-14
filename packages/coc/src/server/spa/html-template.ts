@@ -105,6 +105,19 @@ export function dashboardAssetUrl(kind: 'css' | 'js'): string {
     return `/assets/bundle.${getDashboardAsset(kind).hash}.${kind}`;
 }
 
+/**
+ * Identity of the dashboard code this server serves right now: a hash of the
+ * bundle CSS and JS content only. It stays the same across restarts and config
+ * changes, and changes only when the bundle itself changes. An open tab
+ * compares the id embedded in its page with the one `/api/health` reports to
+ * tell whether it runs old code.
+ */
+export function getDashboardBuildId(): string {
+    const css = getDashboardAsset('css').hash;
+    const js = getDashboardAsset('js').hash;
+    return crypto.createHash('sha256').update(css).update(js).digest('hex').slice(0, 16);
+}
+
 /** Matches `/assets/bundle.<hash>.css|js`. */
 export const DASHBOARD_ASSET_PATH = /^\/assets\/bundle\.([0-9a-f]{16})\.(css|js)$/;
 
@@ -183,7 +196,8 @@ ${getBundleCss()}
         window.__DASHBOARD_CONFIG__ = {
             apiBasePath: '${escapeHtml(apiBasePath)}',
             wsPath: '${escapeHtml(wsPath)}',
-            version: '${escapeHtml(getBundleETag())}'${hostname ? `,
+            version: '${escapeHtml(getBundleETag())}',
+            buildId: '${escapeHtml(getDashboardBuildId())}'${hostname ? `,
             hostname: '${escapeHtml(hostname)}'` : ''},
             containerMode: ${!!containerMode}${bindAddress ? `,
             bindAddress: '${escapeHtml(bindAddress)}'` : ''},

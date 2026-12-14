@@ -54,25 +54,17 @@ describe('Chat sub-tab registration', () => {
         expect(getSettingsSubTabMeta('chat').label).toBe('Chat');
     });
 
-    it('keeps the other settings tabs, including Editors, in order', () => {
+    it('keeps the other settings tabs in order', () => {
         expect(SETTINGS_SUBTABS.map(t => t.id)).toEqual([
-            'ai', 'chat', 'appearance', 'editors', 'features', 'integrations', 'providers', 'advanced',
+            'ai', 'chat', 'appearance', 'features', 'integrations', 'providers', 'advanced',
         ]);
     });
 });
 
-describe('Editors sub-tab registration', () => {
-    it('is listed right after Appearance and deep-links through #admin/settings/editors', () => {
-        const ids = SETTINGS_SUBTABS.map(t => t.id);
-        expect(ids.filter(id => id === 'editors')).toHaveLength(1);
-        expect(ids.indexOf('editors')).toBe(ids.indexOf('appearance') + 1);
-        expect(getSettingsSubTabMeta('editors')).toMatchObject({ label: 'Editors' });
-        expect(SETTINGS_SUBTAB_DESCRIPTIONS.editors).toBeTruthy();
-        expect(parseSettingsSubTabFromHash('#admin/settings/editors')).toBe('editors');
-        expect(deriveActiveNav({
-            isContainer: false, isToolEmbedded: false,
-            activeDashboardTab: 'admin', activeTab: 'settings', settingsSubTab: 'editors',
-        })).toMatchObject({ activeNavKey: 'settings:configure', activeTabLabel: 'Editors', activeBreadcrumbGroup: 'Configure' });
+describe('removed Editors sub-tab', () => {
+    it('is no longer listed and its old deep link is not a settings tab', () => {
+        expect(SETTINGS_SUBTABS.map(t => t.id)).not.toContain('editors');
+        expect(parseSettingsSubTabFromHash('#admin/settings/editors')).toBeNull();
     });
 });
 

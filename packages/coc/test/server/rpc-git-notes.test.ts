@@ -34,7 +34,7 @@ describe('Connect RPC: GitService on notes', { timeout: 60_000 }, () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-git-notes-'));
         const store = createMockProcessStore();
         (store.getWorkspaces as any).mockResolvedValue([{ id: WS, name: 'Repo', rootPath: dataDir }]);
-        const handleRpc = createRpcHandler(router => registerGitService(router, { getLocalBaseUrl: () => 'http://127.0.0.1:1', store, dataDir }));
+        const handleRpc = createRpcHandler(router => registerGitService(router, { store, dataDir }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;

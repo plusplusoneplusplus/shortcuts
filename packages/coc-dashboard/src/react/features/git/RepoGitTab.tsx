@@ -43,7 +43,6 @@ import { findRepoBySelectionId } from '../../repos/cloneIdentity';
 import { useGitReviewPopOut, gitReviewPopOutKey } from '../../contexts/GitReviewPopOutContext';
 import { buildGitReviewPopOutUrl } from '../../layout/Router';
 import { buildFixupGroups } from './fixup-utils';
-import { useCommitClassificationStatus } from './hooks/useCommitClassificationStatus';
 import { isEditableTarget, useScopedFindShortcut } from '../../hooks/useScopedFindShortcut';
 import { popOutOpened } from '../../utils/popOutWindow';
 import { matchCommitsByIdentity } from './repoGitTab/commitIdentity';
@@ -62,6 +61,7 @@ import { clearGitAddressData, setGitAddressData } from '../repo-detail/unified-r
 import { RepoGitOverlays } from './repoGitTab/RepoGitOverlays';
 import type { GitContextMenuState, PersistedGitView, RightPanelView, SkillMenuContext } from './repoGitTab/types';
 import { viewIdentity } from './repoGitTab/selectionModel';
+import { gitApi } from '../../api/git';
 
 export { matchCommitsByIdentity } from './repoGitTab/commitIdentity';
 export { buildBranchRangeSkillPrompt } from './repoGitTab/gitPrompts';
@@ -381,13 +381,6 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
         showToast,
     });
 
-    // Classification status — checked in bulk so each commit row can show a ✓ badge.
-    const { classifiedHashes, refresh: refreshClassificationStatus } = useCommitClassificationStatus(
-        workspaceId,
-        workspaceId,
-        data.visibleCommitHashes,
-    );
-
     // ── WebSocket refresh ─────────────────────────────────────────────────────
     // A `git-changed` burst is debounced into one refresh. Commits are snapshotted
     // beforehand so a history rewrite can rebind commit-chat bindings by identity.
@@ -423,7 +416,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             // If we're tracking a pull job, re-fetch its status on git-changed
             const pullJobId = actions.pullPoller.activeJobId();
             if (pullJobId) {
-                cloneClient.git.getOperation(workspaceId, pullJobId)
+                gitApi(cloneClient).getOperation(workspaceId, pullJobId)
                     .then((job: any) => {
                         if (job && job.status !== 'running') {
                             actions.stopPullPolling();
@@ -746,7 +739,6 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             onWorkingTreeFileSaved={data.bumpWorkingChanges}
             onAllBranchCommentsClick={selection.selectBranchRangeComments}
             onBranchAskAI={skillActions.askAboutBranch}
-            onCommitClassified={refreshClassificationStatus}
         />
     );
 
@@ -846,7 +838,6 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             isMobileSelecting={isMobileSelecting}
             onMobileSelectingChange={handleMobileSelectingChange}
             onSwipeAction={handleSwipeAction}
-            classifiedHashes={classifiedHashes}
             onOpenAsPopup={handleOpenAsPopup}
             hasMore={data.hasMore}
             isLoadingMore={data.isLoadingMore}

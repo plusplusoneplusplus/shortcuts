@@ -46,12 +46,12 @@ Its core packages are `coc` and `forge`, plus a shared client library (`coc-clie
 | Dashboard SPA · Canvas | [spa/canvas.md](references/spa/canvas.md) | Canvas panel, extension bridge v2, Kusto canvases, source canvas |
 | Dashboard SPA · Artifacts | [spa/artifacts.md](references/spa/artifacts.md) | Artifact kinds (code, SVG sanitizer, HTML sandbox, images), chat artifact cards, `/artifact` |
 | Dashboard SPA · Work Items | [spa/work-items.md](references/spa/work-items.md) | Hierarchy tree, Local/Remote trackers, detail form, workflow + AI authoring gates |
-| Dashboard SPA · Git & PRs | [spa/git-and-prs.md](references/spa/git-and-prs.md) | Git tab controllers, branch range, cherry-pick, worktrees, classify-diff, composer PR chips, PR tab |
+| Dashboard SPA · Git & PRs | [spa/git-and-prs.md](references/spa/git-and-prs.md) | Git tab controllers, branch range, cherry-pick, worktrees, composer PR chips, PR tab |
 | Dashboard SPA · Notes | [spa/notes.md](references/spa/notes.md) | Notes roots, editor toolbar, inline colors, find & replace, Notes Chat |
 | Dashboard SPA · Top Bar & Admin | [spa/top-bar-and-admin.md](references/spa/top-bar-and-admin.md) | Top bar cluster, admin overlay dialog, Skills Config, AI Provider page & quota |
 | Dashboard SPA · Remote shell | [spa/remote-shell.md](references/spa/remote-shell.md) | Shell headers, scope switcher, repo groups (shown as Projects), remote workspace aggregation, sub-tab taxonomy |
 | Dashboard SPA · Clone routing | [spa/clone-routing.md](references/spa/clone-routing.md) | `getCocClientFor`, the clone registry, and the per-feature wiring that keeps remote calls off the local server |
-| Dashboard SPA · Routes | [spa/routes.md](references/spa/routes.md) | Onboarding, My Work Today, Activity, Dreams, CLI Sessions, Memory |
+| Dashboard SPA · Routes | [spa/routes.md](references/spa/routes.md) | Onboarding, My Work Today, Activity, Dreams, Memory |
 | Prompt Autocomplete | [prompt-autocomplete.md](references/prompt-autocomplete.md) | Inline ghost-text, AI/history modes, caching, REST API, privacy |
 | Chat Prompt History | [chat-prompt-history.md](references/chat-prompt-history.md) | Up/Down arrow navigation, workspace-scoped history, REST API |
 | Remote Servers | [remote-servers.md](references/remote-servers.md) | DevTunnel integration, connection lifecycle, server registry |

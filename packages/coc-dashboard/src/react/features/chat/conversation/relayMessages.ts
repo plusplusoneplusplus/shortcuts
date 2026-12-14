@@ -11,8 +11,9 @@
  * "Sent to orchestrator, sent to ‹thread›", never a user bubble.
  */
 
-import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { bareCocToolName } from '../../../utils/conversationScan';
+import { extractInjectedBlocks } from './injectedBlocks';
 
 export type RelayKind = 'sent' | 'stopped' | 'from' | 'result';
 
@@ -123,6 +124,7 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
     const source = turn.turnSource;
     if (source?.source === 'chat') {
         const href = chatHref(source.workspaceId, source.chatId);
+        const text = messageText(turn.content);
         return {
             key: `turn-${turn.turnIndex ?? ''}`,
             kind: 'from',
@@ -131,7 +133,7 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
                 ...(source.title ? { title: source.title } : {}),
                 ...(href ? { href } : {}),
             },
-            ...(turn.content?.trim() ? { content: turn.content } : {}),
+            ...(text ? { content: text } : {}),
         };
     }
     const delegated = parseDelegatedResultJson(turn.content);
@@ -165,6 +167,8 @@ interface DelegatedResultJson {
 /** The JSON a delegated result turn carries after its review rules, or null for an ordinary message. */
 export function parseDelegatedResultJson(content: string | undefined): DelegatedResultJson | null {
     if (!content) return null;
+    const threadAt = content.indexOf(THREAD_RESULT_PREFIX);
+    if (threadAt >= 0) return parseThreadResultJson(content.slice(threadAt + THREAD_RESULT_PREFIX.length));
     const at = content.indexOf(SENTINEL_JOB_REVIEW_PREFIX);
     if (at < 0) return null;
     const parsed = parseObject(content.slice(at + SENTINEL_JOB_REVIEW_PREFIX.length).trim());
@@ -173,6 +177,21 @@ export function parseDelegatedResultJson(content: string | undefined): Delegated
     const href = chatHref(str(child?.workspaceId), str(child?.processId))
         ?? (Array.isArray(parsed.links) ? parsed.links.map(str).find(link => link?.startsWith('#')) : undefined);
     const summary = str(parsed.summary) ?? str(parsed.reason);
+    const outcome = str(parsed.outcome);
+    return {
+        title: str(parsed.title) ?? null,
+        ...(summary ? { summary } : {}),
+        ...(outcome ? { outcome } : {}),
+        ...(href ? { href } : {}),
+    };
+}
+
+/** A project thread's result (`ThreadResultReport`): its chat link is the first application-generated link. */
+function parseThreadResultJson(json: string): DelegatedResultJson {
+    const parsed = parseObject(json.trim());
+    if (!parsed) return { title: null };
+    const href = Array.isArray(parsed.links) ? parsed.links.map(str).find(link => link?.startsWith('#')) : undefined;
+    const summary = str(parsed.reason) ?? str(parsed.summary);
     const outcome = str(parsed.outcome);
     return {
         title: str(parsed.title) ?? null,
@@ -199,6 +218,33 @@ export function relayVerb(kind: RelayKind, first: boolean): string {
 export function relayTargetText(target: RelayTarget): string {
     if (target.orchestrator) return 'orchestrator';
     return target.title ?? 'a thread';
+}
+
+/** A relayed message without the style/mode/skills blocks the server put ahead of it. */
+function messageText(content: string | undefined): string | undefined {
+    if (!content?.trim()) return undefined;
+    return extractInjectedBlocks(content).text.trim() || undefined;
+}
+
+const PREVIEW_MAX = 160;
+
+/**
+ * One line of a relayed message for its collapsed row: the first line with
+ * text, with headings, list markers, emphasis and link targets stripped.
+ */
+export function relayPreview(content: string | undefined): string | undefined {
+    if (!content) return undefined;
+    for (const raw of content.split(/\r?\n/)) {
+        const line = raw
+            .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
+            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/[*_`~]+/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!line || /^[-=|:]+$/.test(line)) continue;
+        return line.length > PREVIEW_MAX ? `${line.slice(0, PREVIEW_MAX - 1).trimEnd()}…` : line;
+    }
+    return undefined;
 }
 
 /** "View thread" / "View orchestrator" link text. */

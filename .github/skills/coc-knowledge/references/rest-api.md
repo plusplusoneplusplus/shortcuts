@@ -17,7 +17,7 @@ Chat styles: `default`, `human`, `direct`, `terse`, `structured`; invalid style 
 Canonical-origin routes distinguish execution from shared files:
 
 - **Clone-dependent PR/provider and execution routes** require query/body `workspaceId` where noted, selecting a concrete same-origin clone; PR routes also accept `repoId`. Unknown or different-origin selections are rejected.
-- **Origin-file routes** accept optional clone metadata for validation/migration: recent-opened, roster, cached history/suggestions, progress, bindings, classification polling. Fresh-chat resets require a concrete workspace.
+- **Origin-file routes** accept optional clone metadata for validation/migration: recent-opened, progress, bindings. Fresh-chat resets require a concrete workspace.
 
 Caches use canonical origin plus item/PR identity and `headSha` where noted; `force=true` refreshes supported reads.
 
@@ -39,21 +39,21 @@ The API is moving to Protobuf services served with Connect RPC; REST areas are d
 
 | Service | Methods | Notes |
 |---------|---------|-------|
-| `coc.v1.ServerService` | `GetServer` | Name (configured server name or short host name), version, install identity, start time, `api_version` |
-| `coc.v1.ProjectService` | `ListProjects`, `GetProject`, `CreateProject`, `UpdateProject` (field mask), `DeleteProject`, `WatchProjects` (stream), `ListRepos`, `ListEnvironments`, `ListContextItems`, `CreateContextItems`, `UpdateContextItem` (field mask: `branch`, `read_only`, `note`, `pinned_files`), `DeleteContextItem`, `CloneContextItem`, `ListRemoteRepos` | Projects are repo groups (`group-…` workspaces); repos are member workspaces. Pins are stored in `group.json` (`pinnedAt`) and list first. `usage_limit_auto_retry` maps to `usageLimitAutoRetry` and `environment_id` to `runOn.serverId` (`""` = the group folder, `local` = a sandbox here, else a remote server id from `ListEnvironments`). `ListRepos` lists every repo workspace a project can add. `WatchProjects` re-reads the list every 2 s and sends whole projects, removals and a 15 s heartbeat. Context RPCs (`rpc/project-context-service.ts`) wrap `workspaces/project-context.ts` like the REST context routes and return the whole item list; `ListRemoteRepos` takes a oneof (`github`, `ado`, `ado_orgs`, `ado_projects`) and answers `FAILED_PRECONDITION` when no account is signed in |
-| `coc.v1.ProviderService` | `ListProviders` | Turned-on agent providers with availability, models and reasoning efforts (from `/api/agent-providers` logic), plus the default provider |
-| `coc.v1.ChatService` | `ListChats`, `SearchChats`, `GetChat`, `CreateChat`, `UpdateChat`, `DeleteChat`, `StopChat`, `ListMessages`, `SendMessage`, `AnswerQuestion`, `WatchChats`, `WatchChat` (streams), `ListCommands`, `CompactChat` | Chats are processes: global chats in `global-workspace-00`, a project's chats in its group workspace (the orchestrator is the project chat, the rest are threads). State follows the Projects look (question = needs you, resolve marks and `adoptedAt` = done). Messages are conversation turns (`t<turnIndex>`), parts follow the timeline with stable ids. Reads use the process store; writes call this server's own REST routes (`/api/queue`, `/api/processes/:id/...`, `/api/repo-groups/:id/threads`). Watches poll every second and diff; streamed text arrives as `PartUpdate`. `states` on `ListChats`/`WatchChats` keeps only those states: the inbox is `all_projects` with needs-you, failed and working. `unread` is not tracked yet. `SearchChats` matches titles, then message text through the store's FTS index (`searchConversations`, `<mark>` snippets turned into plain text + code-point `highlights`, message id `t<turnIndex>`), then previews. `Chat.pull_requests` comes from `rpc/chat-pull-requests.ts`: the `pull_request_chat_bindings` rows for the chat's bare task id, URLs built from the matching workspace remote, state and CI checks read with the server's GitHub/ADO sign-ins in the background (open PRs every 60s, merged/closed once) |
+| `coc.v1.ServerService` | `GetServer`, `GetTokenUsage`, `GetTurnPerformance` | Name (configured server name or short host name), version, install identity, start time, `api_version`. `GetTokenUsage` sums every chat's tokens and cost per day (optional `time_zone`) and model; `GetTurnPerformance` aggregates TTFT/TPS from the turn-performance store by `group_by` (provider, model, workspace, kind, turnIndex, day; unknown = InvalidArgument), optionally for one `chat_id` (`admin/stats-ops.ts`) |
+| `coc.v1.ProjectService` | `ListProjects`, `GetProject`, `CreateProject`, `UpdateProject` (field mask), `DeleteProject`, `WatchProjects` (stream), `ListRepos`, `ListEnvironments`, `ListContextItems`, `CreateContextItems`, `UpdateContextItem` (field mask: `branch`, `read_only`, `note`, `pinned_files`), `DeleteContextItem`, `CloneContextItem`, `ListRemoteRepos` | Projects are repo groups (`group-…` workspaces); repos are member workspaces. Pins are stored in `group.json` (`pinnedAt`) and list first. `usage_limit_auto_retry` maps to `usageLimitAutoRetry` and `environment_id` to `runOn.serverId` (`""` = the group folder, `local` = a sandbox here, else a remote server id from `ListEnvironments`). `ListRepos` lists every repo workspace a project can add. `WatchProjects` re-reads the list every 2 s and sends whole projects, removals and a 15 s heartbeat. Context RPCs (`rpc/project-context-service.ts` over `workspaces/project-context.ts`, the only context API) return the project's whole item list: members first (a member with no GitHub/ADO/git remote is a `FOLDER` here), then repos added by URL with no checkout here (`id` = `repo:<host/path key>`). `CreateContextItems` (≤50) skips a repo already in the project (any URL form) and links one already cloned here; a chat in the project folder clones unlinked repos into `<dataDir>/clones/<host>/<path>` on first use, sandboxes check them out by URL. `UpdateContextItem` `pinned_files` replaces the item's pins (group.json `repoPins`, by repo identity key or `ws:<id>`; ≤50 per project; a new pin in a checkout here must exist inside it and is stored as its real path, so case or symlink spellings pin once; absolute paths are refused). `DeleteContextItem` keeps clones on disk. `CloneContextItem` answers once the clone started; its end is broadcast as `workspace-topology-changed`. `ListRemoteRepos` takes a oneof (`github`, `ado`, `ado_orgs`, `ado_projects`), uses the connected account (GitHub REST, ADO with the Azure CLI token), and answers `FAILED_PRECONDITION` when no account is signed in |
+| `coc.v1.ProviderService` | `ListProviders`, `ListModels`, `SetEnabledModels`, `ListModelEfforts`, `SetModelEffort`, `GetEffortTiers`, `SetEffortTiers`, `InstallProvider`, `QueryModel` | `rpc/provider-service.ts` over the ops in `agent-providers/agent-providers-routes.ts` (no loopback). `ListProviders`: turned-on providers with availability, models and efforts, plus the default provider (30 s cache); `include_disabled` adds turned-off ones, `status_only` reads status live with no models (enabled, locked, `install_status`/`install_error`): what the admin page and remote preflights use. `SetEffortTiers` replaces the saved tiers (left-out tiers fall back to defaults) after checking models/efforts against the catalog. `InstallProvider` starts `npm install` of the optional SDK in the background (`ALREADY_EXISTS` while one runs); poll `ListProviders`. `QueryModel` sends one prompt outside any chat; provider failures are `UNKNOWN` with the provider's message. The dashboard uses `agentProvidersApi(client)` (`api/agentProviders.ts`) and `api/providerModels.ts`, both falling back to the old REST routes on servers without these RPCs |
+| `coc.v1.ChatService` | `ListChats`, `SearchChats`, `GetChat`, `CreateChat`, `UpdateChat`, `DeleteChat`, `StopChat`, `ListMessages`, `SendMessage`, `AnswerQuestion`, `WatchChats`, `WatchChat` (streams), `ListCommands`, `CompactChat`, `RetryNow`, `CompletePrompt` | `CompletePrompt` is the composer ghost text (`processes/prompt-suggestion-ops.ts`; empty unless `promptAutocomplete.enabled`). Chats are processes: global chats in `global-workspace-00`, a project's chats in its group workspace (the orchestrator is the project chat, the rest are threads). State follows the Projects look (question = needs you, resolve marks and `adoptedAt` = done). Messages are conversation turns (`t<turnIndex>`), parts follow the timeline with stable ids. Chat settings go through `processes/chat-settings-ops.ts` (shared ops, no REST): `UpdateChat` masks `title`, `metadata` (merge, null removes a key; `workspaceId`/`botControl`/`autoCompact` refused; reads strip `botControl`), `auto_compact`, `auto_compact.paused` (resume), `restart_resume` and `usage_limit` (unset = cancel the pending resume, FailedPrecondition when none), `pad` (+ `pad_revision`; stale → Aborted, `Chat.pad` only on GetChat, needs `features.chatPad`); `DeleteChat`; `StopChat`; `CompactChat` (`cancel` drops a queued compaction; `state` + removed counts); `RetryNow` fires a pending restart resume, else the usage-limit retry. The dashboard calls these through `api/chatSettings.ts` (coc-api `createChatSettingsFacade`). Other reads use the process store; other writes call this server's own REST routes (`/api/queue`, `/api/processes/:id/...`, `/api/repo-groups/:id/threads`). Watches poll every second and diff; streamed text arrives as `PartUpdate`. `states` on `ListChats`/`WatchChats` keeps only those states: the inbox is `all_projects` with needs-you, failed and working. `unread` is not tracked yet. `SearchChats` matches titles, then message text through the store's FTS index (`searchConversations`, `<mark>` snippets turned into plain text + code-point `highlights`, message id `t<turnIndex>`), then previews. `Chat.pull_requests` comes from `rpc/chat-pull-requests.ts`: the `pull_request_chat_bindings` rows for the chat's bare task id, URLs built from the matching workspace remote, state and CI checks read with the server's GitHub/ADO sign-ins in the background (open PRs every 60s, merged/closed once) |
+| `coc.v1.EventService` | `Watch` (stream) | The one live-update stream (`coc-api/src/events.ts` `createEventService`, shared by the mock and the real server). A request lists subscriptions, each with a client-chosen id and one target: `chats` (a `WatchChats` filter), `chat` (one chat), `projects`, `messages` (Teams). It runs those per-resource watch handlers side by side and tags every event with its subscription id; `synced` per list subscription, one stream heartbeat first and every 15 s while quiet, `ended` (Connect code name, empty when a watched chat was deleted) when one subscription stops while the rest go on. 1-32 subscriptions with distinct ids, else InvalidArgument. To change subscriptions a client opens a new stream. The per-resource `Watch*` RPCs are deprecated in its favour |
 | `coc.v1.DeviceService` | `StartPairing`, `CancelPairing`, `RegisterDevice`, `RenewTunnelAccess`, `ListDevices`, `RemoveDevice` | Phone pairing by QR code (`rpc/device-service.ts`). `StartPairing` opens a 10-minute window and returns `coc-pair:` + base64url(`PairingPayload` JSON) (`encodePairingQr`/`decodePairingQr` in coc-api). SSH: a one-time Ed25519 key goes into `~/.ssh/authorized_keys` as `restrict,port-forwarding,permitopen="127.0.0.1:<port>"` tagged `coc-pairing-<id>`; `RegisterDevice` swaps it for the phone's key (tag `coc-device-<id>`); expired windows are swept every minute and at startup; host key fingerprints come from `/etc/ssh/ssh_host_*_key.pub`. Dev Tunnel: the server mints connect tokens with `devtunnel token <id> --scopes connect` for the tunnel `rpc/hosted-tunnel.ts` finds: the desktop app's `desktop-devtunnel.json`, else `COC_DEVTUNNEL_ID`/`COC_DEVTUNNEL_URL` (set by `coc-serve-loop --tunnel-id`), else a running `devtunnel host <id>` process whose `port list` has this server's port (headless servers); the phone never signs in and renews with its device secret. Devices live in `<dataDir>/devices.json` (secrets hashed). Dashboard: Admin > Server > Phones (`admin/PhonePairingCard.tsx`, plain Connect JSON via `useAdminServer().resolveUrl`) |
-| `coc.v1.DocumentService` | `ListDocuments`, `GetDocument`, `UpdateDocument`, `CreateDocument`, `SearchDocuments`, `DeleteDocument` | Artifacts and notes for the phone viewer/editor (`rpc/document-service.ts`), all through this server's own `/artifacts`, `/canvases` and `/notes` routes over loopback so live updates still fire. Scope: a project (its group workspace), a repo, a chat (artifacts with that `processId`), else global. Ids are opaque (base64url of kind, workspace, artifact id or note path). `revision` is the artifact revision or the note mtime; a stale `base_revision` answers ABORTED. Images and Excalidraw are view-only. `SearchDocuments` matches artifact titles plus notes via `/notes/search` (name hits first, line = 0); `DeleteDocument` deletes notes only (no artifact delete route) |
+| `coc.v1.DocumentService` | `ListDocuments`, `GetDocument`, `UpdateDocument`, `CreateDocument`, `SearchDocuments`, `DeleteDocument` | Artifacts and notes for the phone viewer/editor (`rpc/document-service.ts`): artifacts through this server's own `/artifacts` and `/canvases` routes over loopback so live updates still fire, notes through `createNotesFileOps` (`notes/notes-file-ops.ts`, shared with FileService). Scope: a project (its group workspace), a repo, a chat (artifacts with that `processId`), else global. Ids are opaque (base64url of kind, workspace, artifact id or note path). `revision` is the artifact revision or the note mtime; a stale `base_revision` answers ABORTED. Images and Excalidraw are view-only. `SearchDocuments` matches artifact titles plus notes via the notes search index (name hits first, line = 0); `DeleteDocument` deletes notes only (no artifact delete route) |
 | `coc.v1.ScheduleService` | `ListSchedules`, `UpdateSchedule`, `RunSchedule` | Phone view of schedules (`rpc/schedule-service.ts`) over this server's `/api/workspaces/:ws/schedules` routes (loopback). A project lists its group workspace's and member repos' schedules; no project = every workspace. `UpdateSchedule` sets `status` active/paused; `last_run` is the newest history record. Ids are opaque (base64url of workspace and schedule id). Creating and editing stay in the dashboard |
-| `coc.v1.RepoService` | `ListFiles`, `ReadFile`, `FindFiles`, `SearchText`, `GetStatus`, `GetDiff`, `ListCommits`, `GetCommit`, `ListBranches`, `Commit` | Files and Git of one repo workspace (`rpc/repo-service.ts`), all over this server's own `/api/repos/:id/{tree,blob,search,search/content}` and `/api/workspaces/:id/git/...` routes (loopback). Highlights are code-point ranges (`codePointRange`/`codePointRangesOf` in coc-api turn the routes' UTF-16 offsets). An untracked file's diff is built from its text. `ListCommits` pages with an offset token. `Commit` commits the staged changes (all changes when none are staged); push and pull stay in the dashboard |
-| `coc.v1.PullRequestService` | `ListPullRequests`, `GetPullRequest`, `ListPullRequestCommits`, `ListPullRequestChecks`, `ListReviewThreads`, `GetPullRequestDiff`, `SetAutoMerge` | One repo's GitHub/ADO pull requests by number (`rpc/pull-request-service.ts`), over this server's `/api/origins/:origin/pull-requests/...` routes (loopback, `workspaceId` = repo id; `originIdResolver` maps the repo id to its origin id like the routes do). One `PullRequest` message (also `Chat.pull_requests`, now in `pull_request.proto`): lists fill summary fields, `GetPullRequest` adds description, reviewers, mergeability, auto-merge, head/base SHAs. Merged/closed filters and title search read the newest 100 and page in the handler. Classification, roster, suggestions and review progress stay in the dashboard |
+| `coc.v1.FileService` | `ListFiles`, `GetFile`, `CreateFile`, `UpdateFile` (mask: `content` with `base_revision`, `path` = move, `pinned`, `order`), `DeleteFile`, `SearchFiles` (names, or lines with `content`) | Files in a `Root` (`rpc/file-service.ts`): `REPO` (repo id; `/api/repos/:id/{tree,blob,entry,search,search/content}`; no folders, moves or recursive lists; revision empty), `NOTES` (repo or project workspace id, `name` = named notes root; served directly by `createNotesFileOps`, there are no notes file REST routes; absolute paths inside the allowed folders (plans, skill files) are kept; revision = note mtime, stale write = Aborted; a folder is a notebook at the top and a section below; `ListFiles` returns `root_path` and marks system folders `system`; `UpdateFile` `order` on path "" orders the root), `PROJECT_FILES` (project id; `/api/repo-groups/:id/files*`; revision = modifiedAt; name search only). REPO and PROJECT_FILES go over this server's own REST routes (loopback) until those pages move. Highlights are code-point ranges (`codePointRange`/`codePointRangesOf`). Replaced RepoService |
+| `coc.v1.PullRequestService` | `ListPullRequests`, `GetPullRequest`, `ListPullRequestCommits`, `ListPullRequestChecks`, `ListReviewThreads`, `GetPullRequestDiff`, `SetAutoMerge` | One repo's GitHub/ADO pull requests by number (`rpc/pull-request-service.ts`), over this server's `/api/origins/:origin/pull-requests/...` routes (loopback, `workspaceId` = repo id; `originIdResolver` maps the repo id to its origin id like the routes do). One `PullRequest` message (also `Chat.pull_requests`, now in `pull_request.proto`): lists fill summary fields, `GetPullRequest` adds description, reviewers, mergeability, auto-merge, head/base SHAs. Merged/closed filters and title search read the newest 100 and page in the handler. Review progress stays in the dashboard |
 | `coc.v1.WorkItemService` | `ListWorkItems`, `GetWorkItem`, `CreateWorkItem`, `UpdateWorkItem`, `DeleteWorkItem`, `RunWorkItem` | A repo's work items (`rpc/work-item-service.ts`) over this server's `/api/workspaces/:repo/work-items/...` routes (loopback). Statuses map 1:1 (`readyToExecute` = READY, `executing` = RUNNING), type `work-item` = TASK. `UpdateWorkItem` takes a field mask and writes fields via PATCH, `plan` via PUT `/plan` (new version), `pinned`/`archived` via `/pin` and `/archive`, then re-reads. `runs` come from `executionHistory`, newest first, `chat_id` = process id (task id while queued). `RunWorkItem` posts `/execute` with the composer `ModelChoice`. AI drafting, plan versions, sync/import, submit-PR and review stay in the dashboard |
-| `coc.v1.SkillService` | `ListSkills`, `GetSkill`, `DeleteSkill`, `SetSkillEnabled` | Skills (`rpc/skill-service.ts`) over `/api/skills...` (empty `repo_id` = global) and `/api/workspaces/:repo/skills...` (loopback). `enabled` folds the global `globalDisabledSkills` (`/api/skills/config`) and the repo's `disabledSkills` (`/skills-config`); `SetSkillEnabled` rewrites the matching list. Install, scan and extra folders stay in the dashboard |
 | `coc.v1.SandboxService` | `ListSandboxes`, `GetSandboxCapacity`, `RestoreSandbox`, `AddSandboxRepo`, `CreateSandboxPullRequests`, `DeleteSandbox` | Sandboxes this server hosts (`rpc/sandbox-service.ts`) over `/api/sandboxes/overview`, `/status`, `/:id/restore`, `/:id/repos`, `/:id/pr`, `DELETE /:id?force=true` (loopback). A `Sandbox` is the overview row (who uses it, chats, PRs); mutations re-read it. Creating a sandbox stays with chats |
 | `coc.v1.RemoteServerService` | `ListRemoteServers`, `AddRemoteServer`, `UpdateRemoteServer`, `RemoveRemoteServer`, `TestRemoteServer`, `ConnectRemoteServer`, `DisconnectRemoteServer`, `RestartRemoteServer` | Remote CoC servers (`rpc/remote-server-service.ts`) over `/api/servers...` (loopback). One `address` field is the URL, Dev Tunnel id or SSH host by `kind`; `UpdateRemoteServer` takes a field mask (`label`, `address`, `local_port`). Connect/disconnect re-read the list for the whole record |
 | `coc.v1.AdminService` | `ListSettings`, `UpdateSettings`, `ListLogs`, `RestartServer` | Server admin (`rpc/admin-service.ts`). Settings come from `ADMIN_SETTING_DEFINITIONS` (type, runtime, display) plus `GET/PUT /api/admin/config` (value, default, source, revision, restart effects); values are `google.protobuf.Value`, null clears a nullable one. Logs over `/api/logs/history` (fields = the entry's extra JSON). Restart over `POST /api/admin/restart` |
-| `coc.v1.PluginService` | `ListPlugins`, `SetPluginEnabled` | Installed agent plugins (`rpc/plugin-service.ts`) over `/api/plugins` and `PUT /api/plugins/:id/enabled` (loopback). `enabled` resolves chat > project > global (default on) for the asked project/chat; each scope's own setting is ON/OFF/UNSPECIFIED (inherit). |
+| `coc.v1.ExtensionService` | `ListExtensions`, `GetExtension`, `InstallExtension`, `UpdateExtension`, `DeleteExtension` | Agent plugins and their marketplaces (`rpc/extension-service.ts`, straight over the plugin store; FailedPrecondition while `plugins.enabled` is off). Ids `plugin:<plugin@marketplace>` / `marketplace:<name>`. List `available` adds uninstalled catalog entries, `check_updates` looks for updates first. Install takes a source; installing an installed one updates it (a marketplace re-reads its catalog). Update masks: `global_setting`/`project_setting`/`chat_setting` (ids from `project_id`/`chat_id`; UNSPECIFIED clears, inherit), marketplace `auto_update`; empty id + `auto_update` sets the default. `enabled` resolves chat > project > global (default on). Delete of a marketplace with installed plugins needs `force`. Skills (`skill:<name>`) and skill folders (`skill-folder:<path>`) go over `skills/skill-ops.ts`, always on: `repo_id` scopes them (empty = global skills folder / global extra folders); List with `repo_id` = what that repo's chats see, plus turned-off names not installed (`installed = false`); `available` adds bundled skills; Get `file_path` reads a file in the skill; Install `source` = `bundled`, GitHub/ClawHub URL or folder, `names`, `replace`, `dry_run` (= scan), per-skill `results`; Install of a SKILL_FOLDER adds an extra folder; masks `global_setting`/`repo_setting` turn a skill off (by name); empty id + `auto_detect` toggles auto-detected folders. Dashboard: `skillsApi(client)` (`api/skills.ts`, REST-era shapes via coc-api `createSkillsFacade`). MCP servers (`mcp:<name>`, `repo_id` required) go over `routes/mcp-config-ops.ts` via `rpc/mcp-extensions.ts`: List (`kinds` = MCP only) adds `mcp_policy` and `mcp_sources`, `refresh`, `discover_tools`; Install adds `extension`; Update masks `description`/`mcp.args`/`mcp.env`/`mcp.tool_scope`/`mcp.source` (move), empty id + `mcp_policy.enabled_servers`/`mcp_policy.enabled_tools` patches the policy; see [mcp-settings.md](mcp-settings.md#api-extensionservice). Dashboard: `mcpApi(client)` (`api/mcp.ts`, via `createMcpFacade`). Built-in prompts (`prompt:<id>`, `rpc/prompt-extensions.ts` over `admin/admin-prompt-catalog.ts`) are read-only: List (`kinds` = PROMPT only) and Get; dashboard `promptsApi(client)` (`api/prompts.ts`, via `createPromptsFacade`) for Admin > System Prompts. No REST routes. |
 
 Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<typeof X>`, so every RPC of a service must be implemented. The same protos are served from fixtures by the mock server in `packages/coc-api/src/mock/` for client tests.
 
@@ -61,13 +61,11 @@ Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/health` | Health, uptime, process count, and native file/Notes index availability |
+| GET | `/api/health` | Health, uptime, process count, native file/Notes index availability, and the dashboard build id (`dashboardBuild`) |
 | GET | `/api/config` | Server configuration |
 | GET | `/api/config/runtime` | Runtime feature/provider flags and config revision; remote worktree capability via `gitWorktreeExecutionEnabled` |
 | GET/PUT | `/api/preferences` | Read/update global UI preferences |
 | GET | `/api/logs` | Server log ring buffer |
-| GET | `/api/stats` | Token usage + cost stats |
-| GET | `/api/agent-providers` | Copilot/Codex/Claude enabled + SDK availability. Codex auth is owned by the Codex SDK/CLI |
 | GET | `/api/agent-providers/quota` | Cached provider quota snapshots where supported; `?force=1` refreshes live and updates the cache |
 | GET | `/api/accounts` | Connected GitHub/Azure DevOps accounts (no tokens), owner/org rules, repo/project bindings, `githubSignIn` |
 | POST | `/api/accounts/github/sign-in`, `/api/accounts/ado/sign-in` | Start a device-code sign-in (GitHub OAuth device flow / `az login --use-device-code`); poll `GET /api/accounts/sign-in/:id`, cancel with DELETE |
@@ -75,19 +73,6 @@ Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<
 | POST | `/api/accounts/github/import-gh-cli` | Copy every GitHub CLI sign-in (gh `hosts.yml` accounts, tokens via the native auth SDK, checked with `GET /user`) as `gh-cli` accounts → `{imported, failed[{host, login, error}]}`; CoC never runs `gh` afterwards |
 | PUT | `/api/accounts/rules`, `/api/accounts/bindings` | Owner/org rules (`host` or `host/owner` -> login); per-repo/project account per host |
 | POST/DELETE | `/api/accounts/:id/default`, `/api/accounts/:id` | Make host default / remove account and its token. `POST /api/accounts/verify` re-checks GitHub tokens |
-| GET | `/api/plugins`, `/api/plugins/catalog?marketplace=` | Installed plugins, marketplaces, enablement overrides, auto-update setting / catalog entries with `installed` and `supported`. All `/api/plugins` routes 404 while `plugins.enabled` is off |
-| POST/DELETE | `/api/plugins/marketplaces`, `/api/plugins/marketplaces/:name[?force=1]` | Add a marketplace (`{ source }`: `owner/repo#ref`, GitHub URL, local folder) / remove it; `POST .../:name/refresh`, `PUT .../:name/auto-update` |
-| POST/DELETE | `/api/plugins/install`, `/api/plugins/:id[?deleteData=1]` | Install (`{ spec }`: `plugin@marketplace`, `owner/repo[:path][#ref]`, folder) / remove. `POST /api/plugins/:id/update`, `POST /api/plugins/check-updates { apply? }`, `PUT /api/plugins/settings { autoUpdate }` |
-| PUT | `/api/plugins/:id/enabled` | `{ scope: global\|project\|chat, key?, enabled: true\|false\|null }` (null = inherit) |
-
-## Agent Providers
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/agent-providers/:provider/models` | Provider model catalog |
-| GET/PUT | `/api/agent-providers/:provider/models/enabled` | Read/set enabled models |
-| GET/PUT | `/api/agent-providers/:provider/models/reasoning-efforts` | Read/set per-model reasoning effort overrides |
-| POST | `/api/agent-providers/:provider/models/query` | Test prompt against a provider model |
 
 ## Workspace Management
 
@@ -115,15 +100,8 @@ Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<
 | GET | `/api/repo-groups/:id/search` | Search live member indexes by `q`; ranked cross-repo results and completeness status, `limit` 1–200 |
 | GET | `/api/repo-groups/:id/chats` | Read-only owning-server group/member feed with `ownerWorkspaceId` rows; non-search returns first-page active rows/pins and activity-ordered history; body FTS `q` paginates one global activity-ordered sequence across all statuses with owner/canonical ties and plain `snippets`; `limit` 1–200, `owners`, `statuses`, `archived`, `type`; cursor binds membership, filters and activity snapshot (409 `STALE_CURSOR` on changes); exact counts/unread, partial for unavailable sources |
 | POST | `/api/repo-groups/:id/git/pull-all` | Unattended `pull --rebase` (current branch) of every live member, 3 at a time, via the shared `safe-pull` rules (skip in-flight/dirty/mid-operation, abort conflicted rebase; same job record/broadcast as manual Pull); waits, then returns `results[]` in member order with `outcome` (auto-pull outcomes + `skipped-stale`), `message`, `updated` |
-| PATCH | `/api/repo-groups/:id` | Rename/replace members; partially patch descriptions/read-only flags, pruning removed members; `runOn: {serverId} \| null` sets or clears where new project chats run (`serverId` = a remote server id, or `local` for sandboxes on this server; GET/PATCH echo `runOn` when set; `POST /api/repo-groups` accepts it too); `sandboxSetup: {<memberId>: {command?, copy?[]} \| null}` patches per member how its fresh sandboxes are prepared (`null` or empty clears; echoed when set). Project settings (GET/PATCH echo them when set; `null` clears): `instructions` (≤16,000 chars, added to every project chat's `repo_group_context` block, including sandbox threads), `models: {orchestrator?, threads?}` (each a composer AI selection `{provider, model?, reasoningEffort?, effortTier?, autoProviderRouting?}`, patched per role; the dashboard preselects them, and orchestrator-started or sandbox threads that name no model use `threads`), `usageLimitAutoRetry` (per-project override of `chat.usageLimitAutoRetry`, also for its local sandbox chats) |
+| PATCH | `/api/repo-groups/:id` | Rename/replace members (same save path as the orchestrator's `add_project_repo` tool); partially patch descriptions/read-only flags, pruning removed members; `runOn: {serverId} \| null` sets or clears where new project chats run (`serverId` = a remote server id, or `local` for sandboxes on this server; GET/PATCH echo `runOn` when set; `POST /api/repo-groups` accepts it too); `sandboxSetup: {<memberId>: {command?, copy?[]} \| null}` patches per member how its fresh sandboxes are prepared (`null` or empty clears; echoed when set). Project settings (GET/PATCH echo them when set; `null` clears): `instructions` (≤16,000 chars, added to every project chat's `repo_group_context` block, including sandbox threads), `models: {orchestrator?, threads?}` (each a composer AI selection `{provider, model?, reasoningEffort?, effortTier?, autoProviderRouting?}`, patched per role; the dashboard preselects them, and orchestrator-started or sandbox threads that name no model use `threads`), `usageLimitAutoRetry` (per-project override of `chat.usageLimitAutoRetry`, also for its local sandbox chats) |
 | DELETE | `/api/repo-groups/:id` | Deregister group, retain its data |
-| GET | `/api/repo-groups/:id/context` | Project context as one typed list `{items[{id, kind: folder\|github\|ado\|git, name, url?, webUrl?, branch?, workspaceId?, rootPath?, readOnly, note?, checkout: own\|managed\|none\|cloning\|failed, checkoutError?, missing?, machine?}]}`: members first (a member with no GitHub/ADO/git remote is a `folder` on this computer), then repos added by URL with no checkout here (`id` = `repo:<host/path key>`). `workspaces/project-context.ts` |
-| POST | `/api/repo-groups/:id/context` | `{repos:[{url, branch?, readOnly?, note?}]}` (≤50) adds repos by URL into group.json `remoteRepos`; one already in the project (any URL form) is skipped; one whose clone is registered here is linked to it at once (joins `members`, read-only/note move to the member maps). Returns `{items}`. A chat in the project folder (no `runOn`) first clones unlinked repos into `<dataDir>/clones/<host>/<path>` with the connected account, registers and links them; failures are named in `repo_group_context`. Sandboxes check unlinked repos out by URL (`branch` → `baseRef`) |
-| PATCH/DELETE | `/api/repo-groups/:id/context/:itemId` | `{branch?, readOnly?, note?}` (`null`/empty clears) or remove (a linked repo leaves `members` too; clones stay on disk) → `{items}`; `404` unknown item |
-| POST | `/api/repo-groups/:id/context/:itemId/pin` | `{path, pinned}` pin or unpin a file from a repo or folder (path relative to its checkout; must exist when checked out here) → `{items}` with `pinnedFiles`; stored in group.json `repoPins` by repo identity key (or `ws:<id>` for folders), so pins survive linking; max 50; chats get absolute paths, sandbox threads get `<repo>: <path>` in their instructions |
-| POST | `/api/repo-groups/:id/context/:itemId/clone` | Start cloning an unlinked repo → `202 {items}`; the end is broadcast as `workspace-topology-changed` |
-| GET | `/api/context-repos/github` | `?host=&login=&q=` repos the account (default: the host default) reaches, most recently pushed first, `q` filters `owner/repo`, an exact `owner/repo` is also looked up → `{repos[{name, url, webUrl?, defaultBranch?, private?, updatedAt?}]}`; `409` no account |
-| GET | `/api/context-repos/ado/{orgs,projects,repos}` | `?login=` (default: resolver), `org`, `project`, `q`: Azure DevOps REST with the account's Azure CLI token → `{organizations}`, `{projects}`, `{repos}` (disabled repos left out, clone URL without `org@`) |
 | GET | `/api/repo-groups/:id/files` | Project files (`<groupRoot>/files/`; every project chat's `repo_group_context` names the folder and the pinned paths, local sandbox threads get it as an extra directory, remote sandboxes do not): `?path=` folder → `{root, path, entries[{path, name, type, size?, modifiedAt}], pinnedFiles, storage{usedBytes, freeBytes?}}`, folders first; a missing folder lists empty. Paths are relative; `..`, absolute paths and symlink escapes → `400` |
 | GET | `/api/repo-groups/:id/files/content` | `?path=` file bytes (`nosniff`, `no-store`, artifact CSP); `download=1` adds `Content-Disposition: attachment`; `404` missing |
 | PUT | `/api/repo-groups/:id/files/content` | `{path, contentBase64}` (≤50 MB) writes a file, creating folders → `{entry}` |
@@ -233,21 +211,12 @@ Disabled-by-default `features.gitWorktreeExecution`. The target server creates i
 | GET | `/api/processes/:id` | Owner-scoped detail (`workspace`); queued `queue_<taskId>` returns launch metadata. `preview=true` requires `workspace` and returns only job identity/state and an 800-character recorded assistant/result/error excerpt with freshness, excluding prompts/transcripts/children and taking precedence over paging. Otherwise, explicit `turnsLimit` returns the latest paired turn page plus `history` metadata; without it the full detail is returned. Header-only reads (existence probes, status/metadata checks) pass `exclude=conversation`, which drops turns, prompts and results from the response; long chats can be tens of MB |
 | GET | `/api/processes/:id/turns` | Owning `workspace`, exclusive nonnegative `beforeTurnIndex`, `limit` 1–200 (default 30); bounded chronological `{ turns, oldestTurnIndex, hasMore, totalTurns, historyRevision }`, invalid parameters → `400`, missing/foreign process → `404` |
 | GET | `/api/processes/:id/tool-inventory` | Required owning `workspace`; latest-started-turn `{ state: unavailable \| pending \| captured, turn?, snapshot? }` with descriptor-only tools, provider/time and explicit category completeness/truncation; bounded native read, no transcript hydration or runtime probes; missing/foreign process → `404`, storage failure → `500`. Cancellable client: `processes.getToolInventory` |
-| PATCH | `/api/processes/:id` | Partial update. `metadata` replaces the stored object; `metadataPatch: { set?: object, unset?: string[] }` merges into current metadata. The two are mutually exclusive |
-| DELETE | `/api/processes/:id` | Delete process |
+| PATCH | `/api/processes/:id` | Raw field writes for imports and test seeding only (`status`, `result`, `error`, `endTime`, `structuredResult`, `sdkSessionId`, `conversationTurns`). Title and metadata change through `ChatService.UpdateChat` (`400` otherwise). Delete, stop, compaction, auto-compact, the Chat Pad and pending usage-limit/restart resumes are ChatService RPCs (see the ChatService row) |
 | POST | `/api/processes/:id/message` | Follow-up with delivery/AI/style overrides. `deliveryMode: 'immediate'` steers a running turn whatever the style (the style applies on the next real turn); response `delivery: 'steered' \| 'queued'` reports whether the live turn accepted it or it was buffered/enqueued (also `delivered` on the `message-queued` SSE event). Provider switch requires idle (`409 PROVIDER_SWITCH_REQUIRES_IDLE`); cancelled chats require strict resumable SDK binding (`409 SESSION_NOT_RESUMABLE`), never fresh fallback |
-| POST | `/api/processes/:id/compact` | Idle provider result or durable `{ state: "queued" | "running", taskId }`; repeated pending requests retain the original instructions; execution validates the latest provider/session |
-| DELETE | `/api/processes/:id/compact` | Cancel queued compaction only; `409 COMPACTION_NOT_QUEUED` after execution starts; later messages continue |
-| PUT | `/api/processes/:id/auto-compact` | Any chat mode; body `{ enabled, thresholdTokens }`, finite positive safe-integer absolute tokens (default 700000, per-chat OFF); invalid/percentage settings → `400`. Returns `{ autoCompact }`; explicit PUT replaces unsupported persisted state. A change clears pause/failure streak; never compacts by itself. Generic metadata writes cannot write `autoCompact` |
-| POST | `/api/processes/:id/auto-compact/resume` | Any chat. Clear pause/failure streak; `409 AUTO_COMPACT_NOT_CONFIGURED` when unset, `409 AUTO_COMPACT_UNSUPPORTED_STATE` for invalid/percentage state (explicit valid PUT required). Never compacts immediately; the next persisted response checks `currentTokens > thresholdTokens`, independent of model limit |
-| GET/PUT | `/api/processes/:id/pad` | Owner-scoped via `?workspace=`; live default-off `features.chatPad` (`404 CHAT_PAD_DISABLED`, pads retained). GET returns `{ rows, note, revision }`, empty revision 0 if unset. PUT `{ rows, note, expectedRevision }` replaces the pad with user edits and emits the process SSE `pad-updated` event (`editor: 'user'`); stale revision → `409 revision-conflict` with current rows/note/revision at top level. Invalid input/lengths → `400`. Storage keys the `chat-pads` documents collection by the resolved process's workspace and canonical ID; forks start empty |
 | POST | `/api/processes/:id/move` | Body `{ workspaceId }`. Copies the chat into that workspace (transcript and title, no provider session, working directory = the workspace's `rootPath`), archives the source with `metadata.movedToProcessId`/`movedToWorkspaceId`, and broadcasts `process-added`. Unknown process/workspace → `404`; same workspace or bot-controlled → `400`; running/queued → `409`. Client: `processes.move`. Used by the Projects shell's Context tab |
 | POST | `/api/processes/:id/turns/:turnIndex/rewind` | Native-anchor rewind in active provider segment, serialized with admission. Earlier segment → `409 CROSS_PROVIDER_REWIND_UNAVAILABLE`; non-idle → `409 CONVERSATION_NOT_IDLE` |
 | POST | `/api/processes/:id/note` | Retarget Notes chat; normalized relative path must remain in workspace notes root and bound section (`400` otherwise). See [spa/notes.md](spa/notes.md) |
 | POST | `/api/processes/:id/ask-user-response` | Resolve batch with answered, skipped or needs-context-deferred answers |
-| POST | `/api/processes/:id/cancel` | Cancel running process |
-| POST | `/api/processes/:id/usage-limit-retry/now` | Fire the chat's pending usage-limit auto-retry now (`404` when none). See [cron.md](cron.md#wakeup-execution-flow) |
-| DELETE | `/api/processes/:id/usage-limit-retry` | Cancel the pending usage-limit auto-retry and clear `metadata.usageLimitRetry` (`404` when none) |
 | POST | `/api/processes/:id/promote-to-ralph` | Promote a completed ask-mode chat to a Ralph session ([ralph.md](ralph.md)) |
 | PATCH | `/api/processes/:id/pin` | Pin/unpin process |
 | PATCH | `/api/processes/:id/archive` | Archive/unarchive |
@@ -257,13 +226,6 @@ Disabled-by-default `features.gitWorktreeExecution`. The target server creates i
 | PATCH | `/api/processes/:id/turns/:idx/restore` | Restore deleted turn |
 | PATCH | `/api/processes/:id/turns/:idx/pin` | Pin a turn |
 | PATCH | `/api/processes/:id/turns/:idx/archive` | Archive a turn |
-| GET | `/api/workspaces/:id/group-pins` | Parent-group pins, newest first |
-| PATCH | `/api/workspaces/:id/group-pins/:type/:groupId` | Pin/unpin group only; child metadata untouched |
-| PUT | `/api/workspaces/:id/pin-order` | Reorder already-pinned chats/groups in this workspace; 1–500 unique entries, others skipped |
-| GET | `/api/workspaces/:id/chat-folders` | Folders in manual order |
-| POST | `/api/workspaces/:id/chat-folders` | Create at top; validate name/color |
-| PATCH | `/api/workspaces/:id/chat-folders/:folderId` | Rename/recolor/reorder folder; run-group IDs → `404` |
-| DELETE | `/api/workspaces/:id/chat-folders/:folderId` | Delete folder and unfile chats, retaining conversations |
 | PATCH | `/api/processes/:id/folder` | File one process into a folder, or unfile with `folderId: null`. One folder per process. `400` when the folder belongs to another workspace |
 | POST | `/api/processes/folder` | Batch file/unfile. Body `{ ids, folderId }`; ids that no longer exist are skipped and omitted from `updated` |
 
@@ -286,21 +248,11 @@ authorizes CI only; explicit `ci-and-conflicts` upgrades a matching monitor with
 resetting history. Repairs share durable PR writer admission and never bypass merge
 policies. See [LLM tools](llm-tools.md#create_pull_request) for polling invariants.
 
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/workspaces/:workspaceId/triggers` | Create/reuse owner PR monitor with `{ processId, event: { type: 'condition-monitor', monitor: 'ci-failure', originId, prId, repairScope?, pollIntervalMs? } }`; unbound owner → `409` |
-| POST | `/api/workspaces/:workspaceId/triggers/repair` | One manual CI repair using the same writer; does not authorize conflicts or arm polling; competing/ambiguous writer → `409` |
-| GET | `/api/workspaces/:workspaceId/triggers` | List monitor scope, persisted repair status and in-flight writer state; triggers bound to (legacy) Sentinel To-dos are never listed |
-| PATCH/DELETE | `/api/workspaces/:workspaceId/triggers/:triggerId` | Pause/resume/disarm; preserves admitted repair ownership until completion |
+These PR watches are served by `AutomationService` as chat automations (`rpc/chat-automations.ts` over `triggers/trigger-ops.ts`), not REST: `CreateAutomation{ chat_id, automation.triggers = [pull_request] }` creates or reuses the chat's watch (`fix_conflicts` = `ci-and-conflicts`); with `run_once` it sends one manual CI repair without conflict authority or polling. `UpdateAutomation` mask `state` pauses/resumes, `DeleteAutomation` disarms (a watch with a fix in flight is kept, disarmed, until it lands). Bound (legacy Sentinel) triggers are never listed. Dashboard: `triggersApi(client)` in `api/chatAutomations.ts`.
 
 ## Task Groups
 
-Generic parent/child task registry shared by Ralph and Dreams. Always registered (no feature flag).
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/task-groups` | Visible task-group summaries (group record + child links with roles). `type=` filters by group type; `includeHidden=true` includes linkage-only groups (Dream runs) |
-| GET | `/api/workspaces/:id/task-groups/:groupId` | One summary; `404` when unknown |
+Generic parent/child task registry shared by Ralph and Dreams. No REST routes: clients read it through `ChatService.ListChatGroups` (project id, optional `type`, `include_hidden`; members carry role, chat or task id, item key, index). The composer's Up-arrow history is `ChatService.ListRecentPrompts`, and the My Work Today lists are `WorkItemService` with repo id `my_work`.
 
 ## Queue
 
@@ -343,46 +295,9 @@ All launch/continue/resume bodies take [Provider overrides](#provider-overrides)
 | POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/stop` | Stop awaiting-input as `USER_STOPPED`; retain Submit PR |
 | POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/submit-pr` | Submit completed-session commits through Autopilot using workspace defaults; incomplete/in-flight/duplicate submit → `409` |
 
-## Native Copilot Sessions
-
-Read-only server-local CLI store; `features.nativeCliSessions` defaults off. No native-store writes; explicit import alone adds CoC history. HTTP `200` reports `feature-disabled` or `db-missing`/`db-invalid`. Workspace scope matches cwd root/descendants or case-insensitive origin repository. `client.nativeCopilotSessions`.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/native-copilot-sessions` | Newest-first list with text/session/branch/date filters, limit 50/max 200, offset. `scope=all` import picker bypasses workspace/dedup hiding and tags existing imports; absent FTS yields no text hits, not failure |
-| GET | `/api/workspaces/:id/native-copilot-sessions/:sessionId` | Metadata, turns and reconstructed conversation (JSONL, else text-only DB fallback); unknown/out-of-workspace → `404` |
-| POST | `/api/workspaces/:id/native-copilot-sessions/:sessionId/import` | Import any native session as resumable completed chat in selected workspace; `201` new, `200` existing, disabled/unknown → `404`, unreadable DB → `503` |
-
-## Native CLI Sessions
-
-Unified read-only Copilot/Codex/Claude views, same live gate; `client.nativeCliSessions`. Provider defaults to Copilot. HTTP `200` reports `feature-disabled` or `store-missing`/`store-invalid`; workspace SDK IDs are deduplicated. Copilot uses SQLite search; Codex/Claude scan JSONL (`searchIndexAvailable: false`).
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/native-cli-sessions?provider=copilot\|codex\|claude` | Filtered/paginated workspace list, provider/search strategy/counts; unknown/planned provider → `400` |
-| GET | `/api/workspaces/:id/native-cli-sessions/:sessionId?provider=copilot\|codex\|claude` | Provider-tagged metadata and reconstructed conversation; invalid provider → `400`, unknown/out-of-workspace → `404` |
-
 ## Dreams
 
-Workspace-scoped; `dreams.enabled` defaults off and generation needs workspace opt-in. Cards record review intent/artifact links, never mutate other domains. See [spa/routes.md](spa/routes.md).
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/dreams/cards` | Visible cards by default. `includeHidden=true` adds candidate/approved/dismissed/converted/superseded history; `status=visible,approved` filters |
-| GET | `/api/workspaces/:id/dreams/cards/:cardId` | Card detail: source ranges, confidence, fingerprint, dedup rationale |
-| POST | `/api/workspaces/:id/dreams/run` | Enqueue read-only `dream-run` (`202`); AI/threshold/limit/timeout controls; persist analyzer/critic links |
-| POST | `/api/workspaces/:id/dreams/cards/:cardId/approve` | Mark a visible card approved (intent only, no next action) |
-| POST | `/api/workspaces/:id/dreams/cards/:cardId/dismiss` | Dismiss a visible card, optionally recording `dedupRationale` |
-| POST | `/api/workspaces/:id/dreams/cards/:cardId/convert` | Mark a visible/approved card converted with `{ artifactType, artifactId, artifactUrl? }` |
-| POST | `/api/workspaces/:id/dreams/cards/:cardId/supersede` | Mark a candidate/visible card superseded with required `dedupRationale` and optional `supersededByCardId` |
-
-## Decisions
-
-Always registered; evaluates caller-supplied state without repository reads, independently of chat-provider defaults.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/workspaces/:id/decisions/evaluate` | Noul/Choice/Score evaluation; isolated fixed-model Copilot, no MCP/tools/permissions, 120s timeout per initial/repair attempt and disconnect abort. ≤256 KiB/64 questions, unsafe keys rejected; `typesafe` → `501`, failure/unavailable/timeout → `502`/`503`/`504` |
+On AutomationService: `ListDreamCards` (repo, `include_hidden`, `statuses`; its `automation_id` runs dreams with `RunAutomation`) and `UpdateDreamCard` (mask `status`: approved, dismissed, converted with `conversion`, superseded with `dedup_rationale`). `dreams/dream-ops.ts`; `dreams.enabled` off = FailedPrecondition, and runs need the repo's opt-in. The Decisions REST route is gone; `DecisionService` stays for Teams compliance and the system-one tool.
 
 ## Schedules
 
@@ -417,19 +332,7 @@ Repo automation files (`.github/schedules/*.yaml`) hold their timer and events i
 
 ## Comments
 
-Task file, diff and note comments share one route family; a target is `(kind, key)` in the query. `kind=file` keys by task file path, `kind=diff` by the diff storage key (SHA-256 of the diff context; create takes the `context` in the body instead of a key), `kind=note` by note path plus an optional `root` query for multi-root notes (create takes `{ anchor, comment }`), `kind=artifact` by artifact or canvas record id (create takes `{ selectedText ≤500, comment ≤4000 }`; status `open`, `sent` or `resolved`; no resolve, the artifact panel sends open comments to the owning chat and marks them `sent`). `server/comments/comment-routes.ts` holds the routes and does every read-modify-write; each kind plugs in a `CommentKindHandler` (`createTaskCommentKind`, `createDiffCommentKind`, `createNoteCommentKind`, `createArtifactCommentKind`) that reads and writes a target's list; a kind whose store can lock also supplies `update` so the read-modify-write is one step (artifact comments, under the record lock). Kind `read`/`write` throw `CommentRequestError` for client errors (a note outside its root is 403, an unconfigured root 400, an unknown workspace 404). Diff changes broadcast `diff-comment-updated`. The typed client is `client.comments` (a note key is `{ key, root }`).
-
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/comments?kind=&key=` | Comments on one target; `kind=diff` without `key` lists the workspace (`?oldRef=&newRef=` filters) |
-| POST | `/api/workspaces/:id/comments?kind=&key=` | Create → `201 { comment }`; diff: no key, `scope: 'file'` for a whole-file comment |
-| GET/PATCH/DELETE | `/api/workspaces/:id/comments/:cid?kind=&key=` | One comment / update / delete (`204`) |
-| POST | `/api/workspaces/:id/comments/:cid/replies?kind=&key=` | Add reply → `201 { reply }` |
-| PATCH/DELETE | `/api/workspaces/:id/comments/:cid/replies/:rid?kind=&key=` | Edit reply `text` → `200 { reply }` / delete (`204`) |
-| POST | `/api/workspaces/:id/comments/:cid/ask-ai?kind=&key=` | One-shot AI answer (`commandId`, `customQuestion`); stored as `aiResponse` plus an AI reply |
-| POST | `/api/workspaces/:id/comments/resolve?kind=&key=` | Start a Resolve with AI chat → `202 { taskId, totalCount? }`. File and note: need `key` and `documentContent`, optional `commentId` (else every open comment). Diff: `oldRef`/`newRef` plus optional `filePath` or `commentId` |
-| GET | `/api/workspaces/:id/comments/counts?kind=` | `{ counts }`: file per task path; diff per file in a range (`oldRef`, `newRef`, `status`); not for notes (400) |
-| GET | `/api/workspaces/:id/comments/totals?kind=diff&commits=` | `{ totals }` per commit (`status` filter) |
+There are no comment REST routes: task file, diff, note and artifact comments go over the Connect `CommentService` (`packages/coc-api/proto/coc/v1/comment.proto`, handler `server/rpc/comment-service.ts`). A target is `(repo_id | project_id, kind, key, params)`: `kind=file` keys by task file path, `kind=diff` by the diff storage key (SHA-256 of the diff context; create takes the `context` in `data` instead of a key; `oldRef`/`newRef` params filter a keyless list), `kind=note` by note path plus an optional `root` param (create takes `{ anchor, comment }`), `kind=artifact` by artifact or canvas record id (create takes `{ selectedText ≤500, comment ≤4000 }`; status `open`, `sent` or `resolved`; no resolve). Comment ids are opaque (coc-api `encodeCommentId`). `UpdateComment` takes mask `data` (merge the fields `comment.data` names; null clears) or `text` for a reply. `server/comments/comment-ops.ts` (`createCommentOps`) does every read-modify-write; each kind plugs in a `CommentKindHandler` (`createTaskCommentKind`, `createDiffCommentKind`, `createNoteCommentKind`, `createArtifactCommentKind`); a kind whose store can lock also supplies `update` (artifact comments, under the record lock). Kind `read`/`write` throw `CommentRequestError` with an HTTP-style status that the service maps to a Connect code (400 InvalidArgument, 403 PermissionDenied, 404 NotFound). Diff changes broadcast `diff-comment-updated`. The dashboard calls it through `api/comments.ts` `commentsApi(client)` (coc-api `createCommentsFacade`, REST-era shapes, coc-client `CommentsApi`).
 
 ## Notes
 
@@ -454,20 +357,7 @@ Default managed root plus ≤10 configured workspace-repo subfolders and protect
 
 ## Skills
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/skills` | Priority-merged workspace/global/configured/auto-detected skills; earlier source wins |
-| GET | `/api/workspaces/:id/skills/:name` | Skill detail from any merged source, same folder settings and precedence as the list route |
-| POST | `/api/workspaces/:id/skills/install` | Install skill |
-| GET | `/api/workspaces/:id/skills/:name/file?path=<rel>` | Read a file inside a skill folder |
-| DELETE | `/api/workspaces/:id/skills/:name` | Delete skill |
-| GET | `/api/skills` | List global skills |
-| POST | `/api/skills/install` | Install global skill |
-| GET | `/api/skills/config` | Disabled skills, managed directory and global folder-source settings |
-| PUT | `/api/skills/config` | Save disabled skills and optional extra folders/auto-detection; invalidate source caches |
-| GET | `/api/skills/effective-paths` | Read-only search-order diagnostics; optional known `workspaceId` adds repo sources, unknown falls back to global-only |
-
-Only managed install sources are writable; extra/auto-detected folders are read-only. Resolution/settings: [admin-config.md](admin-config.md).
+No REST routes: skills and skill folders are `coc.v1.ExtensionService` kinds (see the RPC table). Only managed install sources are writable; extra/auto-detected folders are read-only. Resolution/settings: [admin-config.md](admin-config.md).
 
 ## Memory
 
@@ -484,7 +374,7 @@ Follows [Origin scoping](#origin-scoping). Detail and subresource TTLs are per o
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/origins/:originId/pull-requests` | Clone-backed list/diff stats; warmed 60-min cache. `scope=team` filters origin roster before pagination; gated Team auto-classification may enqueue missing results |
+| GET | `/api/origins/:originId/pull-requests` | Clone-backed list/diff stats; warmed 60-min cache |
 | GET | `/api/origins/:originId/pull-requests/:prId` | Detail/base/head SHAs, 10-min cache; force refresh invalidates this PR's cached subresources |
 | GET | `/api/origins/:originId/pull-requests/:prId/threads` | Comment threads; cached 10 min |
 | GET | `/api/origins/:originId/pull-requests/:prId/reviewers` | Reviewers; cached 30 min unless `force=true` |
@@ -496,30 +386,10 @@ Follows [Origin scoping](#origin-scoping). Detail and subresource TTLs are per o
 | GET | `/api/origins/:originId/pull-requests/recent-opened` | Recently opened PR entries for the origin |
 | POST | `/api/origins/:originId/pull-requests/recent-opened` | Record validated PR entry |
 | DELETE | `/api/origins/:originId/pull-requests/recent-opened/:prNumber` | Remove entry |
-| GET | `/api/origins/:originId/pull-requests/coworker-candidates` | Bounded clone-backed author search; `query` ≥2 chars, 2-min cache |
-| GET | `/api/origins/:originId/pull-requests/coworker-roster` | Persisted Team roster coworkers |
-| POST | `/api/origins/:originId/pull-requests/coworker-roster` | Add/update roster entry |
-| DELETE | `/api/origins/:originId/pull-requests/coworker-roster/:coworkerKey` | Remove a coworker by provider id or displayName fallback key |
-| POST | `/api/origins/:originId/pull-requests/team-auto-classification` | Gated low-priority classification of loaded Team PRs; concrete workspace required, ≤10 new enqueues, origin results |
-| GET | `/api/origins/:originId/pull-requests/review-history` | Cached PR review history |
-| POST | `/api/origins/:originId/pull-requests/review-history/refresh` | Clone-backed refresh of origin review history |
-| GET | `/api/origins/:originId/pull-requests/suggestions` | Cached AI-ranked PR suggestions |
-| POST | `/api/origins/:originId/pull-requests/suggestions/refresh` | Clone-backed AI ranking using origin review history |
 | GET/PUT | `/api/origins/:originId/pull-requests/:prId/review-progress` | Read/save PR pop-out reviewer progress; `headSha` is required |
 | GET/POST | `/api/origins/:originId/pull-request-chat-bindings` | List/create origin PR chat bindings |
 | GET/DELETE | `/api/origins/:originId/pull-request-chat-bindings/:prId` | Read/remove one PR chat binding |
 | POST | `/api/origins/:originId/pull-request-chat-bindings/:prId/fresh` | Archive/clear PR chat; concrete same-origin workspace required |
-
-## Diff Classification
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/origins/:originId/classify-diff` | PR classification: `type=pr`, `identifier=<prId>:<headSha>`, concrete workspace; origin result/pending state |
-| GET | `/api/origins/:originId/classify-diff` | Poll PR identifier: none/ready/running, optional result |
-| POST | `/api/repos/:repoId/classify-diff` | Classify commit/branch-range; PR type rejected |
-| GET | `/api/repos/:repoId/classify-diff` | Poll commit/branch-range result under resolved origin; PR type rejected |
-| GET | `/api/repos/:repoId/classify-diff/batch-status` | Read-only status for ≤200 commit/branch-range identifiers; PR type rejected |
-| GET | `/api/origins/:originId/classify-diff/batch-status` | Read-only status for ≤200 PR identifiers |
 
 ## Crons
 
@@ -540,10 +410,7 @@ See [cron.md](cron.md). Gated by `cron.enabled` (default `false`).
 
 See [mcp-settings.md](mcp-settings.md). `/mcp` (outside `/api`) is CoC's own Streamable HTTP MCP endpoint, gated by `features.mcpServer`; see [CoC as an MCP server](mcp-settings.md#coc-as-an-mcp-server).
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/mcp-config` | Effective + source-separated MCP servers. `?forceReload=true` bypasses cache |
-| PUT | `/api/workspaces/:id/mcp-config` | Partial patch of the MCP policy: `enabledMcpServers` and/or `enabledMcpTools`, applied by property presence. Returns the canonical resulting policy |
+No REST routes: a repo's MCP servers and its MCP policy are `coc.v1.ExtensionService` kinds (see the RPC table and [mcp-settings.md](mcp-settings.md#api-extensionservice)).
 
 ## Messaging
 
@@ -673,12 +540,11 @@ Origin `/execute`, `/submit-pr`, `/ai-review`, `/resolve-comments` require same-
 
 ## Seen State
 
+Chat folders, group pins and folders, pin order and seen state are ProjectService RPCs (`ListChatFolders`, `CreateChatFolder`, `UpdateChatFolder`, `DeleteChatFolder`, `ListChatGroupPlacements`, `UpdateChatGroupPlacement`, `GetChatList`, `UpdateChatList`; `server/rpc/chat-list-service.ts` over `processes/chat-list-ops.ts`), and ChatService.UpdateChat `unread` marks one chat unread. There are no REST routes for them; the dashboard uses `chatListApi(client)` (`api/chatList.ts`).
+
 | Method | Path | Description |
 |--------|------|-------------|
-| GET/PATCH | `/api/workspaces/:id/seen-state` | Get / update seen state |
-| DELETE | `/api/workspaces/:id/seen-state/:processId` | Clear process seen state |
-| GET | `/api/workspaces/:id/seen-state/count` | Unseen count |
-| GET | `/api/workspaces/:id/history` | Terminal process history (`limit` ≤200, `offset`, `type`) with injected `seenAt`; `unseen=true` pages over rows whose seen stamp differs from their completion time (older servers ignore it and return every row) |
+| RPC | `ChatService.ListChats` with `repo_id` | A repo's chat list (was `GET /api/workspaces/:id/history` and `/pinned`): `include_detail` fills `Chat.detail` (raw status, seen/pinned stamps, Ralph, task group, bot control...), `status_in`, `unseen_only`, `pinned_only`, `page_token` = offset; `DeleteChat` deletes the spawned subtree and finished queue entry (running queue task -> FailedPrecondition) |
 
 ## LLM Tools
 
@@ -693,7 +559,7 @@ Gated by `voice.enabled` (live, default off). The dashboard posts to the server 
 | Method | Path | Description |
 |--------|------|-------------|
 | GET | `/api/voice/status` | Engine readiness (`whisper-cpp` binary found, model downloaded; or Foundry Local found on loopback) with a fix-it `problem` |
-| POST | `/api/voice/transcribe` | Body: 16 kHz mono WAV (≤25 MB) → `{ text }`. whisper.cpp downloads `voice.model` into `<dataDir>/voice/models/` on first use; 503 carries setup hints |
+| POST | `/api/voice/transcribe` | Body: 16 kHz mono WAV (≤25 MB) → `{ text }`. whisper.cpp downloads `voice.model` into `<dataDir>/voice/models/` on first use; `cleanWhisperOutput` drops whisper's sound captions (`[BLANK_AUDIO]`, `(upbeat music)`) and keeps other bracketed text, so a noise-only clip returns `""`; 503 carries setup hints |
 
 ## Admin
 

@@ -179,7 +179,7 @@ input.
 |---|---|
 | `useCocClient(workspaceId)` (React) | `useGitInfo`; `TerminalView`; `ChatDetail` (all `processes`/`queue`/`notes`/`canvases`/`skills` calls); `RepoSchedulesTab` (schedule CRUD, notes-git status); `WorkItemSection`; `WorkItemHierarchyTree`; `WorkItemExecuteDialog`; `PullRequestsTab` (list/suggestions/roster/classification); `NativeCliSessionsPanel` (native CLI sessions read off `workspace.rootPath` on the host machine) |
 | `getCocClientForWorkspace(workspaceId)` (non-React services) | `explorerApi.*`; `notesApi.*`; `useRecentSkills`; the chat-folder hooks `useChatFolders`, `useChatFolderMutations`, `useChatFolderAssignment`; `queue/hooks/pinArchiveApi` |
-| Inline registry use — `requestForWorkspace` for raw fetches, `getCocClientForWorkspace` for typed calls | `EnqueueDialog` (`/summary`, `/skills/all`, `queue.enqueue`, `recordSkillUsage`); `RepoSettingsTab` (instructions, processes, description PATCH, Agent Skills via its injected `useWorkspaceSkillsController` resolver, and MCP policy via its injected `useWorkspaceMcpConfigController` resolver); `useWorkspaceMcpConfigController` (the mcp-config read plus every `enabledMcpServers` / `enabledMcpTools` write, serialized per workspace); `useMcpServerInspectorController` (tool discovery, server detail, add/update/migrate/delete, and — via `cloneApiBase` — the raw `mcp-oauth/start` fetch and its status poller, so an OAuth token lands on the host owning the repo); `RepoDetail` (work-items badge preview); `WorkItemsTab` (commit file list); `BranchPickerModal` |
+| Inline registry use — `requestForWorkspace` for raw fetches, `getCocClientForWorkspace` for typed calls | `EnqueueDialog` (`/summary`, `/skills/all`, `queue.enqueue`, `recordSkillUsage`); `RepoSettingsTab` (instructions, processes, description PATCH, Agent Skills via its injected `useWorkspaceSkillsController` resolver, and MCP policy via its injected `useWorkspaceMcpConfigController` resolver); `useWorkspaceMcpConfigController` (the MCP config read plus every `enabledMcpServers` / `enabledMcpTools` write over ExtensionService via `mcpApi(client)`, serialized per workspace); `useMcpServerInspectorController` (tool discovery, server detail, add/update/migrate/delete, and — via `cloneApiBase` — the raw `mcp-oauth/start` fetch and its status poller, so an OAuth token lands on the host owning the repo); `RepoDetail` (work-items badge preview); `WorkItemsTab` (commit file list); `BranchPickerModal` |
 
 `EnqueueDialog`'s Workspace dropdown merges local `appState.workspaces` with remote
 workspaces from `ReposContext.repos` (`useReposOptional`, filtered by
@@ -360,10 +360,7 @@ REST git calls go through `useCocClient(workspaceId)` in `WorkingTree`,
 `useAllCommitComments`, `useFileCommentCounts`, `useCommitCommentTotals`), and the
 review-chat/preference surfaces (`useCommitChatBinding`, `usePrChatBinding`,
 `useFilesViewMode`, `CommitDetail`'s `git.commitDiffPath` builder); the matching `/ws`
-subscriptions stay on `cloneWsUrl`. `useClassification` /
-`useCommitClassificationStatus` route PR classify-diff through
-`/api/origins/:originId/classify-diff*` with workspace/repo metadata and commit
-classify-diff through `/api/repos/:id/classify-diff*` on the same client.
+subscriptions stay on `cloneWsUrl`.
 
 The `DiffSource` factories (`createCommitDiffSource`, `createBranchRangeDiffSource`,
 `createPrDiffSource` in `git/diff/diffSource.ts`) resolve their path-builder client via

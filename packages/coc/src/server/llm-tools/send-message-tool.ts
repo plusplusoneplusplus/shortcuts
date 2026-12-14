@@ -97,6 +97,10 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
                 provider: { type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'opencode', 'freehand'], description: 'New-thread provider. Auto routes on the destination. Ignored for follow-ups.' },
                 effortTier: { type: 'string', enum: ['very-low', 'low', 'medium', 'high'], description: 'Provider-specific tier. Explicit model wins.' },
                 priority: { type: 'string', enum: ['high', 'normal', 'low'], description: 'New in-place thread: queue priority. Default normal.' },
+                attachments: {
+                    type: 'array', items: { type: 'string' },
+                    description: 'Images to send with the message, by the img_… ids listed with the user\'s messages (max 5). The thread sees them as attached images. Never paste image paths instead.',
+                },
             },
             required: ['content'],
         },

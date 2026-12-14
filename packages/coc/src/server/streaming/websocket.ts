@@ -152,7 +152,6 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'drain-timeout'; queued: number; running: number; timeoutMs?: number }
     | { type: 'tasks-changed'; workspaceId: string; timestamp: number }
     | { type: 'workflows-changed'; workspaceId: string; timestamp: number }
-    | { type: 'templates-changed'; workspaceId: string; timestamp: number }
     | { type: 'notes-changed'; workspaceId: string; changedPaths: string[]; timestamp: number }
     | { type: 'comment-added'; filePath: string; comment: MarkdownCommentSummary }
     | { type: 'comment-updated'; filePath: string; comment: MarkdownCommentSummary }
@@ -574,7 +573,6 @@ export class ProcessWebSocketServer {
         if (
             message.type === 'tasks-changed' ||
             message.type === 'workflows-changed' ||
-            message.type === 'templates-changed' ||
             message.type === 'notes-changed' ||
             message.type === 'git-changed' ||
             message.type === 'workspace-topology-changed' ||

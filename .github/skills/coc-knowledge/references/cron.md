@@ -147,26 +147,27 @@ Wakeups bypass the queue/tick-completion path; `WakeupExecutor` owns them end to
 3. On fire, `resolveFollowUpMode` runs and `executeFollowUp` is invoked directly (bridge) with `turnSource: { source: 'wakeup', wakeupId }`.
 4. Terminal marking: success → `markFired`; a thrown error → `markFailed` with the message persisted in `failure_reason`, plus a structured `logger.error`. Wakeups never recur.
 
-**Usage-limit auto-retry.** `agent-providers/usage-limit-retry.ts` (`UsageLimitRetryService`, wired in `routes/index.ts` through the store's `onProcessChange` chain) turns a chat failure whose error matches `isUsageLimitError` (coc-client `usage-limit.ts`, shared with the dashboard's restart highlight) into a `usage-retry_<id>` wakeup with the prompt `USAGE_LIMIT_RETRY_PROMPT`. Reset time: the error text (`parseUsageLimitResetAt`), else the provider's exhausted quota window (`getExhaustedQuotaResetAt` on a forced quota-cache refresh), plus 1–2 min grace; with neither it backs off 15 min doubling to 4 h. The plan is `metadata.usageLimitRetry` (coc-client `UsageLimitRetryState`: provider, failedAt, firesAt, resetsAt?, resetSource, attempt, wakeupId); the failed turn's `endTime` dedupes change events. There is no retry cap: another limit failure reschedules on the same provider; success, a different error, or a turn the user starts before `firesAt` clears it. Live setting `chat.usageLimitAutoRetry` (default on); needs `cron.enabled`. `POST /api/processes/:id/usage-limit-retry/now` re-arms with zero delay; `DELETE /api/processes/:id/usage-limit-retry` cancels (both `404` when none is pending). The dashboard shows the plan as `UsageLimitRetryBanner` under the conversation (Retry now, Cancel), as a Schedules row in the chat's Automation tab, and tags the retry turn `auto-retry` (wakeup id prefix `usage-retry_`).
+**Usage-limit auto-retry.** `agent-providers/usage-limit-retry.ts` (`UsageLimitRetryService`, wired in `routes/index.ts` through the store's `onProcessChange` chain) turns a chat failure whose error matches `isUsageLimitError` (coc-client `usage-limit.ts`, shared with the dashboard's restart highlight) into a `usage-retry_<id>` wakeup with the prompt `USAGE_LIMIT_RETRY_PROMPT`. Reset time: the error text (`parseUsageLimitResetAt`), else the provider's exhausted quota window (`getExhaustedQuotaResetAt` on a forced quota-cache refresh), plus 1–2 min grace; with neither it backs off 15 min doubling to 4 h. The plan is `metadata.usageLimitRetry` (coc-client `UsageLimitRetryState`: provider, failedAt, firesAt, resetsAt?, resetSource, attempt, wakeupId); the failed turn's `endTime` dedupes change events. There is no retry cap: another limit failure reschedules on the same provider; success, a different error, or a turn the user starts before `firesAt` clears it. Live setting `chat.usageLimitAutoRetry` (default on); needs `cron.enabled`. `ChatService.RetryNow` re-arms with zero delay; `UpdateChat` mask `usage_limit` (unset) cancels (FailedPrecondition when none is pending). The dashboard shows the plan as `UsageLimitRetryBanner` under the conversation (Retry now, Cancel), as a Schedules row in the chat's Automation tab, and tags the retry turn `auto-retry` (wakeup id prefix `usage-retry_`).
 
 **Restart recovery.** `createCronInfrastructure` constructs the `WakeupStore` + `WakeupExecutor`, prunes terminal rows older than `WAKEUP_RETENTION_MS` (7 days), then calls `wakeupExecutor.armAll()`, re-arming every pending wakeup from its persisted `firesAt`; overdue ones fire immediately. State changes broadcast via optional `wakeup-scheduled|fired|failed|cancelled` WebSocket events.
+
+`RestartResumeService` owns `metadata.restartResume` for startup-interrupted turns. The process-change callback chain survives WebSocket setup; completion and cancellation clear recovery, including saved markers reconciled at startup. Before dispatching `restart-resume_*`, `WakeupExecutor` checks that the process is failed and its pending recovery still names that wakeup. Superseded and completed recoveries cancel without sending a turn. The dashboard also gates pending recovery by current process status.
 
 ## Follow-Up Mode Resolution
 
 `resolveFollowUpMode(store, processId, explicit?)` in `executors/follow-up-mode.ts` is the single source of truth for the mode a follow-up runs in. Every enqueue site — cron ticks, wakeup timer, requeue, and `POST /api/processes/:id/message` — calls it and sets `payload.mode`. Resolution order is explicit > `process.metadata.mode` > `'ask'`, except that a terminal persisted mode (`isTerminalChatMode`, today only `sentinel`) wins over an explicit mode and logs a warning: sentinel keeps its workflow identity in `metadata.mode`, so a per-turn switch would silently turn the dispatcher into an ordinary chat. `validateAndParseTask` defaults `payload.mode` to `autopilot` only for new chats (no `processId`). `FollowUpExecutor.executeFollowUp` requires `mode` and logs a fail-loud warning plus defaults to `'ask'` if it is missing.
 
-## REST API
+## API
 
-Workspace-scoped:
+Crons are a chat's own automations on `AutomationService` (`rpc/chat-automations.ts` over `cron/cron-ops.ts`); the REST routes are gone. A cron is an `Automation` with `chat_id` set, one `interval` trigger, id `encodeAutomationId(workspaceId, 'chat-cron:<cronId>')`.
 
-- `GET /api/workspaces/:id/crons` — list for workspace
-- `GET /api/workspaces/:id/crons/:cronId` — single cron
-- `PATCH /api/workspaces/:id/crons/:cronId` — update `description`, `prompt`, `intervalMs`, `model`
-- `DELETE /api/workspaces/:id/crons/:cronId` — cancel & soft-delete
-- `POST /api/workspaces/:id/crons/:cronId/pause` — body `{ reason? }`
-- `POST /api/workspaces/:id/crons/:cronId/resume`
+- `ListAutomations{ chat_id }` lists one chat's; `include_chats` adds chats' automations to a project/repo/server list.
+- `UpdateAutomation` with mask `state` pauses (`PAUSED`, reason `user-paused`) or resumes (`ACTIVE`; past `expiresAt` it becomes expired and fails `FailedPrecondition`).
+- `DeleteAutomation` cancels (soft: stays listed as `STOPPED`, reason `cancelled`). Run is refused.
 
-Server-wide (unscoped by design): `GET /api/crons`, `GET /api/crons/:cronId`.
+Dashboard: `api/chatAutomations.ts` `cronsApi(client)` keeps the old `CronEntry` shapes.
+
+Wakeups the agent scheduled (`scheduleWakeup`) are chat automations too: id `chat-wakeup:<wakeupId>`, one `once` trigger (`fires_at`), only `pending` ones listed (`ACTIVE`). `DeleteAutomation` cancels (disarms the timer, row becomes `cancelled`); state updates are refused. CoC's own wakeups (`usage-retry_*`, `restart-resume_*`) and rows without a `workspaceId` are left out. Dashboard: `wakeupsApi(client)`; the Projects look's Scheduled page lists them with chat loops under "From chats".
 
 **Workspace ownership boundary:** every item-level route resolves the cron via `resolveCronForWorkspace` (in `cron-handler.ts`, shared logging in `shared/automation-scope.ts`), which returns the record only when its `workspaceId` matches the route workspace — a cron from another workspace is a non-enumerating `404` with a structured server-side warning. Rows without a persisted `workspaceId` derive ownership from their process via the context `resolveWorkspaceId(processId)` resolver and are backfilled on first match.
 
@@ -188,4 +189,4 @@ When `cron.enabled = false`: cron REST routes are not registered, `scheduleWakeu
 
 ## Relationship to Schedules
 
-Crons are separate from the schedule subsystem. Crons, wakeups, triggers and schedules all run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `wakeup:<id>`, `trigger:<id>`, `schedule:<repoId,scheduleId>`). Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and routes (`/crons` vs `/schedules`). Schedules are saved prompts that create new processes when their cron, API trigger or Run now fires; crons are interval-based recurring follow-ups inside an existing conversation.
+Crons are separate from the schedule subsystem. Crons, wakeups, triggers and schedules all run on the server-wide `BackgroundScheduler` (job ids `cron:<id>`, `wakeup:<id>`, `trigger:<id>`, `schedule:<repoId,scheduleId>`). Crons have their own type (`CronEntry`), persistence (`crons` table), executor, and API surface (chat automations vs schedules). Schedules are saved prompts that create new processes when their cron, API trigger or Run now fires; crons are interval-based recurring follow-ups inside an existing conversation.

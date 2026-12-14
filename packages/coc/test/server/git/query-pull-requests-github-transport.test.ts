@@ -9,9 +9,8 @@ const transport = vi.hoisted(() => ({
     checks: { listForRef: vi.fn() },
     pulls: { get: vi.fn(), listReviews: vi.fn() },
 }));
-vi.mock('@octokit/rest', () => ({ Octokit: vi.fn(function () { return transport; }) }));
-// The GitHub adapters call GitHub through coc-native's Rust client; route its
-// Octokit-named endpoints to the same transport so both paths share the fakes.
+// The service and the GitHub adapters call GitHub through coc-native's Rust
+// client; route its Octokit-named endpoints and GraphQL to the fakes.
 vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>()),
     NativeGitHubRestClient: vi.fn(function () {
@@ -22,6 +21,7 @@ vi.mock('@plusplusoneplusplus/coc-native', async (importOriginal) => ({
                 if (!endpoint) throw new Error(`unexpected GitHub endpoint ${name}`);
                 return endpoint(params);
             },
+            graphql: (query: string, variables?: Record<string, unknown>) => transport.graphql(query, variables),
         };
     }),
 }));

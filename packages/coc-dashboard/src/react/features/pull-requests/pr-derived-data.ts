@@ -6,9 +6,8 @@
  */
 
 import { AttentionGroup, classifyPr } from './pr-attention-groups';
-import { pullRequestMatchesCoworkerRoster } from './pr-utils';
 import type { PullRequestCommit, CommentThread, QueueRiskBadge } from './pr-utils';
-import type { PullRequest, PullRequestCheck, PullRequestCheckStatus, PrCoworkerRosterEntry, Reviewer } from './pr-utils';
+import type { PullRequest, PullRequestCheck, PullRequestCheckStatus, Reviewer } from './pr-utils';
 import type { PrCommitRow } from './PrCommitTable';
 
 export type FindingTag = 'good' | 'risk' | 'note';
@@ -333,7 +332,7 @@ export function buildMergeReadinessFromData(params: {
     return items;
 }
 
-export type QueueFilter = 'all' | 'mine' | 'team' | 'blocked' | 'ready' | 'foryou';
+export type QueueFilter = 'all' | 'mine' | 'blocked' | 'ready';
 export type QueueDotState = 'open' | 'draft' | 'blocked' | 'ready';
 
 export function queueRiskClass(risk: QueueRiskBadge): string {
@@ -374,54 +373,31 @@ export function queueDotLabel(state: QueueDotState): string {
 export interface QueueFilterCounts {
     all: number;
     mine: number;
-    team: number;
     blocked: number;
     ready: number;
-    foryou: number;
 }
 
-const ALL_FILTERS: QueueFilter[] = ['all', 'mine', 'team', 'blocked', 'ready', 'foryou'];
+const ALL_FILTERS: QueueFilter[] = ['all', 'mine', 'blocked', 'ready'];
 
-export function getQueueFilterDefinitions(options?: { suggestionsEnabled?: boolean }): Array<{ id: QueueFilter; label: string }> {
-    const filters: Array<{ id: QueueFilter; label: string }> = [
+export function getQueueFilterDefinitions(): Array<{ id: QueueFilter; label: string }> {
+    return [
         { id: 'all',     label: 'All' },
         { id: 'mine',    label: 'Mine' },
-        { id: 'team',    label: 'Team' },
         { id: 'blocked', label: 'Blocked' },
         { id: 'ready',   label: 'Ready' },
     ];
-    if (options?.suggestionsEnabled) {
-        filters.push({ id: 'foryou', label: 'For You' });
-    }
-    return filters;
 }
 
 export { ALL_FILTERS as QUEUE_FILTERS };
 
 /** Map a queue filter pill to the server scope it requires. */
-export function scopeForFilter(filter: QueueFilter): 'mine' | 'all' | 'team' {
-    if (filter === 'team') return 'team';
-    return (filter === 'all' || filter === 'foryou') ? 'all' : 'mine';
+export function scopeForFilter(filter: QueueFilter): 'mine' | 'all' {
+    return filter === 'all' ? 'all' : 'mine';
 }
 
-export interface QueueFilterMatchOptions {
-    suggestedPrNumbers?: ReadonlySet<number>;
-    coworkerRoster?: readonly Pick<PrCoworkerRosterEntry, 'id' | 'displayName'>[];
-}
-
-/** Filter pills that classify a PR by attention/queue section or Team roster membership. */
-export function matchesFilter(
-    pr: PullRequest,
-    filter: QueueFilter,
-    options: QueueFilterMatchOptions = {},
-): boolean {
+/** Filter pills that classify a PR by attention/queue section. */
+export function matchesFilter(pr: PullRequest, filter: QueueFilter): boolean {
     if (filter === 'all' || filter === 'mine') return true;
-    if (filter === 'team') {
-        return pullRequestMatchesCoworkerRoster(pr, options.coworkerRoster ?? []);
-    }
-    if (filter === 'foryou') {
-        return options.suggestedPrNumbers != null && options.suggestedPrNumbers.has(pr.number ?? 0);
-    }
     const group = classifyPr(pr);
     if (filter === 'blocked') {
         return group === AttentionGroup.RerunNeeded || group === AttentionGroup.ManualUpdateNeeded;
@@ -431,26 +407,20 @@ export function matchesFilter(
 
 export function buildQueueFilterCounts(
     pullRequests: readonly PullRequest[],
-    options: QueueFilterMatchOptions & { effectiveScope: 'mine' | 'all' | 'team' },
+    options: { effectiveScope: 'mine' | 'all' },
 ): QueueFilterCounts {
-    const counts: QueueFilterCounts = { all: 0, mine: 0, team: 0, blocked: 0, ready: 0, foryou: 0 };
+    const counts: QueueFilterCounts = { all: 0, mine: 0, blocked: 0, ready: 0 };
     // 'all' / 'mine' counts represent the size of the currently fetched
-    // scope; 'blocked' / 'ready' / 'team' are derived client-side.
+    // scope; 'blocked' / 'ready' are derived client-side.
     counts.all = pullRequests.length;
     counts.mine = options.effectiveScope === 'mine' ? pullRequests.length : 0;
     for (const pr of pullRequests) {
         const group = classifyPr(pr);
-        if (pullRequestMatchesCoworkerRoster(pr, options.coworkerRoster ?? [])) {
-            counts.team += 1;
-        }
         if (group === AttentionGroup.RerunNeeded || group === AttentionGroup.ManualUpdateNeeded) {
             counts.blocked += 1;
         }
         if (group === AttentionGroup.MergeValidation) {
             counts.ready += 1;
-        }
-        if (options.suggestedPrNumbers?.has(pr.number ?? 0)) {
-            counts.foryou += 1;
         }
     }
     return counts;

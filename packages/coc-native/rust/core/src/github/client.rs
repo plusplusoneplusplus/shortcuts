@@ -2,6 +2,9 @@
 
 use std::time::Duration;
 
+use super::graphql::{
+    finish_graphql, prepare_graphql, GraphqlError, GraphqlRequest, GraphqlResponse,
+};
 use super::request::{prepare, PreparedRequest, RequestDefaults, DEFAULT_BASE_URL};
 use super::response::{finish, network_error, GitHubError, GitHubResponse};
 use crate::transcripts::json::Json;
@@ -61,6 +64,26 @@ impl GitHubClient {
     ) -> Result<Result<GitHubResponse, GitHubError>, String> {
         let prepared = self.prepare(route, params)?;
         Ok(self.send(&prepared).await)
+    }
+
+    /// The request `octokit.graphql(query, options)` would send; see
+    /// [`prepare_graphql`].
+    pub fn prepare_graphql(&self, query: &str, options: &Json) -> Result<GraphqlRequest, String> {
+        prepare_graphql(query, options, &self.defaults)
+    }
+
+    /// `octokit.graphql(query, options)`: `Err(String)` is a caller mistake
+    /// (forbidden variable name, non-object options).
+    pub async fn graphql(
+        &self,
+        query: &str,
+        options: &Json,
+    ) -> Result<Result<GraphqlResponse, GraphqlError>, String> {
+        let request = self.prepare_graphql(query, options)?;
+        Ok(match self.send(&request.prepared).await {
+            Ok(response) => finish_graphql(&request, response).map_err(GraphqlError::Response),
+            Err(error) => Err(GraphqlError::Request(error)),
+        })
     }
 
     /// Send a prepared request and apply Octokit's status rules.

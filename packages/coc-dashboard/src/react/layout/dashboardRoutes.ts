@@ -29,8 +29,6 @@ import {
     SETTINGS_SECTION_VALUES,
     REPO_SUB_TAB_VALUES,
 } from '../types/dashboard';
-import type { NativeCliSessionProviderId } from '@plusplusoneplusplus/coc-client';
-import { isNativeCliProviderAvailable, isNativeCliSessionProviderId } from '@plusplusoneplusplus/coc-client';
 import { isQueueProcessId, toQueueProcessId } from '../utils/queue-process-id';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { parseDashboardChatReference, type DashboardChatReference } from '../shared/dashboard-discovery/chat-reference';
@@ -193,60 +191,6 @@ export function parseNoteDeepLink(hash: string): string | null {
  */
 export function buildNoteHash(wsId: string, notePath: string): string {
     return repoHashBase(wsId) + '/notes/' + encodePath(notePath);
-}
-
-/**
- * Parse a native CLI Sessions deep-link:
- *   `#repos/{wsId}/cli-sessions/{provider}`
- *   `#repos/{wsId}/cli-sessions/{provider}/{sessionId}`
- *
- * Legacy `#repos/{wsId}/copilot-sessions/{sessionId}` links are treated as
- * Copilot provider links so shared/bookmarked URLs keep working.
- */
-export function parseNativeCliSessionDeepLink(
-    hash: string,
-): { workspaceId: string; provider: NativeCliSessionProviderId; sessionId: string | null } | null {
-    const parts = hashSegments(hash);
-    if (parts[0] === 'repos' && parts[1] && parts[2] === 'cli-sessions') {
-        const provider = parts[3] ? decodeSegment(parts[3]) : 'copilot';
-        // Gated by the shared descriptor registry, so a deep link can only
-        // address a provider the server actually serves.
-        if (!isNativeCliSessionProviderId(provider) || !isNativeCliProviderAvailable(provider)) return null;
-        return {
-            workspaceId: decodeSegment(parts[1]),
-            provider,
-            sessionId: parts[4] ? decodeSegment(parts[4]) : null,
-        };
-    }
-    if (parts[0] === 'repos' && parts[1] && parts[2] === 'copilot-sessions') {
-        return {
-            workspaceId: decodeSegment(parts[1]),
-            provider: 'copilot',
-            sessionId: parts[3] ? decodeSegment(parts[3]) : null,
-        };
-    }
-    return null;
-}
-
-/**
- * Build a CLI Sessions hash. Omitting `sessionId` addresses the provider tab.
- */
-export function buildNativeCliSessionHash(wsId: string, provider: NativeCliSessionProviderId, sessionId?: string | null): string {
-    const base = repoHashBase(wsId) + '/cli-sessions/' + encodeSegment(provider);
-    return sessionId ? base + '/' + encodeSegment(sessionId) : base;
-}
-
-/** @deprecated Use parseNativeCliSessionDeepLink. */
-export function parseNativeCopilotSessionDeepLink(hash: string): { workspaceId: string; sessionId: string | null } | null {
-    const parsed = parseNativeCliSessionDeepLink(hash);
-    if (!parsed || parsed.provider !== 'copilot') return null;
-    return { workspaceId: parsed.workspaceId, sessionId: parsed.sessionId };
-}
-
-/** @deprecated Use buildNativeCliSessionHash. */
-export function buildNativeCopilotSessionHash(wsId: string, sessionId?: string | null): string {
-    const base = repoHashBase(wsId) + '/copilot-sessions';
-    return sessionId ? base + '/' + encodeSegment(sessionId) : base;
 }
 
 /**

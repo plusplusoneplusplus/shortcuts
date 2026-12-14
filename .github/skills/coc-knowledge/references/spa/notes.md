@@ -39,12 +39,19 @@ persistent notes-specific state.
 
 `notes/notes-paths.ts` owns `getNotesRoot(dataDir, workspaceId)` for managed storage.
 `notes-root-resolver.ts` selects managed, user-configured and task-derived roots;
-`useNotesRoots` loads them through the owning workspace's server. Task-derived rows use `isProtected`
+`useNotesRoots` loads them through the owning workspace's server.
+Note files (tree, read, save, create, rename, delete, order, search) go over
+Connect `FileService` with a `NOTES` root: the server's `notes/notes-file-ops.ts`
+(`createNotesFileOps`) serves FileService and DocumentService, and the dashboard's
+`api/notesFiles.ts` wraps coc-api's `createNotesFilesFacade`, which rebuilds the
+nested tree and keeps the old answer shapes (a stale save throws `status: 409` with
+`currentContent`/`currentMtime`). There are no notes file REST routes; roots, images,
+previews, chat bindings and auto-commit are still REST. Task-derived rows use `isProtected`
 marker to show a lock and stay outside modifier, range, and bulk-removal selection;
 opening one is a normal read/write collection switch.
 
 The managed root auto-creates the protected `Plans` folder and reports
-it in the tree response's `systemFolders`. Repo-folder and task-derived roots neither
+it in the tree response's `systemFolders` (FileService marks them `system`). Repo-folder and task-derived roots neither
 create nor report system folders. The server refuses to delete a system folder (403)
 but allows deleting anything inside it.
 
@@ -221,7 +228,7 @@ so the header label, the 📎 indicator, and the banner all follow with no extra
 Nothing is sent when the note changes — clicking a note in the sidebar is navigation,
 not a turn. The switch is marked pending and folded into the *next* message as one
 `[📝 Now viewing: <path>](…)` line via `NoteChatPanel`'s existing `combinedPrefix`
-mechanism (the third contributor beside paper grounding and note references). The
+mechanism (beside note references). The
 *Now viewing* wording, rather than the creation-time *Note:*, makes a transcript with
 several note links read as replacement instead of accumulation.
 
@@ -451,14 +458,15 @@ reuse it without the dashboard:
   the overlay); the paper decoration takes `classifyLink` and `isDesktopShell`
   options. CoC keeps thin wrappers in `features/notes/editor/extensions/`:
   `pdfBlock.tsx` (Notes-route `pdfBlockUrl` rules, pdf.js viewer wiring, Quick Ask /
-  region-ask / annotation overlays, "Chat about this paper"),
+  region-ask overlays; answers are not saved),
   `PaperLinkEmbedDecorationExtension.ts` (arXiv-aware `paperLink` classifier) and
   `YouTubePopupDialog` (CoC `Dialog`). `/styles.css` ships map and PDF block
   shell styles under `.rich-editor .ProseMirror` with `.dark` overrides. The
   pdf.js renderer DOM (`.pdfjs-render-*`, `.pdfjs-page*`, `.textLayer`) has no
   package CSS because the full-window reader renders it outside `.rich-editor`.
   Base image and fenced-code styles, note/file links, edit-diff colors, pdf.js,
-  Quick Ask and paper annotations stay in CoC CSS.
+  Quick Ask stay in CoC CSS. arXiv links opened inline or in the popout are cached
+  once as `.papers/<id>.pdf` through `POST /api/workspaces/:id/notes/paper-ingest`.
 
 All `@tiptap/*` packages are peers, so the host owns the single Tiptap/ProseMirror
 instance; the lockfile keeps every `@tiptap/*` at the root on one exact version.

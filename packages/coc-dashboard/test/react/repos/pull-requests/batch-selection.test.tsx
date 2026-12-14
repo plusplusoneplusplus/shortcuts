@@ -12,9 +12,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
-    isPullRequestsSuggestionsEnabled: () => false,
-    isPullRequestsAutoClassifyTeamEnabled: () => false,
-    isFocusedDiffEnabled: () => true,
     getActiveProvider: () => 'copilot',
     isSessionContextAttachmentsEnabled: () => false,
 }));

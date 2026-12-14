@@ -7,6 +7,7 @@
  * useSendMessage, useQueuedTaskPoll, and useChatWindowActions.
  */
 
+import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { formatQuotedReply } from './quick-ask/quickReply';
 import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
@@ -25,7 +26,7 @@ import { chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow 
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
-import { getConversationTurns, getRetryProvider } from './conversation/chatConversationUtils';
+import { getConversationTurns, getRetryProvider, isStopSettling } from './conversation/chatConversationUtils';
 import type { ChatHeaderMetadata } from './conversation/ChatMetadataButton';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
@@ -54,7 +55,8 @@ import { deriveOpenCanvasMemory, type OpenCanvasMemory } from './openCanvasMemor
 import { WhisperDiffDock, useWhisperDiffPanelState, useWhisperDiffState, WHISPER_DIFF_EVENT } from './whisper-diff';
 import type { WhisperDiffOpenContext } from './conversation/tool-calls/WhisperCollapsedGroup';
 import { useUnifiedPanelHostForChat } from '../repo-detail/unified-right-panel/unifiedPanelHost';
-import { usePanelExplorerToggle } from '../repo-detail/unified-right-panel/usePanelExplorerToggle';
+import { setWorkspaceDockOpen, useWorkspaceDockToggle } from '../repo-detail/WorkspaceDockToggle';
+import { useUnifiedPanelTree } from '../repo-detail/unified-right-panel/unifiedPanelTree';
 import { openUnifiedPanelTab } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { publishUnifiedCanvasEvent, routeUnifiedCanvasUpdate } from '../repo-detail/unified-right-panel/unifiedCanvasEvents';
 import { publishUnifiedChatCanvasActions, withdrawUnifiedChatCanvasActions, type UnifiedChatCanvasActions } from '../repo-detail/unified-right-panel/unifiedChatCanvasActions';
@@ -103,6 +105,7 @@ import { useProviderReasoningEfforts } from '../../hooks/useProviderReasoningEff
 import { useProviderEffortTiers } from '../../hooks/useProviderEffortTiers';
 import type { EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import type { CustomModelEffort } from './EffortTierSelector';
+import { ORCHESTRATOR_EFFORT_NOTE } from './orchestratorEffort';
 import { resolveEffortTier, resolveEffectiveTier } from '../../utils/resolveEffortTier';
 import { deriveEffort } from '../../utils/effortUtils';
 import { RalphStartPanel, type RalphLaunchedSession } from './RalphStartPanel';
@@ -136,8 +139,13 @@ import { UsageLimitRetryBanner } from './UsageLimitRetryBanner';
 import { RestartResumeBanner } from './RestartResumeBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
+import { skillsApi } from '../../api/skills';
+import { chatSettings } from '../../api/chatSettings';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
+/** How often, and how many times, a chat still settling a Stop is re-read. */
+const CANCELLING_REFRESH_MS = 1000;
+const CANCELLING_REFRESH_LIMIT = 30;
 
 function chatTaskFromProcess(taskId: string, processId: string, process: AIProcess) {
     return {
@@ -150,6 +158,7 @@ function chatTaskFromProcess(taskId: string, processId: string, process: AIProce
         title: process.title,
         customTitle: process.customTitle,
         lastMessagePreview: process.lastMessagePreview,
+        promptPreview: process.promptPreview,
         displayName: process.customTitle || process.title,
     };
 }
@@ -160,6 +169,8 @@ export interface ChatDetailProps {
     workspaceId?: string;
     /** Clone-qualified dashboard identity for launches and editor attachment routing. */
     sourceSelectionId?: string;
+    /** The host owns navigation when this chat is shown inside a project thread. */
+    onOpenProcess?: (processId: string) => void;
     /** Pop-out fallback for source routing when no server registry id is present. */
     sourceBaseUrl?: string;
     /** When true (i.e., rendered inside a pop-out window), hides the pop-out button. */
@@ -212,8 +223,6 @@ export interface ChatDetailProps {
      * existing consumers are unchanged.
      */
     hideHeader?: boolean;
-    /** A link before the header's title, as "<label> / <title>" (a project thread's way back to its project). */
-    headerCrumb?: { label: string; href: string };
     /**
      * Publishes the conversation metadata the built-in header would have
      * rendered, so hosts that pass `hideHeader` can render the shared "i"
@@ -244,7 +253,7 @@ export interface ChatDetailProps {
     fileLinksCover?: boolean;
 }
 
-export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, headerCrumb, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
+export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sourceBaseUrl, onOpenProcess, isPopOut = false, openNotePath, variant = 'inline', standalone = false, title, hideModeSelector = false, allowedModes, readOnly = false, pendingPrefix, onClearPendingPrefix, onProcessLoaded, onStartFreshSameContext, startingFreshSameContext = false, searchHighlightQuery, targetTurnIndex, hideHeader = false, onHeaderMetadataChange, hidePlanBanners = false, onNotFound, fileLinksCover = false }: ChatDetailProps) {
     // Per-clone REST client (AC-07): a remote clone's chat reads/writes go to its
     // own server; a local clone keeps the default origin client. All process/
     // queue/notes/canvas/skill calls below are scoped to this chat's workspace.
@@ -829,7 +838,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         publishChatAutomationChat(chatChangesScopeId, taskId, { ownerWorkspaceId: automationOwnerWorkspaceId, processId });
         return () => withdrawChatAutomationChat(chatChangesScopeId, taskId);
     }, [chatChangesScopeId, taskId, automationOwnerWorkspaceId, processId]);
-    const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName;
+    // Same order as the sidebar: a chat stopped before it got a title shows the
+    // user's own prompt text, never the hidden style block.
+    const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName
+        || visiblePromptText(task?.promptPreview || task?.prompt) || undefined;
 
     // Hosted file links use the workspace panel. Async group/folder resolution
     // belongs to the initiating chat; a later selection must not claim it.
@@ -1032,7 +1044,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (planPatchedRef.current) return;
         if (!detectedPlanFile || planPath || task?.metadata?.planFilePath || !processId) return;
         planPatchedRef.current = true;
-        client.processes.patchMetadata(processId, { set: { planFilePath: detectedPlanFile } })
+        chatSettings(client).patchMetadata(processId, { set: { planFilePath: detectedPlanFile } })
             .then((data: any) => {
                 if (data?.process) setTask((prev: any) => prev ? { ...prev, metadata: data.process.metadata } : prev);
             })
@@ -1046,7 +1058,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (planCanvasPatchedRef.current) return;
         if (!detectedPlanCanvas || detectedPlanFile || planPath || task?.metadata?.planCanvasId || !processId) return;
         planCanvasPatchedRef.current = true;
-        client.processes.patchMetadata(processId, {
+        chatSettings(client).patchMetadata(processId, {
             set: { planCanvasId: detectedPlanCanvas.canvasId, planFilePath: detectedPlanCanvas.title },
         })
             .then((data: any) => {
@@ -1061,7 +1073,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (goalPatchedRef.current) return;
         if (!detectedGoalFile || task?.metadata?.goalFilePath || !processId) return;
         goalPatchedRef.current = true;
-        client.processes.patchMetadata(processId, { set: { goalFilePath: detectedGoalFile } })
+        chatSettings(client).patchMetadata(processId, { set: { goalFilePath: detectedGoalFile } })
             .then((data: any) => {
                 if (data?.process) setTask((prev: any) => prev ? { ...prev, metadata: data.process.metadata } : prev);
             })
@@ -1269,7 +1281,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setFollowUpCustomModelEffort(null);
         setSelectedFollowUpEffortTier(tier);
         if (!processId) return;
-        client.processes.patchMetadata(processId, { set: { afterEffortTier: tier }, ...(hadCustom ? { unset: ['afterCustomModelEffort'] } : {}) })
+        chatSettings(client).patchMetadata(processId, { set: { afterEffortTier: tier }, ...(hadCustom ? { unset: ['afterCustomModelEffort'] } : {}) })
             .then((data: any) => {
                 if (data?.process) {
                     setProcessDetails((prev: any) => (prev ? { ...prev, metadata: data.process.metadata } : prev));
@@ -1284,7 +1296,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         afterTierInitializedRef.current = true;
         setFollowUpCustomModelEffort(custom);
         if (!processId) return;
-        client.processes.patchMetadata(processId, custom ? { set: { afterCustomModelEffort: { ...custom } } } : { unset: ['afterCustomModelEffort'] })
+        chatSettings(client).patchMetadata(processId, custom ? { set: { afterCustomModelEffort: { ...custom } } } : { unset: ['afterCustomModelEffort'] })
             .then((data: any) => {
                 if (data?.process) {
                     setProcessDetails((prev: any) => (prev ? { ...prev, metadata: data.process.metadata } : prev));
@@ -1442,6 +1454,24 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [taskId, readScope, getOwnerProcess, setTurnsAndRef, seedSessionTokensFromProcess]);
     compactionRefreshRef.current = refreshConversation;
+
+    // A chat read while a Stop is still being saved gets no more stream
+    // events, so re-read it until the server has written the stopped turn;
+    // otherwise the reply stays missing or empty without the Stopped card.
+    const cancellingRefreshes = useRef(0);
+    const stopSettling = isStopSettling(effectiveStatus, turns, processDetails?.endTime);
+    useEffect(() => {
+        if (!stopSettling || isStreaming || !processId) {
+            cancellingRefreshes.current = 0;
+            return;
+        }
+        if (cancellingRefreshes.current >= CANCELLING_REFRESH_LIMIT) return;
+        const timer = setTimeout(() => {
+            cancellingRefreshes.current++;
+            void refreshConversation(processId);
+        }, CANCELLING_REFRESH_MS);
+        return () => clearTimeout(timer);
+    }, [stopSettling, isStreaming, processId, processDetails, refreshConversation]);
     useEffect(() => {
         if ((!scopedOwner && !historyBaseUrl) || !processId) return;
         let active = true;
@@ -1478,7 +1508,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, []);
     const cancelQueuedAutoCompaction = useCallback(async () => {
         if (!processId) return;
-        await client.processes.cancelCompaction(processId, owningWorkspaceId ? { workspace: owningWorkspaceId } : undefined);
+        await chatSettings(client).cancelCompaction(processId, owningWorkspaceId ? { workspace: owningWorkspaceId } : undefined);
         await refreshConversation(processId);
     }, [client, processId, owningWorkspaceId, refreshConversation]);
 
@@ -1728,6 +1758,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         },
         onSendComplete,
         onAskUserBatch: setPendingAskUserBatch,
+        onAskUserCleared: () => {
+            setPendingAskUserBatch(null);
+            setProcessDetails((prev: any) => prev?.pendingAskUser ? { ...prev, pendingAskUser: undefined } : prev);
+        },
         onMcpOAuthRequired: mcpOAuth.add,
         onMcpOAuthCompleted: mcpOAuth.completed,
         onPadUpdated: chatPad.applyUpdate,
@@ -1888,13 +1922,25 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     // The dock host owns the panel scope (a group id for repo-group chats).
     // Outside that host, keep the source-canvas tree for mobile and embedded chats.
-    const panelExplorer = usePanelExplorerToggle(unifiedPanelHost?.workspaceId ?? '');
+    const explorerDock = useWorkspaceDockToggle(unifiedPanelHost?.workspaceId ?? '');
+    const explorerTree = useUnifiedPanelTree(unifiedPanelHost?.workspaceId ?? '');
     const sourceExplorerOpen = sourceCanvas.isOpen && sourceCanvasFileRef?.kind === 'dir';
-    const explorerOpen = unifiedPanelHost ? panelExplorer.open : sourceExplorerOpen;
+    const explorerOpen = unifiedPanelHost
+        ? explorerDock.isOpen && explorerDock.mode === 'explorer' && explorerTree.state.open
+        : sourceExplorerOpen;
     const canOpenExplorer = !!workspaceId;
     const handleToggleExplorer = useCallback(() => {
         if (unifiedPanelHost) {
-            panelExplorer.toggle();
+            if (explorerOpen) {
+                explorerTree.setOpen(false);
+            } else {
+                if (!explorerDock.isOpen || explorerDock.mode !== 'explorer') {
+                    explorerDock.selectMode('explorer');
+                }
+                explorerTree.setOpen(true);
+                // A reveal, so a host that owns the panel (the Projects view) shows it.
+                setWorkspaceDockOpen(unifiedPanelHost.workspaceId, true);
+            }
             return;
         }
         if (sourceExplorerOpen) {
@@ -1906,7 +1952,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             kind: 'dir',
             wsId: workspaceId,
         });
-    }, [unifiedPanelHost, panelExplorer, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
+    }, [unifiedPanelHost, explorerOpen, explorerTree, explorerDock, sourceExplorerOpen, sourceCanvas, workspaceRootPath, workspaceId]);
 
     // Transient read-only whisper diff: a full-height sibling column on desktop,
     // a full-height BottomSheet on mobile. Mutually exclusive with the agent
@@ -1927,7 +1973,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        client.skills.listAllWorkspace(workspaceId)
+        skillsApi(client).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);
@@ -2179,6 +2225,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         };
     }, [client, taskId, conversationStateKey, getOwnerProcess, pagingEnabled, loadVersion]); // eslint-disable-line react-hooks/exhaustive-deps
 
+    // A page reload skips effect cleanups, so save the follow-up draft on
+    // pagehide too; otherwise reloading (e.g. after a server update) drops it.
+    useEffect(() => {
+        const saveOnPageHide = () => setDraft(conversationStateKey, followUpInputRef.current, selectedModeRef.current);
+        window.addEventListener('pagehide', saveOnPageHide);
+        return () => window.removeEventListener('pagehide', saveOnPageHide);
+    }, [conversationStateKey]);
+
     // Sync mode selector with the loaded task's mode. Depends on the task
     // object (not just its id): a freshly enqueued chat's first snapshot may
     // be a synthetic process with no mode yet, so the sync must retry when a
@@ -2357,7 +2411,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const handleStop = useCallback(async () => {
         if (!processId) return;
         try {
-            await client.processes.cancel(processId);
+            await chatSettings(client).cancel(processId);
         } catch { /* best-effort: SSE will reflect the actual state */ }
     }, [client, processId]);
 
@@ -2502,13 +2556,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [processId, forking, workspaceId]);
 
     const openChatProcess = useCallback((targetProcessId: string) => {
+        if (onOpenProcess) {
+            onOpenProcess(targetProcessId);
+            return;
+        }
         if (!standalone) {
-            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: targetProcessId, repoId: workspaceId });
+            queueDispatch({ type: 'SELECT_QUEUE_TASK', id: targetProcessId, repoId: sourceSelectionId ?? workspaceId });
         }
         if (workspaceId) {
-            location.hash = '#repos/' + encodeURIComponent(workspaceId) + '/activity/' + encodeURIComponent(targetProcessId);
+            location.hash = '#repos/' + encodeURIComponent(sourceSelectionId ?? workspaceId) + '/activity/' + encodeURIComponent(targetProcessId);
         }
-    }, [standalone, workspaceId, queueDispatch]);
+    }, [standalone, workspaceId, sourceSelectionId, onOpenProcess, queueDispatch]);
 
     // Re-run a failed task from its original payload in a new chat, optionally
     // on another provider. Enqueues a fresh copy server-side and navigates to it.
@@ -2526,7 +2584,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         } finally {
             setRetryingTask(false);
         }
-    }, [retryingTask, bareTaskId, openChatProcess]);
+    }, [retryingTask, bareTaskId, client, openChatProcess]);
     const handleRetrySameTask = useCallback(() => { void handleRetryTask(); }, [handleRetryTask]);
 
     // User follow-ups after the first message; a restart re-sends only the first.
@@ -2549,16 +2607,16 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         <UsageLimitRetryBanner
             state={usageLimitRetry}
             onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
-            onCancel={() => client.processes.cancelUsageLimitRetry(processId)}
+            onCancel={() => chatSettings(client).cancelUsageLimitRetry(processId)}
         />
     ) : null;
 
-    const restartResume = readPendingRestartResume(metadataProcess?.metadata as Record<string, unknown> | undefined);
+    const restartResume = readPendingRestartResume(metadataProcess?.metadata as Record<string, unknown> | undefined, effectiveStatus);
     const restartResumeBanner = restartResume && !readOnly ? (
         <RestartResumeBanner
             state={restartResume}
-            onResumeNow={() => client.processes.resumeAfterRestartNow(processId)}
-            onCancel={() => client.processes.cancelRestartResume(processId)}
+            onResumeNow={() => chatSettings(client).resumeAfterRestartNow(processId)}
+            onCancel={() => chatSettings(client).cancelRestartResume(processId)}
         />
     ) : null;
 
@@ -2569,7 +2627,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             {restartedFrom && (
                 <button
                     type="button"
-                    className="text-[#0078d4] hover:underline"
+                    className="text-[#5b4bdb] hover:underline"
                     onClick={() => openChatProcess(restartedFrom)}
                     data-testid="restarted-from-link"
                 >
@@ -2579,7 +2637,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             {restartedAs?.processId && (
                 <button
                     type="button"
-                    className="text-[#0078d4] hover:underline"
+                    className="text-[#5b4bdb] hover:underline"
                     onClick={() => openChatProcess(restartedAs.processId!)}
                     data-testid="restarted-as-link"
                 >
@@ -2652,7 +2710,6 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
             {!hideHeader && (
                 <ChatHeader
-                    crumb={headerCrumb}
                     task={task}
                     metadataProcess={headerMetadata.metadataProcess}
                     planPath={effectivePlanPath}
@@ -2811,7 +2868,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         compactionError={persistedCompaction?.state === 'failed' ? persistedCompaction.error : undefined}
                         onCancelCompaction={() => {
                             if (!processId) return;
-                            void client.processes.cancelCompaction(processId,
+                            void chatSettings(client).cancelCompaction(processId,
                                 workspaceId ? { workspace: workspaceId } : undefined)
                                 .then(() => refreshConversation(processId))
                                 .catch(error => addToast(getSpaCocClientErrorMessage(error, 'Failed to cancel compaction.'), 'error'));
@@ -3027,6 +3084,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     effortOverride={effortOverride}
                     effortOptions={effortOptions}
                     effortDisabled={effortPickerDisabled}
+                    fixedEffortNote={isProjectOrchestrator ? ORCHESTRATOR_EFFORT_NOTE : undefined}
                     onEffortChange={handleEffortChange}
                     useEffortTierMode={useFollowUpEffortTierMode}
                     effortTierMap={followUpEffortTierMap}
@@ -3054,7 +3112,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     setRenameOpen(false);
                     if (!processId) return;
                     try {
-                        await client.processes.update(processId, { customTitle: newTitle });
+                        await chatSettings(client).update(processId, { customTitle: newTitle });
                     } catch { /* WS will sync eventually */ }
                 }}
             />

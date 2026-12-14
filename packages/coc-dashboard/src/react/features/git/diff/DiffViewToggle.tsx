@@ -32,7 +32,7 @@ function DiffToolbarToggle<T extends string>({ value, onChange, buttons, testId 
             data-testid={testId}
             data-value={current.value}
             className={[
-                'inline-flex items-center whitespace-nowrap shrink-0 rounded border border-[#d0d7de] dark:border-[#30363d] px-2 py-0.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0078d4]',
+                'inline-flex items-center whitespace-nowrap shrink-0 rounded border border-[#d0d7de] dark:border-[#30363d] px-2 py-0.5 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b4bdb]',
                 'bg-white dark:bg-[#161b22] text-[#1f2328] dark:text-[#c9d1d9] hover:bg-[#f3f4f6] dark:hover:bg-[#21262d]',
             ].join(' ')}
         >
@@ -47,9 +47,9 @@ function DiffToolbarToggle<T extends string>({ value, onChange, buttons, testId 
  * icon, matching the hunk navigation buttons beside it. `active` adds the
  * accent background used for an "on" state.
  */
-const DIFF_ICON_BUTTON_BASE = 'inline-flex items-center justify-center w-6 h-6 shrink-0 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0078d4]';
+const DIFF_ICON_BUTTON_BASE = 'inline-flex items-center justify-center w-6 h-6 shrink-0 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#5b4bdb]';
 const DIFF_ICON_BUTTON_IDLE = 'text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] hover:text-[#1f2328] dark:hover:text-[#e6edf3]';
-const DIFF_ICON_BUTTON_ACTIVE = 'bg-[#0078d4]/15 text-[#005a9e] dark:bg-[#3794ff]/20 dark:text-[#79c0ff] hover:bg-[#0078d4]/25 dark:hover:bg-[#3794ff]/30';
+const DIFF_ICON_BUTTON_ACTIVE = 'bg-[#5b4bdb]/15 text-[#4a3bcc] dark:bg-[#8577f5]/20 dark:text-[#79c0ff] hover:bg-[#5b4bdb]/25 dark:hover:bg-[#8577f5]/30';
 
 function DiffIcon({ children }: { children: React.ReactNode }) {
     return (

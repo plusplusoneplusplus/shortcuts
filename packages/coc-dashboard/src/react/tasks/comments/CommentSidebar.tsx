@@ -322,7 +322,7 @@ export function CommentSidebar({
                                 className={cn(
                                     'px-2 py-0.5 text-[11px] rounded transition-colors',
                                     statusFilter === tab.key
-                                        ? 'bg-[#0078d4] text-white'
+                                        ? 'bg-[#5b4bdb] text-white'
                                         : 'text-[#848484] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
                                 )}
                                 data-testid={`status-filter-${tab.key}`}
@@ -338,7 +338,7 @@ export function CommentSidebar({
                                 className={cn(
                                     'px-2 py-0.5 text-[11px] rounded transition-colors',
                                     categoryFilter === 'all'
-                                        ? 'bg-[#0078d4] text-white'
+                                        ? 'bg-[#5b4bdb] text-white'
                                         : 'text-[#848484] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
                                 )}
                                 data-testid="category-filter-all"
@@ -352,7 +352,7 @@ export function CommentSidebar({
                                     className={cn(
                                         'px-2 py-0.5 text-[11px] rounded transition-colors capitalize',
                                         categoryFilter === cat
-                                            ? 'bg-[#0078d4] text-white'
+                                            ? 'bg-[#5b4bdb] text-white'
                                             : 'text-[#848484] hover:bg-black/[0.04] dark:hover:bg-white/[0.04]',
                                     )}
                                     data-testid={`category-filter-${cat}`}

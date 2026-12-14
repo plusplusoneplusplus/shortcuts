@@ -119,31 +119,19 @@ describe('PullRequestsClient mock coverage', () => {
     });
   });
 
-  it('gets provider PR subresources through origin routes with explicit workspace metadata', async () => {
+  it('gets the provider PR diff through origin routes with explicit workspace metadata', async () => {
     mock = await startMockServer();
     const diff = 'diff --git a/src/foo.ts b/src/foo.ts\n';
-    mock.on('GET', '/api/origins/gh_owner_repo/pull-requests/42/threads', { body: { threads: [{ id: 't-1' }] } });
-    mock.on('GET', '/api/origins/gh_owner_repo/pull-requests/42/reviewers', { body: { reviewers: [{ id: 'r-1' }] } });
-    mock.on('GET', '/api/origins/gh_owner_repo/pull-requests/42/commits', { body: { commits: [{ id: 'c-1' }] } });
     mock.on('GET', '/api/origins/gh_owner_repo/pull-requests/42/diff', {
       headers: { 'content-type': 'text/plain; charset=utf-8' },
       rawBody: diff,
     });
-    mock.on('GET', '/api/origins/gh_owner_repo/pull-requests/42/checks', { body: { checks: [{ id: 'check-1' }] } });
     const client = createClient(mock);
     const options = { workspaceId: 'ws/a', repoId: 'repo/a' };
 
-    await expect(client.pullRequests.getThreadsForOrigin('gh_owner_repo', '42', options)).resolves.toEqual({ threads: [{ id: 't-1' }] });
-    await expect(client.pullRequests.getReviewersForOrigin('gh_owner_repo', '42', options)).resolves.toEqual({ reviewers: [{ id: 'r-1' }] });
-    await expect(client.pullRequests.getCommitsForOrigin('gh_owner_repo', '42', options)).resolves.toEqual({ commits: [{ id: 'c-1' }] });
     await expect(client.pullRequests.getDiffForOrigin('gh_owner_repo', '42', options)).resolves.toBe(diff);
-    await expect(client.pullRequests.getChecksForOrigin('gh_owner_repo', '42', options)).resolves.toEqual({ checks: [{ id: 'check-1' }] });
 
-    expectEmptyRequest(mock.requests[0], 'GET', '/api/origins/gh_owner_repo/pull-requests/42/threads', options);
-    expectEmptyRequest(mock.requests[1], 'GET', '/api/origins/gh_owner_repo/pull-requests/42/reviewers', options);
-    expectEmptyRequest(mock.requests[2], 'GET', '/api/origins/gh_owner_repo/pull-requests/42/commits', options);
-    expectEmptyRequest(mock.requests[3], 'GET', '/api/origins/gh_owner_repo/pull-requests/42/diff', options);
-    expectEmptyRequest(mock.requests[4], 'GET', '/api/origins/gh_owner_repo/pull-requests/42/checks', options);
+    expectEmptyRequest(mock.requests[0], 'GET', '/api/origins/gh_owner_repo/pull-requests/42/diff', options);
   });
 
   it('propagates 404 on missing PRs as CocApiError', async () => {
@@ -232,42 +220,6 @@ describe('PullRequestsClient mock coverage', () => {
     expectEmptyRequest(mock.requests[2], 'DELETE', '/api/origins/gh_owner_repo/pull-requests/recent-opened/42', { workspaceId: 'ws-1', repoId: 'repo-1' });
   });
 
-  it('lists, adds, and removes Team coworker roster entries by origin', async () => {
-    mock = await startMockServer();
-    const now = new Date('2026-06-05T00:00:00.000Z').toISOString();
-    const entry = {
-      id: '123',
-      displayName: 'Mona Dev',
-      email: 'mona@example.invalid',
-      avatarUrl: 'https://avatars.example.invalid/u/123',
-      addedAt: now,
-    };
-    mock.on('GET', '/api/origins/gh_owner_repo/pull-requests/coworker-roster', { body: { entries: [entry] } });
-    mock.on('POST', '/api/origins/gh_owner_repo/pull-requests/coworker-roster', { body: { entries: [entry] } });
-    mock.on('DELETE', '/api/origins/gh_owner_repo/pull-requests/coworker-roster/123', { body: { entries: [] } });
-    const client = createClient(mock);
-
-    await expect(client.pullRequests.listCoworkerRosterForOrigin('gh_owner_repo', { workspaceId: 'ws-1', repoId: 'repo-1' })).resolves.toEqual({ entries: [entry] });
-    await expect(client.pullRequests.addCoworkerToRosterForOrigin('gh_owner_repo', {
-      id: '123',
-      displayName: 'Mona Dev',
-      email: 'mona@example.invalid',
-      avatarUrl: 'https://avatars.example.invalid/u/123',
-    }, { workspaceId: 'ws-1', repoId: 'repo-1' })).resolves.toEqual({ entries: [entry] });
-    await expect(client.pullRequests.removeCoworkerFromRosterForOrigin('gh_owner_repo', '123', { workspaceId: 'ws-1', repoId: 'repo-1' })).resolves.toEqual({ entries: [] });
-
-    expectEmptyRequest(mock.requests[0], 'GET', '/api/origins/gh_owner_repo/pull-requests/coworker-roster', { workspaceId: 'ws-1', repoId: 'repo-1' });
-    expectJsonRequest(mock.requests[1], 'POST', '/api/origins/gh_owner_repo/pull-requests/coworker-roster', {
-      workspaceId: 'ws-1',
-      repoId: 'repo-1',
-      id: '123',
-      displayName: 'Mona Dev',
-      email: 'mona@example.invalid',
-      avatarUrl: 'https://avatars.example.invalid/u/123',
-    });
-    expectEmptyRequest(mock.requests[2], 'DELETE', '/api/origins/gh_owner_repo/pull-requests/coworker-roster/123', { workspaceId: 'ws-1', repoId: 'repo-1' });
-  });
-
   it('lists, gets, creates, and deletes origin-scoped pull-request chat bindings', async () => {
     mock = await startMockServer();
     const now = new Date('2026-04-18T00:00:00.000Z').toISOString();
@@ -353,55 +305,6 @@ describe('PullRequestsClient mock coverage', () => {
     });
   });
 
-  it('uses origin routes for PR suggestions and Team classification state', async () => {
-    mock = await startMockServer();
-    const client = createClient(mock);
-    mock.on('GET', '/api/origins/gh_owner_repo/pull-requests/suggestions', { body: { suggestions: [], rankedAt: null } });
-    mock.on('POST', '/api/origins/gh_owner_repo/pull-requests/review-history/refresh', { body: { reviews: [], fetchedAt: '2026-01-01T00:00:00.000Z' } });
-    mock.on('POST', '/api/origins/gh_owner_repo/pull-requests/suggestions/refresh', { body: { suggestions: [{ prNumber: 42, score: 90 }], rankedAt: '2026-01-01T00:01:00.000Z' } });
-    mock.on('GET', '/api/origins/gh_owner_repo/classify-diff/batch-status', { body: { statuses: { '42:abc123': 'ready' } } });
-    mock.on('POST', '/api/origins/gh_owner_repo/pull-requests/team-auto-classification', { body: { eligible: 1, considered: 1, skippedMissingHeadSha: 0, skippedMissingNumber: 0, ready: 0, running: 0, started: 1, notFound: 0, errors: [] } });
-
-    await expect(client.pullRequests.getSuggestionsForOrigin('gh_owner_repo', { workspaceId: 'ws-1', repoId: 'repo-1' })).resolves.toEqual({ suggestions: [], rankedAt: null });
-    await expect(client.pullRequests.refreshReviewHistoryForOrigin('gh_owner_repo', { workspaceId: 'ws-1', repoId: 'repo-1' })).resolves.toEqual({ reviews: [], fetchedAt: '2026-01-01T00:00:00.000Z' });
-    await expect(client.pullRequests.refreshSuggestionsForOrigin('gh_owner_repo', { workspaceId: 'ws-1', repoId: 'repo-1' })).resolves.toEqual({ suggestions: [{ prNumber: 42, score: 90 }], rankedAt: '2026-01-01T00:01:00.000Z' });
-    await expect(client.pullRequests.getClassificationBatchStatusForOrigin('gh_owner_repo', {
-      type: 'pr',
-      identifiers: ['42:abc123'],
-      workspaceId: 'ws-1',
-      repoId: 'repo-1',
-    })).resolves.toEqual({ statuses: { '42:abc123': 'ready' } });
-    await expect(client.pullRequests.autoClassifyTeamForOrigin('gh_owner_repo', {
-      pullRequests: [{ number: 42, status: 'open', headSha: 'abc123', title: 'PR 42' }],
-    }, {
-      workspaceId: 'ws-1',
-      repoId: 'repo-1',
-    })).resolves.toMatchObject({ started: 1 });
-
-    expectEmptyRequest(mock.requests[0], 'GET', '/api/origins/gh_owner_repo/pull-requests/suggestions', {
-      workspaceId: 'ws-1',
-      repoId: 'repo-1',
-    });
-    expectEmptyRequest(mock.requests[1], 'POST', '/api/origins/gh_owner_repo/pull-requests/review-history/refresh', {
-      workspaceId: 'ws-1',
-      repoId: 'repo-1',
-    });
-    expectEmptyRequest(mock.requests[2], 'POST', '/api/origins/gh_owner_repo/pull-requests/suggestions/refresh', {
-      workspaceId: 'ws-1',
-      repoId: 'repo-1',
-    });
-    expectEmptyRequest(mock.requests[3], 'GET', '/api/origins/gh_owner_repo/classify-diff/batch-status', {
-      type: 'pr',
-      identifiers: '42:abc123',
-      workspaceId: 'ws-1',
-      repoId: 'repo-1',
-    });
-    expectJsonRequest(mock.requests[4], 'POST', '/api/origins/gh_owner_repo/pull-requests/team-auto-classification', {
-      workspaceId: 'ws-1',
-      repoId: 'repo-1',
-      pullRequests: [{ number: 42, status: 'open', headSha: 'abc123', title: 'PR 42' }],
-    });
-  });
 });
 
 function createClient(mock: MockServer): CocClient {

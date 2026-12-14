@@ -125,12 +125,6 @@ describe('buildCommitRowViewModel', () => {
         expect(buildVm({ commit: mk({ hash: 'a' }) }).groupColor).toBeUndefined();
     });
 
-    it('reports classification only for hashes in classifiedHashes', () => {
-        const commit = mk({ hash: 'a' });
-        expect(buildVm({ commit, classifiedHashes: new Set(['a']) }).isClassified).toBe(true);
-        expect(buildVm({ commit, classifiedHashes: new Set(['b']) }).isClassified).toBe(false);
-        expect(buildVm({ commit }).isClassified).toBe(false);
-    });
 });
 
 describe('author avatar helpers', () => {

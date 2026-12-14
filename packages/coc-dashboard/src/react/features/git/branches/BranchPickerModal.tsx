@@ -15,6 +15,7 @@ import { useState, useEffect, useRef, useCallback, useId } from 'react';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { gitRun } from '../../../api/gitRun';
+import { gitApi } from '../../../api/git';
 
 const PAGE_SIZE = 50;
 /** Width of the anchored dropdown variant. */
@@ -99,7 +100,7 @@ export function BranchPickerModal({
             }
             setError(null);
             try {
-                const data = await (client ?? getCocClientForWorkspace(workspaceId)).git.listBranches(workspaceId, {
+                const data = await gitApi(client ?? getCocClientForWorkspace(workspaceId)).listBranches(workspaceId, {
                     type: 'local',
                     limit: PAGE_SIZE,
                     offset: newOffset,
@@ -338,7 +339,7 @@ export function BranchPickerModal({
                                 aria-disabled={(!isSelectionMode && isCurrent) || isSwitching || isLoading || isLoadingMore}
                                 className={`flex items-center gap-2 cursor-pointer select-none ${anchored ? 'px-2.5 py-1 text-xs' : 'px-4 py-2 text-sm'} ${
                                     isFocused
-                                        ? 'bg-[#e8f0fe] dark:bg-[#2a3a5c]'
+                                        ? 'bg-[#e5e2fb] dark:bg-[#2a3a5c]'
                                         : 'hover:bg-[#f5f5f5] dark:hover:bg-[#2a2d2e]'
                                 }`}
                                 onClick={() => handleSwitch(branch.name)}
@@ -376,7 +377,7 @@ export function BranchPickerModal({
                 {hasMore && !isLoading && (
                     <div className="px-4 py-2 border-t border-[#e0e0e0] dark:border-[#3c3c3c]">
                         <button
-                            className="w-full text-xs text-[#0078d4] hover:underline py-1 disabled:opacity-50"
+                            className="w-full text-xs text-[#5b4bdb] hover:underline py-1 disabled:opacity-50"
                             onClick={handleLoadMore}
                             disabled={isLoadingMore || isSwitching}
                             data-testid="branch-picker-load-more"

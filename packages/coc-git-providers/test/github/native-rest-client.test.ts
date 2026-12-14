@@ -13,7 +13,7 @@ import * as path from 'path';
 import { Octokit } from '@octokit/rest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { GitHubRequestError } from '@plusplusoneplusplus/coc-native';
+import { GitHubGraphqlResponseError, GitHubRequestError } from '@plusplusoneplusplus/coc-native';
 import { GitHubIssuesAdapter } from '../../src/github/github-issues-adapter';
 import { GitHubPullRequestsAdapter } from '../../src/github/github-pull-requests-adapter';
 import { createGitHubRestApi, type GitHubRestApi } from '../../src/github/rest-client';
@@ -48,7 +48,7 @@ const reviews = (count: number, offset: number) => JSON.stringify(Array.from({ l
     html_url: 'https://github.com/octo-org/hello/pull/42',
 })));
 
-function route(method: string, url: string, accept: string | undefined): Reply {
+function route(method: string, url: string, accept: string | undefined, body = ''): Reply {
     const [pathname, query = ''] = url.split('?');
     const key = `${method} ${pathname}`;
     const repo = '/repos/octo-org/hello';
@@ -80,7 +80,16 @@ function route(method: string, url: string, accept: string | undefined): Reply {
                 : json(fixture('search-prs.json'));
         case `GET ${repo}/contents/src%2Fa.ts`:
             return json('{"type":"file","encoding":"base64","size":5,"sha":"blob1","content":"aGVsbG8=\\n"}');
-        case 'POST /graphql': return json('{"data":{"enablePullRequestAutoMerge":{"pullRequest":{"id":"PR_1"}}}}');
+        case `GET ${repo}`: return json('{"id":1,"full_name":"octo-org/hello","private":false}');
+        case 'GET /user': return json('{"login":"octocat","id":1}');
+        case 'POST /graphql':
+            if (body.includes('GraphqlErrors')) {
+                return json('{"data":{"search":null},"errors":[{"type":"RATE_LIMITED","path":["search"],"message":"API rate limit exceeded"},{"message":"Second"}]}', 200, { 'x-github-request-id': 'req-1' });
+            }
+            if (body.includes('GraphqlUnauthorized')) return json('{"message":"Bad credentials","documentation_url":"https://docs.github.com/graphql"}', 401);
+            if (body.includes('GraphqlBadGateway')) return { status: 502, body: '<html>bad gateway</html>', contentType: 'text/html' };
+            if (body.includes('GraphqlSearch')) return json(`{"data":{"search":{"pageInfo":{"hasNextPage":true,"endCursor":"Y3Vyc29yOjE="},"nodes":[{"number":42,"title":"Fix"},{}]}}}`);
+            return json('{"data":{"enablePullRequestAutoMerge":{"pullRequest":{"id":"PR_1"}}}}');
         // Failures, keyed by pull number.
         case `GET ${repo}/pulls/401`: return json(fixture('unauthorized.json'), 401);
         case `GET ${repo}/pulls/404`: return json(fixture('not-found.json'), 404);
@@ -112,7 +121,7 @@ beforeAll(async () => {
                 accept,
                 contentType: req.headers['content-type'],
             });
-            const reply = route(req.method ?? '', req.url ?? '', accept);
+            const reply = route(req.method ?? '', req.url ?? '', accept, Buffer.concat(chunks).toString('utf8'));
             res.writeHead(reply.status, { ...(reply.contentType ? { 'content-type': reply.contentType } : {}), ...reply.headers });
             res.end(reply.body);
         });
@@ -215,6 +224,81 @@ describe('native GitHub REST client parity with Octokit', () => {
         await expectSameResults(api => issues(api).searchWorkItems('crash', undefined, 15));
         await expectSameResults(api => issues(api).getComments(7));
         await expectSameResults(api => issues(api).addComment(7, 'Thanks!'));
+    });
+
+    it('reads a repository and the signed-in user', async () => {
+        const repo = await expectSameResults(api => api.repos.get(ownerRepo).then(r => r.data));
+        expect(repo).toMatchObject({ full_name: 'octo-org/hello' });
+        const user = await expectSameResults(api => api.users.getAuthenticated({}).then(r => r.data));
+        expect(user.login).toBe('octocat');
+    });
+
+    it('sends GraphQL queries with variables and returns data', async () => {
+        const data = await expectSameResults(api => api.graphql<{ search: { nodes: unknown[] } }>(
+            'query GraphqlSearch($q: String!, $first: Int!, $after: String) { search(type: ISSUE, query: $q, first: $first, after: $after) { nodes { number } } }',
+            { q: 'is:pr repo:octo-org/hello sort:updated-desc', first: 25, after: null },
+        ));
+        expect(data.search.nodes).toHaveLength(2);
+        const sent = JSON.parse(recorded.at(-1)!.body);
+        expect(Object.keys(sent)).toEqual(['query', 'variables']);
+        expect(sent.variables).toEqual({ q: 'is:pr repo:octo-org/hello sort:updated-desc', first: 25, after: null });
+        // No variables: the body carries only the query.
+        await expectSameResults(api => api.graphql('query GraphqlSearch { viewer { login } }'));
+        expect(recorded.at(-1)!.body).toBe('{"query":"query GraphqlSearch { viewer { login } }"}');
+        // `operationName` and `headers` are options, not variables.
+        await expectSameResults(api => api.graphql('query GraphqlSearch { viewer { login } }', {
+            operationName: 'GraphqlSearch', login: 'octocat', headers: { 'x-extra': '1' },
+        }));
+        expect(JSON.parse(recorded.at(-1)!.body)).toEqual({
+            query: 'query GraphqlSearch { viewer { login } }', operationName: 'GraphqlSearch', variables: { login: 'octocat' },
+        });
+    });
+
+    it('throws GraphqlResponseError like Octokit when the response has errors', async () => {
+        const { octokit, native } = await both(api => api.graphql('query GraphqlErrors { search { nodes { number } } }', { first: 1 }));
+        expect(native.requests).toEqual(octokit.requests);
+        expect(octokit.outcome.ok).toBe(false);
+        expect(native.outcome.ok).toBe(false);
+        const expected = (octokit.outcome as { error: any }).error;
+        const actual = (native.outcome as { error: any }).error;
+        expect(actual).toBeInstanceOf(GitHubGraphqlResponseError);
+        expect(actual.name).toBe(expected.name);
+        expect(actual.name).toBe('GraphqlResponseError');
+        expect(actual.message).toBe(expected.message);
+        expect(actual.message).toBe('Request failed due to following response errors:\n - API rate limit exceeded\n - Second');
+        expect(actual.errors).toEqual(expected.errors);
+        expect(actual.data).toEqual(expected.data);
+        expect(actual.response).toEqual(expected.response);
+        expect(actual.request).toEqual(expected.request);
+        expect(actual.headers['x-github-request-id']).toBe(expected.headers['x-github-request-id']);
+        expect(actual.headers['content-type']).toBe(expected.headers['content-type']);
+    });
+
+    it.each([
+        ['GraphqlUnauthorized', 401, 'unauthorized'],
+        ['GraphqlBadGateway', 502, 'http'],
+    ] as const)('maps a GraphQL HTTP failure (%s) to RequestError like Octokit', async (operation, status, kind) => {
+        const { octokit, native } = await both(api => api.graphql(`query ${operation} { viewer { login } }`, { a: 1 }));
+        expect(native.requests).toEqual(octokit.requests);
+        const expected = (octokit.outcome as { error: any }).error;
+        const actual = (native.outcome as { error: any }).error;
+        expect(actual).toBeInstanceOf(GitHubRequestError);
+        expect(actual.name).toBe(expected.name);
+        expect(actual.status).toBe(expected.status);
+        expect(actual.status).toBe(status);
+        expect(actual.message).toBe(expected.message);
+        expect(actual.response.data).toEqual(expected.response.data);
+        expect(JSON.parse(actual.request.body)).toEqual(expected.request.body);
+        expect(actual.request.headers.authorization).toBe(expected.request.headers.authorization);
+        expect(actual.kind).toBe(kind);
+    });
+
+    it('rejects reserved GraphQL variable names like Octokit', async () => {
+        for (const key of ['query', 'method', 'url']) {
+            const expected = await octokitApi().graphql('{ x }', { [key]: 1 }).catch(e => e);
+            const actual = await nativeApi().graphql('{ x }', { [key]: 1 }).catch(e => e);
+            expect(actual.message).toBe(expected.message);
+        }
     });
 
     it.each([

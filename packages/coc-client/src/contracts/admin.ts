@@ -70,7 +70,7 @@ export interface AdminResolvedConfig {
   terminal?: { enabled?: boolean };
   notes?: { enabled?: boolean };
   myWork?: { enabled?: boolean };
-  pullRequests?: { enabled?: boolean; suggestions?: boolean; autoClassifyTeam?: boolean };
+  pullRequests?: { enabled?: boolean };
   servers?: { enabled?: boolean };
   dreams?: {
     enabled?: boolean;
@@ -101,7 +101,6 @@ export interface AdminResolvedConfig {
   };
   features?: {
     autoMemoryPromotion?: boolean;
-    focusedDiff?: boolean;
     gitCommitLookup?: boolean;
     diffFilePicker?: boolean;
     diffContentSearch?: boolean;
@@ -109,7 +108,6 @@ export interface AdminResolvedConfig {
     commitChatLens?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill';
     autoAgentProviderRouting?: boolean;
-    nativeCliSessions?: boolean;
     teamsBridgeObservability?: boolean;
     teamsAiAnswerRelay?: boolean;
     teamsMessageReaction?: boolean;
@@ -117,7 +115,6 @@ export interface AdminResolvedConfig {
     queryPullRequestTool?: boolean;
     botManagedConversations?: boolean;
     quickAskSidenotes?: boolean;
-    arxivPaperIngest?: boolean;
     gitWorktreeExecution?: boolean;
     repoGroupExclusiveWriter?: boolean;
     repoGroupAggregatedChats?: boolean;
@@ -173,8 +170,6 @@ export interface AdminConfigUpdate {
   'terminal.enabled'?: boolean;
   'myWork.enabled'?: boolean;
   'pullRequests.enabled'?: boolean;
-  'pullRequests.suggestions'?: boolean;
-  'pullRequests.autoClassifyTeam'?: boolean;
   'servers.enabled'?: boolean;
   'dreams.enabled'?: boolean;
   'dreams.provider'?: AdminDefaultProvider | null;
@@ -201,14 +196,12 @@ export interface AdminConfigUpdate {
   'features.commitChatLens'?: boolean;
   'features.commitChatLensDormantMode'?: 'ghost' | 'pill';
   'features.autoAgentProviderRouting'?: boolean;
-  'features.nativeCliSessions'?: boolean;
   'features.teamsBridgeObservability'?: boolean;
   'features.teamsAiAnswerRelay'?: boolean;
   'features.teamsMessageReaction'?: boolean;
   'features.toolScripting'?: boolean;
   'features.queryPullRequestTool'?: boolean;
   'features.quickAskSidenotes'?: boolean;
-  'features.arxivPaperIngest'?: boolean;
   'features.gitWorktreeExecution'?: boolean;
   'features.chatProviderSwitching'?: boolean;
   'effortLevels.enabled'?: boolean;
@@ -226,8 +219,6 @@ export interface RuntimeDashboardConfig {
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
     pullRequestsEnabled: boolean;
-    pullRequestsSuggestionsEnabled: boolean;
-    pullRequestsAutoClassifyTeamEnabled: boolean;
     serversEnabled: boolean;
     ralphEnabled: boolean;
     vimNavigationEnabled: boolean;
@@ -244,7 +235,6 @@ export interface RuntimeDashboardConfig {
     browserAnnotationEnabled?: boolean;
     browserHumanTakeoverEnabled?: boolean;
     mcpOauthEnabled: boolean;
-    focusedDiffEnabled: boolean;
     containerDefaultAgentEnabled: boolean;
     codexEnabled: boolean;
     claudeEnabled: boolean;
@@ -268,7 +258,6 @@ export interface RuntimeDashboardConfig {
     effortLevelsEnabled: boolean;
     /** Ask-mode dangerous shell command approval gate (feature flag, default off). */
     dangerousCommandGuardEnabled: boolean;
-    nativeCliSessionsEnabled: boolean;
     teamsBridgeObservabilityEnabled: boolean;
     teamsAiAnswerRelayEnabled: boolean;
     teamsMessageReactionEnabled: boolean;
@@ -276,7 +265,6 @@ export interface RuntimeDashboardConfig {
     queryPullRequestToolEnabled: boolean;
     botManagedConversationsEnabled: boolean;
     quickAskSidenotesEnabled: boolean;
-    arxivPaperIngestEnabled: boolean;
     singleRowShellEnabled: boolean;
     repoGroupExclusiveWriterEnabled: boolean;
     /** Whether a repo group's Workspace chat list aggregates member chats (feature flag, default off). */
@@ -427,41 +415,6 @@ export interface AgentProviderStatus {
 /** Response from GET /api/agent-providers. */
 export interface AgentProvidersResponse {
   providers: AgentProviderStatus[];
-}
-
-// ── Built-in Prompts types ──────────────────────────────────────────
-
-export interface BuiltInPrompt {
-  id: string;
-  title: string;
-  group: string;
-  source: string;
-  description: string;
-  /** Built-in default text. */
-  text: string;
-  /** Whether this prompt supports admin overrides. */
-  editable?: boolean;
-  /** Required template variable names that must appear in any override (e.g. "${hint}"). */
-  templateVars?: string[];
-  /** Active override text, if set. */
-  overrideText?: string;
-  /** True when an override is currently active. */
-  hasOverride?: boolean;
-}
-
-export type AdminPromptsResponse = Record<string, BuiltInPrompt>;
-
-export interface AdminPromptUpdateRequest {
-  text: string;
-}
-
-export interface AdminPromptUpdateResponse extends BuiltInPrompt {
-  saved: true;
-}
-
-export interface AdminPromptDeleteResponse {
-  id: string;
-  reset: true;
 }
 
 // ── Agent Providers Quota types ──────────────────────────────────────────

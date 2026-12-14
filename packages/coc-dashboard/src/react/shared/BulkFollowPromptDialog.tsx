@@ -19,6 +19,7 @@ import { RunSkillPanel } from './RunSkillPanel';
 import type { SkillItem } from './RunSkillPanel';
 import { getSpaCocClient } from '../api/cocClient';
 import { getActiveProvider } from '../utils/config';
+import { skillsApi } from '../api/skills';
 
 export interface BulkFollowPromptDialogProps {
     wsId: string;
@@ -100,7 +101,7 @@ export function BulkFollowPromptDialog({ wsId, folder, onClose }: BulkFollowProm
             try {
                 const [modelsRes, skillRes] = await Promise.all([
                     listProviderModels(getActiveProvider()),
-                    getSpaCocClient().skills.listWorkspace(selectedWsId),
+                    skillsApi(getSpaCocClient()).listWorkspace(selectedWsId),
                 ]);
                 if (cancelled) return;
                 setModels(Array.isArray(modelsRes.models) ? modelsRes.models.map((m: any) => m.id) : []);

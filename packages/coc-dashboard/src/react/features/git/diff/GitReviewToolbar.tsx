@@ -18,8 +18,6 @@ export interface GitReviewToolbarAction {
 export interface GitReviewHeader {
     /** Shrinking identity area, e.g. the commit title disclosure and SHA copy. */
     identity?: ReactNode;
-    /** Primary review action group, e.g. the Classify split button. */
-    classify?: ReactNode;
     actions?: GitReviewToolbarAction[];
     /** Actions that always live in the overflow menu. */
     menuActions?: GitReviewToolbarAction[];
@@ -97,7 +95,6 @@ export function GitReviewToolbar({ header, progress, children }: {
             {header?.identity && <div className="git-review-identity">{header.identity}</div>}
             {header?.identity && <span aria-hidden="true" className="git-review-sep" />}
             {children}
-            {header?.classify && <><span aria-hidden="true" className="git-review-sep" />{header.classify}</>}
             {actions.length > 0 && <span aria-hidden="true" className="git-review-sep git-review-wide" />}
             {actions.map(action => <button type="button" key={action.id} className="git-review-icon git-review-wide"
                 onClick={action.onClick} disabled={action.disabled} aria-pressed={action.pressed}

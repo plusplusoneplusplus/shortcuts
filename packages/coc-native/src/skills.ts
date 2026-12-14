@@ -1,0 +1,104 @@
+/**
+ * Skill folder discovery: list the skill directories under one skills root,
+ * read each `SKILL.md`, parse its frontmatter (`description` including `|`/`>`
+ * block scalars, `version`, `variables`, `output`) and list its `references/`
+ * and `scripts/` files.
+ *
+ * Output is pinned to the TypeScript reader this replaced
+ * (`packages/coc/src/server/skills/skill-handler.ts`) by
+ * `rust/core/tests/skills.rs`. Folder reads resolve on a libuv worker. Which
+ * roots to read, their precedence, labels and caching stay with the caller.
+ * There is no JavaScript fallback.
+ *
+ * The functions alias `native-bindings.ts`, generated from the `#[napi]` items
+ * in `rust/napi/src/skills.rs`; skills cross the boundary as JSON text and are
+ * parsed here.
+ */
+
+import { loadNativeAddon, nativeAddonStatus, NativeAddonLoadError } from './loader';
+import type * as Bindings from './native-bindings';
+import type { NativeAddonStatus } from './types';
+
+/** The `SKILL.md` fields; absent where the file does not set them. */
+export interface NativeParsedSkillMd {
+    description?: string;
+    version?: string;
+    variables?: string[];
+    output?: string[];
+    /** The text after the frontmatter, trimmed. */
+    promptBody?: string;
+}
+
+/** One skill directory. */
+export interface NativeSkillEntry extends NativeParsedSkillMd {
+    name: string;
+    /** File names in `references/` (links to files included), sorted by UTF-16 code units. */
+    references: string[];
+    /** File names in `scripts/`, sorted the same way. */
+    scripts: string[];
+}
+
+/** The exact addon slice the skills capability requires. */
+export interface NativeSkillsAddon {
+    readSkillFolder: typeof Bindings.readSkillFolder;
+    readSkillDirectory: typeof Bindings.readSkillDirectory;
+    parseSkillMd: typeof Bindings.parseSkillMd;
+}
+
+const FUNCTIONS = ['readSkillFolder', 'readSkillDirectory', 'parseSkillMd'] as const;
+
+function isSkillsAddon(addon: unknown): addon is NativeSkillsAddon {
+    const candidate = addon as NativeSkillsAddon | null;
+    return !!candidate && FUNCTIONS.every(name => typeof candidate[name] === 'function');
+}
+
+/**
+ * Load the skills capability.
+ *
+ * Throws {@link NativeAddonLoadError} for a missing, unloadable, or
+ * capability-stale binary.
+ */
+export function loadNativeSkills(): NativeSkillsAddon {
+    const addon = loadNativeAddon();
+    if (isSkillsAddon(addon)) return addon;
+    const { binaryPath } = nativeAddonStatus();
+    throw new NativeAddonLoadError(
+        `@plusplusoneplusplus/coc-native: ${binaryPath} loaded but does not export the skills capability.\n` +
+            'The binary predates it — rebuild it with `npm run build:native -w packages/coc-native`.',
+    );
+}
+
+/** Whether the capability is usable, and why not. Never throws. */
+export function nativeSkillsStatus(): NativeAddonStatus {
+    const status = nativeAddonStatus();
+    if (!status.loaded) return status;
+    if (isSkillsAddon(loadNativeAddon())) return status;
+    return {
+        loaded: false,
+        binaryPath: status.binaryPath,
+        reason: `${status.binaryPath} does not export the skills capability`,
+    };
+}
+
+/**
+ * Every skill directory directly under `installPath`: a real directory (not a
+ * link) holding a `SKILL.md`, in readdir order. A missing or unreadable folder
+ * lists nothing; an unreadable `SKILL.md` lists the skill with no fields.
+ */
+export async function readSkillFolder(installPath: string): Promise<NativeSkillEntry[]> {
+    return JSON.parse(await loadNativeSkills().readSkillFolder(installPath)) as NativeSkillEntry[];
+}
+
+/**
+ * One skill directory (links followed), reported under `name`; `null` when
+ * `<skillDir>/SKILL.md` does not exist. The caller joins and validates the path.
+ */
+export async function readSkillDirectory(skillDir: string, name: string): Promise<NativeSkillEntry | null> {
+    const json = await loadNativeSkills().readSkillDirectory(skillDir, name);
+    return json === null ? null : (JSON.parse(json) as NativeSkillEntry);
+}
+
+/** Parse `SKILL.md` text: frontmatter fields and the prompt body. */
+export function parseSkillMd(content: string): NativeParsedSkillMd {
+    return JSON.parse(loadNativeSkills().parseSkillMd(content)) as NativeParsedSkillMd;
+}

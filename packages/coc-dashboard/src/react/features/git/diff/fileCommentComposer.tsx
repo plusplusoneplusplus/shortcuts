@@ -15,6 +15,7 @@ import type { DiffCommentContext } from '../../../../comments/diff-comment-types
 import { GIT_REVIEW_POPOUT_CHANNEL, type GitReviewPopOutMessage } from '../../../contexts/GitReviewPopOutContext';
 import { getGitReviewClient } from './diffSource';
 import type { ReviewRowMenuAnchor } from './ReviewFiles';
+import { commentsApi } from '../../../api/comments';
 
 export interface FileCommentTarget {
     /** The review's raw workspace; the comment payload keeps it. */
@@ -51,7 +52,7 @@ export function useFileCommentComposer(): {
         setError(null);
         const { workspaceId, routingTarget, context } = current.target;
         try {
-            await getGitReviewClient(workspaceId, routingTarget).comments.create(workspaceId, 'diff', undefined, {
+            await commentsApi(getGitReviewClient(workspaceId, routingTarget)).create(workspaceId, 'diff', undefined, {
                 context, scope: 'file', selectedText: '', comment: text, category,
             });
             notifyReviewComments(context);

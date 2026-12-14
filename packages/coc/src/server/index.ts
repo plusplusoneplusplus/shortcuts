@@ -83,19 +83,23 @@ import { readCocVersion, registerServerService } from './rpc/server-service';
 import { registerDeviceService } from './rpc/device-service';
 import { registerDocumentService } from './rpc/document-service';
 import { registerChatService } from './rpc/chat-service';
+import { createEventService, EventService } from '@plusplusoneplusplus/coc-api';
 import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerAutomationService } from './rpc/automation-service';
-import { registerRepoService } from './rpc/repo-service';
+import { createChatAutomations } from './rpc/chat-automations';
+import { registerFileService } from './rpc/file-service';
+import { createNotesFileOps } from './notes/notes-file-ops';
 import { registerGitService } from './rpc/git-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
 import { registerWorkItemService } from './rpc/work-item-service';
-import { registerSkillService } from './rpc/skill-service';
+import { createMyWorkOps } from './workspaces/my-work-ops';
 import { registerSandboxService } from './rpc/sandbox-service';
 import { registerRemoteServerService } from './rpc/remote-server-service';
 import { registerAdminService } from './rpc/admin-service';
 import { registerSettingService } from './rpc/setting-service';
-import { registerPluginService } from './rpc/plugin-service';
+import { registerExtensionService } from './rpc/extension-service';
 import { registerEnvironmentService } from './rpc/environment-service';
+import { registerCommentService } from './rpc/comment-service';
 import { registerProjectService } from './rpc/project-service';
 import { registerProviderService } from './rpc/provider-service';
 import { gitInfoCache } from './git/git-info-cache';
@@ -103,7 +107,6 @@ import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
 import { DevTunnelConnector } from './servers/devtunnel-connector';
 import { SshConnector } from './servers/ssh-connector';
 import { RemoteServerStore } from './servers/remote-server-store';
-import { pruneAllStaleClassifications } from './repos/classification-store';
 import { SyncEngine } from './sync/sync-engine';
 import { DEFAULT_SYNC_INTERVAL_MINUTES } from './sync/sync-constants';
 import { ContainerLinkClient } from './container-link/container-client';
@@ -138,7 +141,6 @@ interface CloseHandlerDeps {
     outputPruner: { stopListening(): void };
     heapMonitor: { dispose(): void };
     taskWatcher: { closeAll(): void };
-    templateWatcher: { closeAll(): void };
     notesWatcher: { closeAll(): void };
     notesSearchService: { dispose(): void };
     watchService: NativeWatchServiceLike;
@@ -182,7 +184,7 @@ interface CloseHandlerDeps {
 
 function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) => Promise<{ drainOutcome?: 'completed' | 'timeout' }> {
     return async (closeOptions) => {
-        const { staleDetector, outputPruner, taskWatcher, templateWatcher, notesWatcher,
+        const { staleDetector, outputPruner, taskWatcher, notesWatcher,
                 scheduleManager, bridge, queuePersistence, wsServer, activeSockets, server } = deps;
 
         deps.canvasRunsDispose?.();
@@ -194,7 +196,6 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         outputPruner.stopListening();
         deps.heapMonitor.dispose();
         taskWatcher.closeAll();
-        templateWatcher.closeAll();
         notesWatcher.closeAll();
         deps.notesSearchPreferencesDispose();
         deps.notesSearchService.dispose();
@@ -897,6 +898,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getLocalBaseUrl: () => localBaseUrl,
         cronStore: cronInfra?.cronStore,
         cronExecutor: cronInfra?.cronExecutor,
+        wakeupStore: cronInfra?.wakeupStore,
+        wakeupExecutor: cronInfra?.wakeupExecutor,
         usageLimitRetryWakeups: cronInfra ? {
             enqueue: createEnqueueWakeup({ store: cronInfra.wakeupStore, executor: cronInfra.wakeupExecutor }),
             cancel: (wakeupId) => cronInfra!.wakeupExecutor.cancel(wakeupId),
@@ -913,15 +916,12 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         syncEngines,
         getTurnPerformanceStore: () => turnPerformanceInfra?.turnPerformanceStore,
         toolInventoryStore,
-        nativeCopilotSessionDbPath: options.nativeCopilotSessionDbPath,
-        nativeCopilotSessionStateDir: options.nativeCopilotSessionStateDir,
         setEnqueueChat: (fn) => { enqueueChatCapability = fn; },
         setSendMessage: (fn) => { sendMessageCapability = fn; },
         setBrowserControl: (getRuntime, state) => { getBrowserRuntime = getRuntime; browserState = state; },
         setLaunchRalph: (fn) => { launchRalphCapability = fn; },
         setAskUserQuestionRelay: (relay) => { askUserQuestionRelay = relay; },
         setSendToConversationRuntime: (runtime) => { sendToConversationRuntime = runtime; },
-        notesSearchService,
     });
     const unsubscribeCanvasRunsConfig = runtimeConfigService.onChange(() => canvasMutations.syncConfig());
     await startupReady;
@@ -1025,6 +1025,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
     const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir });
+    const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
@@ -1034,26 +1035,31 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             usageLimitAutoRetry: () => runtimeConfigService.config.chat?.usageLimitAutoRetry ?? true,
             dataDir,
             configFilePath: () => runtimeConfigService.configPath,
+            stats: rpcDeps.stats,
         });
-        registerProjectService(router, rpcDeps.projects);
-        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions });
-        registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
-        registerAutomationService(router, { dataDir, store, manager: scheduleManager });
-        registerMessagingService(router, teamsChats);
-        registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
+        const projectRpc = registerProjectService(router, rpcDeps.projects);
+        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, chatSettings: rpcDeps.chatSettings, repoChatHistory: rpcDeps.repoChatHistory, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, chatGroups: rpcDeps.chatGroups });
+        registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
+        registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations), dreams: rpcDeps.dreams });
+        const messagingRpc = registerMessagingService(router, teamsChats);
+        router.service(EventService, createEventService({
+            watchChats: chatRpc.watchChats, watchChat: chatRpc.watchChat, watchProjects: projectRpc.watchProjects, watchMessages: messagingRpc.watchMessages,
+        }));
+        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
+        registerGitService(router, { store, dataDir, getWsServer: () => wsServer, notesGitTimerManager, autoPullManager, ...rpcDeps.gitWrites });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,
             resolveOriginId: originIdResolver(repoTreeService, store),
+            actions: rpcDeps.pullRequestActions,
         });
-        registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerSkillService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl, myWork: createMyWorkOps(dataDir) });
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
-        registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerExtensionService(router, rpcDeps.extensions);
         registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
+        registerCommentService(router, rpcDeps.comments);
         registerDeviceService(router, {
             dataDir,
             getPort: () => Number(new URL(localBaseUrl).port) || port,
@@ -1061,7 +1067,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             scheduler: backgroundScheduler,
         });
         if (rpcDeps.providers) {
-            registerProviderService(router, { ...rpcDeps.providers, getLocalBaseUrl: () => localBaseUrl });
+            registerProviderService(router, rpcDeps.providers);
         }
     });
     const server = http.createServer((req, res) => {
@@ -1116,7 +1122,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         (workspaceId, change) => explorerWs.sendExplorerChanged(workspaceId, change),
         watchService,
     ));
-    const { taskWatcher, templateWatcher, notesWatcher } =
+    const { taskWatcher, notesWatcher } =
         await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearchService, watchService);
 
     try {
@@ -1179,11 +1185,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         process.stderr.write(`[servers] Failed to start remote server connectors: ${error instanceof Error ? error.message : String(error)}\n`);
     }
     cleanupAllStalePasteFiles(dataDir).catch(() => { /* best-effort */ });
-    try {
-        pruneAllStaleClassifications({ dataDir, db: store.getDatabase() });
-    } catch {
-        /* best-effort */
-    }
 
     // Start sync engines after server is listening (fire-and-forget — never blocks startup)
     for (const [workspaceId, engine] of syncEngines) {
@@ -1246,7 +1247,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
                 return canvasExtensionHosts.dispose();
             },
             adoDispose: () => { disposeAdoTokenResolver(dataDir); disposeGitNetworkCredentials(); disposeAgentGitCredentials(); },
-            staleDetector, outputPruner, heapMonitor, taskWatcher, templateWatcher, notesWatcher,
+            staleDetector, outputPruner, heapMonitor, taskWatcher, notesWatcher,
             notesSearchService, watchService,
             notesSearchPreferencesDispose,
             scheduleManager, scheduleInfraDispose, notesGitTimerManager, autoPullManager, bridge, queuePersistence, wsServer,
@@ -1371,8 +1372,8 @@ export { ScheduleManager, validateCronExpression, nextCronTime, describeCron } f
 export type { ScheduleEntry, ScheduleRunRecord, ScheduleStatus, ScheduleOnFailure, ScheduleChangeEvent } from './schedule/schedule-manager';
 
 // Crons
-export { CronStore, CronExecutor, registerCronRoutes } from './cron';
-export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps, CronRouteContext } from './cron';
+export { CronStore, CronExecutor } from './cron';
+export type { CronEntry, CronStatus, CronChangeEvent, CronEventEmit, CronExecutorDeps, CronOpsContext } from './cron';
 export { createCronInfrastructure } from './infrastructure/cron-infrastructure';
 export type { CronInfrastructure, CronInfrastructureOptions } from './infrastructure/cron-infrastructure';
 
@@ -1384,10 +1385,10 @@ export type { TaskRootInfo, TaskRootOptions } from './tasks/task-root-resolver';
 export { createTaskCommentKind, TaskCommentsManager } from './tasks/comments/task-comments-handler';
 export type { TaskComment, CommentAnchor } from './tasks/comments/task-comments-handler';
 export { createDiffCommentKind, DiffCommentsManager } from './tasks/comments/diff-comments-handler';
-export { registerCommentRoutes } from './comments/comment-routes';
+export { createCommentOps } from './comments/comment-ops';
 
 // Preferences
-export { registerPreferencesRoutes, readPreferences, writePreferences, validatePreferences } from './preferences-handler';
+export { readPreferences, writePreferences, validatePreferences } from './preferences-handler';
 export type { UserPreferences } from './preferences-handler';
 
 // Prompts
@@ -1417,8 +1418,6 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export type { StaleTaskDetectorOptions } from './processes/stale-task-detector';
 /** @internal */ export { TaskWatcher } from './tasks/task-watcher';
 /** @internal */ export type { TasksChangedCallback } from './tasks/task-watcher';
-/** @internal */ export { TemplateWatcher } from './templates/template-watcher';
-/** @internal */ export type { TemplatesChangedCallback } from './templates/template-watcher';
 /** @internal */ export { NotesSearchService } from './notes/notes-search-service';
 /** @internal */ export type { NotesSearchScope, NotesSearchServiceOptions } from './notes/notes-search-service';
 
@@ -1431,7 +1430,6 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export { registerQueueRoutes } from './queue/queue-handler';
 /** @internal */ export { registerTaskRoutes, registerTaskWriteRoutes } from './tasks/tasks-handler';
 /** @internal */ export { registerTaskGenerationRoutes } from './tasks/task-generation-handler';
-/** @internal */ export { registerTemplateRoutes, registerTemplateWriteRoutes } from './templates/templates-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
 /** @internal */ export { registerNotesGitAutoCommitRoutes } from './notes/git/notes-git-autocommit-handler';
 /** @internal */ export { registerNotesRootsRoutes } from './notes/notes-roots-handler';

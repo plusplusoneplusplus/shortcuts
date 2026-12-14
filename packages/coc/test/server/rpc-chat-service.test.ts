@@ -6,12 +6,14 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
-import { ChatKind, ChatMode, CommandKind, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatMode, CommandKind, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
+import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
+import { APIError } from '../../src/server/errors';
 
 const GLOBAL = 'global-workspace-00';
 const PROJECT = 'group-app';
@@ -72,6 +74,7 @@ describe('Connect RPC: ChatService', () => {
     let entries: ProcessIndexEntry[];
     let processes: Map<string, AIProcess>;
     let searchedFor: string[] = [];
+    const skillsByRepo: Record<string, Extension[]> = {};
     let turns: Map<string, ConversationTurn[]>;
     let rest: { method: string; url: string; body: unknown }[];
     let restServer: http.Server;
@@ -79,6 +82,8 @@ describe('Connect RPC: ChatService', () => {
     let restReplies: Record<string, () => { status?: number; body: unknown }>;
     /** UpdateChat writes, as `[op, id, value]`. */
     let updates: unknown[][];
+    /** CompletePrompt calls the prompt suggestion ops saw. */
+    let completeCalls: unknown[];
     let rpcServer: http.Server;
     let baseUrl: string;
 
@@ -124,6 +129,9 @@ describe('Connect RPC: ChatService', () => {
         },
     } as unknown as ProcessStore;
 
+    let settingsCalls: unknown[][] = [];
+    let compactFailure: Error | undefined;
+
     beforeEach(async () => {
         searchedFor = [];
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-chats-'));
@@ -165,9 +173,11 @@ describe('Connect RPC: ChatService', () => {
         const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
 
         updates = [];
+        completeCalls = [];
         const chatUpdates: ChatUpdates = {
             setPinned: async (id, pinned) => { updates.push(['pinned', id, pinned]); },
             setArchived: async (id, archived) => { updates.push(['archived', id, archived]); },
+            setUnread: async (id, unread) => { updates.push(['unread', id, unread]); },
             setResolved: async (id, resolved) => { updates.push(['resolved', id, resolved]); },
             setFolder: async (id, folderId) => {
                 if (folderId === 'folder-elsewhere') {throw new ChatUpdateError(400, 'the folder belongs to a different workspace');}
@@ -190,13 +200,49 @@ describe('Connect RPC: ChatService', () => {
             deleteQueued: async (id, messageId) => { updates.push(['deleteQueued', id, messageId]); },
             retryUsageLimitNow: async id => { updates.push(['retryNow', id]); return id === 'g1'; },
         };
-        const handleRpc = createRpcHandler(router => registerChatService(router, {
-            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions,
+        settingsCalls = [];
+        compactFailure = undefined;
+        let padRevision = 0;
+        const chatSettings: ChatSettingsOps = {
+            patch: async (id, patch) => { settingsCalls.push(['patch', id, patch]); if (patch.metadata) {const p = processes.get(id)!; p.metadata = { ...p.metadata, ...patch.metadata } as AIProcess['metadata'];} return processes.get(id)!; },
+            remove: async id => { settingsCalls.push(['remove', id]); },
+            cancel: async id => { settingsCalls.push(['cancel', id]); return { cancelled: true, processId: id, status: 'cancelled' } as never; },
+            compact: async (id, instructions) => {
+                settingsCalls.push(['compact', id, instructions]);
+                if (compactFailure) {throw compactFailure;}
+                return { state: 'completed', messagesRemoved: 3, tokensRemoved: 1200 };
+            },
+            cancelCompaction: async id => { settingsCalls.push(['cancelCompaction', id]); if (id !== 'g1') {throw new APIError(409, 'Compaction is no longer queued.');} },
+            setAutoCompact: async (id, settings) => { settingsCalls.push(['setAutoCompact', id, settings]); return { ...settings }; },
+            resumeAutoCompact: async id => { settingsCalls.push(['resumeAutoCompact', id]); return { enabled: true, thresholdTokens: 1 }; },
+            getPad: async () => ({ rows: [{ id: 'r1', key: 'Region', value: 'west', updatedAt: '2026-12-14T00:00:00.000Z', updatedBy: 'ai' }], note: 'n', revision: padRevision }),
+            replacePad: async (id, input) => {
+                settingsCalls.push(['replacePad', id, input]);
+                if (input.expectedRevision !== padRevision) {throw new PadConflictError({ rows: [], note: '', revision: padRevision });}
+                padRevision++;
+                return { rows: [], note: input.note, revision: padRevision };
+            },
+            cancelUsageLimitRetry: async id => { settingsCalls.push(['cancelUsageLimitRetry', id]); return id === 'g1'; },
+            resumeRestartNow: async id => { settingsCalls.push(['resumeRestartNow', id]); return true; },
+            cancelRestartResume: async id => { settingsCalls.push(['cancelRestartResume', id]); return id === 'g1'; },
+        };
+        const handleRpc = createRpcHandler(router => {
+            const impl = registerChatService(router, {
+            dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
+            skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
+            promptSuggestions: {
+                complete: async req => {
+                    completeCalls.push(req);
+                    return req.prefix === 'fix the ' ? { completion: 'bug now', source: 'history', historySource: 'initial' } : { completion: null };
+                },
+            },
             pullRequests: {
                 refresh: async () => {},
                 forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
             },
-        }));
+            });
+            router.service(EventService, createEventService({ watchChats: impl.watchChats, watchChat: impl.watchChat }));
+        });
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
@@ -221,6 +267,14 @@ describe('Connect RPC: ChatService', () => {
     });
 
     const chats = () => createCocClient(ChatService, createCocTransport({ baseUrl }));
+
+    it('completes a typed prompt through the prompt suggestion ops', async () => {
+        const hit = await chats().completePrompt({ prefix: 'fix the ', projectId: PROJECT, chatId: 't1', surface: 'follow-up', mode: 'history' });
+        expect([hit.completion, hit.source, hit.historySource]).toEqual(['bug now', 'history', 'initial']);
+        expect(completeCalls).toEqual([{ prefix: 'fix the ', workspaceId: PROJECT, processId: 't1', surface: 'follow-up', mode: 'history' }]);
+        const miss = await chats().completePrompt({ prefix: 'zzz' });
+        expect([miss.completion, miss.source, miss.historySource]).toEqual(['', '', '']);
+    });
 
     it('lists global chats pinned first, skipping archived ones', async () => {
         const { chats: list } = await chats().listChats({});
@@ -271,6 +325,31 @@ describe('Connect RPC: ChatService', () => {
         expect(summaryScopes).toEqual([]);
     });
 
+    it('lists messages from one history page only, clamping big page sizes', async () => {
+        const real = { getProcess: store.getProcess, getProcessHistory: store.getProcessHistory };
+        const limits: Array<number | undefined> = [];
+        let fullReads = 0;
+        Object.assign(store, {
+            getProcess: async (id: string) => { fullReads++; return real.getProcess.call(store, id); },
+            getProcessHistory: async (id: string, ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
+                limits.push(options.limit);
+                return real.getProcessHistory.call(store, id, ws, options);
+            },
+        });
+        try {
+            // A long chat's first page must not read every turn (it cost ~0.5 s on a 3,111-message chat).
+            expect((await chats().listMessages({ chatId: 'g1', pageSize: 1 })).messages.map(m => m.id)).toEqual(['t1']);
+            // The store pages at most 200 turns; 1000 used to fail with an internal error.
+            expect((await chats().listMessages({ chatId: 'g1', pageSize: 1000 })).messages.map(m => m.id)).toEqual(['t0', 't1']);
+            expect((await chats().listMessages({ chatId: 'g1', pageToken: 'junk' })).messages.length).toBe(2);
+            await expect(chats().listMessages({ chatId: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+            expect(limits).toEqual([1, 200, 20, 20]);
+            expect(fullReads).toBe(0);
+        } finally {
+            Object.assign(store, real);
+        }
+    });
+
     it('creates a thread in a project that has a project chat, through the queue', async () => {
         const { chat, message } = await chats().createChat({ projectId: PROJECT, text: 'Add tests', model: { provider: 'copilot', model: 'gpt-5', effort: 'high' } });
         expect(rest[0]).toMatchObject({ method: 'POST', url: '/api/queue', body: { type: 'chat', payload: { kind: 'chat', prompt: 'Add tests', workspaceId: PROJECT, provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' } } });
@@ -316,9 +395,8 @@ describe('Connect RPC: ChatService', () => {
 
         rest.length = 0;
         await chats().updateChat({ chat: { id: 't1', title: 'Renamed', pinned: true, state: ChatState.DONE }, updateMask: { paths: ['title', 'pinned', 'state'] } });
-        expect(rest.map(r => [r.method, r.url, r.body])).toEqual([
-            ['PATCH', '/api/processes/t1', { customTitle: 'Renamed' }],
-        ]);
+        expect(rest).toEqual([]);
+        expect(settingsCalls).toEqual([['patch', 't1', { customTitle: 'Renamed' }]]);
         expect(updates).toEqual([['pinned', 't1', true], ['resolved', 't1', true]]);
         await expect(chats().updateChat({ chat: { id: 't1' }, updateMask: { paths: ['kind'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
@@ -332,7 +410,8 @@ describe('Connect RPC: ChatService', () => {
         await chats().stopChat({ id: 'g1' });
         expect(rest).toEqual([]);
         await chats().stopChat({ id: 't1' });
-        expect(rest.map(r => r.url)).toEqual(['/api/processes/t1/cancel']);
+        expect(rest).toEqual([]);
+        expect(settingsCalls).toEqual([['cancel', 't1']]);
     });
 
     describe('chat parity features', () => {
@@ -480,6 +559,12 @@ describe('Connect RPC: ChatService', () => {
             await expect(chats().updateChat({ chat: { id: 'g2', state: ChatState.WORKING }, updateMask: { paths: ['state'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         });
 
+        it('marks a chat unread and read', async () => {
+            await chats().updateChat({ chat: { id: 'g1', unread: true }, updateMask: { paths: ['unread'] } });
+            await chats().updateChat({ chat: { id: 'g1', unread: false }, updateMask: { paths: ['unread'] } });
+            expect(updates).toEqual([['unread', 'g1', true], ['unread', 'g1', false]]);
+        });
+
         it('lists archived chats only when asked', async () => {
             const { chats: list } = await chats().listChats({ includeArchived: true });
             expect(list.map(c => [c.id, c.archived])).toContainEqual(['archived', true]);
@@ -501,9 +586,8 @@ describe('Connect RPC: ChatService', () => {
 
         it('lists built-in commands then enabled skills of the chat\'s repo', async () => {
             addProcess({ id: 'r1', workspaceId: 'repo-x' });
-            restReplies['GET /api/workspaces/repo-x/skills'] = () => ({ body: { skills: [{ name: 'impl', description: 'Implement', source: 'repo' }, { name: 'draft', source: 'global' }, { name: 'compact', source: 'global' }, { name: 'off', source: 'global' }] } });
-            restReplies['GET /api/skills/config'] = () => ({ body: { globalDisabledSkills: ['off'] } });
-            restReplies['GET /api/workspaces/repo-x/skills-config'] = () => ({ body: { disabledSkills: [] } });
+            const skill = (name: string, enabled = true) => create(ExtensionSchema, { id: `skill:${name}`, kind: ExtensionKind.SKILL, name, enabled });
+            skillsByRepo['repo-x'] = [skill('impl'), skill('draft'), skill('compact'), skill('off', false)];
             const { commands } = await chats().listCommands({ chatId: 'r1' });
             expect(commands.map(c => [c.name, c.kind, c.builtin])).toEqual([
                 ['compact', CommandKind.COMPACT, true], ['model', CommandKind.MODEL, true], ['draft', CommandKind.SKILL, false], ['impl', CommandKind.SKILL, false],
@@ -519,12 +603,37 @@ describe('Connect RPC: ChatService', () => {
         });
 
         it('compacts a chat with instructions, and says when it can\'t', async () => {
-            await chats().compactChat({ chatId: 'g1', instructions: ' keep todos ' });
-            expect(rest.map(r => [r.method, r.url, r.body])).toEqual([['POST', '/api/processes/g1/compact', { customInstructions: 'keep todos' }]]);
-            restReplies['POST /api/processes/g2/compact'] = () => ({ status: 422, body: { error: 'Provider does not support compaction' } });
+            const done = await chats().compactChat({ chatId: 'g1', instructions: ' keep todos ' });
+            expect(settingsCalls).toEqual([['compact', 'g1', ' keep todos ']]);
+            expect(done).toMatchObject({ state: CompactState.COMPLETED, messagesRemoved: 3, tokensRemoved: 1200n });
+            compactFailure = new APIError(422, 'Provider does not support compaction');
             await expect(chats().compactChat({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-            restReplies['POST /api/processes/g2/compact'] = () => ({ status: 400, body: { error: 'No session' } });
+            compactFailure = new APIError(400, 'No session');
             await expect(chats().compactChat({ chatId: 'g2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+            compactFailure = undefined;
+            expect(await chats().compactChat({ chatId: 'g1', cancel: true })).toMatchObject({ state: CompactState.CANCELLED });
+            await expect(chats().compactChat({ chatId: 'g2', cancel: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        });
+
+        it('updates metadata, auto-compact, the Chat Pad and pending resumes through UpdateChat', async () => {
+            const { chat } = await chats().updateChat({ chat: { id: 'g1', metadata: { planFilePath: 'p.md', gone: null } }, updateMask: { paths: ['metadata'] } });
+            expect(settingsCalls[0]).toEqual(['patch', 'g1', { metadata: { planFilePath: 'p.md', gone: null } }]);
+            expect(chat?.metadata).toMatchObject({ planFilePath: 'p.md' });
+            expect(chat?.pad?.rows.map(r => [r.key, r.value, r.updatedBy])).toEqual([['Region', 'west', 'ai']]);
+
+            settingsCalls.length = 0;
+            await chats().updateChat({ chat: { id: 'g1', autoCompact: { enabled: true, thresholdTokens: 500000n } }, updateMask: { paths: ['auto_compact'] } });
+            await chats().updateChat({ chat: { id: 'g1' }, updateMask: { paths: ['auto_compact.paused', 'restart_resume', 'usage_limit'] } });
+            expect(settingsCalls).toEqual([
+                ['setAutoCompact', 'g1', { enabled: true, thresholdTokens: 500000 }],
+                ['resumeAutoCompact', 'g1'], ['cancelRestartResume', 'g1'], ['cancelUsageLimitRetry', 'g1'],
+            ]);
+            await expect(chats().updateChat({ chat: { id: 'g2' }, updateMask: { paths: ['usage_limit'] } })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+
+            await chats().updateChat({ chat: { id: 'g1', pad: { rows: [{ key: 'Region', value: 'east' }], note: 'x' } }, updateMask: { paths: ['pad'] }, padRevision: 0n });
+            expect(settingsCalls.at(-1)).toEqual(['replacePad', 'g1', { rows: [{ key: 'Region', value: 'east' }], note: 'x', expectedRevision: 0 }]);
+            await expect(chats().updateChat({ chat: { id: 'g1', pad: { note: 'y' } }, updateMask: { paths: ['pad'] }, padRevision: 0n }))
+                .rejects.toMatchObject({ code: Code.Aborted });
         });
 
         it('WatchChat sends removals when a rewind drops messages', async () => {
@@ -593,6 +702,38 @@ describe('Connect RPC: ChatService', () => {
         list[3] = turn(3, 'assistant', 'Day one done');
         await reading;
         expect(events).toEqual(['chat', 'message:t2:Next?:false', 'message:t3:Day:true', 'part:t3:Day one', 'message:t3:Day one done:false']);
+    });
+
+    it('EventService.Watch carries the chat list and an open chat on one stream', async () => {
+        const controller = new AbortController();
+        const events: string[] = [];
+        const reading = (async () => {
+            try {
+                const stream = createCocClient(EventService, createCocTransport({ baseUrl })).watch({
+                    subscriptions: [
+                        { id: 'list', target: { case: 'chats', value: {} } },
+                        { id: 'open', target: { case: 'chat', value: { chatId: 'g1' } } },
+                        { id: 'gone', target: { case: 'chat', value: { chatId: 'missing-chat' } } },
+                        { id: 'teams', target: { case: 'messages', value: {} } },
+                    ],
+                }, { signal: controller.signal });
+                for await (const res of stream) {
+                    const e = res.event;
+                    events.push(`${res.subscriptionId}:${e.case}:${e.case === 'chat' ? `${e.value.id}:${e.value.title}` : e.case === 'message' ? e.value.id : e.case === 'ended' ? e.value.code : ''}`);
+                    if (e.case === 'message' && e.value.id === 't2') {controller.abort();}
+                }
+            } catch (err) {
+                if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;}
+            }
+        })();
+        await expect.poll(() => events.includes('list:synced:') && events.includes('open:chat:g1:Trip plan')).toBe(true);
+        turns.get('g1')!.push(turn(2, 'user', 'Next?'));
+        await reading;
+        expect(events[0]).toBe(':heartbeat:');
+        expect(events).toContain('gone:ended:not_found');
+        expect(events).toContain('teams:ended:unimplemented');
+        expect(events.filter(e => e.startsWith('list:'))).toEqual(['list:chat:g1:Trip plan', 'list:chat:g2:Failing', 'list:synced:']);
+        expect(events.at(-1)).toBe('open:message:t2');
     });
 
     it('warms the search index once in the background at startup', async () => {

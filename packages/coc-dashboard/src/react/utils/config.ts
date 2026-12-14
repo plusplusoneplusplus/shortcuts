@@ -23,8 +23,6 @@ interface DashboardConfig {
     myWorkEnabled?: boolean;
     myWorkTodayViewEnabled?: boolean;
     pullRequestsEnabled?: boolean;
-    pullRequestsSuggestionsEnabled?: boolean;
-    pullRequestsAutoClassifyTeamEnabled?: boolean;
     serversEnabled?: boolean;
     ralphEnabled?: boolean;
     sentinelEnabled?: boolean;
@@ -46,11 +44,12 @@ interface DashboardConfig {
     browserBackgroundControlEnabled?: boolean;
     browserNavigationApprovalEnabled?: boolean;
     mcpOauthEnabled?: boolean;
-    focusedDiffEnabled?: boolean;
     commitChatLensEnabled?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill' | 'ghost-then-pill';
     containerDefaultAgentEnabled?: boolean;
     bindAddress?: string;
+    /** Content hash of the dashboard bundle this page loaded. */
+    buildId?: string;
     /** Whether the Codex SDK provider is enabled (feature flag). */
     codexEnabled?: boolean;
     /** Whether the OpenCode SDK provider is enabled (feature flag). */
@@ -98,14 +97,11 @@ interface DashboardConfig {
     /** Whether the Effort Tiers selector (Very Low/Low/Medium/High) is enabled in the composer. Enabled by default. */
     effortLevelsEnabled?: boolean;
     /** Whether the read-only native CLI sessions tab is enabled (feature flag). */
-    nativeCliSessionsEnabled?: boolean;
     /** Whether the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab is shown. Default false (hidden). */
     showPlanDepTab?: boolean;
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
     /** Whether Quick Ask side-notes on assistant chat turns are enabled (admin: Quick Ask side-notes). */
     quickAskSidenotesEnabled?: boolean;
-    /** Whether a lone pasted arXiv link is downloaded and embedded in Notes. */
-    arxivPaperIngestEnabled?: boolean;
     /** Whether the sliding scope switcher (My Work · My Life · active workspace) is enabled (feature flag). */
     scopeSwitcherEnabled?: boolean;
     /** Whether pinned repos / repo groups get their own segments in the scope slide switcher. Default false. */
@@ -442,14 +438,6 @@ export function isPullRequestsEnabled(): boolean {
     return getConfig().pullRequestsEnabled === true;
 }
 
-export function isPullRequestsSuggestionsEnabled(): boolean {
-    return getConfig().pullRequestsSuggestionsEnabled === true;
-}
-
-export function isPullRequestsAutoClassifyTeamEnabled(): boolean {
-    return getConfig().pullRequestsAutoClassifyTeamEnabled === true;
-}
-
 export function isServersEnabled(): boolean {
     return getConfig().serversEnabled === true;
 }
@@ -478,10 +466,6 @@ export function isDreamsEnabled(): boolean {
     return getConfig().dreamsEnabled === true;
 }
 
-export function isNativeCliSessionsEnabled(): boolean {
-    return getConfig().nativeCliSessionsEnabled === true;
-}
-
 /** Returns true when the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab should be shown. */
 export function isShowPlanDepTab(): boolean {
     return getConfig().showPlanDepTab === true;
@@ -490,11 +474,6 @@ export function isShowPlanDepTab(): boolean {
 /** Live `features.quickAskSidenotes` flag (admin: Quick Ask side-notes). */
 export function isQuickAskSidenotesEnabled(): boolean {
     return getConfig().quickAskSidenotesEnabled === true;
-}
-
-/** Live `features.arxivPaperIngest` flag for Notes paste interception. */
-export function isArxivPaperIngestEnabled(): boolean {
-    return getConfig().arxivPaperIngestEnabled === true;
 }
 
 /** Returns true when the sliding scope switcher (My Work · My Life · active workspace) is enabled. */
@@ -542,10 +521,6 @@ export function isBrowserBackgroundControlEnabled(): boolean {
 
 export function isMcpOauthEnabled(): boolean {
     return getConfig().mcpOauthEnabled === true;
-}
-
-export function isFocusedDiffEnabled(): boolean {
-    return getConfig().focusedDiffEnabled === true;
 }
 
 /** Returns true when commit chat lens placement is enabled. */
@@ -730,6 +705,16 @@ export function getDefaultProvider(): 'copilot' | 'codex' | 'claude' | 'opencode
 /** Returns the currently active provider (alias for getDefaultProvider). */
 export function getActiveProvider(): 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand' {
     return getDefaultProvider();
+}
+
+/**
+ * Build id of the dashboard code this page loaded (`buildId` in the embedded
+ * bootstrap config). Read from the bootstrap config only: runtime config
+ * reloads describe the server, not the code running in this tab.
+ */
+export function getPageBuildId(): string | undefined {
+    const buildId = getBootstrapConfig().buildId;
+    return typeof buildId === 'string' && buildId ? buildId : undefined;
 }
 
 /** Returns the raw bind address the server is listening on (e.g., '0.0.0.0'), if known. */

@@ -136,7 +136,7 @@ describe('createSendToConversationTool — shape & description', () => {
         const { tool } = makeTool();
         const props = (tool.parameters as { properties: Record<string, unknown> }).properties;
         expect(Object.keys(props).sort()).toEqual(
-            ['action', 'content', 'deliveryMode', 'effortTier', 'entryPoint', 'mode', 'model', 'priority', 'processId', 'provider', 'title', 'workspaceId'].sort(),
+            ['action', 'attachments', 'content', 'deliveryMode', 'effortTier', 'entryPoint', 'mode', 'model', 'priority', 'processId', 'provider', 'title', 'workspaceId'].sort(),
         );
         expect(props.provider).toMatchObject({ type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'opencode', 'freehand'] });
         expect(props.effortTier).toMatchObject({ type: 'string', enum: ['very-low', 'low', 'medium', 'high'] });
@@ -1519,12 +1519,17 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         remote?: boolean; knownIdentity?: string; startTimeoutMs?: number;
         detail?: (proc: any) => unknown;
         tiers?: unknown;
+        /** The destination's ProviderService.GetEffortTiers answer; unset = an older server without ProviderService (404). */
+        rpcTiers?: unknown;
         respond?: (url: string, init: RequestInit | undefined, next: () => Response) => Promise<Response>;
     } = {}) {
         const server = { id: 'alias', label: 'remote', kind: 'url', effectiveUrl: 'http://private-destination:4000',
             serverIdentity: options.knownIdentity ?? 'destination-owner' } as any;
         const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
             const next = () => {
+                if (url.endsWith('/rpc/coc.v1.ProviderService/GetEffortTiers')) {
+                    return options.rpcTiers ? Response.json(options.rpcTiers) : new Response('not found', { status: 404 });
+                }
                 if (url.endsWith('/api/health')) return Response.json({ serverIdentity: 'destination-owner' });
                 if (url.includes('/effort-tiers')) return Response.json(options.tiers ?? { provider: 'codex', effortTiers: {
                     high: { model: 'gpt-5.5', reasoningEffort: 'xhigh' },
@@ -1548,7 +1553,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         } });
         const call = (args: Record<string, unknown> = {}) => tool.handler({ content: 'Continue authorized work',
             processId: 'queue_target', workspaceId: 'remote:alias:ws-1', ...args }, invocationStub);
-        const posts = () => fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST');
+        const posts = () => fetchImpl.mock.calls.filter(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/'));
         const assertNoLocal = () => {
             expect(sendMessage).not.toHaveBeenCalled();
             expect(enqueueChat).not.toHaveBeenCalled();
@@ -1582,7 +1587,24 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         h.assertNoLocal();
     });
 
-    it('resolves effort against the destination active binding and configured tiers', async () => {
+    it('resolves effort from the destination ProviderService tiers', async () => {
+        const h = fixture({ rpcTiers: { tiers: { high: { model: 'gpt-5.5', effort: 'xhigh', source: 'config' } } } });
+        asSuccess(await h.call({ effortTier: 'high', mode: 'autopilot', provider: 'claude' }));
+        const rpc = h.fetchImpl.mock.calls.find(([url]) => url.endsWith('/rpc/coc.v1.ProviderService/GetEffortTiers'));
+        expect(JSON.parse(rpc![1]!.body as string)).toEqual({ provider: 'codex' });
+        expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
+        expect(JSON.parse(h.posts()[0][1]!.body as string)).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
+            model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'enqueue' });
+        h.assertNoLocal();
+    });
+
+    it('refuses a tier the destination ProviderService does not have', async () => {
+        const h = fixture({ rpcTiers: { tiers: {} } });
+        expect(await h.call({ effortTier: 'high' })).toHaveProperty('error');
+        expect(h.posts()).toHaveLength(0);
+    });
+
+    it('resolves effort against the destination active binding and configured tiers (servers without ProviderService)', async () => {
         const h = fixture();
         asSuccess(await h.call({ effortTier: 'high', mode: 'autopilot', provider: 'claude' }));
         expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain('http://private-destination:4000/api/agent-providers/codex/effort-tiers');
@@ -1939,7 +1961,7 @@ describe('Auto delegation capability fallback', () => {
         const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
             if (url.endsWith('/api/config/runtime')) return new Response(JSON.stringify({ features: { autoAgentProviderRoutingEnabled: false } }));
-            if (url.endsWith('/api/agent-providers')) return new Response(JSON.stringify({ providers: [{ id: 'codex', enabled: true, available: true }] }));
+            if (url.endsWith('/rpc/coc.v1.ProviderService/ListProviders')) return new Response(JSON.stringify({ providers: [{ id: 'codex', enabled: true, available: true }] }));
             return new Response(JSON.stringify(mode === 'ralph' ? { processId: 'queue_r', sessionId: 'r' } : { task: { id: 'child' } }), { status: 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
@@ -1949,7 +1971,7 @@ describe('Auto delegation capability fallback', () => {
         const { tool, enqueueChat } = makeTool({ parentMeta: { provider: 'codex', model: 'gpt-5.5', reasoningEffort: 'high' }, runtime: { workspaceDirectory, validateProvider } });
         asSuccess(await tool.handler({ content: 'goal', provider: 'auto', mode, workspaceId: 'remote:srv-1:w1' }, invocationStub));
         expect(fetchImpl).toHaveBeenCalledTimes(5);
-        const body = JSON.parse(fetchImpl.mock.calls.find(([, init]) => init?.method === 'POST')![1]!.body as string);
+        const body = JSON.parse(fetchImpl.mock.calls.find(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/'))![1]!.body as string);
         expect(mode === 'ralph' ? body.provider : body.payload.provider).toBe('codex');
         expect(mode === 'ralph' ? body.autoProviderRouting : body.payload.context).toBeUndefined();
         expect(body.config).toEqual({ effortTier: 'medium' });
@@ -1962,7 +1984,7 @@ describe('Auto delegation capability fallback', () => {
         const fetchImpl = vi.fn(async (url: string, _init?: RequestInit) => {
             if (url.endsWith('/api/health')) return new Response(JSON.stringify({ serverIdentity: 'remote-installation' }));
             if (url.endsWith('/api/config/runtime')) return new Response(JSON.stringify({ features: { autoAgentProviderRoutingEnabled: scenario === 'auto-dispatch-error' } }), { status: scenario === 'missing-endpoint' ? 404 : scenario === 'capability-error' ? 503 : 200 });
-            if (url.endsWith('/api/agent-providers')) return new Response(JSON.stringify({ providers: [{ id: 'codex', enabled: scenario !== 'disabled-provider', available: true }] }));
+            if (url.endsWith('/rpc/coc.v1.ProviderService/ListProviders')) return new Response(JSON.stringify({ providers: scenario === 'disabled-provider' ? [] : [{ id: 'codex', enabled: true, available: true }] }));
             return new Response(JSON.stringify(scenario.endsWith('dispatch-error') ? { error: 'quota exhausted' } : { task: { id: 'child' } }), { status: scenario.endsWith('dispatch-error') ? 429 : 201 });
         });
         const workspaceDirectory = createWorkspaceDirectory({ store: makeStore([]),
@@ -1972,7 +1994,7 @@ describe('Auto delegation capability fallback', () => {
         const result = await tool.handler({ content: 'goal', provider: 'auto', workspaceId: 'remote:srv-1:w1', model: scenario === 'bad-model' ? 'opus' : 'gpt-5.5' }, invocationStub);
         if (scenario === 'missing-endpoint') asSuccess(result);
         else expect(result).toHaveProperty('error');
-        expect(fetchImpl.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(scenario === 'missing-endpoint' || scenario.endsWith('dispatch-error') ? 1 : 0);
+        expect(fetchImpl.mock.calls.filter(([url, init]) => init?.method === 'POST' && !url.includes('/rpc/'))).toHaveLength(scenario === 'missing-endpoint' || scenario.endsWith('dispatch-error') ? 1 : 0);
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 });
@@ -2162,16 +2184,48 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
         expect(enqueueChat).toHaveBeenCalled();
     });
 
-    it('never routes an ordinary chat or an explicit target through project threads', async () => {
+    it('never routes an ordinary chat through project threads', async () => {
         const start = vi.fn().mockResolvedValue(thread);
-        const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p'], runtime: { projectThreads: { start, list: vi.fn() } } });
+        const plain = makeTool({ workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'], runtime: { projectThreads: { start, list: vi.fn() } } });
         asSuccess(await plain.tool.handler({ content: 'x' }, invocationStub));
-        const explicit = makeTool({
+        asSuccess(await plain.tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub));
+        expect(start).not.toHaveBeenCalled();
+    });
+
+    it('sends an orchestrator thread that names a local repo through the project, naming that repo', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool, enqueueChat } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        expect(await tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub)).toMatchObject({ threadId: 'rc1' });
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'group-p', mainWorkspaceId: 'ws-app' }));
+        expect(await tool.handler({ content: 'x', workspaceId: 'group-p' }, invocationStub)).toMatchObject({ threadId: 'rc1' });
+        expect(start).toHaveBeenLastCalledWith(expect.objectContaining({ mainWorkspaceId: 'group-p' }));
+        expect(enqueueChat).not.toHaveBeenCalled();
+    });
+
+    it('runs an orchestrator thread in the named repo when the project does not take it', async () => {
+        const start = vi.fn().mockResolvedValue(undefined);
+        const { tool, captured } = makeTool({
+            workspaceId: 'group-p', storeWorkspaces: ['group-p', 'ws-app'],
+            parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
+            runtime: { projectThreads: { start, list: vi.fn() } },
+        });
+        asSuccess(await tool.handler({ content: 'x', workspaceId: 'ws-app' }, invocationStub));
+        expect(start).toHaveBeenCalled();
+        expect((captured.input!.payload as Record<string, unknown>).workspaceId).toBe('ws-app');
+    });
+
+    it('never sends an orchestrator thread for an unknown target through the project', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { tool } = makeTool({
             workspaceId: 'group-p', storeWorkspaces: ['group-p'],
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
             runtime: { projectThreads: { start, list: vi.fn() } },
         });
-        asSuccess(await explicit.tool.handler({ content: 'x', workspaceId: 'group-p' }, invocationStub));
+        expect(await tool.handler({ content: 'x', workspaceId: 'nope' }, invocationStub)).toMatchObject({ error: expect.stringContaining('Unknown workspaceId') });
         expect(start).not.toHaveBeenCalled();
     });
 
@@ -2221,7 +2275,9 @@ describe('createSendToConversationTool — project orchestrator threads', () => 
             parentMeta: { provider: 'copilot', orchestrator: true } as ParentMeta,
             runtime: { projectThreads: { start, list: vi.fn() } },
         });
-        expect(await tool.handler({ content: 'x' }, invocationStub)).toMatchObject({ error: expect.stringContaining('no remote URL') });
+        const result = await tool.handler({ content: 'x' }, invocationStub) as { error: string };
+        expect(result.error).toContain('no remote URL');
+        expect(result.error).toContain('ask before starting it on another machine or in place');
         expect(enqueueChat).not.toHaveBeenCalled();
     });
 });

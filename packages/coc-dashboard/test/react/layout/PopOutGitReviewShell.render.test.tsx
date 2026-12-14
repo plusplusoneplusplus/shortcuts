@@ -17,7 +17,6 @@ const mocks = vi.hoisted(() => ({
     useBreakpoint: vi.fn(),
     postMessage: vi.fn(),
     commentCounts: new Map<string, number>(),
-    diffEngine: 'monaco' as 'monaco' | 'legacy',
 }));
 
 vi.mock('../../../src/react/utils/format', async importOriginal => ({
@@ -146,9 +145,8 @@ vi.mock('../../../src/react/features/git/diff/PopOutFilePanel', () => ({
 }));
 
 vi.mock('../../../src/react/features/git/diff/FileDiffPanel', async () => {
-    const { useEffect } = await import('react');
     return {
-    FileDiffPanel: ({ workspaceId, attachmentDestinationId, filePath, source, onBack, onDiffEngineChange }: {
+    FileDiffPanel: ({ workspaceId, attachmentDestinationId, filePath, source, onBack }: {
         workspaceId: string;
         attachmentDestinationId?: string;
         filePath: string;
@@ -157,10 +155,7 @@ vi.mock('../../../src/react/features/git/diff/FileDiffPanel', async () => {
             commentContext(filePath: string): { oldRef: string; newRef: string };
         };
         onBack?: () => void;
-        onDiffEngineChange?: (engine: 'monaco' | 'legacy') => void;
     }) => {
-        // Reports the engine it rendered with, as the real panel does.
-        useEffect(() => { onDiffEngineChange?.(mocks.diffEngine); }, [onDiffEngineChange]);
         const context = source.commentContext(filePath);
         return (
             <div
@@ -248,21 +243,6 @@ vi.mock('../../../src/react/hooks/useModels', () => ({
     useModels: () => ({ models: [], loading: false, error: null, reload: vi.fn() }),
 }));
 
-vi.mock('../../../src/react/features/git/diff/useClassification', () => ({
-    useClassification: () => ({
-        state: { status: 'idle', activeFilters: new Set() },
-        classify: vi.fn(),
-        toggleFilter: vi.fn(),
-        setFilters: vi.fn(),
-        getFileBadge: vi.fn(),
-        getHunkClassification: undefined,
-        isHunkDimmed: vi.fn(),
-        isFileDimmed: vi.fn(),
-    }),
-}));
-
-
-
 vi.mock('../../../src/react/utils/diffCommentApi', () => ({ listDiffCommentsForRange: () => Promise.resolve([]) }));
 
 async function findFileNavigator() {
@@ -313,7 +293,6 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         resetCloneRegistryForTests();
         vi.clearAllMocks();
         localStorage.clear();
-        mocks.diffEngine = 'monaco';
         mocks.isCommitChatLensEnabled.mockReturnValue(false);
         mocks.useBreakpoint.mockReturnValue({
             isMobile: false,
@@ -386,7 +365,6 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
     );
 
     it('keeps the commit subject, full body and copyable metadata above selected-file diffs', async () => {
-        mocks.diffEngine = 'legacy';
         window.history.pushState({}, '', buildGitReviewPopOutUrl('ws1', 'abc123'));
         mocks.getCommit.mockResolvedValue({
             hash: 'abc123456789', shortHash: 'abc1234', subject: 'Explain the real commit',
@@ -399,9 +377,7 @@ describe('PopOutGitReviewShell selected-file rendering', () => {
         for (const id of ['commit-info-summary', 'commit-summary-copy-hash', 'commit-popout-chat-toggle']) {
             expect(toolbar.contains(screen.getByTestId(id))).toBe(true);
         }
-        const classify = await screen.findByTestId('commit-popout-classify-split');
-        expect(screen.getByTestId('git-review-file-menu-trigger').compareDocumentPosition(classify) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-        expect(classify.compareDocumentPosition(screen.getByTestId('commit-popout-chat-toggle')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(screen.getByTestId('git-review-file-menu-trigger').compareDocumentPosition(screen.getByTestId('commit-popout-chat-toggle')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
         fireEvent.click(screen.getByTestId('commit-info-summary'));
         expect(screen.getByTestId('popout-git-review-title')).toHaveTextContent('Explain the real commit');
         expect(screen.getByTestId('popout-git-review-identifier')).toHaveTextContent('Commit abc123');

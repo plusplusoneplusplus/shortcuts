@@ -64,6 +64,19 @@ export function setGitPageMember(
 }
 
 /**
+ * Name the workspace's open `coc://git` page tab (a repo group's shows its
+ * member: "Git · shortcuts"). A no-op with no Git page open.
+ */
+export function setGitPageLabel(
+    scopeWorkspaceId: string,
+    ownerRoutingRef: string | null | undefined,
+    label: string,
+): void {
+    const id = gitPageTabId(scopeWorkspaceId, ownerRoutingRef);
+    updateUnifiedPanelState(scopeWorkspaceId, prev => updateBrowserTab(prev, id, { label }));
+}
+
+/**
  * Shared desktop Git-tab lifecycle for ordinary repos and repo groups.
  *
  * The Git detail lives in the workspace's single `coc://git` page tab —

@@ -24,15 +24,6 @@ describe('WorkspacesClient mock server contract', () => {
     expectGetRequest(mock.requests[0], '/api/workspaces/repo%2Fone/ralph-sessions/attention');
   });
 
-  it('requests every pinned process for an encoded workspace id', async () => {
-    mock = await startMockServer();
-    const entries = [{ id: 'queue_a', type: 'chat', status: 'completed', pinnedAt: '2026-10-01T00:00:00.000Z' }];
-    mock.on('GET', '/api/workspaces/repo%2Fone/pinned', { body: { entries } });
-    const client = createClient(mock);
-    await expect(client.workspaces.pinned('repo/one')).resolves.toEqual({ entries });
-    expectGetRequest(mock.requests[0], '/api/workspaces/repo%2Fone/pinned');
-  });
-
   it('returns workspace lists including an empty server result', async () => {
     mock = await startMockServer();
     const workspace = mockWorkspace({ id: 'repo/one', name: 'Repo One' });
@@ -111,7 +102,7 @@ describe('WorkspacesClient mock server contract', () => {
     });
   });
 
-  it('sends register, update, delete, and history deletion shapes exactly', async () => {
+  it('sends register, update, and delete shapes exactly', async () => {
     mock = await startMockServer();
     const registered: WorkspaceInfo = {
       id: 'assigned/repo',
@@ -133,8 +124,6 @@ describe('WorkspacesClient mock server contract', () => {
       { noContent: true },
       { noContent: true },
     ]);
-    mock.on('DELETE', '/api/workspaces/assigned%2Frepo/history', { noContent: true });
-    mock.on('DELETE', '/api/workspaces/assigned%2Frepo/history/proc%2Fone', { noContent: true });
     const client = createClient(mock);
 
     await expect(client.workspaces.register({
@@ -149,11 +138,6 @@ describe('WorkspacesClient mock server contract', () => {
     })).resolves.toEqual({ workspace: updated });
     await expect(client.workspaces.delete('assigned/repo', { archive: true })).resolves.toBeUndefined();
     await expect(client.workspaces.delete('assigned/repo', { archive: false })).resolves.toBeUndefined();
-    await expect(client.workspaces.deleteHistory('assigned/repo', {
-      since: '2026-05-01T00:00:00.000Z',
-      until: '2026-05-02T00:00:00.000Z',
-    })).resolves.toBeUndefined();
-    await expect(client.workspaces.deleteHistory('assigned/repo', 'proc/one')).resolves.toBeUndefined();
 
     expectJsonRequest(mock.requests[0], 'POST', '/api/workspaces', {
       path: 'C:\\repos\\repo-a',
@@ -167,11 +151,6 @@ describe('WorkspacesClient mock server contract', () => {
     });
     expectEmptyRequest(mock.requests[2], 'DELETE', '/api/workspaces/assigned%2Frepo', { archive: 'true' });
     expectEmptyRequest(mock.requests[3], 'DELETE', '/api/workspaces/assigned%2Frepo', { archive: 'false' });
-    expectEmptyRequest(mock.requests[4], 'DELETE', '/api/workspaces/assigned%2Frepo/history', {
-      since: '2026-05-01T00:00:00.000Z',
-      until: '2026-05-02T00:00:00.000Z',
-    });
-    expectEmptyRequest(mock.requests[5], 'DELETE', '/api/workspaces/assigned%2Frepo/history/proc%2Fone');
   });
 
   it('encodes workspace IDs with slash, space, percent, and unicode as one route segment', async () => {
@@ -195,26 +174,6 @@ describe('WorkspacesClient mock server contract', () => {
     expect(mock.requests.map(request => request.path)).toEqual(ids.map(id => (
       `/api/workspaces/${encodeURIComponent(id)}/git-info`
     )));
-  });
-
-  it('calls virtual workspace sync and summary routes', async () => {
-    mock = await startMockServer();
-    mock.on('POST', '/api/my-work/sync', {
-      body: { synced: true, date: 'May 2', actionItemCount: 1, followUpCount: 2 },
-    });
-    mock.on('POST', '/api/my-work/generate-summary', {
-      body: { generated: true, path: 'Weekly/2026-W18.md', completedCount: 1, inProgressCount: 2, waitingOnCount: 3 },
-    });
-    const client = createClient(mock);
-
-    await expect(client.repos.syncMyWork({ actionItems: ['Ship'], followUps: { Team: ['Review'] } })).resolves.toMatchObject({ actionItemCount: 1 });
-    await expect(client.repos.generateMyWorkSummary()).resolves.toMatchObject({ waitingOnCount: 3 });
-
-    expectJsonRequest(mock.requests[0], 'POST', '/api/my-work/sync', {
-      actionItems: ['Ship'],
-      followUps: { Team: ['Review'] },
-    });
-    expectEmptyJsonRequest(mock.requests[1], 'POST', '/api/my-work/generate-summary');
   });
 
   it('propagates workspace error envelopes as CocApiError instances', async () => {

@@ -164,13 +164,13 @@ export function RunScriptDialog() {
             {/* Tabs */}
             <div className="flex gap-2 mb-1 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                 <button
-                    className={`text-xs pb-1 px-2 ${activeTab === 'form' ? 'border-b-2 border-[#0078d4] font-medium' : 'text-[#848484]'}`}
+                    className={`text-xs pb-1 px-2 ${activeTab === 'form' ? 'border-b-2 border-[#5b4bdb] font-medium' : 'text-[#848484]'}`}
                     onClick={() => setActiveTab('form')}
                 >
                     Prompt / Script
                 </button>
                 <button
-                    className={`text-xs pb-1 px-2 ${activeTab === 'templates' ? 'border-b-2 border-[#0078d4] font-medium' : 'text-[#848484]'}`}
+                    className={`text-xs pb-1 px-2 ${activeTab === 'templates' ? 'border-b-2 border-[#5b4bdb] font-medium' : 'text-[#848484]'}`}
                     onClick={() => setActiveTab('templates')}
                 >
                     Templates ({templates.length})

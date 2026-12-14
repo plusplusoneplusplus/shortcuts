@@ -55,7 +55,7 @@ import { createQueryPullRequestTool, type QueryPullRequestToolDeps } from '../ll
 import { ChatPadStore } from '../pad/pad-store';
 import { createPadSetTool } from '../llm-tools/pad-tools';
 import { tagBlock, tagGuidanceSuffix } from './prompt-tags';
-import type { ChatMode, ChatPayload, ChatProvider, DreamRunPayload, PrClassificationPayload, RunScriptPayload } from '../tasks/task-types';
+import type { ChatMode, ChatPayload, ChatProvider, DreamRunPayload, RunScriptPayload } from '../tasks/task-types';
 import {
     hasCommitChatContext,
     hasPullRequestChatContext,
@@ -63,7 +63,6 @@ import {
     hasTaskGenerationContext,
     isChatPayload,
     isDreamRunPayload,
-    isPrClassificationPayload,
     isRunScriptPayload,
     normalizeChatMode,
     resolveInstructionMode,
@@ -179,10 +178,6 @@ export function extractPrompt(task: QueuedTask): string {
     if (isRunScriptPayload(task.payload)) {
         const payload = task.payload as unknown as RunScriptPayload;
         return `Run script: \`${payload.script}\``;
-    }
-
-    if (isPrClassificationPayload(task.payload)) {
-        return (task.payload as unknown as PrClassificationPayload).prompt;
     }
 
     if (isDreamRunPayload(task.payload)) {
@@ -452,7 +447,9 @@ export function buildSendToConversationAddon(
         directory, workspaceId, getDashboardDiscovery: runtime?.getDashboardDiscovery,
     });
 
-    const serverTools = runtime?.listServers ? [createListRemoteServersTool(runtime.listServers).tool] : [];
+    const projectRunOn = runtime?.projectRunOn;
+    const serverTools = runtime?.listServers
+        ? [createListRemoteServersTool(runtime.listServers, projectRunOn && workspaceId ? () => projectRunOn(workspaceId) : undefined).tool] : [];
     const sandboxTools = buildAddSandboxRepoTools(store, workspaceId, runtime?.sandboxRepos);
 
     // No prose suffix — the tool descriptions carry their own guidance.

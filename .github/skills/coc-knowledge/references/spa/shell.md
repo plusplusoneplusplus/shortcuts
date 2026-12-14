@@ -17,6 +17,21 @@ budget, feature flags, and coc-client integration.
   `test/server/monaco-worker-urls.test.ts` checks them against the build and the router, because an unresolved asset URL
   silently returns the SPA page.
 
+### Build identity and the update notice
+
+`getDashboardBuildId()` (`html-template.ts`) hashes the bundle CSS and JS content only, so
+it survives restarts and config revisions (unlike the SPA ETag, which mixes in a
+per-process nonce and the config revision). The page embeds it as
+`__DASHBOARD_CONFIG__.buildId` and `/api/health` reports the current one as
+`dashboardBuild`. `layout/server-update/serverUpdateMonitor.ts` compares them: only a
+successful read that names a different build counts as an update; failed reads, a
+missing field or a page without a build id change nothing, and a read of the page's
+own build clears the notice. `App` runs the check on every `/ws` (re)connect and
+`useServerUpdateNotice` again when the tab becomes visible (at most once a minute).
+`ServerUpdateBanner` offers Reload and Later (hides that build only); it never reloads by
+itself. Chat composers (`ChatDetail`, `NewChatArea`) save drafts on `pagehide`, since a
+reload skips effect cleanups.
+
 ## Module layout
 
 ```
@@ -30,9 +45,8 @@ coc-dashboard/src/react/
 ├── layout/        # Router, TopBar, BottomNav, MobileScopeBar, navDestinations, ThemeProvider
 ├── features/
 │   ├── canvas/    # CanvasPanel, CopilotExtensionCanvasView, KustoView/KustoChart
-│   ├── chat/      # ChatDetail, ChatListPane, ConversationArea, ImportCopilotChatDialog (flag `nativeCliSessions`: toolbar icon next to New chat)
+│   ├── chat/      # ChatDetail, ChatListPane, ConversationArea
 │   ├── dreams/    # Workspace Dreams review panel
-│   ├── native-copilot-sessions/   # Read-only CLI session view and chat importer support
 │   ├── notes/     # NoteEditor, Mermaid zoom/pan, sidebar
 │   ├── projects-shell/            # "New look: Projects" shell (flag `projectsShell`)
 │   ├── pull-requests/             # PR dashboard, BatchCommandPanel
@@ -128,7 +142,7 @@ name one owner; reorder uses that owner's repo view.
 
 Workspace switchers use `useWorkspaceNavigation()`, so TopBar, the repo grid,
 process-sidebar links, and clone completion all write full hashes. `RepoDetail` treats
-`chats`/`activity` and `cli-sessions`/`copilot-sessions` as aliases and falls back to
+`chats`/`activity` as aliases and falls back to
 the chat surface synchronously when the active sub-tab is absent from `visibleSubTabs`,
 independently of selection-correction effects and Git info loading. The remembered
 route stays intact. Git and Explorer shortcuts and routes select the chat workspace;
@@ -192,7 +206,7 @@ hidden. It is laid out like the Claude app and is UI only:
   project's and global chat's artifacts, searchable, opened in `CanvasPanel`
   beside the list), Scheduled (`#scheduled`: the same sources' schedules, active
   first by next run, with Run now and Pause/Resume), Inbox; then Pinned (projects and global chats pinned from
-  their rows, kept in localStorage; pinned chats leave Recents, pinned projects leave the Projects list); projects per
+  their rows, kept in localStorage; pinned chats leave Recents); projects per
   server; Recents; and a collapsed Repos section (open state in localStorage).
 - Chats are global by default: a new chat with no project runs in the built-in
   Global workspace (`global-workspace-00`), and Recents lists its chats.
@@ -206,20 +220,13 @@ hidden. It is laid out like the Claude app and is UI only:
   (`server/workspaces/project-chat-ownership.ts`); a chat still in another
   workspace opens against it (`taskWorkspaceId`). Settings > General "Chats from
   member repos" (`memberChatsInRepos`) keeps them in their repos instead.
-- Layout: sidebar, one conversation in the main area, and the classic right
-  panel for files. A project's threads open in the main area like any chat
-  (`projectsModel.threadHash`; `ChatDetail headerCrumb` puts "<project> /"
-  before the title), and the panel follows whatever chat the main area shows,
-  so file links, diffs and Explorer get its full height.
 - Main area (`ProjectView`): the open chat (`ChatDetail`). A project (repo
   group) with no chat open shows its one orchestrator (`OrchestratorPane`): the
   group's `orchestratorProcessId`, or `NewChatArea orchestrator` to start it
   (queued with `context.orchestrator`; the server runs it as a read-only Sentinel
   and records it on the group). It uses the project chat look: a header with the
   project icon, name, ⋯ project menu (`ProjectMenuButton placement="header"`,
-  Rename opens Settings), the Chat / Threads / Context pages (`?view=threads`
-  or `?view=context` on the project hash, `ShellRoute.view`; a page replaces
-  the chat body) and Settings; `ChatDetail hideHeader` (messages use the
+  Rename opens Settings) and Settings; `ChatDetail hideHeader` (messages use the
   Claude-style rendering every chat has, see `chat-conversation.md`); before it exists, a greeting with
   `ORCHESTRATOR_SUGGESTIONS` chips (`InitialChatComposer` `hero`, a chip fills the
   composer). The right panel's max width comes from the measured
@@ -230,24 +237,22 @@ hidden. It is laid out like the Claude app and is UI only:
   home lists all its chats (searchable, newest 200 rendered), and an open repo
   chat gets a "‹ <repo> chats" back bar. An open repo or global chat's right
   panel has only its own resource tabs (`scopeHasThreads` false). A project's
-  panel is the same classic panel (it shows and hides itself by its tabs, and
-  its Hide closes it); the project's own pages are in the main area. Its
-  Explorer browses only the attached repos and folders (the project's own
-  settings folder is not a target; with none attached, `filesPlaceholder` says
-  to attach one), and it never writes Explorer routes (`explorerDeepLink`
-  false), so opening a file keeps the main area's page; file tabs restored
-  from the project's own folder close on load (`closeOwnerFileTabs`, its
-  `files/` kept).
-- A project's threads (`useProjectThreads`, computed once in `ProjectsShell`
-  and shared by the sidebar and the Threads page). The Threads page
-  (`ThreadsPage`) shows an Artifacts strip from `artifacts.list` for the whole
-  local project (a card opens `CanvasPanel` in place), then `ThreadList.tsx`: search, a view
+  panel always shows (half the window by default) and is the classic panel
+  with Threads and Context as its first two tabs; "+" adds file, Explorer, Git
+  and other resource tabs beside them. Its Explorer browses only the attached
+  repos and folders (the project's own settings folder is not a target; with
+  none attached, `filesPlaceholder` says to attach one), and it never writes
+  Explorer routes (`explorerDeepLink` false); file tabs restored from the
+  project's own folder close on load (`closeOwnerFileTabs`, its `files/` kept).
+  Threads: an
+  Artifacts strip from `artifacts.list` for the whole local project; a card
+  opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
   options menu (group by Status, Date or None; sort by date updated or created;
   saved in localStorage `coc-projects-thread-view`), and by default the stage
-  groups Ready for review (done with an open or draft PR), Waiting on you (question or
-  failed), Working, Idle, Resolved (collapsed). A group shows five rows, then
+  groups Ready for review (done with an open or draft PR), Failed, Waiting on you
+  (question), Working, Idle, Resolved (collapsed). A group shows five rows, then
   Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
-  (`RowMenu.tsx`, shared with the project menu): Open in side panel, Open in new window, Rename
+  (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
   (`customTitle`), Mark as read/unread, Pin (sidebar pins via
   `ProjectPinsContext`), Resolve/Reopen, Archive; sandbox threads get only
   Resolve. A blue dot marks an unread thread: a finished (completed/failed),
@@ -257,7 +262,10 @@ hidden. It is laid out like the Claude app and is UI only:
   it read. A row's leading slot is only its state dot (no multi-select
   checkbox). It lists the project's
   chats and their threads without the orchestrator itself, plus the project's
-  sandbox threads. A row's second line is its status line
+  sandbox threads. `ChatDetail.onOpenProcess` lets the owning view route restart
+  results and restart history links. Embedded threads retain their project panel
+  and sandbox link; full-width sandbox chats retain `remote-chats/<link>/<process>`.
+  The host keeps the new process visible while listings refresh. A row's second line is its status line
   (`ProjectView.threadStatusLine`): while the chat runs, what it is doing now
   (`summary.liveStatus`: its `report_intent` or the current step of its todo
   list, which the executor keeps in `metadata.liveStatus`), else the start of
@@ -275,44 +283,38 @@ hidden. It is laid out like the Claude app and is UI only:
   own chips, `#n` and CI line ("Checks
   running", "N checks failing", "Checks passing"; detail + checks through the
   link chip cache, refreshed each minute), and an artifacts count chip lists
-  the chat's artifacts (`processId`) in a menu that opens one in place. A row
-  opens its thread in the main area. Open in side panel shows a thread beside
-  the main area as the panel's first tab (a host tab, `SideThread`):
-  `ThreadPanelHeader` (Close, stage, "i", Open in main area) with its artifacts
-  as an outputs bar (`ThreadOutputsBar`, one opens over the chat with ‹ back),
-  then the chat (a sandbox thread as `RemoteChatPane embedded`); it is the hash's `?thread=<id>`
-  (`projectsModel.panelThreadFromHash`/`withPanelThread`), so Back, Forward and
-  reloads follow it, and Close steps back over the entry it pushed
-  (`history.go(historyStepsToLeave())`, past a file step's entry); side threads
-  pass `fileLinksCover` to `ChatDetail`, so a file link opens over the
-  conversation with ‹ back to the same spot and "Open beside" for the side
-  column; the covering file holds a same-URL history entry
+  the chat's artifacts (`processId`) in a menu that opens one in the panel; a thread
+  opened in the panel shows its artifacts (not its PRs) as an outputs bar under
+  its header (`ThreadOutputsBar`); a thread opens inside the panel with "Open full
+  width", a sandbox thread as `RemoteChatPane`; the open thread is the hash's
+  `?thread=<id>` (`projectsModel.panelThreadFromHash`/`withPanelThread`), so Back,
+  Forward and reloads follow it, and the panel's ‹ steps back over the entry it
+  pushed (`history.go(historyStepsToLeave())`, past a file step's entry); panel
+  threads pass `fileLinksCover` to `ChatDetail`, so a file link opens full width
+  over the conversation with ‹ back to the same spot and "Open beside" for the
+  side column; the covering file holds a same-URL history entry
   (`hooks/ui/useHistoryStep`), so Back and Escape close the file before the
-  thread.
-- The Context page (group projects first show `ProjectFilesPanel`: an Instructions card
+  thread) and
+  Context (group projects first show `ProjectFilesPanel`: an Instructions card
   whose Edit opens project settings, Pinned files with Unpin and a drop zone
   that pins dragged rows or uploads and pins OS files, and the Project files
   browser over `/api/repo-groups/:id/files` with breadcrumbs, New folder,
   Upload/drop, a row ⋯ menu (Open, Pin, Download, Rename, Delete), a 15 s and
-  on-focus refresh, and a storage line; then `ProjectContextPanel` over
-  `/api/repo-groups/:id/context`: folder and repo rows (kind, branch,
+  on-focus refresh, and a storage line; then `ProjectContextPanel` over the
+  ProjectService context RPCs (`projectContextService.ts`): folder and repo rows (kind, branch,
   read-only, note, clone status, polled every 2 s while cloning) with a row ⋯
   menu (read-only, branch, note, Pin a file…, Open on web, Clone now, Remove; pinned files list under the row with Unpin) and
   "+ Add context" (folder via `AttachDialog`, GitHub and Azure DevOps pickers
-  over `/api/context-repos/*`, or any repo URL); repo projects keep Attach;
+  over `ListRemoteRepos`, or any repo URL); repo projects keep Attach;
   then run-on, sandbox setup, and "Move this chat" for local chats via
   `processes.move`). Moving an open chat
   is in its header's ⋯ menu.
-- Under the open project's sidebar row (`ProjectSidebar activeThreads`):
-  Project chat, the threads waiting on the user, ready for review or working
-  (`ThreadList.sidebarThreads`: in that order, then newest, at most 8; a stage
-  dot, bold when unread), and All threads with the thread count.
 - Sidebar project rows say "Running" (spinner) while the project has chats
   running or queued: `ProjectActivityFeed` per group project reads the group
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
   queue events) and reports to `ProjectsShell` (`runningProjects`).
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
-  on you (question or failed), Ready for review (done with a PR that is not
+  on you (question), Failed (failed run), Ready for review (done with a PR that is not
   merged or closed, `hasPullRequestsToReview`), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
   since the cutoff, which is the chat's own Resolve mark
@@ -1181,9 +1183,8 @@ fetch. Both `cancelIdle()` in cleanup.
 
 ### Short-lived HTTP cache headers
 
-Four static-config GETs carry `Cache-Control: private, max-age=60` via
+Two static-config GETs carry `Cache-Control: private, max-age=60` via
 `setStaticConfigCacheHeaders(res)` (`src/server/shared/router.ts`), on the 200 path only:
-`agent-providers/agent-providers-routes.ts` (`reasoning-efforts`, `effort-tiers`),
 `routes/queue-enqueue.ts` (`models`), `routes/api-workspace-routes.ts`
 (`llm-tools-config`). Invalidate-on-mutate covers same-session edits, so the header only
 bounds cross-reload staleness.
@@ -1197,7 +1198,6 @@ features default off.
 | Flag | Accessor | Default |
 |---|---|---|
 | `workItems.sync.enabled` | — | Usable sync UI only when `workItems.hierarchy.enabled` is also true |
-| `pullRequests.autoClassifyTeam` | `pullRequestsAutoClassifyTeamEnabled` | off |
 | `features.gitWorktreeExecution` | `isGitWorktreeExecutionEnabled()` | off |
 | `features.explorerEditorTabs` | `isExplorerEditorTabsEnabled()` | on |
 | `features.schedulerDelayHint` | `isSchedulerDelayHintEnabled()` | on |

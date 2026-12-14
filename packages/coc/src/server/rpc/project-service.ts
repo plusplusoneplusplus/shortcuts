@@ -12,8 +12,11 @@ import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';
+import { createChatListMethods } from './chat-list-service';
+import type { ChatListOps } from '../processes/chat-list-ops';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { EnvironmentStore } from '../environments/environment-store';
+import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
     readRepoGroup, resolveRepoGroupMembers, updateRepoGroup,
@@ -35,8 +38,12 @@ export interface ProjectServiceDeps {
     watchIntervalMs?: number;
     /** Idle time before WatchProjects sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
+    /** Tell open dashboards a repo was registered or forgotten (CreateRepo / DeleteRepo). */
+    onRepoChanged?: (repoId: string, action: 'added' | 'removed') => void;
     /** Account fetch overrides for ListRemoteRepos (tests). */
     listingDeps?: RemoteRepoListingDeps;
+    /** Chat folders, group pins, pin order and read state (chat-list RPCs). */
+    chatList?: ChatListOps;
 }
 
 /** Fields UpdateProject may write, by proto field name. */
@@ -92,7 +99,7 @@ function rethrow(err: unknown): never {
  * members are its repos. Pins live in the group file so they follow the user
  * to every client.
  */
-export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): void {
+export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): ServiceImpl<typeof ProjectService> {
     const { dataDir, store } = deps;
 
     async function toProject(id: string, file: RepoGroupFile, workspaces: Map<string, WorkspaceInfo>): Promise<Project> {
@@ -166,6 +173,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
 
     const impl: ServiceImpl<typeof ProjectService> = {
         ...createProjectContextMethods(deps),
+        ...createChatListMethods(deps.chatList),
         async listProjects(req) {
             const projects = await listAll(req.includeArchived);
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;
@@ -280,6 +288,25 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             return { repos };
         },
 
+        async createRepo(req) {
+            const rootPath = req.rootPath.trim();
+            if (!rootPath) {throw new ConnectError('root_path is required', Code.InvalidArgument);}
+            if (!path.isAbsolute(rootPath)) {throw new ConnectError('root_path must be absolute', Code.InvalidArgument);}
+            const resolved = path.resolve(rootPath);
+            const known = (await store.getWorkspaces()).find(w => !w.virtual && !isRepoGroupWorkspaceId(w.id) && w.rootPath && path.resolve(w.rootPath) === resolved);
+            const ws = known ?? await registerRepoFolder(store, { name: req.name.trim() || path.basename(resolved) || resolved, rootPath: resolved });
+            if (!known) {deps.onRepoChanged?.(ws.id, 'added');}
+            return { repo: create(RepoSchema, { id: ws.id, name: ws.name || ws.id, rootPath: ws.rootPath ?? '', remoteUrl: ws.remoteUrl ?? '', missing: !fs.existsSync(ws.rootPath ?? '') }) };
+        },
+
+        async deleteRepo(req) {
+            if (!req.id) {throw new ConnectError('id is required', Code.InvalidArgument);}
+            if (isRepoGroupWorkspaceId(req.id) || req.id === GLOBAL_WORKSPACE_ID) {throw new ConnectError(`repo ${req.id} not found`, Code.NotFound);}
+            if (!(await removeRepoFolder(store, req.id))) {throw new ConnectError(`repo ${req.id} not found`, Code.NotFound);}
+            deps.onRepoChanged?.(req.id, 'removed');
+            return {};
+        },
+
         listEnvironments() {
             return { environments: environments() };
         },
@@ -291,4 +318,5 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         },
     };
     router.service(ProjectService, impl);
+    return impl;
 }

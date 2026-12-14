@@ -30,24 +30,21 @@ interface Started {
     workspaceDir: string;
     papersDir: string;
     fetchPdf: ReturnType<typeof vi.fn>;
-    extractText: ReturnType<typeof vi.fn>;
     close: () => Promise<void>;
 }
 
 async function startServer(opts: {
     fetchPdf?: (url: string) => Promise<Buffer>;
-    extractText?: (buffer: Buffer) => Promise<string>;
 } = {}): Promise<Started> {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-paper-ingest-'));
     const workspaceDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-paper-ingest-ws-'));
     const fetchPdf = vi.fn(opts.fetchPdf ?? (async () => Buffer.from('%PDF-1.4 fake')));
-    const extractText = vi.fn(opts.extractText ?? (async () => 'extracted paper text'));
     const routes: Route[] = [];
     registerPaperIngestRoutes({
         routes,
         store: fakeStore(workspaceDir),
         dataDir,
-        deps: { fetchPdf, extractText },
+        deps: { fetchPdf },
     });
     registerNotesImageRoutes(routes, fakeStore(workspaceDir), dataDir);
     const server = http.createServer(createRouter({ routes, spaHtml: '' }));
@@ -60,7 +57,6 @@ async function startServer(opts: {
         workspaceDir,
         papersDir: path.join(dataDir, 'repos', WS_ID, 'notes', PAPERS_DIR),
         fetchPdf,
-        extractText,
         close: () => new Promise<void>((resolve, reject) => server.close(err => {
             fs.rmSync(dataDir, { recursive: true, force: true });
             fs.rmSync(workspaceDir, { recursive: true, force: true });
@@ -103,7 +99,7 @@ describe('paper-ingest handler', () => {
         expect(s.fetchPdf).not.toHaveBeenCalled();
     });
 
-    it('fetches + caches the PDF and extracts text on first ingest (AC-01 + AC-02)', async () => {
+    it('fetches + caches the PDF on first ingest', async () => {
         const s = await startServer();
         servers.push(s);
         const r = await ingest(s.baseUrl, 'https://arxiv.org/pdf/1802.05799v3');
@@ -111,12 +107,12 @@ describe('paper-ingest handler', () => {
         expect(r.body.arxivId).toBe('1802.05799v3');
         expect(r.body.cached).toBe(false);
         expect(r.body.pdfPath).toBe(`${PAPERS_DIR}/1802.05799v3.pdf`);
-        expect(r.body.textPath).toBe(`${PAPERS_DIR}/1802.05799v3.txt`);
+        expect(r.body.textPath).toBeUndefined();
         // Fetched the canonical PDF URL, not the raw input.
         expect(s.fetchPdf).toHaveBeenCalledWith('https://arxiv.org/pdf/1802.05799v3');
-        // Both cache files exist on disk.
+        // Only the PDF is cached; no text sidecar is written any more.
         expect(fs.existsSync(path.join(s.papersDir, '1802.05799v3.pdf'))).toBe(true);
-        expect(fs.readFileSync(path.join(s.papersDir, '1802.05799v3.txt'), 'utf-8')).toBe('extracted paper text');
+        expect(fs.existsSync(path.join(s.papersDir, '1802.05799v3.txt'))).toBe(false);
     });
 
     it('is idempotent — a second ingest reuses the cache and never re-fetches (AC-01)', async () => {
@@ -124,14 +120,12 @@ describe('paper-ingest handler', () => {
         servers.push(s);
         await ingest(s.baseUrl, 'https://arxiv.org/abs/1802.05799');
         expect(s.fetchPdf).toHaveBeenCalledTimes(1);
-        expect(s.extractText).toHaveBeenCalledTimes(1);
 
         const second = await ingest(s.baseUrl, 'https://arxiv.org/abs/1802.05799');
         expect(second.status).toBe(200);
         expect(second.body.cached).toBe(true);
-        // No new fetch / extraction — the cache was reused.
+        // No new fetch — the cache was reused.
         expect(s.fetchPdf).toHaveBeenCalledTimes(1);
-        expect(s.extractText).toHaveBeenCalledTimes(1);
     });
 
     it('old-style identifiers get a slash-free cache filename', async () => {
@@ -141,16 +135,6 @@ describe('paper-ingest handler', () => {
         expect(r.status).toBe(200);
         expect(r.body.pdfPath).toBe(`${PAPERS_DIR}/hep-th_9901001.pdf`);
         expect(fs.existsSync(path.join(s.papersDir, 'hep-th_9901001.pdf'))).toBe(true);
-    });
-
-    it('still caches the PDF when text extraction fails (best-effort AC-02)', async () => {
-        const s = await startServer({ extractText: async () => { throw new Error('bad pdf'); } });
-        servers.push(s);
-        const r = await ingest(s.baseUrl, 'https://arxiv.org/pdf/2301.00001');
-        expect(r.status).toBe(200);
-        expect(r.body.textPath).toBeNull();
-        expect(fs.existsSync(path.join(s.papersDir, '2301.00001.pdf'))).toBe(true);
-        expect(fs.existsSync(path.join(s.papersDir, '2301.00001.txt'))).toBe(false);
     });
 
     it('returns 502 when the fetch fails', async () => {
@@ -198,14 +182,14 @@ describe('paper-ingest handler', () => {
         expect(Buffer.from(await served.arrayBuffer())).toEqual(pdf);
     });
 
-    it('does not expose cached text sidecars or traversal paths', async () => {
+    it('does not expose non-PDF cache files or traversal paths', async () => {
         const s = await startServer();
         servers.push(s);
         const ingested = await ingest(s.baseUrl, 'https://arxiv.org/abs/1802.05799');
         expect(ingested.status).toBe(200);
-        expect(ingested.body.textPath).toBe(`${PAPERS_DIR}/1802.05799.txt`);
+        fs.writeFileSync(path.join(s.papersDir, '1802.05799.txt'), 'old sidecar');
 
-        expect((await serveAsset(s.baseUrl, ingested.body.textPath)).status).toBe(403);
+        expect((await serveAsset(s.baseUrl, `${PAPERS_DIR}/1802.05799.txt`)).status).toBe(403);
         expect((await serveAsset(s.baseUrl, `${PAPERS_DIR}/../secret.pdf`)).status).toBe(403);
         expect((await serveAsset(s.baseUrl, `${PAPERS_DIR}/nested/secret.pdf`)).status).toBe(403);
     });

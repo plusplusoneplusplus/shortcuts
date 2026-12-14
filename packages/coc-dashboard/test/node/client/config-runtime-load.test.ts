@@ -12,7 +12,6 @@ describe('loadRuntimeConfig', () => {
     let isDreamsEnabled: () => boolean;
     let isKustoEnabled: () => boolean;
     let isCommitChatLensEnabled: () => boolean;
-    let isPullRequestsAutoClassifyTeamEnabled: () => boolean;
     let isContainerMode: () => boolean;
     let getPrewarmDebounceMs: () => number;
     let getWarmClientTtlMs: () => number;
@@ -27,7 +26,6 @@ describe('loadRuntimeConfig', () => {
         isDreamsEnabled = mod.isDreamsEnabled;
         isKustoEnabled = mod.isKustoEnabled;
         isCommitChatLensEnabled = mod.isCommitChatLensEnabled;
-        isPullRequestsAutoClassifyTeamEnabled = mod.isPullRequestsAutoClassifyTeamEnabled;
         isContainerMode = mod.isContainerMode;
         getPrewarmDebounceMs = mod.getPrewarmDebounceMs;
         getWarmClientTtlMs = mod.getWarmClientTtlMs;
@@ -49,7 +47,6 @@ describe('loadRuntimeConfig', () => {
         expect(isDreamsEnabled()).toBe(false);
         expect(isKustoEnabled()).toBe(false);
         expect(isCommitChatLensEnabled()).toBe(false);
-        expect(isPullRequestsAutoClassifyTeamEnabled()).toBe(false);
 
         vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce({
             ok: true,
@@ -59,7 +56,6 @@ describe('loadRuntimeConfig', () => {
                     terminalEnabled: true,
                     myWorkEnabled: false,
                     pullRequestsEnabled: false,
-                    pullRequestsAutoClassifyTeamEnabled: true,
                     serversEnabled: false,
                     ralphEnabled: true,
                     vimNavigationEnabled: false,
@@ -68,7 +64,6 @@ describe('loadRuntimeConfig', () => {
                     kustoEnabled: true,
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
-                    focusedDiffEnabled: false,
                     commitChatLensEnabled: true,
                 },
                 hostname: 'test-host',
@@ -81,7 +76,6 @@ describe('loadRuntimeConfig', () => {
         expect(isDreamsEnabled()).toBe(true);
         expect(isKustoEnabled()).toBe(true);
         expect(isCommitChatLensEnabled()).toBe(true);
-        expect(isPullRequestsAutoClassifyTeamEnabled()).toBe(true);
     });
 
     it('reads prewarmDebounceMs from the runtime config API response', async () => {
@@ -216,7 +210,6 @@ describe('loadRuntimeConfig', () => {
                     cronEnabled: false,
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
-                    focusedDiffEnabled: false,
                 },
             }),
         } as Response);
@@ -246,7 +239,6 @@ describe('loadRuntimeConfig', () => {
                     cronEnabled: false,
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
-                    focusedDiffEnabled: false,
                 },
             }),
         } as Response);
@@ -278,7 +270,6 @@ describe('loadRuntimeConfig', () => {
                     cronEnabled: true,
                     excalidrawEnabled: false,
                     mcpOauthEnabled: false,
-                    focusedDiffEnabled: false,
                 },
             }),
         } as Response);

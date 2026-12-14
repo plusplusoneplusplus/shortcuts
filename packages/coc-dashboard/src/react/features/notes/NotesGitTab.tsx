@@ -231,13 +231,13 @@ function NotesGitHistoryList({
                     onClick={() => onSelect(entry)}
                     className={`w-full text-left px-4 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2d2e] transition-colors ${
                         selectedHash === entry.hash
-                            ? 'bg-[#e8f0fe] dark:bg-[#264f78]'
+                            ? 'bg-[#e5e2fb] dark:bg-[#264f78]'
                             : ''
                     }`}
                     data-testid={`notes-git-history-entry-${entry.shortHash}`}
                 >
                     <div className="flex items-center gap-2 text-xs">
-                        <span className="font-mono text-[#0078d4] dark:text-[#3794ff] flex-shrink-0">
+                        <span className="font-mono text-[#5b4bdb] dark:text-[#8577f5] flex-shrink-0">
                             {entry.shortHash}
                         </span>
                         <span className="text-[#1e1e1e] dark:text-[#cccccc] truncate flex-1">
@@ -286,7 +286,7 @@ function NotesGitDetailPane({
             <div className="lg:hidden shrink-0 px-3 py-2 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526]">
                 <button
                     onClick={onBack}
-                    className="text-xs text-[#0078d4] dark:text-[#3794ff] flex items-center gap-1 hover:underline"
+                    className="text-xs text-[#5b4bdb] dark:text-[#8577f5] flex items-center gap-1 hover:underline"
                     data-testid="notes-git-mobile-back-btn"
                 >
                     ← Back to list
@@ -297,7 +297,7 @@ function NotesGitDetailPane({
                 <div className="px-4 py-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#fafafa] dark:bg-[#252526]" data-testid="notes-git-commit-meta">
                     <div className="flex items-center gap-2 mb-1">
                         <span
-                            className="font-mono text-xs text-[#0078d4] dark:text-[#3794ff] cursor-pointer hover:underline"
+                            className="font-mono text-xs text-[#5b4bdb] dark:text-[#8577f5] cursor-pointer hover:underline"
                             onClick={() => navigator.clipboard.writeText(entry.hash)}
                             title="Click to copy full hash"
                         >
@@ -579,7 +579,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
                     value={commitMsg}
                     onChange={e => setCommitMsg(e.target.value)}
                     placeholder="Commit message…"
-                    className="px-2 py-1 text-xs rounded border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4] w-40"
+                    className="px-2 py-1 text-xs rounded border border-[#e0e0e0] dark:border-[#474749] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb] w-40"
                     data-testid="notes-git-commit-msg-input"
                     onKeyDown={e => { if (e.key === 'Enter') handleCommitNow(); }}
                 />
@@ -661,7 +661,7 @@ export function NotesGitTab({ workspaceId, isDefaultRoot = true, dockStatusFoote
             </aside>
             {/* Resize handle — desktop only */}
             <div
-                className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#007acc]/30 active:bg-[#007acc]/50 transition-colors flex-shrink-0"
+                className="hidden lg:flex items-center justify-center w-1 cursor-col-resize hover:bg-[#5b4bdb]/30 active:bg-[#5b4bdb]/50 transition-colors flex-shrink-0"
                 onMouseDown={handleMouseDown}
                 onTouchStart={handleTouchStart}
                 data-testid="notes-git-resize-handle"

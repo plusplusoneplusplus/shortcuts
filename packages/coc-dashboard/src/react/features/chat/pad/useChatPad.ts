@@ -7,6 +7,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CocApiError, type ChatPad, type CocClient, type ChatPadRowInput, type ChatPadUpdatedEvent } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { chatSettings } from '../../../api/chatSettings';
 
 export const EMPTY_CHAT_PAD: ChatPad = { rows: [], note: '', revision: 0 };
 
@@ -67,7 +68,7 @@ export function useChatPad({ processId, workspaceId, enabled, client: ownerClien
     useEffect(() => {
         if (!enabled || !processId) return;
         let cancelled = false;
-        client.processes.getPad(processId, { workspace: workspaceId })
+        chatSettings(client).getPad(processId, { workspace: workspaceId })
             .then(next => {
                 if (cancelled || !isChatPad(next)) return;
                 adopt(next);
@@ -89,7 +90,7 @@ export function useChatPad({ processId, workspaceId, enabled, client: ownerClien
     const save = useCallback(async (rows: ChatPadRowInput[], note: string): Promise<ChatPadSaveResult> => {
         if (!processId) return { ok: false, conflict: false, error: 'No chat selected.' };
         try {
-            const next = await client.processes.updatePad(
+            const next = await chatSettings(client).updatePad(
                 processId,
                 { rows, note, expectedRevision: padRef.current.revision },
                 { workspace: workspaceId },

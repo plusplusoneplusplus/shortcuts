@@ -11,8 +11,9 @@ import * as path from 'path';
 import { execFile } from 'child_process';
 import { promisify } from 'util';
 import { createRouter } from '../../src/server/shared/router';
-import { registerPrRoutes, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
-import { legacyPullRequestCoworkerRosterPaths } from '../../src/server/repos/pr-coworker-roster-store';
+import { Code } from '@connectrpc/connect';
+import { toConnectError } from '../../src/server/rpc/pull-request-service';
+import { registerPrRoutes, type PullRequestActions, clearPrListCache, clearPrDetailCache, clearPrThreadsCache, clearPrCommitsCache, clearPrReviewersCache, clearPrChecksCache, warmPullRequestWorkspaceCache, dedupePrFetch, fetchOriginPullRequestChecksHeadless } from '../../src/server/repos/pr-routes';
 import type { Route } from '../../src/server/types';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
@@ -162,13 +163,33 @@ async function initGitRepo(repoPath: string): Promise<void> {
     await git(repoPath, ['config', 'user.name', 'Test User']);
 }
 
-function makeServer(
-    dir: string,
-    autoClassification?: Parameters<typeof registerPrRoutes>[5],
-    aiService?: Parameters<typeof registerPrRoutes>[4],
-): http.Server {
+let prActions: PullRequestActions;
+
+const HTTP_STATUS: Partial<Record<Code, number>> = {
+    [Code.InvalidArgument]: 400, [Code.Unauthenticated]: 401, [Code.NotFound]: 404, [Code.Unimplemented]: 501,
+};
+
+/**
+ * Reads a pull request subresource the way PullRequestService does (through the
+ * actions the routes return and its Connect error mapping), answered as a
+ * status plus a JSON body so the cache and error cases read like the old routes.
+ */
+async function readSub(sub: 'threads' | 'reviewers' | 'commits' | 'checks', repoId: string, force = false) {
+    try {
+        const body = sub === 'threads' ? await prActions.threads(repoId, '42')
+            : sub === 'reviewers' ? await prActions.reviewers(repoId, '42', force)
+                : sub === 'commits' ? await prActions.commits(repoId, '42')
+                    : await prActions.checks(repoId, '42', force);
+        return { status: 200, json: async () => body as unknown };
+    } catch (error) {
+        const err = toConnectError(error);
+        return { status: HTTP_STATUS[err.code] ?? 500, json: async () => ({ error: err.rawMessage }) as unknown };
+    }
+}
+
+function makeServer(dir: string): http.Server {
     const routes: Route[] = [];
-    registerPrRoutes(routes, dir, undefined, processStore, aiService, autoClassification);
+    prActions = registerPrRoutes(routes, dir, undefined, processStore);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -188,15 +209,6 @@ async function stopServer(): Promise<void> {
     return new Promise(resolve => server.close(() => resolve()));
 }
 
-async function restartServer(
-    autoClassification?: Parameters<typeof registerPrRoutes>[5],
-    aiService?: Parameters<typeof registerPrRoutes>[4],
-): Promise<void> {
-    await stopServer();
-    server = makeServer(dataDir, autoClassification, aiService);
-    await startServer();
-}
-
 function originPullRequestsUrl(pathAndQuery = '', repoId = REPO_ID, originId = ORIGIN_ID): string {
     const separatorIndex = pathAndQuery.indexOf('?');
     const pathPart = separatorIndex === -1 ? pathAndQuery : pathAndQuery.slice(0, separatorIndex);
@@ -208,48 +220,7 @@ function originPullRequestsUrl(pathAndQuery = '', repoId = REPO_ID, originId = O
     return `${baseUrl}/api/origins/${originId}/pull-requests${pathPart}${query ? `?${query}` : ''}`;
 }
 
-function makeAutoClassificationBridge(options?: { throwOnEnqueue?: boolean }) {
-    let nextId = 1;
-    const tasks = new Map<string, any>();
-    const queue = {
-        enqueue: vi.fn((task: any) => {
-            if (options?.throwOnEnqueue) {
-                throw new Error('classification queue down');
-            }
-            const id = `auto-task-${nextId++}`;
-            tasks.set(id, { ...task, id, status: 'queued' });
-            return id;
-        }),
-    };
-    const bridge = {
-        getOrCreateBridge: vi.fn(),
-        getRepoIdForPath: vi.fn(() => REPO_ID),
-        getTask: vi.fn((id: string) => tasks.get(id)),
-        registry: {
-            getQueueForRepo: vi.fn(() => queue),
-        },
-    } as any;
-    return { bridge, queue };
-}
-
 let processStore: SqliteProcessStore;
-
-/**
- * Seed the Team roster for a workspace/repo the way a pre-SQLite install held
- * it: as a legacy file, which the server imports on first access.
- */
-function seedLegacyRoster(
-    dir: string,
-    workspaceId: string,
-    repoId: string,
-    entry: { id: string; displayName: string; login?: string; email?: string; avatarUrl?: string },
-): void {
-    const { dir: rosterDir, filePath } = legacyPullRequestCoworkerRosterPaths(dir, workspaceId, repoId);
-    const entries = fs.existsSync(filePath) ? JSON.parse(fs.readFileSync(filePath, 'utf-8')).entries : [];
-    entries.push({ ...entry, addedAt: new Date(Date.UTC(2026, 0, 1, 0, entries.length)).toISOString() });
-    fs.mkdirSync(rosterDir, { recursive: true });
-    fs.writeFileSync(filePath, JSON.stringify({ entries }), 'utf-8');
-}
 
 beforeEach(async () => {
     processStore = new SqliteProcessStore({ dbPath: ':memory:' });
@@ -324,6 +295,23 @@ describe('authoritative PR repair snapshots', () => {
     it('propagates provider permission blockers without interpreting them as conflicts', async () => {
         mockSvc.getPullRequest.mockRejectedValue(new Error('Permission denied'));
         await expect(fetchOriginPullRequestChecksHeadless(options())).rejects.toThrow('Permission denied');
+    });
+
+    it('reads a caller-resolved sandbox repo without looking up a registered workspace', async () => {
+        const repo = { ...makeMockRepoInfo('sandbox-sb1'), localPath: path.join(tmpDir, 'sb1', 'repo') };
+        mockSvc.getPullRequest.mockResolvedValue(pr());
+        expect(await fetchOriginPullRequestChecksHeadless({ ...options(), workspaceId: 'sandbox-sb1', repo }))
+            .toMatchObject({ prNumber: 42, headSha: 'head' });
+        expect(mockResolveRepo).not.toHaveBeenCalled();
+        expect(ProviderFactory.createPullRequestsService).toHaveBeenCalledWith(REMOTE_URL, expect.anything(), expect.anything());
+        expect(mockSvc.getPullRequest).toHaveBeenCalledWith('sandbox-sb1', '42', { freshRefs: true });
+    });
+
+    it('rejects a caller-resolved repo whose remote is another origin', async () => {
+        const repo = makeMockRepoInfo('sandbox-sb1', 'https://github.com/other/repo.git');
+        await expect(fetchOriginPullRequestChecksHeadless({ ...options(), workspaceId: 'sandbox-sb1', repo }))
+            .rejects.toThrow(/not gh_org_repo/);
+        expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
     });
 });
 
@@ -903,7 +891,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
             workspaceId: REPO_ID,
             repoId: REPO_ID,
             service: new RepoTreeService(dataDir),
-            suggestionsEnabled: true,
         });
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
 
@@ -940,263 +927,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(body.pullRequests).toHaveLength(1);
         expect(body.pullRequests[0].number).toBe(42);
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
-    });
-
-    it('does not auto-enqueue Team PR classification from list loads when the auto flag is disabled', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-auto' },
-        ]);
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => false,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`?workspaceId=${REPO_ID}`, REPO_ID));
-
-        expect(res.status).toBe(200);
-        expect(queue.enqueue).not.toHaveBeenCalled();
-    });
-
-    it('auto-enqueues missing Team PR classifications from list loads when enabled', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-auto' },
-        ]);
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`?workspaceId=${REPO_ID}`, REPO_ID));
-
-        expect(res.status).toBe(200);
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-        expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({
-            priority: 'low',
-            payload: expect.objectContaining({
-                workspaceId: REPO_ID,
-                repoId: REPO_ID,
-                classificationStorageOriginId: ORIGIN_ID,
-                classificationIdentifier: '42:head-auto',
-                skills: ['classify-diff'],
-            }),
-        }));
-    });
-
-    it('keeps PR list loading non-blocking when auto-classification enqueue fails', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge({ throwOnEnqueue: true });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-auto' },
-        ]);
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`?workspaceId=${REPO_ID}`, REPO_ID));
-        const body = await res.json() as { pullRequests: unknown[] };
-
-        expect(res.status).toBe(200);
-        expect(body.pullRequests).toHaveLength(1);
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-    });
-
-    it('rejects manual Team auto-classification trigger when the flag is disabled', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => false,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`/team-auto-classification`, REPO_ID), {
-            method: 'POST',
-            body: JSON.stringify({
-                workspaceId: REPO_ID,
-                pullRequests: [{ ...mockPr, headSha: 'head-manual' }],
-            }),
-        });
-
-        expect(res.status).toBe(403);
-        expect(queue.enqueue).not.toHaveBeenCalled();
-    });
-
-    it('manual Team auto-classification trigger reuses the bounded low-priority enqueue helper', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(originPullRequestsUrl(`/team-auto-classification`, REPO_ID), {
-            method: 'POST',
-            body: JSON.stringify({
-                workspaceId: REPO_ID,
-                pullRequests: [{ ...mockPr, headSha: 'head-manual' }],
-            }),
-        });
-        const body = await res.json() as { eligible: number; started: number; ready: number; running: number };
-
-        expect(res.status).toBe(200);
-        expect(body).toMatchObject({ eligible: 1, started: 1, ready: 0, running: 0 });
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-        expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({
-            priority: 'low',
-            payload: expect.objectContaining({
-                workspaceId: REPO_ID,
-                repoId: REPO_ID,
-                classificationStorageOriginId: ORIGIN_ID,
-                classificationIdentifier: '42:head-manual',
-                skills: ['classify-diff'],
-            }),
-        }));
-    });
-
-    it('manual Team auto-classification can target the canonical origin with an explicit workspace', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/team-auto-classification`, {
-            method: 'POST',
-            body: JSON.stringify({
-                workspaceId: REPO_ID,
-                repoId: REPO_ID,
-                pullRequests: [{ ...mockPr, headSha: 'head-origin-manual' }],
-            }),
-        });
-        const body = await res.json() as { eligible: number; started: number };
-
-        expect(res.status).toBe(200);
-        expect(body).toMatchObject({ eligible: 1, started: 1 });
-        expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({
-            payload: expect.objectContaining({
-                workspaceId: REPO_ID,
-                repoId: REPO_ID,
-                classificationStorageOriginId: ORIGIN_ID,
-                classificationIdentifier: '42:head-origin-manual',
-            }),
-        }));
-    });
-
-    it('rejects origin Team auto-classification without a concrete workspace', async () => {
-        const { bridge } = makeAutoClassificationBridge();
-        await restartServer({
-            store: processStore,
-            bridge,
-            getEnabled: () => true,
-        });
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/team-auto-classification`, {
-            method: 'POST',
-            body: JSON.stringify({
-                pullRequests: [{ ...mockPr, headSha: 'head-origin-manual' }],
-            }),
-        });
-
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('workspaceId is required');
-    });
-
-    it('background warm can request Team auto-classification only when enabled', async () => {
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-auto' },
-        ]);
-
-        await warmPullRequestWorkspaceCache({
-            dataDir,
-            workspaceId: REPO_ID,
-            repoId: REPO_ID,
-            service: new RepoTreeService(dataDir),
-            store: processStore,
-            bridge,
-            autoClassifyTeamEnabled: false,
-        });
-        expect(queue.enqueue).not.toHaveBeenCalled();
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
-
-        clearPrListCache();
-        await warmPullRequestWorkspaceCache({
-            dataDir,
-            workspaceId: REPO_ID,
-            repoId: REPO_ID,
-            service: new RepoTreeService(dataDir),
-            store: processStore,
-            bridge,
-            autoClassifyTeamEnabled: true,
-        });
-
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'all' });
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-    });
-
-    it('background warm uses the explicit workspace id for Team roster matching and classification state', async () => {
-        const workspaceId = 'workspace-other-than-repo';
-        const { bridge, queue } = makeAutoClassificationBridge();
-        seedLegacyRoster(dataDir, workspaceId, REPO_ID, {
-            id: 'user1',
-            displayName: 'Alice',
-        });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, {
-            id: 'other-user',
-            displayName: 'Other User',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            { ...mockPr, headSha: 'head-workspace-scoped' },
-        ]);
-
-        await warmPullRequestWorkspaceCache({
-            dataDir,
-            workspaceId,
-            repoId: REPO_ID,
-            service: new RepoTreeService(dataDir),
-            store: processStore,
-            bridge,
-            autoClassifyTeamEnabled: true,
-        });
-
-        expect(queue.enqueue).toHaveBeenCalledTimes(1);
-        expect(queue.enqueue).toHaveBeenCalledWith(expect.objectContaining({
-            payload: expect.objectContaining({
-                workspaceId,
-                repoId: REPO_ID,
-                classificationStorageOriginId: ORIGIN_ID,
-                classificationIdentifier: '42:head-workspace-scoped',
-            }),
-        }));
     });
 
     it('paginates from cache without upstream call', async () => {
@@ -1258,114 +988,6 @@ describe('GET /api/origins/:originId/pull-requests', () => {
         expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
     });
 
-    it('scope=team fetches with scope=all and filters by coworker roster', async () => {
-        const prAlice = { ...mockPr, id: 1, number: 1, title: 'PR by Alice', author: { id: 'user1', displayName: 'Alice' } };
-        const prBob = { ...mockPr, id: 2, number: 2, title: 'PR by Bob', author: { id: 'user2', displayName: 'Bob' } };
-        const prCharlie = { ...mockPr, id: 3, number: 3, title: 'PR by Charlie', author: { id: 'user3', displayName: 'Charlie' } };
-        const allPrs = [prAlice, prBob, prCharlie];
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockImplementation((_repoId: string, criteria?: any) => {
-            if (criteria?.authorId) {
-                return Promise.resolve(allPrs.filter(pr => pr.author.id === criteria.authorId));
-            }
-            return Promise.resolve(allPrs);
-        });
-
-        // Add only Alice and Charlie to the roster
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'user1', displayName: 'Alice' });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'user3', displayName: 'Charlie' });
-
-        const res = await fetch(originPullRequestsUrl(`?scope=team`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { pullRequests: Array<{ title: string }>; total: number };
-        expect(body.pullRequests).toHaveLength(2);
-        expect(body.pullRequests.map(pr => pr.title)).toEqual(['PR by Charlie', 'PR by Alice']);
-        expect(body.total).toBe(2);
-        // Internally fetches with scope=all first, then per-member
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, scope: 'all' });
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 25, authorId: 'user1' });
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 25, authorId: 'user3' });
-    });
-
-    it('scope=team returns empty list when no roster entries exist', async () => {
-        const prAlice = { ...mockPr, id: 1, number: 1, title: 'PR by Alice', author: { id: 'user1', displayName: 'Alice' } };
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([prAlice]);
-
-        const res = await fetch(originPullRequestsUrl(`?scope=team`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { pullRequests: unknown[]; total: number };
-        expect(body.pullRequests).toHaveLength(0);
-        expect(body.total).toBe(0);
-    });
-
-    it('scope=team reuses cached scope=all data and supplements with per-member fetches', async () => {
-        const prAlice = { ...mockPr, id: 1, number: 1, title: 'PR by Alice', author: { id: 'user1', displayName: 'Alice' } };
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockImplementation((_repoId: string, criteria?: any) => {
-            if (criteria?.authorId === 'user1') {
-                return Promise.resolve([prAlice]);
-            }
-            return Promise.resolve([prAlice]);
-        });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'user1', displayName: 'Alice' });
-
-        // First call with scope=all populates cache
-        await fetch(originPullRequestsUrl(`?scope=all`, REPO_ID));
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(1);
-
-        // scope=team reuses the scope=all cache but adds per-member fetch
-        const res = await fetch(originPullRequestsUrl(`?scope=team`, REPO_ID));
-        expect(res.status).toBe(200);
-        // 1 (initial all) + 1 (per-member for user1) = 2
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
-        const body = await res.json() as { pullRequests: Array<{ title: string }> };
-        expect(body.pullRequests).toHaveLength(1);
-        expect(body.pullRequests[0].title).toBe('PR by Alice');
-    });
-
-    it('scope=team paginates the filtered roster results', async () => {
-        // Create 5 PRs from team members
-        const teamPrs = Array.from({ length: 5 }, (_, i) => ({
-            ...mockPr,
-            id: i + 1,
-            number: i + 1,
-            title: `Team PR ${i + 1}`,
-            author: { id: 'team-user', displayName: 'TeamUser' },
-        }));
-        // Intersperse with non-team PRs
-        const otherPrs = Array.from({ length: 5 }, (_, i) => ({
-            ...mockPr,
-            id: i + 100,
-            number: i + 100,
-            title: `Other PR ${i + 1}`,
-            author: { id: 'other-user', displayName: 'OtherUser' },
-        }));
-        // Interleave: other, team, other, team, ...
-        const allPrs: any[] = [];
-        for (let i = 0; i < 5; i++) {
-            allPrs.push(otherPrs[i], teamPrs[i]);
-        }
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockImplementation((_repoId: string, criteria?: any) => {
-            if (criteria?.authorId === 'team-user') {
-                return Promise.resolve(teamPrs);
-            }
-            return Promise.resolve(allPrs);
-        });
-        seedLegacyRoster(dataDir, REPO_ID, REPO_ID, { id: 'team-user', displayName: 'TeamUser' });
-
-        // Request page of 3
-        const res = await fetch(originPullRequestsUrl(`?scope=team&top=3&skip=0`, REPO_ID));
-        const body = await res.json() as { pullRequests: Array<{ title: string }>; total: number };
-        expect(body.pullRequests).toHaveLength(3);
-        expect(body.total).toBe(5); // total team PRs
-        expect(body.pullRequests.map(pr => pr.title)).toEqual(['Team PR 5', 'Team PR 4', 'Team PR 3']);
-
-        // Second page
-        const res2 = await fetch(originPullRequestsUrl(`?scope=team&top=3&skip=3`, REPO_ID));
-        const body2 = await res2.json() as { pullRequests: Array<{ title: string }>; total: number };
-        expect(body2.pullRequests).toHaveLength(2);
-        expect(body2.total).toBe(5);
-        expect(body2.pullRequests.map(pr => pr.title)).toEqual(['Team PR 2', 'Team PR 1']);
-    });
-
     it('orders the list by createdAt descending across pages', async () => {
         // Deliberately unsorted upstream data with distinct creation times.
         const prs = [
@@ -1386,126 +1008,15 @@ describe('GET /api/origins/:originId/pull-requests', () => {
     });
 });
 
-describe('GET /api/origins/:originId/pull-requests/coworker-candidates', () => {
-    it('validates minimum query length before resolving the provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-1&repoId=${REPO_ID}&query=a`));
-
-        expect(res.status).toBe(400);
-        const body = await res.json() as { error: string; minimumQueryLength: number };
-        expect(body.error).toContain('at least 2 characters');
-        expect(body.minimumQueryLength).toBe(2);
-        expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-    });
-
-    it('dedupes matching authors, reports PR counts, and excludes existing roster entries by workspace', async () => {
-        seedLegacyRoster(dataDir, 'ws-a', REPO_ID, {
-            id: 'alice-id',
-            displayName: 'Alice Old',
-        });
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>).mockResolvedValue([
-            {
-                ...mockPr,
-                id: 1,
-                number: 1,
-                author: {
-                    id: 'alice-id',
-                    displayName: 'Alice Dev',
-                    email: 'alice@example.invalid',
-                    avatarUrl: 'https://avatars.example.invalid/alice',
-                },
-            },
-            { ...mockPr, id: 2, number: 2, author: { id: 'alice-id', displayName: 'Alice Dev' } },
-            { ...mockPr, id: 3, number: 3, author: { id: 'alex-id', displayName: 'Alex Dev' } },
-            { ...mockPr, id: 4, number: 4, author: { id: 'mona-id', displayName: 'Mona Dev' } },
-        ]);
-
-        const excluded = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-a&repoId=${REPO_ID}&query=al&top=10`));
-        expect(excluded.status).toBe(200);
-        const excludedBody = await excluded.json() as { candidates: Array<{ id: string; displayName: string; prCount: number; isInRoster: boolean }> };
-        expect(excludedBody.candidates).toEqual([
-            { id: 'alex-id', displayName: 'Alex Dev', prCount: 1, isInRoster: false },
-        ]);
-
-        const included = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-a&repoId=${REPO_ID}&query=al&includeRoster=true`));
-        expect(included.status).toBe(200);
-        const includedBody = await included.json() as { candidates: Array<{ id: string; displayName: string; email?: string; avatarUrl?: string; prCount: number; isInRoster: boolean }> };
-        expect(includedBody.candidates).toEqual([
-            {
-                id: 'alice-id',
-                displayName: 'Alice Dev',
-                email: 'alice@example.invalid',
-                avatarUrl: 'https://avatars.example.invalid/alice',
-                prCount: 2,
-                isInRoster: true,
-            },
-            { id: 'alex-id', displayName: 'Alex Dev', prCount: 1, isInRoster: false },
-        ]);
-
-        const otherWorkspace = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-b&repoId=${REPO_ID}&query=al`));
-        expect(otherWorkspace.status).toBe(200);
-        const otherWorkspaceBody = await otherWorkspace.json() as { candidates: Array<{ id: string; isInRoster: boolean }> };
-        expect(otherWorkspaceBody.candidates.map(candidate => candidate.id)).toEqual(['alex-id']);
-        expect(otherWorkspaceBody.candidates.every(candidate => candidate.isInRoster === false)).toBe(true);
-
-        expect(mockSvc.listPullRequests).toHaveBeenCalledWith(REPO_ID, { status: 'open', top: 100, skip: 0, scope: 'all' });
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-    });
-
-    it('uses provider pagination and caches repeated searches without diff enrichment', async () => {
-        const firstPage = Array.from({ length: 100 }, (_, index) => ({
-            ...mockPr,
-            id: index + 1,
-            number: index + 1,
-            author: { id: `user-${index + 1}`, displayName: `User ${index + 1}` },
-        }));
-        const secondPage = [
-            {
-                ...mockPr,
-                id: 101,
-                number: 101,
-                author: { id: 'zoe-id', displayName: 'Zoe Zebra' },
-            },
-        ];
-        (mockSvc.listPullRequests as ReturnType<typeof vi.fn>)
-            .mockResolvedValueOnce(firstPage)
-            .mockResolvedValueOnce(secondPage);
-
-        const first = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-1&repoId=${REPO_ID}&query=zo`));
-        expect(first.status).toBe(200);
-        const firstBody = await first.json() as { candidates: Array<{ id: string; displayName: string; prCount: number; isInRoster: boolean }>; scannedPullRequests: number; truncated: boolean };
-        expect(firstBody.candidates).toEqual([
-            { id: 'zoe-id', displayName: 'Zoe Zebra', prCount: 1, isInRoster: false },
-        ]);
-        expect(firstBody.scannedPullRequests).toBe(101);
-        expect(firstBody.truncated).toBe(false);
-
-        const second = await fetch(originPullRequestsUrl(`/coworker-candidates?workspaceId=ws-1&repoId=${REPO_ID}&query=zo`));
-        expect(second.status).toBe(200);
-        const secondBody = await second.json() as { candidates: Array<{ id: string; displayName: string; prCount: number; isInRoster: boolean }> };
-        expect(secondBody.candidates).toEqual([
-            { id: 'zoe-id', displayName: 'Zoe Zebra', prCount: 1, isInRoster: false },
-        ]);
-
-        expect(mockSvc.listPullRequests).toHaveBeenNthCalledWith(1, REPO_ID, { status: 'open', top: 100, skip: 0, scope: 'all' });
-        expect(mockSvc.listPullRequests).toHaveBeenNthCalledWith(2, REPO_ID, { status: 'open', top: 100, skip: 100, scope: 'all' });
-        expect(mockSvc.listPullRequests).toHaveBeenCalledTimes(2);
-        expect(mockSvc.getDiff).not.toHaveBeenCalled();
-    });
-});
-
 describe('GET /api/origins/:originId/pull-requests', () => {
     it('does not register repo-scoped pull request aliases', async () => {
         const list = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests`);
         const detail = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests/42`);
         const diff = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests/42/diff`);
-        const candidates = await fetch(`${baseUrl}/api/repos/${REPO_ID}/pull-requests/coworker-candidates?workspaceId=ws-1&query=al`);
 
         expect(list.status).toBe(404);
         expect(detail.status).toBe(404);
         expect(diff.status).toBe(404);
-        expect(candidates.status).toBe(404);
         expect(mockSvc.listPullRequests).not.toHaveBeenCalled();
         expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
         expect(mockSvc.getDiff).not.toHaveBeenCalled();
@@ -1593,17 +1104,13 @@ describe('GET /api/origins/:originId/pull-requests/:prId', () => {
 });
 
 describe('GET /api/origins/:originId/pull-requests/:prId provider subresources', () => {
-    it('serves threads, reviewers, commits, and checks through an explicit workspace', async () => {
-        const query = `workspaceId=${REPO_ID}&repoId=${REPO_ID}`;
-        const threads = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/threads?${query}`);
-        const reviewers = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/reviewers?${query}`);
-        const commits = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/commits?${query}`);
-        const checks = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/checks?${query}`);
+    it('reads threads, reviewers, commits, and checks through PullRequestService actions', async () => {
+        const threads = await readSub('threads', REPO_ID);
+        const reviewers = await readSub('reviewers', REPO_ID);
+        const commits = await readSub('commits', REPO_ID);
+        const checks = await readSub('checks', REPO_ID);
 
-        expect(threads.status).toBe(200);
-        expect(reviewers.status).toBe(200);
-        expect(commits.status).toBe(200);
-        expect(checks.status).toBe(200);
+        expect([threads.status, reviewers.status, commits.status, checks.status]).toEqual([200, 200, 200, 200]);
         const threadsBody = await threads.json() as { threads: Array<{ id: number }> };
         const reviewersBody = await reviewers.json() as { reviewers: unknown[] };
         const commitsBody = await commits.json() as { commits: Array<{ id: string }> };
@@ -1619,6 +1126,20 @@ describe('GET /api/origins/:originId/pull-requests/:prId provider subresources',
         expect(mockSvc.getReviewers).toHaveBeenCalledWith(REPO_ID, '42');
         expect(mockSvc.getCommits).toHaveBeenCalledWith(REPO_ID, '42');
         expect(mockSvc.getChecks).toHaveBeenCalledWith(REPO_ID, '42');
+    });
+
+    it('no longer serves the replaced REST subresource routes', async () => {
+        const query = `workspaceId=${REPO_ID}&repoId=${REPO_ID}`;
+        for (const sub of ['threads', 'reviewers', 'commits', 'checks']) {
+            const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/${sub}?${query}`);
+            expect(res.status).not.toBe(200);
+        }
+        const autoMerge = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/auto-merge`, {
+            method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ workspaceId: REPO_ID, enabled: true }),
+        });
+        expect(autoMerge.status).not.toBe(200);
+        expect(mockSvc.getThreads).not.toHaveBeenCalled();
+        expect(mockSvc.getChecks).not.toHaveBeenCalled();
     });
 
     it('serves current combined and per-file diffs through origin routes', async () => {
@@ -1644,29 +1165,27 @@ describe('GET /api/origins/:originId/pull-requests/:prId provider subresources',
         expect(mockSvc.getDiff).toHaveBeenCalledTimes(2);
     });
 
-    it('rejects origin subresource requests without a concrete workspace', async () => {
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/threads`);
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('workspaceId is required');
+    it('rejects subresource reads without a repo or number', async () => {
+        await expect(prActions.threads('', '42')).rejects.toMatchObject({ statusCode: 400 });
+        await expect(prActions.checks(REPO_ID, '')).rejects.toMatchObject({ statusCode: 400 });
         expect(mockSvc.getThreads).not.toHaveBeenCalled();
     });
 
-    it('rejects origin subresource requests when the workspace resolves to another origin', async () => {
-        mockResolveRepo.mockResolvedValueOnce(makeMockRepoInfo(REPO_ID, 'https://github.com/other/repo.git'));
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/42/checks?workspaceId=${REPO_ID}&repoId=${REPO_ID}`);
-
-        expect(res.status).toBe(400);
-        await expect(res.text()).resolves.toContain('not gh_org_repo');
-        expect(mockSvc.getChecks).not.toHaveBeenCalled();
+    it('sets auto-merge through the provider and reports providers without it as unimplemented', async () => {
+        const setAutoMerge = vi.fn().mockResolvedValue(undefined);
+        (mockSvc as Record<string, unknown>).setAutoMerge = setAutoMerge;
+        await prActions.setAutoMerge(REPO_ID, '42', true, 'squash');
+        expect(setAutoMerge).toHaveBeenCalledWith(REPO_ID, '42', true, { mergeMethod: 'squash' });
+        delete (mockSvc as Record<string, unknown>).setAutoMerge;
+        await expect(prActions.setAutoMerge(REPO_ID, '42', true)).rejects.toMatchObject({ statusCode: 501 });
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/threads ───────────────────────────
+// ── PullRequestService threads action ───────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/threads', () => {
+describe('PullRequestService threads action', () => {
     it('returns threads array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        const res = await readSub('threads', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { threads: unknown[] };
         expect(Array.isArray(body.threads)).toBe(true);
@@ -1675,22 +1194,22 @@ describe('GET /api/origins/:originId/pull-requests/:prId/threads', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, 'unknown'));
+        const res = await readSub('threads', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getThreads as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        const res = await readSub('threads', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/reviewers ─────────────────────────
+// ── PullRequestService reviewers action ─────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/reviewers', () => {
+describe('PullRequestService reviewers action', () => {
     it('returns reviewers array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        const res = await readSub('reviewers', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { reviewers: unknown[] };
         expect(Array.isArray(body.reviewers)).toBe(true);
@@ -1699,22 +1218,22 @@ describe('GET /api/origins/:originId/pull-requests/:prId/reviewers', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/reviewers`, 'unknown'));
+        const res = await readSub('reviewers', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getReviewers as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        const res = await readSub('reviewers', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/commits ──────────────────────────
+// ── PullRequestService commits action ──────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
+describe('PullRequestService commits action', () => {
     it('returns commits array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: unknown[] };
         expect(Array.isArray(body.commits)).toBe(true);
@@ -1727,7 +1246,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
         delete (svcWithoutCommits as any).getCommits;
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(svcWithoutCommits);
 
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: unknown[] };
         expect(body.commits).toEqual([]);
@@ -1735,13 +1254,13 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, 'unknown'));
+        const res = await readSub('commits', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 401 when unconfigured', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('unconfigured');
@@ -1749,7 +1268,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getCommits as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
@@ -1796,11 +1315,11 @@ describe('GET /api/origins/:originId/pull-requests/:prId/diff', () => {
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/commits ────────────────────────────
+// ── PullRequestService commits action ────────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
+describe('PullRequestService commits action', () => {
     it('returns commits array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: Array<{ id: string; shortId: string; subject: string }> };
         expect(Array.isArray(body.commits)).toBe(true);
@@ -1814,7 +1333,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
         delete (svcWithoutCommits as any).getCommits;
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(svcWithoutCommits);
 
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { commits: unknown[] };
         expect(body.commits).toEqual([]);
@@ -1822,13 +1341,13 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, 'unknown'));
+        const res = await readSub('commits', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 401 when unconfigured', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('unconfigured');
@@ -1836,7 +1355,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 401 with no-ado-credentials when ADO az CLI fails', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue({ error: 'no-ado-credentials' });
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('no-ado-credentials');
@@ -1844,7 +1363,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/commits', () => {
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getCommits as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
@@ -2483,11 +2002,11 @@ describe('PR patch freshness and workspace isolation', () => {
     });
 });
 
-// ── GET /api/origins/:originId/pull-requests/:prId/checks ─────────────────────────────
+// ── PullRequestService checks action ─────────────────────────────
 
-describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
+describe('PullRequestService checks action', () => {
     it('returns checks array on success', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { checks: Array<{ id: string; name: string; status: string; source: string }> };
         expect(Array.isArray(body.checks)).toBe(true);
@@ -2503,7 +2022,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
         delete (svcWithoutChecks as any).getChecks;
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(svcWithoutChecks);
 
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(200);
         const body = await res.json() as { checks: unknown[] };
         expect(body.checks).toEqual([]);
@@ -2511,13 +2030,13 @@ describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
 
     it('returns 404 when repo not found', async () => {
         mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, 'unknown'));
+        const res = await readSub('checks', 'unknown');
         expect(res.status).toBe(404);
     });
 
     it('returns 401 when unconfigured', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('unconfigured');
@@ -2525,7 +2044,7 @@ describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
 
     it('returns 401 with no-ado-credentials when ADO az CLI fails', async () => {
         (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue({ error: 'no-ado-credentials' });
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(401);
         const body = await res.json() as { error: string };
         expect(body.error).toBe('no-ado-credentials');
@@ -2533,25 +2052,25 @@ describe('GET /api/origins/:originId/pull-requests/:prId/checks', () => {
 
     it('returns 500 on unexpected error', async () => {
         (mockSvc.getChecks as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('network'));
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(500);
     });
 });
 
 // ── threads cache tests ───────────────────────────────────────────────────────
 
-describe('threads cache (GET /api/origins/:originId/pull-requests/:prId/threads)', () => {
+describe('threads cache (PullRequestService threads action)', () => {
     it('cache miss calls provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        const res = await readSub('threads', REPO_ID);
         expect(res.status).toBe(200);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
     });
 
     it('cache hit does not call provider', async () => {
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        await readSub('threads', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
 
-        const res2 = await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        const res2 = await readSub('threads', REPO_ID);
         expect(res2.status).toBe(200);
         const body = await res2.json() as { threads: unknown[] };
         expect(body.threads).toHaveLength(1);
@@ -2565,8 +2084,8 @@ describe('threads cache (GET /api/origins/:originId/pull-requests/:prId/threads)
             { ...mockThread, id: repoId === cloneRepoId ? 2 : 1 },
         ]);
 
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
-        const res = await fetch(originPullRequestsUrl(`/42/threads`, cloneRepoId));
+        await readSub('threads', REPO_ID);
+        const res = await readSub('threads', cloneRepoId);
         const body = await res.json() as { threads: Array<{ id: number }> };
 
         expect(res.status).toBe(200);
@@ -2577,12 +2096,12 @@ describe('threads cache (GET /api/origins/:originId/pull-requests/:prId/threads)
     it('expired TTL refetches from provider', async () => {
         vi.useFakeTimers();
         try {
-            await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+            await readSub('threads', REPO_ID);
             expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
 
             vi.advanceTimersByTime(11 * 60 * 1000); // 11 minutes
 
-            await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+            await readSub('threads', REPO_ID);
             // A stale entry is served while the refresh runs in the background.
             await vi.waitFor(() => expect(mockSvc.getThreads).toHaveBeenCalledTimes(2));
         } finally {
@@ -2591,32 +2110,32 @@ describe('threads cache (GET /api/origins/:originId/pull-requests/:prId/threads)
     });
 
     it('force=true on PR detail evicts threads cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        await readSub('threads', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
 
         // Force-refresh the detail endpoint
         await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
 
         // Next threads call must hit upstream again
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
+        await readSub('threads', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(2);
     });
 });
 
 // ── commits cache tests ───────────────────────────────────────────────────────
 
-describe('commits cache (GET /api/origins/:originId/pull-requests/:prId/commits)', () => {
+describe('commits cache (PullRequestService commits action)', () => {
     it('cache miss calls provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res = await readSub('commits', REPO_ID);
         expect(res.status).toBe(200);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
     });
 
     it('cache hit does not call provider', async () => {
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        await readSub('commits', REPO_ID);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
 
-        const res2 = await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        const res2 = await readSub('commits', REPO_ID);
         expect(res2.status).toBe(200);
         const body = await res2.json() as { commits: unknown[] };
         expect(body.commits).toHaveLength(1);
@@ -2626,12 +2145,12 @@ describe('commits cache (GET /api/origins/:originId/pull-requests/:prId/commits)
     it('expired TTL refetches from provider', async () => {
         vi.useFakeTimers();
         try {
-            await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+            await readSub('commits', REPO_ID);
             expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
 
             vi.advanceTimersByTime(31 * 60 * 1000); // 31 minutes
 
-            await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+            await readSub('commits', REPO_ID);
             // A stale entry is served while the refresh runs in the background.
             await vi.waitFor(() => expect(mockSvc.getCommits).toHaveBeenCalledTimes(2));
         } finally {
@@ -2640,30 +2159,30 @@ describe('commits cache (GET /api/origins/:originId/pull-requests/:prId/commits)
     });
 
     it('force=true on PR detail evicts commits cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        await readSub('commits', REPO_ID);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
 
         await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
 
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
+        await readSub('commits', REPO_ID);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(2);
     });
 });
 
 // ── reviewers cache tests ─────────────────────────────────────────────────────
 
-describe('reviewers cache (GET /api/origins/:originId/pull-requests/:prId/reviewers)', () => {
+describe('reviewers cache (PullRequestService reviewers action)', () => {
     it('cache miss calls provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        const res = await readSub('reviewers', REPO_ID);
         expect(res.status).toBe(200);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
     });
 
     it('cache hit does not call provider', async () => {
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
-        const res2 = await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        const res2 = await readSub('reviewers', REPO_ID);
         expect(res2.status).toBe(200);
         const body = await res2.json() as { reviewers: unknown[] };
         expect(body.reviewers).toHaveLength(1);
@@ -2673,12 +2192,12 @@ describe('reviewers cache (GET /api/origins/:originId/pull-requests/:prId/review
     it('expired TTL refetches from provider', async () => {
         vi.useFakeTimers();
         try {
-            await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+            await readSub('reviewers', REPO_ID);
             expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
             vi.advanceTimersByTime(31 * 60 * 1000); // 31 minutes
 
-            await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+            await readSub('reviewers', REPO_ID);
             // A stale entry is served while the refresh runs in the background.
             await vi.waitFor(() => expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2));
         } finally {
@@ -2687,44 +2206,44 @@ describe('reviewers cache (GET /api/origins/:originId/pull-requests/:prId/review
     });
 
     it('force=true on PR detail evicts reviewers cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
         await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
 
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
     });
 
     it('force=true on the reviewers endpoint itself bypasses the cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
 
-        await fetch(originPullRequestsUrl(`/42/reviewers?force=true`, REPO_ID));
+        await readSub('reviewers', REPO_ID, true);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
 
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
+        await readSub('reviewers', REPO_ID);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
     });
 });
 
 // ── checks cache tests ────────────────────────────────────────────────────────
 
-describe('checks cache (GET /api/origins/:originId/pull-requests/:prId/checks)', () => {
+describe('checks cache (PullRequestService checks action)', () => {
     it('cache miss calls provider', async () => {
-        const res = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res = await readSub('checks', REPO_ID);
         expect(res.status).toBe(200);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
     });
 
     it('cache hit does not call provider', async () => {
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
-        const res2 = await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        const res2 = await readSub('checks', REPO_ID);
         expect(res2.status).toBe(200);
         const body = await res2.json() as { checks: unknown[] };
         expect(body.checks).toHaveLength(1);
@@ -2734,12 +2253,12 @@ describe('checks cache (GET /api/origins/:originId/pull-requests/:prId/checks)',
     it('expired TTL refetches from provider', async () => {
         vi.useFakeTimers();
         try {
-            await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+            await readSub('checks', REPO_ID);
             expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
             vi.advanceTimersByTime(11 * 60 * 1000); // 11 minutes
 
-            await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+            await readSub('checks', REPO_ID);
             // A stale entry is served while the refresh runs in the background.
             await vi.waitFor(() => expect(mockSvc.getChecks).toHaveBeenCalledTimes(2));
         } finally {
@@ -2748,28 +2267,28 @@ describe('checks cache (GET /api/origins/:originId/pull-requests/:prId/checks)',
     });
 
     it('force=true on PR detail evicts checks cache', async () => {
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
         await fetch(originPullRequestsUrl(`/42?force=true`, REPO_ID));
 
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
     });
 
     it('force=true on the checks endpoint itself bypasses the cache (AC-05)', async () => {
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
         // A cached call does not re-hit the provider...
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(1);
 
         // ...but a forced refresh does, then repopulates the cache.
-        await fetch(originPullRequestsUrl(`/42/checks?force=true`, REPO_ID));
+        await readSub('checks', REPO_ID, true);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
 
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
     });
 });
@@ -2925,10 +2444,10 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
 
     it('clearPrDetailCache() also clears threads/commits/reviewers/checks caches', async () => {
         // Warm all sub-endpoint caches
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('threads', REPO_ID);
+        await readSub('commits', REPO_ID);
+        await readSub('reviewers', REPO_ID);
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(1);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(1);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(1);
@@ -2937,259 +2456,13 @@ describe('PR detail cache (GET /api/origins/:originId/pull-requests/:prId)', () 
         clearPrDetailCache();
 
         // All sub-endpoint caches must be evicted
-        await fetch(originPullRequestsUrl(`/42/threads`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/commits`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/reviewers`, REPO_ID));
-        await fetch(originPullRequestsUrl(`/42/checks`, REPO_ID));
+        await readSub('threads', REPO_ID);
+        await readSub('commits', REPO_ID);
+        await readSub('reviewers', REPO_ID);
+        await readSub('checks', REPO_ID);
         expect(mockSvc.getThreads).toHaveBeenCalledTimes(2);
         expect(mockSvc.getCommits).toHaveBeenCalledTimes(2);
         expect(mockSvc.getReviewers).toHaveBeenCalledTimes(2);
         expect(mockSvc.getChecks).toHaveBeenCalledTimes(2);
-    });
-});
-
-// ── GET /api/origins/:originId/pull-requests/review-history ──────────────────────────
-
-describe('GET /api/origins/:originId/pull-requests/review-history', () => {
-    it('returns empty reviews when no cache exists', async () => {
-        const res = await fetch(originPullRequestsUrl(`/review-history`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string | null };
-        expect(body.reviews).toEqual([]);
-        expect(body.fetchedAt).toBeNull();
-    });
-
-    it('returns cached review history from legacy disk cache and migrates it to origin storage', async () => {
-        // Write a legacy workspace cache file
-        const repoDir = path.join(dataDir, 'repos', REPO_ID);
-        fs.mkdirSync(repoDir, { recursive: true });
-        const cache = {
-            fetchedAt: '2024-06-01T12:00:00.000Z',
-            reviews: [{ number: 1, title: 'Test PR', author: { id: 'u1', displayName: 'Alice' }, filesChanged: [], labels: [], reviewedAt: '2024-06-01T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/1' }],
-        };
-        fs.writeFileSync(path.join(repoDir, 'pr-review-history.json'), JSON.stringify(cache), 'utf-8');
-
-        const res = await fetch(originPullRequestsUrl(`/review-history`, REPO_ID));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string };
-        expect(body.reviews).toHaveLength(1);
-        expect(body.fetchedAt).toBe('2024-06-01T12:00:00.000Z');
-        const originFile = path.join(dataDir, 'repos', ORIGIN_ID, 'pr-review-history.json');
-        expect(fs.existsSync(originFile)).toBe(true);
-    });
-
-    it('serves review history from the shared origin for a same-remote clone', async () => {
-        const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-        fs.mkdirSync(originDir, { recursive: true });
-        fs.writeFileSync(path.join(originDir, 'pr-review-history.json'), JSON.stringify({
-            fetchedAt: '2024-06-02T12:00:00.000Z',
-            reviews: [{ number: 2, title: 'Clone PR', author: { id: 'u2', displayName: 'Bob' }, filesChanged: [], labels: [], reviewedAt: '2024-06-02T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/2' }],
-        }), 'utf-8');
-
-        const cloneRepoId = 'repo-clone';
-        mockResolveRepo.mockResolvedValueOnce(makeMockRepoInfo(cloneRepoId));
-        const res = await fetch(originPullRequestsUrl(`/review-history?workspaceId=${cloneRepoId}`, cloneRepoId));
-
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: Array<{ number: number }>; fetchedAt: string };
-        expect(body.fetchedAt).toBe('2024-06-02T12:00:00.000Z');
-        expect(body.reviews[0].number).toBe(2);
-    });
-
-    it('serves review history directly from the canonical origin route', async () => {
-        const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-        fs.mkdirSync(originDir, { recursive: true });
-        fs.writeFileSync(path.join(originDir, 'pr-review-history.json'), JSON.stringify({
-            fetchedAt: '2024-06-03T12:00:00.000Z',
-            reviews: [{ number: 3, title: 'Origin PR', author: { id: 'u3', displayName: 'Cara' }, filesChanged: [], labels: [], reviewedAt: '2024-06-03T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/3' }],
-        }), 'utf-8');
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/review-history?workspaceId=${REPO_ID}&repoId=${REPO_ID}`);
-
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: Array<{ number: number }>; fetchedAt: string };
-        expect(body.fetchedAt).toBe('2024-06-03T12:00:00.000Z');
-        expect(body.reviews[0].number).toBe(3);
-    });
-
-    it('returns empty review history even when optional legacy repo metadata cannot resolve', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/review-history`, 'unknown'));
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string | null };
-        expect(body).toEqual({ reviews: [], fetchedAt: null });
-    });
-});
-
-// ── POST /api/origins/:originId/pull-requests/review-history/refresh ─────────────────
-
-describe('POST /api/origins/:originId/pull-requests/review-history/refresh', () => {
-    it('fetches review history and caches to disk', async () => {
-        const mockReviews = [
-            { number: 10, title: 'PR 10', author: { id: 'u1', displayName: 'Alice' }, filesChanged: ['a.ts'], labels: [], reviewedAt: new Date('2024-01-01'), targetBranch: 'main', url: 'https://example.com/pr/10' },
-        ];
-        mockSvc.getReviewedPullRequests = vi.fn().mockResolvedValue(mockReviews);
-
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, REPO_ID), { method: 'POST' });
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string };
-        expect(body.reviews).toHaveLength(1);
-        expect(body.fetchedAt).toBeTruthy();
-
-        // Verify written to origin storage
-        const cached = fs.readFileSync(path.join(dataDir, 'repos', ORIGIN_ID, 'pr-review-history.json'), 'utf-8');
-        expect(JSON.parse(cached).reviews).toHaveLength(1);
-    });
-
-    it('refreshes review history through the canonical origin route using a concrete workspace', async () => {
-        const mockReviews = [
-            { number: 11, title: 'PR 11', author: { id: 'u1', displayName: 'Alice' }, filesChanged: ['b.ts'], labels: [], reviewedAt: new Date('2024-01-02'), targetBranch: 'main', url: 'https://example.com/pr/11' },
-        ];
-        mockSvc.getReviewedPullRequests = vi.fn().mockResolvedValue(mockReviews);
-
-        const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/review-history/refresh?workspaceId=${REPO_ID}&repoId=${REPO_ID}`, { method: 'POST' });
-
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: Array<{ number: number }>; fetchedAt: string };
-        expect(body.reviews[0].number).toBe(11);
-        expect(body.fetchedAt).toBeTruthy();
-
-        const cached = fs.readFileSync(path.join(dataDir, 'repos', ORIGIN_ID, 'pr-review-history.json'), 'utf-8');
-        expect(JSON.parse(cached).reviews[0].number).toBe(11);
-    });
-
-    it('returns 501 when provider does not support review history', async () => {
-        // Ensure getReviewedPullRequests is NOT present
-        delete (mockSvc as any).getReviewedPullRequests;
-
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, REPO_ID), { method: 'POST' });
-        expect(res.status).toBe(501);
-    });
-
-    // ── GET /api/origins/:originId/pull-requests/suggestions ─────────────────────────────
-
-    describe('GET /api/origins/:originId/pull-requests/suggestions', () => {
-        it('returns empty suggestions when no cache exists', async () => {
-            const res = await fetch(originPullRequestsUrl(`/suggestions`, REPO_ID));
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: unknown[]; rankedAt: string | null };
-            expect(body.suggestions).toEqual([]);
-            expect(body.rankedAt).toBeNull();
-        });
-
-        it('returns cached suggestions from legacy disk cache and migrates them to origin storage', async () => {
-            const repoDir = path.join(dataDir, 'repos', REPO_ID);
-            fs.mkdirSync(repoDir, { recursive: true });
-            const cache = {
-                rankedAt: '2024-06-01T14:00:00.000Z',
-                suggestions: [{ prNumber: 42, score: 95 }],
-            };
-            fs.writeFileSync(path.join(repoDir, 'pr-suggestions-cache.json'), JSON.stringify(cache), 'utf-8');
-
-            const res = await fetch(originPullRequestsUrl(`/suggestions`, REPO_ID));
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: Array<{ prNumber: number }>; rankedAt: string };
-            expect(body.rankedAt).toBe('2024-06-01T14:00:00.000Z');
-            expect(body.suggestions[0].prNumber).toBe(42);
-            const originFile = path.join(dataDir, 'repos', ORIGIN_ID, 'pr-suggestions-cache.json');
-            expect(fs.existsSync(originFile)).toBe(true);
-        });
-
-        it('serves cached suggestions directly from the canonical origin route', async () => {
-            const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-            fs.mkdirSync(originDir, { recursive: true });
-            fs.writeFileSync(path.join(originDir, 'pr-suggestions-cache.json'), JSON.stringify({
-                rankedAt: '2024-06-02T14:00:00.000Z',
-                suggestions: [{ prNumber: 7, score: 91 }],
-            }), 'utf-8');
-
-            const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/suggestions?workspaceId=${REPO_ID}&repoId=${REPO_ID}`);
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: Array<{ prNumber: number; score: number }>; rankedAt: string };
-            expect(body.rankedAt).toBe('2024-06-02T14:00:00.000Z');
-            expect(body.suggestions).toEqual([{ prNumber: 7, score: 91 }]);
-        });
-    });
-
-    // ── POST /api/origins/:originId/pull-requests/suggestions/refresh ────────────────────
-
-    describe('POST /api/origins/:originId/pull-requests/suggestions/refresh', () => {
-        it('ranks PRs using origin-scoped review history and caches suggestions by origin', async () => {
-            const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-            fs.mkdirSync(originDir, { recursive: true });
-            fs.writeFileSync(path.join(originDir, 'pr-review-history.json'), JSON.stringify({
-                fetchedAt: '2024-06-01T12:00:00.000Z',
-                reviews: [{ number: 1, title: 'Test PR', author: { id: 'u1', displayName: 'Alice' }, filesChanged: [], labels: [], reviewedAt: '2024-06-01T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/1' }],
-            }), 'utf-8');
-            const aiService = {
-                transform: vi.fn().mockResolvedValue({
-                    success: true,
-                    text: '[{"prNumber":42,"score":88}]',
-                }),
-            } as Parameters<typeof registerPrRoutes>[4];
-            await restartServer(undefined, aiService);
-
-            const res = await fetch(originPullRequestsUrl(`/suggestions/refresh`, REPO_ID), { method: 'POST' });
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: Array<{ prNumber: number; score: number }> };
-            expect(body.suggestions).toEqual([{ prNumber: 42, score: 88 }]);
-            expect(aiService?.transform).toHaveBeenCalledTimes(1);
-            const cached = fs.readFileSync(path.join(originDir, 'pr-suggestions-cache.json'), 'utf-8');
-            expect(JSON.parse(cached).suggestions).toEqual([{ prNumber: 42, score: 88 }]);
-            expect(fs.existsSync(path.join(dataDir, 'repos', REPO_ID, 'pr-suggestions-cache.json'))).toBe(false);
-        });
-
-        it('ranks PRs through the canonical origin route using a concrete workspace', async () => {
-            const originDir = path.join(dataDir, 'repos', ORIGIN_ID);
-            fs.mkdirSync(originDir, { recursive: true });
-            fs.writeFileSync(path.join(originDir, 'pr-review-history.json'), JSON.stringify({
-                fetchedAt: '2024-06-01T12:00:00.000Z',
-                reviews: [{ number: 1, title: 'Test PR', author: { id: 'u1', displayName: 'Alice' }, filesChanged: [], labels: [], reviewedAt: '2024-06-01T10:00:00.000Z', targetBranch: 'main', url: 'https://example.com/pr/1' }],
-            }), 'utf-8');
-            const aiService = {
-                transform: vi.fn().mockResolvedValue({
-                    success: true,
-                    text: '[{"prNumber":43,"score":89}]',
-                }),
-            } as Parameters<typeof registerPrRoutes>[4];
-            await restartServer(undefined, aiService);
-
-            const res = await fetch(`${baseUrl}/api/origins/${ORIGIN_ID}/pull-requests/suggestions/refresh?workspaceId=${REPO_ID}&repoId=${REPO_ID}`, { method: 'POST' });
-
-            expect(res.status).toBe(200);
-            const body = await res.json() as { suggestions: Array<{ prNumber: number; score: number }> };
-            expect(body.suggestions).toEqual([{ prNumber: 43, score: 89 }]);
-            expect(aiService?.transform).toHaveBeenCalledTimes(1);
-            const cached = fs.readFileSync(path.join(originDir, 'pr-suggestions-cache.json'), 'utf-8');
-            expect(JSON.parse(cached).suggestions).toEqual([{ prNumber: 43, score: 89 }]);
-        });
-    });
-
-    it('returns an informational empty cache when provider has review history support but no reviews', async () => {
-        mockSvc.getReviewedPullRequests = vi.fn().mockResolvedValue([]);
-
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, REPO_ID), { method: 'POST' });
-
-        expect(res.status).toBe(200);
-        const body = await res.json() as { reviews: unknown[]; fetchedAt: string };
-        expect(body.reviews).toEqual([]);
-        expect(body.fetchedAt).toBeTruthy();
-        expect(body).not.toHaveProperty('error');
-    });
-
-    it('returns 404 when repo not found', async () => {
-        mockResolveRepo.mockResolvedValueOnce(null);
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, 'unknown'), { method: 'POST' });
-        expect(res.status).toBe(404);
-    });
-
-    it('returns 401 when no credentials', async () => {
-        (ProviderFactory.createPullRequestsService as ReturnType<typeof vi.fn>).mockResolvedValue(null);
-        const res = await fetch(originPullRequestsUrl(`/review-history/refresh`, REPO_ID), { method: 'POST' });
-        expect(res.status).toBe(401);
     });
 });

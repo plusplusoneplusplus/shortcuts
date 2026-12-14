@@ -133,7 +133,10 @@ turn (text, tool calls, token usage). There is no round cap; two checker failure
 row end the loop. Stop ends the turn at once, also mid-check (the loop stops waiting for
 the checker), and writes a phase-`error` row with no reason ("Goal stopped") the moment the
 abort fires, while the live stream is still open. A terminal
-SSE status clears the reply's `streaming` flag, so a stopped turn drops "Responding…". Each check is a `goal-check` timeline item
+SSE status clears the reply's `streaming` flag, so a stopped turn drops "Responding…". A chat
+read while its Stop is still being saved (`cancelling`, or `cancelled` in the last 30 s with no
+saved reply yet; `isStopSettling`) is re-read every second (up to 30 times) until the server
+saves the Stopped turn. Each check is a `goal-check` timeline item
 (`GoalCheckEvent`, upserted by id, streamed as the `goal-check` SSE event) that
 `GoalCheckNotices` renders as rows under the reply.
 
@@ -270,10 +273,10 @@ the chat's source-canvas directory tree instead.
 ### Chat Pad
 
 Behind live, default-off `features.chatPad` (`useChatPadEnabled`), `ChatDetail` owns the
-pad for its process: `useChatPad` loads `GET /api/processes/:id/pad` through the chat's
-owner client and workspace (scoped remote owner or clone routing), takes live
+pad for its process: `useChatPad` loads `ChatService.GetChat` (`Chat.pad`) through the chat's
+owner client (`api/chatSettings.ts`), takes live
 `pad-updated` events from `useChatSSE`'s `onPadUpdated`, re-reads when a turn stops
-generating, and saves with `PUT` + `expectedRevision` (409 adopts the server pad and keeps
+generating, and saves with `UpdateChat` mask `pad` + `pad_revision` (a conflict adopts the server pad and keeps
 the open draft). `useChatPadView` keeps per-chat expanded/collapsed/hidden state in
 localStorage key `coc-chat-pad-view`; an AI write reopens a hidden pad, and overflow
 **Show pad** (every tier, only while the flag is on) reveals it even when empty.

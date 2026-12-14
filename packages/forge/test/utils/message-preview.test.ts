@@ -22,6 +22,16 @@ describe('computeMessagePreview', () => {
         expect(computeMessagePreview('![alt](x.png) see [docs](http://x)')).toBe('see docs');
     });
 
+    it('drops server-injected prompt blocks, including their text', () => {
+        const content = '<chat-style>\nSelected style: Direct.\nLead with the answer.\n</chat-style>\n\n'
+            + '<coc-chat-mode>\nread-only\n</coc-chat-mode>\n\nFix the stopped chat title';
+        expect(computeMessagePreview(content)).toBe('Fix the stopped chat title');
+    });
+
+    it('is undefined when the message is only injected blocks', () => {
+        expect(computeMessagePreview('<chat-style>\nSelected style: Direct.\n</chat-style>')).toBeUndefined();
+    });
+
     it('strips html tags', () => {
         expect(computeMessagePreview('<b>hi</b> <i>there</i>')).toBe('hi there');
     });

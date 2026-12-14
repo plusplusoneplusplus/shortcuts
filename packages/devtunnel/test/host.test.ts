@@ -25,7 +25,6 @@ import {
     parseDevTunnelPublicUrl,
     canonicalDevTunnelPublicUrl,
     readDevTunnelPublicUrl,
-    killProcessTree,
     resolveRestartIntervalMs,
     resolveUrlTimeoutMs,
     selectDevTunnelUrl,
@@ -385,22 +384,6 @@ describe('computeBackoffMs', () => {
         expect(computeBackoffMs(6)).toBe(120_000);
         expect(computeBackoffMs(10)).toBe(120_000);
         expect(computeBackoffMs(1e9)).toBe(120_000);
-    });
-});
-
-describe('killProcessTree', () => {
-    it('shells taskkill /T /F on Windows', () => {
-        const spawnFn = vi.fn(() => ({ on: () => {} }));
-        killProcessTree({ pid: 123, kill: () => {} }, { platform: 'win32', spawn: spawnFn as never });
-        expect(spawnFn).toHaveBeenCalledWith('taskkill', ['/pid', '123', '/T', '/F'], { windowsHide: true });
-    });
-
-    it('falls back to SIGKILL off Windows', () => {
-        const kill = vi.fn();
-        const spawnFn = vi.fn();
-        killProcessTree({ pid: 123, kill }, { platform: 'linux', spawn: spawnFn as never });
-        expect(kill).toHaveBeenCalledWith('SIGKILL');
-        expect(spawnFn).not.toHaveBeenCalled();
     });
 });
 

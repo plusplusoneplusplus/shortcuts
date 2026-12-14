@@ -10,6 +10,7 @@
  * processes it spawned (`parentProcessId`), at any depth.
  */
 
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { isPullRequestSettled, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
@@ -197,11 +198,12 @@ export interface ThreadResolution {
 }
 
 /** Where a chat stands, as the Projects look lists it. */
-export type ThreadStage = 'review' | 'waiting' | 'working' | 'idle' | 'resolved';
+export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'idle' | 'resolved';
 
 export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
     review: 'Ready for review',
     waiting: 'Waiting on you',
+    failed: 'Failed',
     working: 'Working',
     idle: 'Idle',
     resolved: 'Resolved',
@@ -243,7 +245,8 @@ export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
     if (isThreadResolved(item, adoptedAt)) {return 'resolved';}
     switch (item.state) {
         case 'working': case 'queued': return 'working';
-        case 'needs-you': case 'failed': return 'waiting';
+        case 'needs-you': return 'waiting';
+        case 'failed': return 'failed';
         default: return hasPullRequestsToReview(item.pullRequests) ? 'review' : 'idle';
     }
 }
@@ -264,7 +267,7 @@ export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
 }
 
 export function threadState(summary: ProcessSummaryLike): ThreadState {
-    if ((summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
+    if ((summary.status === 'running' || summary.status === 'cancelling') && (summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';
         case 'queued': return 'queued';
@@ -275,8 +278,7 @@ export function threadState(summary: ProcessSummaryLike): ThreadState {
 }
 
 export function chatTitle(summary: ProcessSummaryLike): string {
-    const text = summary.customTitle || summary.title || summary.promptPreview || '';
-    return text.trim() || 'Untitled chat';
+    return chatDisplayTitle(summary) || 'Untitled chat';
 }
 
 export interface ShellThread {
@@ -396,17 +398,11 @@ export type ShellRoute =
     | { kind: 'scheduled' }
     | { kind: 'search' }
     | { kind: 'messages'; chatId: string | null }
-    /** A project's landing page; `view` picks its Threads or Context page over the project chat. */
-    | { kind: 'project'; selectionId: string; view?: ProjectPage }
+    | { kind: 'project'; selectionId: string }
     | { kind: 'new-chat'; selectionId: string }
     | { kind: 'chat'; selectionId: string; taskId: string }
     /** A chat this local project runs in a remote sandbox (by link id). */
     | { kind: 'remote-chat'; selectionId: string; linkId: string; processId?: string };
-
-/** A project's pages beside its chat, shown in the main area. */
-export type ProjectPage = 'threads' | 'context';
-
-const PROJECT_VIEW_PARAM = 'view';
 
 export function parseShellRoute(hash: string): ShellRoute {
     const segments = hashSegments(hash.split('?')[0]);
@@ -432,8 +428,7 @@ export function parseShellRoute(hash: string): ShellRoute {
             ? { kind: 'chat', selectionId, taskId: decodeSegment(segments[3]) }
             : { kind: 'new-chat', selectionId };
     }
-    const view = new URLSearchParams(hash.split('?')[1] ?? '').get(PROJECT_VIEW_PARAM);
-    return view === 'threads' || view === 'context' ? { kind: 'project', selectionId, view } : { kind: 'project', selectionId };
+    return { kind: 'project', selectionId };
 }
 
 /**
@@ -469,8 +464,8 @@ export function withPanelThread(hash: string, threadId: string | null): string {
     return query ? `${path}?${query}` : path;
 }
 
-export function projectHash(selectionId: string, view?: ProjectPage): string {
-    return `#repos/${encodeSegment(selectionId)}/project${view ? `?${PROJECT_VIEW_PARAM}=${view}` : ''}`;
+export function projectHash(selectionId: string): string {
+    return `#repos/${encodeSegment(selectionId)}/project`;
 }
 
 export function newChatHash(selectionId: string): string {
@@ -479,11 +474,6 @@ export function newChatHash(selectionId: string): string {
 
 export function chatHash(selectionId: string, taskId: string): string {
     return `#repos/${encodeSegment(selectionId)}/chats/${encodeSegment(taskId)}`;
-}
-
-/** Where a project thread opens: its own chat route (a sandbox thread's remote chat route). */
-export function threadHash(selectionId: string, thread: { id: string; linkId?: string; processId?: string }): string {
-    return thread.linkId ? remoteChatHash(selectionId, thread.linkId, thread.processId) : chatHash(selectionId, thread.id);
 }
 
 /** A project sandbox chat: the linked chat, or (`processId`) another chat in the same sandbox. */

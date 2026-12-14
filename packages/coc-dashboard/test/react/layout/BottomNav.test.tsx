@@ -91,7 +91,7 @@ describe('BottomNav', () => {
         mockActiveTab = 'skills';
         render(<BottomNav />);
         const skillsBtn = screen.getByText('Skills').closest('button')!;
-        expect(skillsBtn.className).toContain('text-[#0078d4]');
+        expect(skillsBtn.className).toContain('text-[#5b4bdb]');
         // Repos has no button in BottomNav — it is the implicit default
         expect(screen.queryByText('Repos')).toBeNull();
         // Processes tab removed from BottomNav
@@ -103,7 +103,7 @@ describe('BottomNav', () => {
         mockActiveTab = 'logs';
         render(<BottomNav />);
         const logsBtn = screen.getByText('Logs').closest('button')!;
-        expect(logsBtn.className).toContain('text-[#0078d4]');
+        expect(logsBtn.className).toContain('text-[#5b4bdb]');
     });
 
     it('dispatches SET_ACTIVE_TAB on click', () => {
@@ -155,7 +155,7 @@ describe('BottomNav', () => {
         mockActiveTab = 'skills';
         render(<BottomNav />);
         const skillsBtn = screen.getByText('Skills').closest('button')!;
-        expect(skillsBtn.className).toContain('bg-[#0078d4]/10');
+        expect(skillsBtn.className).toContain('bg-[#5b4bdb]/10');
         expect(skillsBtn.className).toContain('rounded-lg');
     });
 
@@ -164,7 +164,7 @@ describe('BottomNav', () => {
         mockActiveTab = 'skills';
         render(<BottomNav />);
         const logsBtn = screen.getByText('Logs').closest('button')!;
-        expect(logsBtn.className).not.toContain('bg-[#0078d4]/10');
+        expect(logsBtn.className).not.toContain('bg-[#5b4bdb]/10');
     });
 
     it('each button has data-tab attribute', () => {
@@ -215,7 +215,7 @@ describe('BottomNav', () => {
         mockActiveTab = 'servers';
         render(<BottomNav />);
         const serversBtn = screen.getByText('Servers').closest('button')!;
-        expect(serversBtn.className).toContain('text-[#0078d4]');
+        expect(serversBtn.className).toContain('text-[#5b4bdb]');
     });
 
     it('nav has overflow-x-auto for scrollable mobile layout', () => {

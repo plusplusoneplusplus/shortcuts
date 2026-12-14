@@ -4,7 +4,7 @@
  * download, rename, delete), with the space it uses.
  *
  *   Instructions            [Edit]
- *   Pinned                  in every chat's context
+ *   Pinned project files    in every chat's context
  *     design.md       Unpin
  *     [ Drag a file here to pin it ]
  *   Project files      [New folder] [Upload]
@@ -173,7 +173,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
             <section className="flex flex-col gap-1.5" data-testid="projects-pinned">
                 <div className="flex items-baseline justify-between">
-                    <div className={SECTION_TITLE}>Pinned</div>
+                    <div className={SECTION_TITLE}>Pinned project files</div>
                     <span className={MUTED}>in every chat's context</span>
                 </div>
                 {pinned.map(p => (
@@ -181,7 +181,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                         <button type="button" onClick={() => openFile(p)} className="min-w-0 flex-1 truncate text-left hover:underline" title={p}>{p}</button>
                         {canEdit && (
                             <button type="button" onClick={() => void act(() => pinProjectFile(groupId, p, false, baseUrl), 'Could not unpin.')}
-                                data-testid="projects-unpin" className="text-[11.5px] text-[#0078d4] hover:underline">Unpin</button>
+                                data-testid="projects-unpin" className="text-[11.5px] text-[#5b4bdb] hover:underline">Unpin</button>
                         )}
                     </div>
                 ))}
@@ -189,7 +189,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                     <div onDragOver={onDragOver('pinned')} onDragLeave={() => setDropTarget(null)} onDrop={onDrop('pinned')}
                         data-testid="projects-pin-drop"
                         className={cn('rounded-lg border border-dashed px-3 py-2 text-[12px] text-[#8a8a8a]',
-                            dropTarget === 'pinned' ? 'border-[#0078d4] bg-[#eff6ff] dark:bg-[#0b2a4a]' : 'border-[#d4d4d4] dark:border-[#3c3c3c]')}>
+                            dropTarget === 'pinned' ? 'border-[#5b4bdb] bg-[#f2f1fd] dark:bg-[#0b2a4a]' : 'border-[#d4d4d4] dark:border-[#3c3c3c]')}>
                         Drag a file here to pin it
                     </div>
                 )}
@@ -220,7 +220,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                 </nav>
                 <div onDragOver={onDragOver('files')} onDragLeave={() => setDropTarget(null)} onDrop={onDrop('files')}
                     data-testid="projects-files-list"
-                    className={cn('flex flex-col rounded-lg border', dropTarget === 'files' ? 'border-[#0078d4] bg-[#eff6ff] dark:bg-[#0b2a4a]' : 'border-transparent')}>
+                    className={cn('flex flex-col rounded-lg border', dropTarget === 'files' ? 'border-[#5b4bdb] bg-[#f2f1fd] dark:bg-[#0b2a4a]' : 'border-transparent')}>
                     {newFolder !== null && (
                         <NameInput initial="" placeholder="Folder name" testId="projects-files-folder-name"
                             onCancel={() => setNewFolder(null)}
@@ -258,7 +258,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                                 <span className="flex min-w-0 flex-col">
                                     <span className="truncate text-[12.5px]">
                                         {entry.name}
-                                        {isPinned(entry.path) && <span className="ml-1.5 text-[11px] text-[#0078d4]" data-testid="projects-file-pinned">● pinned</span>}
+                                        {isPinned(entry.path) && <span className="ml-1.5 text-[11px] text-[#5b4bdb]" data-testid="projects-file-pinned">● pinned</span>}
                                     </span>
                                     <span className={MUTED}>{entry.type === 'folder' ? 'Folder' : formatFileSize(entry.size ?? 0)}</span>
                                 </span>
@@ -303,6 +303,6 @@ function NameInput({ initial, placeholder, testId, onSubmit, onCancel }: {
             onChange={e => setValue(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') submit(); else if (e.key === 'Escape') onCancel(); }}
             onBlur={submit}
-            className="my-1 rounded-md border border-[#0078d4] bg-white px-2 py-1 text-[12.5px] outline-none dark:bg-[#252526]" />
+            className="my-1 rounded-md border border-[#5b4bdb] bg-white px-2 py-1 text-[12.5px] outline-none dark:bg-[#252526]" />
     );
 }

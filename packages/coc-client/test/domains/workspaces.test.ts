@@ -14,7 +14,7 @@ describe('WorkspacesClient', () => {
     ]);
   });
 
-  it('calls workspace list, registration, discovery, git info, and history routes', async () => {
+  it('calls workspace list, registration, discovery, git info, and my-work routes', async () => {
     const adapter = createMockAdapter({});
     const client = new WorkspacesClient(adapter);
 
@@ -27,16 +27,9 @@ describe('WorkspacesClient', () => {
     await client.summary('repo/a', { showArchived: true });
     await client.gitInfo('repo/a');
     await client.gitInfoBatch(['repo/a', 'repo/b']);
-    await client.getMcpConfig('repo/a');
-    await client.getMcpConfig('repo/a', { forceReload: true });
-    await client.updateMcpConfig('repo/a', { enabledMcpServers: ['github'] });
     await client.getInstructions('repo/a');
     await client.updateInstruction('repo/a', 'ask', { content: 'Ask carefully' });
     await client.deleteInstruction('repo/a', 'ask');
-    await client.history('repo/a', { limit: 100, offset: 200 });
-    await client.deleteHistory('repo/a', 'proc/1');
-    await client.syncMyWork({ actionItems: ['Review PR'] });
-    await client.generateMyWorkSummary();
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces',
@@ -48,16 +41,9 @@ describe('WorkspacesClient', () => {
       '/workspaces/repo%2Fa/summary',
       '/workspaces/repo%2Fa/git-info',
       '/git-info/batch',
-      '/workspaces/repo%2Fa/mcp-config',
-      '/workspaces/repo%2Fa/mcp-config',
-      '/workspaces/repo%2Fa/mcp-config',
       '/workspaces/repo%2Fa/instructions',
       '/workspaces/repo%2Fa/instructions/ask',
       '/workspaces/repo%2Fa/instructions/ask',
-      '/workspaces/repo%2Fa/history',
-      '/workspaces/repo%2Fa/history/proc%2F1',
-      '/my-work/sync',
-      '/my-work/generate-summary',
     ]);
     expect(adapter.calls[3].options).toMatchObject({
       method: 'POST',
@@ -70,45 +56,23 @@ describe('WorkspacesClient', () => {
       method: 'POST',
       body: { workspaceIds: ['repo/a', 'repo/b'] },
     });
-    expect(adapter.calls[10].options?.query).toEqual({ forceReload: true });
-    expect(adapter.calls[11].options).toMatchObject({
-      method: 'PUT',
-      body: { enabledMcpServers: ['github'] },
-    });
-    expect(adapter.calls[13].options).toMatchObject({
+    expect(adapter.calls[10].options).toMatchObject({
       method: 'PUT',
       body: { content: 'Ask carefully' },
     });
-    expect(adapter.calls[14].options).toMatchObject({ method: 'DELETE' });
-    expect(adapter.calls[15].options?.query).toEqual({ limit: 100, offset: 200 });
-    expect(adapter.calls[17].options).toMatchObject({
-      method: 'POST',
-      body: { actionItems: ['Review PR'] },
-    });
+    expect(adapter.calls[11].options).toMatchObject({ method: 'DELETE' });
   });
 
-  it('forwards the unread filter and caller abort signal on history pages', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-    const signal = new AbortController().signal;
-    await client.history('repo-a', { limit: 100, offset: 0, unseen: true }, { signal });
-    expect(adapter.calls[0].options).toEqual({ query: { limit: 100, offset: 0, unseen: true }, signal });
-  });
-
-  it('encodes workspace and history IDs with special characters once', async () => {
+  it('encodes workspace IDs with special characters once', async () => {
     const adapter = createMockAdapter({});
     const client = new WorkspacesClient(adapter);
 
     await client.gitInfo('repo/a space/雪%done');
-    await client.getMcpConfig('repo/a space/雪%done');
     await client.updateInstruction('repo/a space/雪%done', 'plan', { content: 'Plan' });
-    await client.deleteHistory('repo/a space/雪%done', 'proc/1 snow/雪%done');
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces/repo%2Fa%20space%2F%E9%9B%AA%25done/git-info',
-      '/workspaces/repo%2Fa%20space%2F%E9%9B%AA%25done/mcp-config',
       '/workspaces/repo%2Fa%20space%2F%E9%9B%AA%25done/instructions/plan',
-      '/workspaces/repo%2Fa%20space%2F%E9%9B%AA%25done/history/proc%2F1%20snow%2F%E9%9B%AA%25done',
     ]);
   });
 
@@ -314,57 +278,5 @@ describe('WorkspacesClient', () => {
     expect(response.sessionId).toBe('sess/1');
     expect(response.taskId).toBe('task-9');
     expect(response.submitIndex).toBe(2);
-  });
-});
-
-/**
- * `updateMcpConfig` is a PARTIAL patch: the enabled-server list and the
- * enabled-tools allow-list have separate persistence owners on the server, and
- * each is applied by property PRESENCE. A caller mutating only tools must be
- * able to leave the server list out entirely — sending a stale server snapshot
- * alongside a tool save is what let an older write revert a newer toggle.
- */
-describe('WorkspacesClient.updateMcpConfig — partial MCP policy patch', () => {
-  const bodyOf = async (request: Parameters<WorkspacesClient['updateMcpConfig']>[1]) => {
-    const adapter = createMockAdapter({});
-    await new WorkspacesClient(adapter).updateMcpConfig('repo/a', request);
-    return adapter.calls[0].options?.body as Record<string, unknown>;
-  };
-
-  it('omits enabledMcpServers entirely for a tools-only patch', async () => {
-    const body = await bodyOf({ enabledMcpTools: { github: ['create_issue'] } });
-    expect(Object.prototype.hasOwnProperty.call(body, 'enabledMcpServers')).toBe(false);
-    expect(body).toEqual({ enabledMcpTools: { github: ['create_issue'] } });
-  });
-
-  it('omits enabledMcpTools entirely for a servers-only patch', async () => {
-    const body = await bodyOf({ enabledMcpServers: ['github'] });
-    expect(Object.prototype.hasOwnProperty.call(body, 'enabledMcpTools')).toBe(false);
-    expect(body).toEqual({ enabledMcpServers: ['github'] });
-  });
-
-  it('distinguishes an explicit null from an omitted field', async () => {
-    const body = await bodyOf({ enabledMcpServers: null, enabledMcpTools: null });
-    expect(body).toEqual({ enabledMcpServers: null, enabledMcpTools: null });
-  });
-
-  it('preserves an empty array and an empty allow-list entry', async () => {
-    // [] means "no server enabled" and must not collapse to null; a [] entry
-    // means "every tool of that server disabled".
-    const body = await bodyOf({ enabledMcpServers: [], enabledMcpTools: { github: [] } });
-    expect(body).toEqual({ enabledMcpServers: [], enabledMcpTools: { github: [] } });
-  });
-
-  it('copies the server list rather than sending the caller’s array by reference', async () => {
-    const servers = ['github'];
-    const body = await bodyOf({ enabledMcpServers: servers });
-    expect(body.enabledMcpServers).toEqual(['github']);
-    expect(body.enabledMcpServers).not.toBe(servers);
-  });
-
-  it('rejects an empty patch instead of sending a no-op write', async () => {
-    const adapter = createMockAdapter({});
-    expect(() => new WorkspacesClient(adapter).updateMcpConfig('repo/a', {})).toThrow(/at least one/);
-    expect(adapter.calls).toHaveLength(0);
   });
 });

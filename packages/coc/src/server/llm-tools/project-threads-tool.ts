@@ -19,7 +19,8 @@ export const PROJECT_THREADS_TOOL_NAME = 'project_threads';
 export interface ProjectThreadsCapability {
     /**
      * Start a thread in a fresh project sandbox. Resolves `undefined` when the
-     * project runs its chats in the project folder instead.
+     * project runs its chats in the project folder instead, or when
+     * `mainWorkspaceId` is not one of its repos with a remote URL.
      */
     start(input: {
         projectId: string;
@@ -36,6 +37,13 @@ export interface ProjectThreadsCapability {
         repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
         /** `local` or a remote server id instead of the project's "Run chats on". */
         serverId?: string;
+        /** Images (`img_…` ids) from the `parentProcessId` chat for the first message. */
+        imageIds?: string[];
+        /**
+         * A repo the caller named (workspace id). A project repo with a remote
+         * URL is checked out first; any other folder resolves `undefined`.
+         */
+        mainWorkspaceId?: string;
     }): Promise<RemoteProjectChat | undefined>;
     /** The project's sandbox chats, newest first. */
     list(projectId: string): Promise<RemoteProjectChat[]>;
@@ -54,6 +62,8 @@ export interface ProjectThreadRow {
     resolved: boolean;
     pullRequests?: RemoteProjectChat['pullRequests'];
     error?: string;
+    /** Whether its finished runs are handed back to the chat that started it. */
+    report?: RemoteProjectChat['report'];
 }
 
 /** The project's Projects-look bookkeeping: when it was adopted and per-thread Resolve / Reopen marks. */
@@ -177,12 +187,13 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             processId: entry.id,
             ...(startedBy ? { startedBy } : {}),
             where: 'project folder',
-            status: (entry.pendingAskUserCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
+            status: (entry.status === 'running' || entry.status === 'cancelling') && (entry.pendingAskUserCount ?? 0) > 0 ? 'waiting for the user' : entry.status,
             resolved: isResolvedThread({ status: entry.status, activityAt, mark: entry.resolution ?? marks.threadMarks?.[entry.id] }, marks.adoptedAt),
         });
     }
     for (const link of await deps.threads.list(deps.projectId)) {
-        const status = link.pendingAskUserCount ? 'waiting for the user' : link.chatStatus ?? link.state;
+        const chatStatus = link.chatStatus ?? link.state;
+        const status = (chatStatus === 'running' || chatStatus === 'cancelling') && link.pendingAskUserCount ? 'waiting for the user' : chatStatus;
         const mark = marks.threadMarks?.[`sandbox:${link.id}`];
         rows.push({
             title: link.title,
@@ -193,7 +204,8 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             status,
             resolved: isResolvedThread({ status: link.chatStatus ?? link.state, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
-            ...(link.error ? { error: link.error } : {}),
+            ...(link.error && !link.chatStatus ? { error: link.error } : {}),
+            ...(link.report ? { report: link.report } : {}),
         });
         // Chats the thread started inside its sandbox.
         for (const chat of link.sandboxChats ?? []) {
@@ -203,7 +215,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
                 processId: chat.processId,
                 startedBy: link.title,
                 where: 'sandbox',
-                status: chat.pendingAskUserCount ? 'waiting for the user' : chat.status,
+                status: (chat.status === 'running' || chat.status === 'cancelling') && chat.pendingAskUserCount ? 'waiting for the user' : chat.status,
                 resolved: isResolvedThread({ status: chat.status, activityAt: chat.activityAt, mark: marks.threadMarks?.[`sandbox:${link.id}:${chat.processId}`] }, marks.adoptedAt),
             });
         }

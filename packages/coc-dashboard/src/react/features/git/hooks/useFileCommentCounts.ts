@@ -13,6 +13,7 @@ import { getWsPath } from '../../../utils/config';
 import { cloneWsUrl } from '../../../api/wsUrl';
 import { useRealtime } from '../../../hooks/useRealtime';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { commentsApi } from '../../../api/comments';
 
 export function useFileCommentCounts(
     wsId: string,
@@ -29,7 +30,7 @@ export function useFileCommentCounts(
             setCounts(new Map());
             return;
         }
-        cloneClient.comments.counts(wsId, 'diff', { oldRef, newRef, status: 'open' })
+        commentsApi(cloneClient).counts(wsId, 'diff', { oldRef, newRef, status: 'open' })
             .then(counts => {
                 const map = new Map<string, number>();
                 for (const [k, v] of Object.entries(counts)) {

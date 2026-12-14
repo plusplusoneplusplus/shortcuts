@@ -23,7 +23,6 @@ import {
     getBrowserSearchEngine,
     isFileBlameEnabled,
     isFileHistoryEnabled,
-    isPullRequestsAutoClassifyTeamEnabled,
     isRailManualRefreshEnabled,
     isRailStatusActionsEnabled,
     isServersEnabled,
@@ -223,22 +222,6 @@ describe('isQuickSwitcherEnabled', () => {
         expect(isQuickSwitcherEnabled()).toBe(false);
         applyRuntimeConfigPatch({ quickSwitcherEnabled: true });
         expect(isQuickSwitcherEnabled()).toBe(true);
-    });
-});
-
-describe('isPullRequestsAutoClassifyTeamEnabled', () => {
-    it('returns false when omitted from config', () => {
-        (window as any).__DASHBOARD_CONFIG__ = { apiBasePath: '/api', wsPath: '/ws' };
-        expect(isPullRequestsAutoClassifyTeamEnabled()).toBe(false);
-    });
-
-    it('returns true when explicitly true', () => {
-        (window as any).__DASHBOARD_CONFIG__ = {
-            apiBasePath: '/api',
-            wsPath: '/ws',
-            pullRequestsAutoClassifyTeamEnabled: true,
-        };
-        expect(isPullRequestsAutoClassifyTeamEnabled()).toBe(true);
     });
 });
 

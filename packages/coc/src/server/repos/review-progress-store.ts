@@ -60,7 +60,7 @@ export const MAX_FILE_PATH_LENGTH = 4096;
 // Legacy file paths
 // ============================================================================
 
-/** Replace filesystem-unsafe characters with `_`. Mirrors classification-store. */
+/** Replace filesystem-unsafe characters with `_`. */
 function sanitizeKeyPart(part: string): string {
     return part.replace(/[^A-Za-z0-9._-]/g, '_');
 }

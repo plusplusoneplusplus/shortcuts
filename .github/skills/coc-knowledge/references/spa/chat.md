@@ -17,6 +17,12 @@ A terminal **failed** chat exposes `onRetryTask` (`retry-task-button`), gated by
 `ChatDetail.canRetryFailedTask`, re-running the original payload as a new conversation
 through `client.queue.retry`; a `cancelled` chat without a session has no retry path.
 
+`RepoChatTab` selects a conversation's latest applicable execution through
+`latestConversationRun`, ordered by execution start/admission time rather than array
+position or completion time. A current sandbox chat status supersedes its link's
+admission state. Projects thread rows and `project_threads` expose pending questions
+only for active turns, so terminal completion clears the waiting group.
+
 ## Review chat lens
 
 `features.commitChatLens` (on by default; a bootstrap-conservative `absentFallback` makes
@@ -175,7 +181,7 @@ Pin time is the Pinned section's sort key. Dragging a pinned row (chat or group 
 within the Pinned section, in both the Chats tab and Activity, reorders it: each entry is
 wrapped by `usePinnedReorderDragDrop`, and `RepoChatTab.handleReorderPins` sends the full
 pin order (including pins hidden by a filter or shown under Running) to
-`PUT /workspaces/:id/pin-order` through the clone-routed `setPinOrder` helper. The new
+ProjectService `UpdateChatList` (`pin_order`) through the clone-routed `setPinOrder` helper. The new
 order renders at once by restamping `pinnedAt` locally with the server's `now - i` scheme;
 `pin-order-pending.ts` re-applies those stamps to fetches that land before the server
 catches up, and a failed save restores the old stamps with an error toast. Touch devices

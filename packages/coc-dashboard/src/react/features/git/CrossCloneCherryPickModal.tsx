@@ -12,6 +12,8 @@ import {
     type CrossCloneCherryPickTarget,
     type CrossCloneCherryPickWorkspaceSource,
 } from './crossCloneCherryPickTargets';
+import { GitRunError } from '@plusplusoneplusplus/coc-api';
+import { gitApi } from '../../api/git';
 
 interface CrossCloneCherryPickModalProps {
     open: boolean;
@@ -159,8 +161,8 @@ export function CrossCloneCherryPickModal({
         setResultServerLabel(null);
         try {
             if (selectedTarget.server.local) {
-                const exported = await getSpaCocClient().git.exportCommitPatches(sourceWorkspaceId, hashes);
-                const response = await getSpaCocClient().git.applyCommitPatch(selectedTarget.workspace.id, {
+                const exported = await gitApi(getSpaCocClient()).exportCommitPatches(sourceWorkspaceId, hashes);
+                const response = await gitApi(getSpaCocClient()).applyCommitPatch(selectedTarget.workspace.id, {
                     patch: exported.patch,
                     stashAndContinue,
                     sourceWorkspace: exported.sourceWorkspace,
@@ -225,7 +227,7 @@ export function CrossCloneCherryPickModal({
                     </button>
                     <button
                         type="button"
-                        className="px-3 py-1.5 text-xs rounded bg-[#0078d4] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#106ebe]"
+                        className="px-3 py-1.5 text-xs rounded bg-[#5b4bdb] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#4a3bcc]"
                         onClick={() => { void handleApply(); }}
                         disabled={!canApply}
                     >
@@ -401,7 +403,7 @@ function dirtyStateClass(gitInfo: GitInfoResponse | null): string {
 }
 
 function getApplyErrorMessage(error: unknown, commitCount = 1): string {
-    if (error instanceof CocApiError && error.body && typeof error.body === 'object') {
+    if ((error instanceof CocApiError || error instanceof GitRunError) && error.body && typeof error.body === 'object') {
         const body = error.body as Record<string, unknown>;
         if (body.conflicts === true) {
             const appliedCount = typeof body.appliedCount === 'number' ? body.appliedCount : undefined;

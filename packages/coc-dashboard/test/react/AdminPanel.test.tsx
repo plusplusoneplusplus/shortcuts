@@ -37,7 +37,7 @@ function renderWithProviders() {
  * integrations / advanced), so tests interacting with controls outside of
  * the default 'ai' sub-tab must call this first.
  */
-async function gotoSettingsSubTab(sub: 'ai' | 'chat' | 'appearance' | 'editors' | 'features' | 'integrations' | 'providers' | 'advanced'): Promise<void> {
+async function gotoSettingsSubTab(sub: 'ai' | 'chat' | 'appearance' | 'features' | 'integrations' | 'providers' | 'advanced'): Promise<void> {
     await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`)).toBeDefined());
     await act(async () => {
         fireEvent.click(screen.getByTestId(`settings-subtab-${sub}`));
@@ -1234,9 +1234,7 @@ describe('AdminPanel', () => {
         ];
         const FUNCTIONAL_BY_TAB = {
             chat: ['toggle-chat-followup-enabled', 'toggle-chat-askuser-enabled', 'toggle-quick-ask-sidenotes-enabled', 'toggle-chat-style-selector-enabled'],
-            editors: ['toggle-arxiv-paper-ingest-enabled'],
             integrations: ['toggle-kusto-enabled'],
-            features: ['toggle-focused-diff-enabled', 'toggle-native-cli-sessions-enabled'],
         } as const;
 
         it('renders every UI-only control exactly once, on Appearance, and keeps functional settings on their tabs', async () => {
@@ -1250,7 +1248,7 @@ describe('AdminPanel', () => {
                 for (const testId of testIds) expect(screen.queryByTestId(testId), testId).toBeNull();
             }
 
-            for (const sub of ['ai', 'chat', 'editors', 'features', 'integrations'] as const) {
+            for (const sub of ['ai', 'chat', 'features', 'integrations'] as const) {
                 await gotoSettingsSubTab(sub);
                 await waitFor(() => expect(screen.getByTestId(`settings-subtab-${sub}`).getAttribute('aria-selected')).toBe('true'));
                 for (const testId of APPEARANCE_ONLY) expect(screen.queryByTestId(testId), `${testId} on ${sub}`).toBeNull();
@@ -1283,15 +1281,6 @@ describe('AdminPanel', () => {
             expect(screen.getByTestId('toggle-scope-switcher-enabled').closest('#appearance-group-uiGeneral')).not.toBeNull();
         });
 
-        it('lands on Editors from the #admin/settings/editors deep link with only the Notes editor toggle', async () => {
-            window.location.hash = '#admin/settings/editors';
-            mockFullConfig();
-            await act(async () => { renderWithProviders(); });
-            await waitFor(() => expect(screen.getByTestId('settings-subtab-editors').getAttribute('aria-selected')).toBe('true'));
-            await waitFor(() => expect(screen.getByTestId('toggle-arxiv-paper-ingest-enabled')).toBeDefined());
-            expect(screen.queryByTestId('toggle-explorer-editor-tabs-enabled')).toBeNull();
-        });
-
         it('Ctrl+S on Appearance saves both cards with their own payloads', async () => {
             mockFullConfig();
             const writes = recordWrites();
@@ -1313,7 +1302,6 @@ describe('AdminPanel', () => {
             const registry = writes.find(w => 'features.diffFilePicker' in w.body)!;
             expect(registry.body['features.diffFilePicker']).toBe(false);
             expect(registry.body['features.explorerEditorTabs']).toBe(true);
-            expect(registry.body).not.toHaveProperty('features.arxivPaperIngest');
             expect(registry.body).not.toHaveProperty('chat.followUpSuggestions.enabled');
             await waitFor(() => expect((screen.getByTestId('settings-tab-features-appearance-save') as HTMLButtonElement).disabled).toBe(true));
             await waitFor(() => expect((screen.getByTestId('settings-appearance-save') as HTMLButtonElement).disabled).toBe(true));
@@ -1474,7 +1462,7 @@ describe('AdminPanel', () => {
             mockFullConfig();
             mockTeamsStatus();
             await act(async () => { renderWithProviders(); });
-            for (const sub of ['ai', 'chat', 'appearance', 'editors', 'features', 'providers', 'integrations', 'advanced'] as const) {
+            for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations', 'advanced'] as const) {
                 await gotoSettingsSubTab(sub);
                 for (const id of TEAMS_TOGGLES) expect(screen.queryByTestId(id), `${sub}:${id}`).toBeNull();
                 if (sub !== 'integrations') continue;
@@ -1594,7 +1582,7 @@ describe('AdminPanel', () => {
             await gotoSettingsSubTab('appearance');
             expect(screen.getAllByTestId('toggle-explorer-delete-enabled')).toHaveLength(1);
             expect(screen.getAllByTestId('pref-html-embed-enabled')).toHaveLength(1);
-            for (const sub of ['ai', 'chat', 'appearance', 'editors', 'features', 'providers', 'integrations', 'advanced'] as const) {
+            for (const sub of ['ai', 'chat', 'appearance', 'features', 'providers', 'integrations', 'advanced'] as const) {
                 await gotoSettingsSubTab(sub);
                 for (const id of BROWSER_TOGGLES) expect(screen.queryByTestId(id), `${sub}:${id}`).toBeNull();
                 expect(screen.queryByTestId('desktop-browser-preferences'), sub).toBeNull();
@@ -1856,51 +1844,6 @@ describe('AdminPanel', () => {
             });
             await waitFor(() => expect(capturedBody).not.toBeNull());
             expect(capturedBody['servers.enabled']).toBe(true);
-        });
-
-        it('focusedDiff toggle saves features.focusedDiff', async () => {
-            let capturedBody: Record<string, unknown> | null = null;
-            mockFetch.mockImplementation((url: string, opts?: RequestInit) => {
-                if (url.includes('/preferences')) {
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (opts?.method === 'PUT' && url.includes('/admin/config')) {
-                    capturedBody = JSON.parse(opts.body as string);
-                    return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false },
-                                features: { focusedDiff: false },
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            });
-
-            await act(async () => { renderWithProviders(); });
-            await gotoSettingsSubTab('features');
-            await waitFor(() => expect(screen.getByTestId('toggle-focused-diff-enabled')).toBeDefined());
-
-            const toggle = screen.getByTestId('toggle-focused-diff-enabled') as HTMLInputElement;
-            expect(toggle.checked).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(toggle);
-            });
-            expect((screen.getByTestId('settings-features-save') as HTMLButtonElement).disabled).toBe(false);
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('settings-features-save'));
-            });
-            await waitFor(() => expect(capturedBody).not.toBeNull());
-            expect(capturedBody!['features.focusedDiff']).toBe(true);
         });
 
         it('commit chat lens toggle saves features.commitChatLens', async () => {

@@ -13,6 +13,7 @@ import { test, expect } from './fixtures/server-fixture';
 import { seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { gotoWorkspace, openWorkspacePanel } from './fixtures/remote-shell';
 import type { Page } from '@playwright/test';
+import { routeMcpConfig } from './fixtures/mcp-rpc';
 
 // ---------------------------------------------------------------------------
 // Types
@@ -51,12 +52,12 @@ async function setupAndNavigate(
     await expect(page.locator('[data-testid="settings-content-panel"]')).toBeVisible({ timeout: 10_000 });
 }
 
-/** Intercept the GET mcp-config API to return fake available servers. */
+/** Fake the MCP config read (ListExtensions) to return fake available servers. */
 async function mockMcpConfig(
     page: Page,
     config: McpConfigResponse,
 ): Promise<void> {
-    await page.route(`**/api/workspaces/${WS_ID}/mcp-config`, async (route, request) => {
+    await routeMcpConfig(page, WS_ID, async (route, request) => {
         if (request.method() === 'GET') {
             return route.fulfill({
                 status: 200,
@@ -212,11 +213,11 @@ test.describe('MCP Servers Panel — Toggle', () => {
         await expect(page.locator('[data-testid="mcp-toggle-web-search"]')).toBeChecked({ timeout: 5_000 });
     });
 
-    test('MCP.9 toggle sends PUT to mcp-config API', async ({ page, serverUrl }) => {
+    test('MCP.9 toggle saves the server policy', async ({ page, serverUrl }) => {
         // For this test, let the real API handle the toggle (no mock on PUT)
         // but still mock GET to seed available servers
         let putBody: any = null;
-        await page.route(`**/api/workspaces/${WS_ID}/mcp-config`, async (route, request) => {
+        await routeMcpConfig(page, WS_ID, async (route, request) => {
             if (request.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -250,7 +251,7 @@ test.describe('MCP Servers Panel — Toggle', () => {
 
     test('MCP.10 enabling all servers resets enabledMcpServers to null', async ({ page, serverUrl }) => {
         let putBody: any = null;
-        await page.route(`**/api/workspaces/${WS_ID}/mcp-config`, async (route, request) => {
+        await routeMcpConfig(page, WS_ID, async (route, request) => {
             if (request.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -293,7 +294,7 @@ test.describe('MCP Servers Panel — Persistence', () => {
     test('MCP.11 toggle state persists after page reload', async ({ page, serverUrl }) => {
         // Track PUT calls and capture the state
         let savedEnabledList: string[] | null = null;
-        await page.route(`**/api/workspaces/${WS_ID}/mcp-config`, async (route, request) => {
+        await routeMcpConfig(page, WS_ID, async (route, request) => {
             if (request.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -341,7 +342,7 @@ test.describe('MCP Servers Panel — Persistence', () => {
 
 test.describe('MCP Servers Panel — Error handling', () => {
     test('MCP.12 shows error when GET mcp-config fails', async ({ page, serverUrl }) => {
-        await page.route(`**/api/workspaces/${WS_ID}/mcp-config`, async (route, request) => {
+        await routeMcpConfig(page, WS_ID, async (route, request) => {
             if (request.method() === 'GET') {
                 return route.fulfill({
                     status: 500,
@@ -360,7 +361,7 @@ test.describe('MCP Servers Panel — Error handling', () => {
 
     test('MCP.13 shows error state on PUT failure', async ({ page, serverUrl }) => {
         let putCallCount = 0;
-        await page.route(`**/api/workspaces/${WS_ID}/mcp-config`, async (route, request) => {
+        await routeMcpConfig(page, WS_ID, async (route, request) => {
             if (request.method() === 'GET') {
                 return route.fulfill({
                     status: 200,
@@ -411,7 +412,7 @@ test.describe('MCP Servers Panel — Badge', () => {
     });
 
     test('MCP.15 badge updates after toggling a server', async ({ page, serverUrl }) => {
-        await page.route(`**/api/workspaces/${WS_ID}/mcp-config`, async (route, request) => {
+        await routeMcpConfig(page, WS_ID, async (route, request) => {
             if (request.method() === 'GET') {
                 return route.fulfill({
                     status: 200,

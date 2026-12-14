@@ -187,6 +187,11 @@ describe('actions', () => {
         const canvas = screen.getByTestId('unified-panel-open-canvas') as HTMLButtonElement;
         expect(canvas.disabled).toBe(true);
         expect(canvas.textContent).toMatch(/chat/i);
+        // The label stays whole; only the reason may truncate, with the full text as a tooltip.
+        const label = canvas.querySelector('[data-testid="unified-panel-open-label"]')!;
+        expect(label.className).toContain('flex-none');
+        expect(label.className).not.toContain('truncate');
+        expect(canvas.getAttribute('title')).toMatch(/chat/i);
         fireEvent.click(canvas);
         expect(createCanvas).not.toHaveBeenCalled();
         expect(onOpenResource).not.toHaveBeenCalled();
@@ -707,7 +712,7 @@ describe('icon contrast', () => {
         // Hover moves the cursor; the selected row keeps the foreground too.
         const settings = screen.getByTestId('unified-panel-open-settings');
         fireEvent.mouseEnter(settings);
-        expect(settings.className).toContain('bg-[#0078d4]/10');
+        expect(settings.className).toContain('bg-[#5b4bdb]/10');
         expectThemedRow(settings);
     });
 

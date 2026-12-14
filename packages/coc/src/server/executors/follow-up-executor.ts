@@ -564,6 +564,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     compaction: process.metadata?.compaction,
                     canResumeSession,
                 }),
+                images,
             });
             const repoGroupContext = decorated.repoGroupContext;
             // The mode directive rides the user turn, not the system prompt, so
@@ -645,6 +646,8 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     );
                 },
                 requestedEffort: reasoningEffort,
+                // Project orchestrators run at a fixed, lowest effort.
+                lowestEffort: chatCtx.orchestrator,
                 getModelMetadata: (modelId) =>
                     this.getModelMetadataForReasoning(modelId, sessionProvider, followUpAiService),
                 onReasoningSelectionError: (err, ctx) => resolveFollowUpReasoningSelection({
@@ -834,11 +837,13 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 (turnIndex) => {
                     return {
                         role: 'assistant' as const,
-                        content: result.response || '(No text response)',
+                        content: result.response || (turnAbort.signal.aborted ? '' : '(No text response)'),
                         timestamp: new Date(),
                         turnIndex,
                         toolCalls: result.toolCalls || undefined,
                         timeline: followUpTimeline,
+                        // A reply the user stopped is kept with a "Stopped" marker.
+                        ...(turnAbort.signal.aborted ? { interrupted: true, interruptionReason: USER_STOP_INTERRUPTION_REASON } : {}),
                         suggestions: pendingSuggestions,
                         tokenUsage: result.tokenUsage,
                         ...(result.effectiveModel ? { model: result.effectiveModel } : {}),
@@ -943,17 +948,20 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             }
 
             const partial = this.capturePartialTurn(processId);
+            // A reply the user stopped is kept (even empty) with the Stopped
+            // marker, never as an "Error: … aborted" line.
+            const keepPartial = partial.hasPartial || turnAbort.signal.aborted;
 
             await this.appendFinalConversationTurn(
                 processId,
                 (turnIndex) => {
                     return {
                         role: 'assistant' as const,
-                        content: partial.hasPartial ? partial.content : `Error: ${errorMsg}`,
+                        content: keepPartial ? partial.content : `Error: ${errorMsg}`,
                         timestamp: new Date(),
                         turnIndex,
                         timeline: partial.hasPartial ? partial.timeline : [],
-                        ...(partial.hasPartial ? { interrupted: true, interruptionReason: turnAbort.signal.aborted ? USER_STOP_INTERRUPTION_REASON : errorMsg } : {}),
+                        ...(keepPartial ? { interrupted: true, interruptionReason: turnAbort.signal.aborted ? USER_STOP_INTERRUPTION_REASON : errorMsg } : {}),
                         ...(partial.hasPartial && partial.suggestions ? { suggestions: partial.suggestions } : {}),
                         ...(turnSource ? { turnSource } : {}),
                         ...turnProviderAttribution(sessionProvider, turnSegmentId),

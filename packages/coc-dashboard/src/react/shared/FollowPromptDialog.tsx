@@ -14,6 +14,8 @@ import { toNativePath } from '@plusplusoneplusplus/coc-core/platform/path-utils'
 import { RunSkillPanel } from './RunSkillPanel';
 import type { SkillItem } from './RunSkillPanel';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { skillsApi } from '../api/skills';
+import { recordSkillUsage } from '../api/skillUsage';
 
 export interface FollowPromptDialogProps {
     wsId: string;
@@ -54,7 +56,7 @@ export function FollowPromptDialog({ wsId, taskPath, taskName, onClose }: Follow
         let cancelled = false;
         (async () => {
             try {
-                const skills = await getSpaCocClient().skills.listWorkspace(selectedWsId);
+                const skills = await skillsApi(getSpaCocClient()).listWorkspace(selectedWsId);
                 if (cancelled) return;
                 setSkills(skills);
             } catch {
@@ -88,7 +90,7 @@ export function FollowPromptDialog({ wsId, taskPath, taskName, onClose }: Follow
             for (const name of skillNames) {
                 trackUsage(name);
                 if (selectedWsId) {
-                    getSpaCocClient().skills.recordUsage(selectedWsId, name).catch(() => { /* ignore */ });
+                    recordSkillUsage(getSpaCocClient(), selectedWsId, name).catch(() => { /* ignore */ });
                 }
             }
 

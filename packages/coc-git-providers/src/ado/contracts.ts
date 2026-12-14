@@ -189,6 +189,7 @@ export const TypeInfo = {
     GitCommitRef: Git_GitCommitRef,
     GitPullRequestStatus: Git_GitPullRequestStatus,
     GitStatus: Git_GitStatus,
+    GitRepository: Git_GitRepository,
     WorkItemTrackingWorkItemQueryResult: WorkItemTracking_WorkItemQueryResult,
     WorkItemTrackingCommentList: WorkItemTracking_CommentList,
     WorkItemTrackingComment: WorkItemTracking_Comment,

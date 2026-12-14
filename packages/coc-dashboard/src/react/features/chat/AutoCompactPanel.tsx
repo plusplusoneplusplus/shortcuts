@@ -16,6 +16,7 @@ import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui/cn';
 import { formatTokenCount, type ContextAutoCompact, type ContextAutoCompactStatus } from '../../ui/ContextUsagePopover';
 import { formatThresholdInput, parseThresholdInput } from '../../utils/autoCompactThreshold';
+import { chatSettings } from '../../api/chatSettings';
 
 interface CompactionRecord { state?: string; taskId?: string; error?: string }
 
@@ -121,8 +122,8 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
             <div className="flex min-w-0 items-center gap-1.5" data-testid="auto-compact-row">
                 <button type="button" role="switch" aria-checked={draftEnabled} aria-label="Auto-compact" disabled={switchDisabled}
                     aria-describedby={`${id}-status`} data-testid="auto-compact-switch" onClick={() => props.onDraftChange({ enabled: !draftEnabled })}
-                    className={cn('relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#0078d4]',
-                        draftEnabled ? 'bg-[#0078d4] dark:bg-[#3794ff]' : 'bg-[#c8c8c8] dark:bg-[#5a5a5a]')}>
+                    className={cn('relative inline-flex h-4 w-7 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-50 focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#5b4bdb]',
+                        draftEnabled ? 'bg-[#5b4bdb] dark:bg-[#8577f5]' : 'bg-[#c8c8c8] dark:bg-[#5a5a5a]')}>
                     <span aria-hidden="true" className={cn('inline-block h-3 w-3 rounded-full bg-white transition-transform', draftEnabled ? 'translate-x-3.5' : 'translate-x-0.5')} />
                 </button>
                 <label htmlFor={`${id}-input`} className="min-w-0">Auto-compact at</label>
@@ -134,13 +135,13 @@ export function AutoCompactPanel(props: AutoCompactPanelProps) {
                         onBlur={props.onSave} onKeyDown={event => {
                             if (event.key === 'Enter') { event.preventDefault(); event.stopPropagation(); props.onSave(); }
                         }}
-                        className="w-12 min-w-0 px-1 py-0.5 bg-transparent text-right tabular-nums focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]" />
+                        className="w-12 min-w-0 px-1 py-0.5 bg-transparent text-right tabular-nums focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5b4bdb]" />
                     <span aria-hidden="true" className="pr-1 text-[#848484] dark:text-[#999999]">k</span>
                 </span>
                 {props.manualCompact && <button type="button" title="Compact now" aria-label="Compact now"
                     aria-busy={props.manualCompact.pending || undefined} disabled={props.manualCompact.disabled || props.manualCompact.pending}
                     onClick={() => { void props.manualCompact?.onCompact(); }}
-                    className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]">
+                    className="inline-flex h-5 w-5 flex-shrink-0 items-center justify-center rounded hover:bg-black/10 dark:hover:bg-white/10 disabled:opacity-40 focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5b4bdb]">
                     <svg aria-hidden="true" width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5"
                         className={props.manualCompact.pending ? 'animate-spin' : undefined}>
                         {props.manualCompact.pending ? <path d="M13 8a5 5 0 1 1-5-5" /> : <path d="M1 3l4 5-4 5M15 3l-4 5 4 5M5 8h6" />}
@@ -218,7 +219,7 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
         session.saveState = { kind: 'saving' };
         notify();
         try {
-            const { autoCompact } = await client.processes.updateAutoCompact(processId, { enabled: submitted.enabled, thresholdTokens: tokens }, query);
+            const { autoCompact } = await chatSettings(client).updateAutoCompact(processId, { enabled: submitted.enabled, thresholdTokens: tokens }, query);
             if (active.current !== session) return;
             session.saved = autoCompact;
             if (session.draft?.enabled === submitted.enabled && session.draft.threshold === submitted.threshold
@@ -248,7 +249,7 @@ export function useChatAutoCompact({ available, jobManaged, readOnly, providerUn
         try {
             if (kind === 'cancel') await onCancelQueued();
             else {
-                const { autoCompact } = await client.processes.resumeAutoCompact(processId, query);
+                const { autoCompact } = await chatSettings(client).resumeAutoCompact(processId, query);
                 if (active.current === session) onState(autoCompact);
             }
         } catch (error) {

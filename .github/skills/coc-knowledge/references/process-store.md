@@ -396,10 +396,10 @@ User-created chat folders reuse the registry as `task_groups` rows of type `chat
 a folder has no run lifecycle and must never render as a run header. The native
 `getProcessSummaries` page resolves each folder within its read snapshot, using the
 latest valid membership by `linked_at` and row ID; Forge maps it to `folderId`.
-List views do not query folder membership. REST lives in `packages/coc/src/server/processes/chat-folder-handler.ts`
-under a dedicated `/chat-folders` namespace — generic task-group mutation is never exposed over
-HTTP, so a client cannot touch a live Ralph session's group record. UI is gated by the
-`features.chatFolders` flag; the routes and schema are not.
+List views do not query folder membership. Folder CRUD is ProjectService's chat-list RPCs
+(`processes/chat-list-ops.ts`, helpers in `processes/chat-folders.ts`) — generic task-group
+mutation is never exposed, so a client cannot touch a live Ralph session's group record. UI is
+gated by the `features.chatFolders` flag; the RPCs and schema are not.
 
 ## Supported upgrade floor
 
@@ -528,5 +528,8 @@ Key persisted metadata:
 Each turn carries `role` (user/assistant/system), `content`, `toolCalls`, and `metadata` (model,
 token usage, timing). `interrupted` / `interruptionReason` mark assistant turns kept after a
 mid-stream failure, timeout or user Stop for display and audit only — prompt-history builders skip
-them, so partial output is never replayed. A user Stop stores `USER_STOP_INTERRUPTION_REASON`
-("Stopped by user"), which the dashboard banner shows as "Stopped" instead of a timeout.
+them, so partial output is never replayed. A reply the user stopped (whether the provider
+returned it or threw) stores `USER_STOP_INTERRUPTION_REASON` ("Stopped by user"), which the
+dashboard banner shows as "Stopped" instead of a timeout. The dashboard's
+`getConversationTurns` clears `streaming` on every turn once the process is
+completed/failed/cancelled/cancelling, so a turn read mid-settle never leaves "Responding…" behind.

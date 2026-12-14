@@ -36,6 +36,7 @@ import type { WorkItemPlanVersionComparison } from '@plusplusoneplusplus/coc-cli
 import { extractDocumentContext } from '../../utils/document-context';
 import { DASHBOARD_AI_COMMANDS } from '../../shared/ai-commands';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { commentsApi } from '../../api/comments';
 
 interface PlanVersionMeta {
     version: number;
@@ -304,7 +305,7 @@ export function WorkItemPlanSection({
             // Route to the workspace's OWN server: the resolve route only
             // validates the id SHAPE, so a local-origin call for a remote clone
             // answers 202 having enqueued the AI task on the WRONG host.
-            await cloneClient.comments.resolve(workspaceId, 'file', taskPath, { documentContent: plan?.content ?? '', commentId });
+            await commentsApi(cloneClient).resolve(workspaceId, 'file', taskPath, { documentContent: plan?.content ?? '', commentId });
         } catch (err: any) {
             onError(err.message || 'Failed to enqueue plan comment resolve task');
         }
@@ -499,8 +500,8 @@ export function WorkItemPlanSection({
                                 className={cn(
                                     'text-[10px] px-2 py-0.5 rounded border transition-colors',
                                     isSelected
-                                        ? 'bg-[#0078d4] text-white border-[#0078d4]'
-                                        : 'border-[#d0d0d0] dark:border-[#555] text-[#606060] dark:text-[#aaa] hover:border-[#0078d4] hover:text-[#0078d4]'
+                                        ? 'bg-[#5b4bdb] text-white border-[#5b4bdb]'
+                                        : 'border-[#d0d0d0] dark:border-[#555] text-[#606060] dark:text-[#aaa] hover:border-[#5b4bdb] hover:text-[#5b4bdb]'
                                 )}
                                 data-testid={`plan-version-tab-${v.version}`}
                             >

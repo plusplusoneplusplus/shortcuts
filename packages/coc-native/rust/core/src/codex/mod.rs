@@ -1,0 +1,24 @@
+//! The `codex app-server` client wire layer: newline-delimited JSON-RPC 2.0
+//! over `codex app-server --listen stdio://`.
+//!
+//! Ported from `coc-agent-sdk`'s `CodexAppServerConnection`
+//! (`codex-app-server-client.ts`), whose `CodexAppServerClient` now drives
+//! this through `coc-native`'s `CodexAppServerConnection` wrapper. Pinned to
+//! that TypeScript by `tests/fixtures/codex/golden.json`.
+//!
+//! - [`wire`]: message classification with `readline` + `JSON.parse`
+//!   semantics, sans IO.
+//! - [`connection`]: Codex's [`crate::jsonrpc_stdio::Protocol`] on the shared
+//!   connection: server→client requests refused at once, close reasons
+//!   (`Codex app-server exited (exit code 3): <stderr>`).
+//!
+//! Threads, turns, steering, event translation and usage stay in TypeScript:
+//! they are provider policy over the caller's turn loop.
+
+pub mod connection;
+pub mod wire;
+
+pub use connection::{
+    CodexAppServer, CodexAppServerConnection, CodexAppServerEvent, CodexAppServerSpawnOptions,
+};
+pub use wire::CodexRpcError;
