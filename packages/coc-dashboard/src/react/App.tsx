@@ -263,9 +263,6 @@ function AppInner() {
             case 'schedule-run-complete':
                 window.dispatchEvent(new CustomEvent('schedule-changed', { detail: msg }));
                 break;
-            case 'templates-changed':
-                window.dispatchEvent(new CustomEvent('templates-changed', { detail: msg }));
-                break;
             case 'notes-changed':
                 if (msg.workspaceId) {
                     window.dispatchEvent(new CustomEvent('notes-changed', { detail: { wsId: msg.workspaceId, changedPaths: (msg as any).changedPaths ?? [] } }));

@@ -12,7 +12,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { registerAdminRoutes } from '../../src/server/admin/admin-handler';
 import { registerDataRoutes } from '../../src/server/admin/admin-data-routes';
-import { registerPromptRoutes } from '../../src/server/admin/admin-prompt-routes';
 import { registerSystemRoutes } from '../../src/server/admin/admin-system-routes';
 import { registerStorageRoutes } from '../../src/server/admin/admin-storage-routes';
 import { registerProviderRoutes } from '../../src/server/admin/admin-provider-routes';
@@ -33,9 +32,6 @@ const EXPECTED_ROUTES = [
     'GET /api/admin/import-token',
     'POST /api/admin/import/preview',
     'POST /api/admin/import',
-    'GET /api/admin/prompts',
-    'PUT ^\\/api\\/admin\\/prompts\\/([^/]+)$',
-    'DELETE ^\\/api\\/admin\\/prompts\\/([^/]+)$',
     'GET /api/admin/version',
     'POST /api/admin/restart',
     'GET /api/admin/storage/status',
@@ -72,7 +68,6 @@ describe('Admin Routes Composition', () => {
 
         const perDomain: Route[] = [];
         registerDataRoutes(perDomain, options);
-        registerPromptRoutes(perDomain, options);
         registerSystemRoutes(perDomain, options);
         registerStorageRoutes(perDomain, options);
         registerProviderRoutes(perDomain, options);
@@ -85,7 +80,6 @@ describe('Admin Routes Composition', () => {
     it('each domain module owns a disjoint slice of the route set', () => {
         const domains: Array<[string, (r: Route[], o: AdminRouteOptions) => void, number]> = [
             ['data', registerDataRoutes, 7],
-            ['prompt', registerPromptRoutes, 3],
             ['system', registerSystemRoutes, 2],
             ['storage', registerStorageRoutes, 1],
             ['provider', registerProviderRoutes, 1],

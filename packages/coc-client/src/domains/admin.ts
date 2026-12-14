@@ -3,10 +3,6 @@ import type {
   AdminImportMode,
   AdminImportPreviewResponse,
   AdminImportResponse,
-  AdminPromptDeleteResponse,
-  AdminPromptUpdateRequest,
-  AdminPromptUpdateResponse,
-  AdminPromptsResponse,
   AdminRestartResponse,
   AdminStorageStatusResponse,
   AdminTokenResponse,
@@ -23,23 +19,6 @@ export class AdminClient {
     private readonly transport: RequestAdapter,
     private readonly options: NormalizedCocClientOptions,
   ) {
-  }
-
-  getPrompts(): Promise<AdminPromptsResponse> {
-    return this.transport.request<AdminPromptsResponse>('/admin/prompts');
-  }
-
-  updatePrompt(id: string, update: AdminPromptUpdateRequest): Promise<AdminPromptUpdateResponse> {
-    return this.transport.request<AdminPromptUpdateResponse>(`/admin/prompts/${encodeURIComponent(id)}`, {
-      method: 'PUT',
-      body: update,
-    });
-  }
-
-  resetPromptOverride(id: string): Promise<AdminPromptDeleteResponse> {
-    return this.transport.request<AdminPromptDeleteResponse>(`/admin/prompts/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-    });
   }
 
   getDataStats(options: Pick<CocRequestOptions, 'signal' | 'timeoutMs'> = {}): Promise<AdminDataStatsResponse> {
