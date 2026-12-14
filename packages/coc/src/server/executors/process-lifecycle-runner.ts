@@ -849,11 +849,15 @@ export class ProcessLifecycleRunner extends BaseExecutor {
         // message as "From <that chat>" rather than as typed by the user.
         const relayFrom = spawnedFromProcessId
             ? await resolveRelaySender(this.store, spawnedFromProcessId)
-            : undefined;
+            : isChatPayload(task.payload) && task.payload.context?.relayFrom?.source === 'chat'
+                ? task.payload.context.relayFrom
+                : undefined;
         const initialTurns: ConversationTurn[] = [
             {
                 role: 'user',
-                content: displayTurnContent,
+                // A message from another chat shows only what that chat wrote: the
+                // style, skills and mode blocks still go to the model, not the transcript.
+                content: relayFrom ? rawPrompt : displayTurnContent,
                 timestamp: process.startTime,
                 turnIndex: 0,
                 timeline: [],
