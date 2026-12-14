@@ -24,6 +24,7 @@ mod process_store;
 mod pty;
 mod queue_store;
 mod repo_files;
+mod skills;
 mod sqlite;
 mod task;
 mod task_group_store;

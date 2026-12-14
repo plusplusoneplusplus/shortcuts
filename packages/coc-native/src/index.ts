@@ -147,6 +147,15 @@ export type {
     NativeMcpServerHeader,
 } from './mcp-oauth';
 
+export {
+    loadNativeSkills,
+    nativeSkillsStatus,
+    parseSkillMd,
+    readSkillDirectory,
+    readSkillFolder,
+} from './skills';
+export type { NativeParsedSkillMd, NativeSkillEntry, NativeSkillsAddon } from './skills';
+
 export { loadNativeNotesIndex, nativeNotesIndexStatus } from './notes-index';
 export type {
     NativeNotesIndex,
