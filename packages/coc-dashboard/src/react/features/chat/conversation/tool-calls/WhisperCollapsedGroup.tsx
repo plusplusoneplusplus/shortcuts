@@ -189,7 +189,7 @@ function SkillPopoverRow({ name, onSelect }: SkillPopoverRowProps) {
     return (
         <div
             ref={rowRef}
-            className="flex items-center gap-2 px-2.5 py-1 text-xs cursor-pointer hover:bg-[#e1effe] dark:hover:bg-[#1f2d42]"
+            className="flex items-center gap-2 px-2.5 py-1 text-xs cursor-pointer hover:bg-[#e5e2fb] dark:hover:bg-[#1f2d42]"
             data-testid="skill-popover-row"
             role="button"
             tabIndex={0}
@@ -340,7 +340,7 @@ function SkillHoverSpan({ text, skillNames, workspaceId, testId }: SkillHoverSpa
             onFocus={showSkillPopover}
             onClick={event => event.stopPropagation()}
             onKeyDown={handleTriggerKeyDown}
-            className="underline decoration-dotted cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#0078d4] rounded-sm"
+            className="underline decoration-dotted cursor-pointer focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] rounded-sm"
             role="button"
             tabIndex={0}
             aria-haspopup="menu"
@@ -412,7 +412,7 @@ function AgentHoverPopover({ agents, anchorRef, popoverRef, onMouseEnter, onMous
                     data-testid={agent.running ? 'agent-popover-row-running' : 'agent-popover-row-done'}
                     title={agent.label}
                 >
-                    <span className={cn('shrink-0', agent.running ? 'text-[#0078d4] animate-pulse' : 'text-[#22863a] dark:text-[#85e89d]')}>
+                    <span className={cn('shrink-0', agent.running ? 'text-[#5b4bdb] animate-pulse' : 'text-[#22863a] dark:text-[#85e89d]')}>
                         {agent.running ? '●' : '✓'}
                     </span>
                     <span className={cn('truncate min-w-0 flex-1', agent.running ? 'text-[#1e1e1e] dark:text-[#ccc]' : 'text-[#848484]')}>
@@ -440,7 +440,7 @@ interface AgentHoverSpanProps {
 function AgentHoverSpan({ text, agents, running, testId }: AgentHoverSpanProps) {
     return (
         <HoverSummarySpan
-            text={running ? <><span className="text-[#0078d4] animate-pulse" aria-hidden="true">● </span>{text}</> : text}
+            text={running ? <><span className="text-[#5b4bdb] animate-pulse" aria-hidden="true">● </span>{text}</> : text}
             testId={testId}
             hasContent={agents.length > 0}
             renderPopover={(anchor) => <AgentHoverPopover agents={agents} {...anchor} />}
@@ -670,7 +670,7 @@ function CommitHoverPopover({ commits, workspaceId, sourceSelectionId, sourceBas
                         'flex items-center gap-2 px-2.5 py-1 text-xs ' +
                         (commit.isFixup || commit.isAmend ? 'opacity-70 ' : '') +
                         (workspaceId
-                            ? 'cursor-pointer hover:bg-[#e1effe] dark:hover:bg-[#1f2d42] focus-visible:outline-none focus-visible:bg-[#e1effe] dark:focus-visible:bg-[#1f2d42]'
+                            ? 'cursor-pointer hover:bg-[#e5e2fb] dark:hover:bg-[#1f2d42] focus-visible:outline-none focus-visible:bg-[#e5e2fb] dark:focus-visible:bg-[#1f2d42]'
                             : '')
                     }
                     data-testid={`commit-popover-row-${commit.shortHash}`}
@@ -772,7 +772,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
                         className={cn(
                             'flex items-center gap-2 px-2.5 py-1 text-xs',
                             file.isDeleted && 'opacity-50',
-                            interactive && 'cursor-pointer hover:bg-[#e1effe] dark:hover:bg-[#1f2d42]',
+                            interactive && 'cursor-pointer hover:bg-[#e5e2fb] dark:hover:bg-[#1f2d42]',
                         )}
                         data-testid={file.isDeleted ? 'file-popover-row-deleted' : 'file-popover-row'}
                         title={file.isDeleted ? `${file.path} (removed)` : file.path}
@@ -819,7 +819,7 @@ function FileHoverPopover({ files, anchorRef, popoverRef, onMouseEnter, onMouseL
                     className={cn(
                         'flex items-center gap-2 px-2.5 py-1.5 text-xs border-t border-[#e0e0e0] dark:border-[#3c3c3c] font-medium',
                         // Becomes the "view all changes" control when a handler is wired.
-                        onOpenCombined && 'cursor-pointer hover:bg-[#e1effe] dark:hover:bg-[#1f2d42]',
+                        onOpenCombined && 'cursor-pointer hover:bg-[#e5e2fb] dark:hover:bg-[#1f2d42]',
                     )}
                     data-testid="file-popover-footer"
                     role={onOpenCombined ? 'button' : undefined}
@@ -971,14 +971,14 @@ function PullRequestHoverPopover({ pullRequests, anchorRef, popoverRef, onMouseE
                     href={pr.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-2 px-2.5 py-1.5 text-xs cursor-pointer hover:bg-[#e1effe] dark:hover:bg-[#1f2d42] no-underline"
+                    className="flex items-center gap-2 px-2.5 py-1.5 text-xs cursor-pointer hover:bg-[#e5e2fb] dark:hover:bg-[#1f2d42] no-underline"
                     data-testid={`pr-popover-row-${pr.number}`}
                     onClick={e => e.stopPropagation()}
                     title={pr.url}
                     aria-label={`Open pull request ${formatPullRequestLabel(pr)}`}
                 >
                     <span className="shrink-0">🔗</span>
-                    <span className="font-mono shrink-0 text-[#0969da] dark:text-[#58a6ff]">
+                    <span className="font-mono shrink-0 text-[#5b4bdb] dark:text-[#8577f5]">
                         {formatPullRequestLabel(pr)}
                     </span>
                     <span className="text-[#1e1e1e] dark:text-[#ccc] truncate min-w-0 flex-1">
@@ -1054,7 +1054,7 @@ function PushHoverPopover({ pushes, anchorRef, popoverRef, onMouseEnter, onMouse
                         <span
                             className={cn(
                                 'font-mono shrink-0 truncate min-w-0 flex-1',
-                                push.url ? 'text-[#0969da] dark:text-[#58a6ff]' : 'text-[#1e1e1e] dark:text-[#ccc]',
+                                push.url ? 'text-[#5b4bdb] dark:text-[#8577f5]' : 'text-[#1e1e1e] dark:text-[#ccc]',
                             )}
                         >
                             {label}
@@ -1073,7 +1073,7 @@ function PushHoverPopover({ pushes, anchorRef, popoverRef, onMouseEnter, onMouse
                         href={push.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className={cn(rowClass, 'cursor-pointer hover:bg-[#e1effe] dark:hover:bg-[#1f2d42] no-underline')}
+                        className={cn(rowClass, 'cursor-pointer hover:bg-[#e5e2fb] dark:hover:bg-[#1f2d42] no-underline')}
                         data-testid={`push-popover-row-${idx}`}
                         onClick={e => e.stopPropagation()}
                         title={push.url}

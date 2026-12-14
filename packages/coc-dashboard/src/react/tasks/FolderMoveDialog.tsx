@@ -107,7 +107,7 @@ export function FolderMoveDialog({
                             type="button"
                             className={`w-full text-left px-3 py-1.5 text-xs cursor-pointer transition-colors ${
                                 selected === opt.relativePath
-                                    ? 'bg-[#0066b8]/10 dark:bg-[#264f78]/30'
+                                    ? 'bg-[#4a3bcc]/10 dark:bg-[#264f78]/30'
                                     : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.04]'
                             }`}
                             style={{ paddingLeft: `calc(0.75rem + ${opt.depth}rem)` }}

@@ -326,7 +326,7 @@ export function ScheduleMainPane({ workspaceId, route }: ScheduleMainPaneProps) 
                         Schedule not found.{' '}
                         <button
                             type="button"
-                            className="text-[#0969da] dark:text-[#4fc3f7] hover:underline"
+                            className="text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
                             onClick={closeToSlide}
                             data-testid="schedule-main-pane-back"
                         >
@@ -344,7 +344,7 @@ function ScheduleMainPaneHeader({ title, onClose }: { title: string; onClose: ()
         <div className="flex items-center gap-2 px-4 py-2 border-b border-[#eaeef2] dark:border-[#3c3c3c] flex-shrink-0 bg-white dark:bg-[#1e1e1e]">
             <button
                 type="button"
-                className="inline-flex items-center gap-1 text-xs text-[#0969da] dark:text-[#4fc3f7] hover:underline"
+                className="inline-flex items-center gap-1 text-xs text-[#5b4bdb] dark:text-[#4fc3f7] hover:underline"
                 onClick={onClose}
                 data-testid="schedule-main-pane-close"
             >

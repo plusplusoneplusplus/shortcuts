@@ -245,7 +245,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                 <textarea ref={instructionsRef} value={instructions} onChange={e => setInstructions(e.target.value)} maxLength={PROJECT_INSTRUCTIONS_MAX_LENGTH} rows={6}
                     placeholder="For example: open a pull request for every change and keep CI green."
                     data-testid="project-settings-instructions" aria-label="Project instructions"
-                    className={cn('mt-1 w-full resize-y px-3 py-2 leading-[1.45] outline-none focus:border-[#0078d4]', FIELD)} />
+                    className={cn('mt-1 w-full resize-y px-3 py-2 leading-[1.45] outline-none focus:border-[#5b4bdb]', FIELD)} />
                 <div className="flex items-center justify-end gap-3">
                     {note('instructions')}
                     <span className="text-[11.5px] text-[#8a8a8a]" data-testid="project-settings-instructions-count">
@@ -256,7 +256,7 @@ function GeneralSection({ project, details, onDetails, onAppearanceSaved, onArch
                             <button type="button" onClick={() => setInstructions(details.instructions ?? '')} className="text-[12px] text-[#616161] hover:underline">Discard</button>
                             <button type="button" onClick={() => save('instructions', { instructions: instructions.trim() ? instructions : null })}
                                 data-testid="project-settings-instructions-save"
-                                className="rounded-md bg-[#0078d4] px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-[#106ebe]">Save</button>
+                                className="rounded-md bg-[#5b4bdb] px-2.5 py-1 text-[12px] font-semibold text-white hover:bg-[#4a3bcc]">Save</button>
                         </>
                     )}
                 </div>
@@ -379,7 +379,7 @@ function AdvancedSection({ project, details, onClose }: { project: ShellProject;
         ...(project.rootPath ? [['Project folder', <code key="root" className="break-all text-[12px]">{project.rootPath}</code>] as [string, ReactNode]] : []),
         ['Orchestrator chat', details.orchestratorProcessId
             ? <a key="orch" href={chatHash(project.selectionId, details.orchestratorProcessId)} onClick={onClose} data-testid="project-settings-orchestrator-link"
-                className="text-[#0078d4] no-underline hover:underline dark:text-[#3794ff]">Open</a>
+                className="text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">Open</a>
             : <span key="none" className={MUTED}>Not started yet</span>],
     ];
     return (

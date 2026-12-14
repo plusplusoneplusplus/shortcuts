@@ -123,7 +123,7 @@ export function UnifiedPanelRepoPicker({
                     'flex h-[35px] flex-shrink-0 items-center gap-1 border-l border-[#e5e5e5] px-1.5 dark:border-[#333]',
                     'cursor-pointer border-y-0 border-r-0 bg-transparent text-[11px] leading-none text-[#616161]',
                     'hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset',
-                    'focus-visible:ring-[#0078d4] dark:text-[#9d9d9d] dark:hover:text-white dark:focus-visible:ring-[#3794ff]',
+                    'focus-visible:ring-[#5b4bdb] dark:text-[#9d9d9d] dark:hover:text-white dark:focus-visible:ring-[#8577f5]',
                 )}
             >
                 <span
@@ -165,7 +165,7 @@ export function UnifiedPanelRepoPicker({
                                     disabled
                                         ? 'cursor-default text-[#a0a0a0] dark:text-[#666]'
                                         : 'cursor-pointer text-[#1f1f1f] hover:bg-[#f0f0f0] dark:text-[#cccccc] dark:hover:bg-[#37373d]',
-                                    atCursor && !disabled && 'bg-[#0078d4]/10 dark:bg-[#0078d4]/25',
+                                    atCursor && !disabled && 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25',
                                 )}
                             >
                                 <span aria-hidden="true" className="w-3 flex-shrink-0 text-center">

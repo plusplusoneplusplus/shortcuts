@@ -140,7 +140,7 @@ export function RepoInfoTab({ repo }: RepoInfoTabProps) {
                 <h3 className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc] mb-2">Description</h3>
                 <textarea
                     id="repo-description-textarea"
-                    className="w-full text-xs text-[#1e1e1e] dark:text-[#cccccc] bg-transparent border border-[#848484]/40 rounded px-2 py-1.5 resize-none focus:outline-none focus:border-[#0078d4] dark:focus:border-[#3794ff]"
+                    className="w-full text-xs text-[#1e1e1e] dark:text-[#cccccc] bg-transparent border border-[#848484]/40 rounded px-2 py-1.5 resize-none focus:outline-none focus:border-[#5b4bdb] dark:focus:border-[#8577f5]"
                     rows={3}
                     placeholder="Add a description for this repo…"
                     value={desc}

@@ -2,12 +2,17 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 // ServerService describes the CoC server a client is talking to.
 service ServerService {
   // GetServer returns the server's name, version and identity.
   rpc GetServer(GetServerRequest) returns (GetServerResponse);
+  // Tokens and cost per day and model, across every chat on the server.
+  rpc GetTokenUsage(GetTokenUsageRequest) returns (GetTokenUsageResponse);
+  // Time to first token and tokens per second of finished turns, grouped.
+  rpc GetTurnPerformance(GetTurnPerformanceRequest) returns (GetTurnPerformanceResponse);
 }
 
 message GetServerRequest {}
@@ -39,4 +44,107 @@ message Server {
   // checks for the method it needs; servers older than this field leave it
   // empty, so fall back to api_version there.
   repeated string methods = 9;
+}
+
+message TokenCostBreakdown {
+  double input_usd = 1;
+  double cached_input_usd = 2;
+  double cache_write_usd = 3;
+  double output_usd = 4;
+}
+
+message TokenUsage {
+  int64 input_tokens = 1;
+  int64 output_tokens = 2;
+  int64 cache_read_tokens = 3;
+  int64 cache_write_tokens = 4;
+  int64 total_tokens = 5;
+  int32 turn_count = 6;
+  // Non-USD billing units, such as Copilot premium requests.
+  optional double cost = 7;
+  // Provider-reported USD cost.
+  optional double actual_usd_cost = 8;
+  // USD cost estimated from published per-token prices.
+  optional double estimated_usd_cost = 9;
+  // actual_usd_cost when known, else estimated_usd_cost.
+  optional double displayed_usd_cost = 10;
+  // native, estimated or mixed.
+  string displayed_usd_cost_source = 11;
+  TokenCostBreakdown cost_breakdown = 12;
+  string pricing_source = 13;
+  // Some models had no price entry.
+  bool pricing_unavailable = 14;
+  optional int64 duration_ms = 15;
+}
+
+message DailyTokenUsage {
+  // YYYY-MM-DD in the response's time zone.
+  string date = 1;
+  map<string, TokenUsage> by_model = 2;
+  TokenUsage total = 3;
+}
+
+message GetTokenUsageRequest {
+  // Only the last n days; 0 = all time.
+  int32 days = 1;
+  // IANA zone the days follow; empty = UTC.
+  string time_zone = 2;
+}
+
+message GetTokenUsageResponse {
+  // Newest day first.
+  repeated DailyTokenUsage days = 1;
+  // Every model seen, sorted.
+  repeated string models = 2;
+  google.protobuf.Timestamp generated_at = 3;
+  // The zone the days are in; empty = UTC.
+  string time_zone = 4;
+}
+
+// Distribution of one metric; the optional fields are unset when n is 0.
+message Distribution {
+  optional double p50 = 1;
+  optional double p90 = 2;
+  optional double p99 = 3;
+  optional double mean = 4;
+  optional double min = 5;
+  optional double max = 6;
+  int32 n = 7;
+}
+
+message TurnPerformanceGroup {
+  // One entry per group_by dimension (a string or a number).
+  map<string, google.protobuf.Value> key = 1;
+  int32 turn_count = 2;
+  Distribution ttft_ms = 3;
+  Distribution tps_generation = 4;
+  Distribution tps_wall = 5;
+  int64 output_tokens = 6;
+}
+
+message GetTurnPerformanceRequest {
+  // Only turns started in the last n days; 0 = all time.
+  int32 days = 1;
+  // provider, model, workspace, turnIndex... Empty = provider. Unknown names
+  // are InvalidArgument.
+  repeated string group_by = 2;
+  // Only each chat's first turn.
+  bool first_turn_only = 3;
+  // Only this chat's turns.
+  string chat_id = 4;
+}
+
+message GetTurnPerformanceResponse {
+  repeated TurnPerformanceGroup groups = 1;
+  repeated string group_by = 2;
+  // The day window; unset = all time.
+  optional int32 days = 3;
+  int32 total_events = 4;
+  // Errored or cancelled turns, left out of every group.
+  int32 excluded_non_completed = 5;
+  // Finished turns with no first output (time to first token unknown).
+  int32 excluded_no_first_token = 6;
+  // Finished turns with no token counts (tokens per second unknown).
+  int32 excluded_no_token_usage = 7;
+  google.protobuf.Timestamp generated_at = 8;
 }

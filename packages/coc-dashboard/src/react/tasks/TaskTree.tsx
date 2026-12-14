@@ -384,7 +384,7 @@ export function TaskTree({
                 <div
                     key={colIndex}
                     className={`flex-shrink-0 w-56 h-full border-r border-[#e0e0e0] dark:border-[#3c3c3c] overflow-y-auto ${
-                        dnd.dropTargetPath === columnFolderPath ? 'bg-[#0078d4]/5 dark:bg-[#3794ff]/5' : ''
+                        dnd.dropTargetPath === columnFolderPath ? 'bg-[#5b4bdb]/5 dark:bg-[#8577f5]/5' : ''
                     }`}
                     data-testid={`miller-column-${colIndex}`}
                     onContextMenu={(e) => {

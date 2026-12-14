@@ -198,11 +198,12 @@ export interface ThreadResolution {
 }
 
 /** Where a chat stands, as the Projects look lists it. */
-export type ThreadStage = 'review' | 'waiting' | 'working' | 'idle' | 'resolved';
+export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'idle' | 'resolved';
 
 export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
     review: 'Ready for review',
     waiting: 'Waiting on you',
+    failed: 'Failed',
     working: 'Working',
     idle: 'Idle',
     resolved: 'Resolved',
@@ -244,7 +245,8 @@ export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
     if (isThreadResolved(item, adoptedAt)) {return 'resolved';}
     switch (item.state) {
         case 'working': case 'queued': return 'working';
-        case 'needs-you': case 'failed': return 'waiting';
+        case 'needs-you': return 'waiting';
+        case 'failed': return 'failed';
         default: return hasPullRequestsToReview(item.pullRequests) ? 'review' : 'idle';
     }
 }

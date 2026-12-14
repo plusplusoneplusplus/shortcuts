@@ -86,7 +86,7 @@ export function MobileTabBar({
                             aria-current={active ? 'page' : undefined}
                             className={cn(
                                 'flex-1 flex flex-col items-center justify-center gap-0.5',
-                                active ? 'text-[#0078d4] bg-[#0078d4]/10 dark:bg-[#0078d4]/15 rounded-lg' : 'text-[#616161] dark:text-[#999999]'
+                                active ? 'text-[#5b4bdb] bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/15 rounded-lg' : 'text-[#616161] dark:text-[#999999]'
                             )}
                             onClick={() => handleTabChange(t.key)}
                         >
@@ -94,7 +94,7 @@ export function MobileTabBar({
                                 {t.label}
                                 {badgeCount > 0 && (
                                     <span
-                                        className="text-[9px] bg-[#0078d4] text-white px-1 py-px rounded-full leading-none"
+                                        className="text-[9px] bg-[#5b4bdb] text-white px-1 py-px rounded-full leading-none"
                                         data-testid={`mobile-tab-badge-${t.key}`}
                                     >
                                         {badgeCount}
@@ -110,7 +110,7 @@ export function MobileTabBar({
                         aria-expanded={moreOpen}
                         className={cn(
                             'flex-1 flex flex-col items-center justify-center gap-0.5',
-                            isMoreActive ? 'text-[#0078d4] bg-[#0078d4]/10 dark:bg-[#0078d4]/15 rounded-lg' : 'text-[#616161] dark:text-[#999999]'
+                            isMoreActive ? 'text-[#5b4bdb] bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/15 rounded-lg' : 'text-[#616161] dark:text-[#999999]'
                         )}
                         onClick={() => setMoreOpen(true)}
                         data-testid="mobile-tab-more-btn"
@@ -127,7 +127,7 @@ export function MobileTabBar({
                             {actions.map((action, i) => (
                                 <button
                                     key={i}
-                                    className="w-full text-left px-4 min-h-[44px] flex items-center text-sm text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10"
+                                    className="w-full text-left px-4 min-h-[44px] flex items-center text-sm text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10"
                                     onClick={() => { setMoreOpen(false); action.onClick(); }}
                                     data-testid={`mobile-tab-action-${i}`}
                                 >
@@ -147,8 +147,8 @@ export function MobileTabBar({
                                 className={cn(
                                     'w-full text-left px-4 py-2 text-sm min-h-[44px] flex items-center',
                                     active
-                                        ? 'text-[#0078d4] font-medium'
-                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#0078d4]/10'
+                                        ? 'text-[#5b4bdb] font-medium'
+                                        : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-[#5b4bdb]/10'
                                 )}
                                 onClick={() => handleTabChange(t.key)}
                                 data-testid={`mobile-tab-more-item-${t.key}`}

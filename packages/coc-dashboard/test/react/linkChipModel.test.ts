@@ -105,7 +105,7 @@ describe('chatChipInfo', () => {
     it('follows the Projects look stage rules', () => {
         expect(chatChipInfo({ status: 'running' }).stage).toBe('working');
         expect(chatChipInfo({ status: 'completed', pendingAskUser: [{}] }).stage).toBe('waiting');
-        expect(chatChipInfo({ status: 'failed' }).stage).toBe('waiting');
+        expect(chatChipInfo({ status: 'failed' }).stage).toBe('failed');
         expect(chatChipInfo({ status: 'completed' }).stage).toBe('idle');
         expect(chatChipInfo({ status: 'completed' }, 1)).toMatchObject({ stage: 'review', label: 'Ready for review' });
         expect(chatChipInfo({ status: 'cancelled' }).stage).toBe('resolved');

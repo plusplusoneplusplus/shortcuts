@@ -76,21 +76,21 @@ test.describe('SkillsView – Tab navigation', () => {
     test('S.2 installed sub-tab is active by default', async ({ page, serverUrl }) => {
         await gotoSkills(page, serverUrl);
 
-        await expect(page.locator('[data-subtab="installed"]')).toHaveClass(/border-\[#0078d4\]/, { timeout: 5_000 });
+        await expect(page.locator('[data-subtab="installed"]')).toHaveClass(/border-\[#5b4bdb\]/, { timeout: 5_000 });
     });
 
     test('S.3 clicking gallery tab activates it', async ({ page, serverUrl }) => {
         await gotoSkills(page, serverUrl);
 
         await page.click('[data-subtab="gallery"]');
-        await expect(page.locator('[data-subtab="gallery"]')).toHaveClass(/border-\[#0078d4\]/, { timeout: 5_000 });
+        await expect(page.locator('[data-subtab="gallery"]')).toHaveClass(/border-\[#5b4bdb\]/, { timeout: 5_000 });
     });
 
     test('S.4 clicking config tab activates it', async ({ page, serverUrl }) => {
         await gotoSkills(page, serverUrl);
 
         await page.click('[data-subtab="config"]');
-        await expect(page.locator('[data-subtab="config"]')).toHaveClass(/border-\[#0078d4\]/, { timeout: 5_000 });
+        await expect(page.locator('[data-subtab="config"]')).toHaveClass(/border-\[#5b4bdb\]/, { timeout: 5_000 });
     });
 
     test('S.5 deep-link #skills/bundled redirects to gallery tab', async ({ page, serverUrl }) => {

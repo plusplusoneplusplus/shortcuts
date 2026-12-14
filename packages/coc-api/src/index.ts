@@ -37,3 +37,4 @@ export * from './mcp-compat';
 export * from './prompts-compat';
 export * from './turns';
 export * from './chat-reads-compat';
+export { startMockCocServer, type MockCocServer, type MockCocServerOptions } from './mock/start';

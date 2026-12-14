@@ -38,7 +38,7 @@ body {
 .canvas-export__body h2 { font-size: 19px; border-bottom: 1px solid #eceef1; padding-bottom: 6px; }
 .canvas-export__body h3 { font-size: 16px; }
 .canvas-export__body p { margin: 0 0 12px; }
-.canvas-export__body a { color: #0969da; text-decoration: none; }
+.canvas-export__body a { color: #5b4bdb; text-decoration: none; }
 .canvas-export__body a:hover { text-decoration: underline; }
 .canvas-export__body img { max-width: 100%; height: auto; border-radius: 4px; }
 .canvas-export__body ul,

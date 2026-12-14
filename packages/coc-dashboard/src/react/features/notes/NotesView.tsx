@@ -643,7 +643,7 @@ export function NotesView({
                 >
                     <button
                         type="button"
-                        className={`w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]${sidebarPeeking ? ' bg-[#e8e8e8] text-[#333] ring-1 ring-[#007acc]/40 dark:bg-[#2d2d2d] dark:text-[#ddd]' : ''}`}
+                        className={`w-7 h-7 flex items-center justify-center rounded text-[#848484] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]${sidebarPeeking ? ' bg-[#e8e8e8] text-[#333] ring-1 ring-[#5b4bdb]/40 dark:bg-[#2d2d2d] dark:text-[#ddd]' : ''}`}
                         onClick={isCompact ? () => setCompactSidebarOpen((open) => !open) : toggleSidebarCollapsed}
                         aria-label={railButtonLabel}
                         aria-expanded={isCompact ? compactSidebarOpen : !sidebarCollapsed}
@@ -714,7 +714,7 @@ export function NotesView({
             {!sidebarCollapsedDesktop && !isMobile && (
                 <div className="relative flex items-stretch flex-shrink-0 group">
                     <div
-                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#007acc]/40 active:bg-[#007acc]/60 transition-colors${sidebarResize.isDragging ? ' bg-[#007acc]/60' : ''}`}
+                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#5b4bdb]/40 active:bg-[#5b4bdb]/60 transition-colors${sidebarResize.isDragging ? ' bg-[#5b4bdb]/60' : ''}`}
                         onMouseDown={sidebarResize.handleMouseDown}
                         onTouchStart={sidebarResize.handleTouchStart}
                         data-testid="notes-sidebar-resize-handle"
@@ -744,7 +744,7 @@ export function NotesView({
                 {isMobile && (
                     <div className="h-10 flex items-center px-3 border-b border-[#e0e0e0] dark:border-[#3c3c3c]">
                         <button
-                            className="text-xs text-[#0078d4] hover:underline"
+                            className="text-xs text-[#5b4bdb] hover:underline"
                             onClick={() => setSidebarOpen(true)}
                             data-testid="notes-mobile-menu-btn"
                         >
@@ -753,7 +753,7 @@ export function NotesView({
                         <div className="flex-1" />
                         {selectedPath && noteViewMode === 'rich' && (
                             <button
-                                className="text-xs text-[#0078d4] hover:underline"
+                                className="text-xs text-[#5b4bdb] hover:underline"
                                 onClick={() => setCommentsPanelOpen((v) => !v)}
                                 data-testid="notes-mobile-comments-btn"
                             >
@@ -794,7 +794,7 @@ export function NotesView({
             {commentsVisible && (
                 <>
                     <div
-                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#007acc]/40 active:bg-[#007acc]/60 transition-colors${commentsPanelResize.isDragging ? ' bg-[#007acc]/60' : ''}`}
+                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#5b4bdb]/40 active:bg-[#5b4bdb]/60 transition-colors${commentsPanelResize.isDragging ? ' bg-[#5b4bdb]/60' : ''}`}
                         onMouseDown={commentsPanelResize.handleMouseDown}
                         onTouchStart={commentsPanelResize.handleTouchStart}
                         data-testid="notes-comments-resize-handle"
@@ -854,7 +854,7 @@ export function NotesView({
             {chatVisible && noteChatPresentation === 'side-panel' && (
                 <>
                     <div
-                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#007acc]/40 active:bg-[#007acc]/60 transition-colors${chatPanelResize.isDragging ? ' bg-[#007acc]/60' : ''}`}
+                        className={`w-1 self-stretch flex-shrink-0 cursor-col-resize bg-[#e0e0e0] dark:bg-[#3c3c3c] hover:bg-[#5b4bdb]/40 active:bg-[#5b4bdb]/60 transition-colors${chatPanelResize.isDragging ? ' bg-[#5b4bdb]/60' : ''}`}
                         onMouseDown={chatPanelResize.handleMouseDown}
                         onTouchStart={chatPanelResize.handleTouchStart}
                         data-testid="notes-chat-resize-handle"

@@ -5,6 +5,10 @@
   "private": true,
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "browser": {
+    "./src/mock/start.ts": "./src/mock/start.browser.ts",
+    "./dist/mock/start.js": "./dist/mock/start.browser.js"
+  },
   "license": "MIT",
   "scripts": {
     "generate": "buf generate",

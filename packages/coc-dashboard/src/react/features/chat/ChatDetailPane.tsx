@@ -62,7 +62,7 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
                     <div className="text-2xl">↗</div>
                     <div>Chat is open in a separate window</div>
                     <button
-                        className="text-sm text-[#0078d4] hover:text-[#005a9e] dark:text-[#3794ff] dark:hover:text-[#60aeff] underline"
+                        className="text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8] underline"
                         onClick={() => markRestored(stateKey!)}
                         data-testid="activity-chat-restore-btn"
                     >
@@ -80,7 +80,7 @@ export function ChatDetailPane({ selectedTaskId, onBack, workspaceId, sourceSele
                     <div className="text-2xl">💬</div>
                     <div>Chat is floating</div>
                     <button
-                        className="text-sm text-[#0078d4] hover:text-[#005a9e] dark:text-[#3794ff] dark:hover:text-[#60aeff] underline"
+                        className="text-sm text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#8577f5] dark:hover:text-[#a69cf8] underline"
                         onClick={() => unfloatChat(stateKey!)}
                         data-testid="activity-chat-restore-inline-btn"
                     >
