@@ -49,7 +49,7 @@ import type {
     SandboxRepo,
     SandboxRepoRequest,
 } from '@plusplusoneplusplus/coc-client';
-import { isPullRequestSettled } from '@plusplusoneplusplus/coc-client';
+import { isPullRequestSettled, readPendingRestartResume } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
@@ -800,6 +800,7 @@ function formatAge(ms: number): string {
 export function toSandboxChat(proc: AIProcess): SandboxChat {
     const activity = proc.lastEventAt ?? proc.startTime;
     const asked = (proc.status === 'running' || proc.status === 'cancelling') && Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
+    const resume = readPendingRestartResume(proc.metadata as Record<string, unknown> | undefined, proc.status);
     return {
         processId: proc.id,
         ...(proc.customTitle || proc.title ? { title: proc.customTitle || proc.title } : {}),
@@ -810,6 +811,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.endTime ? { endTime: proc.endTime instanceof Date ? proc.endTime.toISOString() : String(proc.endTime) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
+        ...(resume ? { restartResumeAt: resume.firesAt } : {}),
     };
 }
 

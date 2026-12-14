@@ -232,6 +232,8 @@ export interface RegisterRoutesOptions {
     usageLimitRetryWakeups?: UsageLimitRetryWakeups;
     /** Chats the startup sweep failed mid-turn; each gets a "continue" resume. */
     restartInterruptedProcessIds?: readonly string[];
+    /** Called once those resumes are scheduled (or there is nothing to schedule them with). */
+    onRestartResumesScheduled?: () => void;
     triggerStore?: TriggerStore;
     triggerManager?: TriggerManager;
     triggerEmit?: TriggerEventEmit;
@@ -955,8 +957,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             if (event.type === 'process-updated') restartResume.onProcessChanged(event.process);
         };
         restartResumeForActions = restartResume;
-        void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? []);
+        void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? [])
+            .finally(() => opts.onRestartResumesScheduled?.());
         agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
+    } else {
+        opts.onRestartResumesScheduled?.();
     }
 
     registerMemoryRoutes(routes, dataDir);

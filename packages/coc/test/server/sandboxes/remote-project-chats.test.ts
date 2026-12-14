@@ -571,6 +571,26 @@ describe('remote project chats', () => {
             expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Usage limit reached', summary: 'Partial work' });
         });
 
+        it('holds a run a host restart cut off while its resume is pending, then reports the resumed run once', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Halfway', '2026-12-14T01:00:00.000Z', 'failed', 'Interrupted by server restart (Claude Code process exited with code 143)');
+            const interrupted = (await hostStore.getProcess('queue_task-1'))!;
+            await hostStore.updateProcess('queue_task-1', { metadata: { ...interrupted.metadata!, restartResume: {
+                interruptedAt: '2026-12-14T01:00:01.000Z', firesAt: '2026-12-14T01:00:11.000Z', attempt: 1, wakeupId: 'restart-resume_a',
+            } } as any });
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+
+            // The resume ran and finished: one report, for the finished run.
+            await hostStore.updateProcess('queue_task-1', { metadata: { workspaceId: sandbox.workspaceId, type: 'chat',
+                restartResume: { interruptedAt: '2026-12-14T01:00:01.000Z', firesAt: '2026-12-14T01:00:11.000Z', attempt: 1, wakeupId: 'restart-resume_a', fired: true } } as any });
+            await finishRun(sandbox.workspaceId, 'Done after the restart.', '2026-12-14T01:30:00.000Z');
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'completed', summary: 'Done after the restart.' });
+        });
+
         it('reports only the final message of a run with several assistant messages and prior history', async () => {
             const { sandbox } = await startThread();
             await finishRun(sandbox.workspaceId, 'Previous run result', '2026-12-14T00:00:00.000Z');

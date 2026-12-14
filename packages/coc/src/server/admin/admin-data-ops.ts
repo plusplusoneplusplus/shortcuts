@@ -6,6 +6,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { DataWiper, type WipeResult } from '../storage/data-wiper';
+import { recordRestartIntent } from '../processes/restart-intent';
 import type { AdminRouteOptions } from './admin-route-types';
 
 export interface AdminDataStats {
@@ -50,6 +51,11 @@ export function createAdminDataOps(options: AdminRouteOptions): AdminDataOps {
         },
         restart() {
             const exitCode = options.restartExitCode ?? 75;
+            // Before anything stops: the runs this restart cuts off resume after startup.
+            const intent = recordRestartIntent(dataDir, options.getQueueManager?.(), 'restart');
+            if (intent?.runs.length) {
+                process.stderr.write(`[Admin] Restart requested with ${intent.runs.length} run(s) in flight; they resume after startup\n`);
+            }
             // Give the answer time to flush, then exit with the restart code.
             setTimeout(() => process.exit(exitCode), 200);
         },
