@@ -116,6 +116,8 @@ function contextPercentOf(process: AIProcess | undefined): number {
 }
 
 const PAGE_SIZE = 20;
+/** The store pages at most 200 turns; bigger asks are clamped, not refused. */
+const MAX_PAGE_SIZE = 200;
 
 const ts = (value: string | Date | undefined) => {
     if (!value) {return undefined;}
@@ -642,9 +644,17 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async listMessages(req) {
-            const { process } = await load(req.chatId);
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
-            const { messages, next } = await messagesPage(process, req.pageSize > 0 ? req.pageSize : PAGE_SIZE, Number.isFinite(before) ? before : undefined);
+            // Read only the page: load() reads every turn, which made a long chat's
+            // first page cost as much as its whole history.
+            const history = await store.getProcessHistory(req.chatId, undefined, {
+                limit: Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
+                ...(before !== undefined && Number.isSafeInteger(before) && before >= 0 ? { beforeTurnIndex: before } : {}),
+            });
+            if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
+            const questions = history.process.pendingAskUser ?? [];
+            const messages = history.page.turns.filter(t => !t.displayOnly).map(t => turnToMessage(req.chatId, t, questions));
+            const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
             return { messages: messages.map(m => limitToolOutputs(m, req.toolOutputMaxBytes)), nextPageToken: next };
         },
 
