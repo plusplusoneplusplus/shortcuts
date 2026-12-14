@@ -149,12 +149,12 @@ import type { TriggerStore } from '../triggers/trigger-store';
 import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manager';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, registerMcpOauthRoutes } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
-import { registerAgentProvidersRoutes } from '../agent-providers/agent-providers-routes';
 import type { ProjectServiceDeps } from '../rpc/project-service';
 import type { ProviderServiceDeps } from '../rpc/provider-service';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
 import type { SettingServiceDeps } from '../rpc/setting-service';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
+import type { AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
@@ -864,9 +864,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     }
 
     // Agent providers route — always registered, reads live config + SDK state.
-    let agentProvidersContext: Parameters<typeof registerAgentProvidersRoutes>[1] | undefined;
+    let agentProvidersContext: AgentProvidersRouteContext | undefined;
     if (opts.runtimeConfigService) {
-        const agentProvidersCtx: Parameters<typeof registerAgentProvidersRoutes>[1] = {
+        const agentProvidersCtx: AgentProvidersRouteContext = {
             runtimeConfigService: opts.runtimeConfigService,
             getCodexAvailability: async () => {
                 const svc = sdkServiceRegistry.get(SDK_PROVIDER_CODEX);
@@ -951,7 +951,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         restartResumeForActions = restartResume;
         void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? []);
         agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
-        registerAgentProvidersRoutes(routes, agentProvidersContext);
     }
 
     registerMemoryRoutes(routes, dataDir);

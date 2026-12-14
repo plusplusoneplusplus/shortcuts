@@ -66,7 +66,7 @@ Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<
 | GET | `/api/config/runtime` | Runtime feature/provider flags and config revision; remote worktree capability via `gitWorktreeExecutionEnabled` |
 | GET/PUT | `/api/preferences` | Read/update global UI preferences |
 | GET | `/api/logs` | Server log ring buffer |
-| GET | `/api/agent-providers/quota` | Cached provider quota snapshots where supported; `?force=1` refreshes live and updates the cache |
+| RPC | `coc.v1.ProviderService/ListProviders` (`quota: true`) | Cached provider quota snapshots per provider (`Provider.quota`, `quota_updated_at`); `refresh_quota: true` reads live and updates the cache (replaces the old `/api/agent-providers/quota` route) |
 | GET | `/api/accounts` | Connected GitHub/Azure DevOps accounts (no tokens), owner/org rules, repo/project bindings, `githubSignIn` |
 | POST | `/api/accounts/github/sign-in`, `/api/accounts/ado/sign-in` | Start a device-code sign-in (GitHub OAuth device flow / `az login --use-device-code`); poll `GET /api/accounts/sign-in/:id`, cancel with DELETE |
 | POST | `/api/accounts/github/token`, `/api/accounts/ado` | Add a GitHub token (checked with `GET /user`) / connect an Azure CLI account (`GET /api/accounts/ado/cli-accounts` lists them) |

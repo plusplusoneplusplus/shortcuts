@@ -8,8 +8,6 @@ import type {
   AdminTokenResponse,
   AdminVersionResponse,
   AdminWipeResponse,
-  AgentProvidersQuotaOptions,
-  AgentProvidersQuotaResponse,
 } from '../contracts';
 import type { CocRequestOptions, NormalizedCocClientOptions, QueryPrimitive, RequestAdapter } from '../types';
 import { buildApiUrl } from '../url';
@@ -72,13 +70,6 @@ export class AdminClient {
 
   getStorageStatus(): Promise<AdminStorageStatusResponse> {
     return this.transport.request<AdminStorageStatusResponse>('/admin/storage/status');
-  }
-
-  getAgentProvidersQuota(options: AgentProvidersQuotaOptions = {}): Promise<AgentProvidersQuotaResponse> {
-    const requestOptions: CocRequestOptions | undefined = options.force
-      ? { query: { force: '1' } }
-      : undefined;
-    return this.transport.request<AgentProvidersQuotaResponse>('/agent-providers/quota', requestOptions);
   }
 
   private fetchRaw(path: string, options: {
