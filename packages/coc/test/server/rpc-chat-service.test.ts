@@ -325,6 +325,34 @@ describe('Connect RPC: ChatService', () => {
         expect(summaryScopes).toEqual([]);
     });
 
+    it('lists messages from one history page only, clamping big page sizes', async () => {
+        const real = { getProcess: store.getProcess, getProcessHistory: store.getProcessHistory };
+        const limits: Array<number | undefined> = [];
+        let fullReads = 0;
+        Object.assign(store, {
+            getProcess: async (id: string) => { fullReads++; return real.getProcess.call(store, id); },
+            getProcessHistory: async (id: string, ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
+                limits.push(options.limit);
+                return real.getProcessHistory.call(store, id, ws, options);
+            },
+        });
+        try {
+            // A long chat's first page must not read every turn (it cost ~0.5 s on a 3,111-message chat).
+            expect((await chats().listMessages({ chatId: 'g1', pageSize: 1 })).messages.map(m => m.id)).toEqual(['t1']);
+            // Opening the chat reads one page too.
+            expect((await chats().getChat({ id: 'g1' })).chat?.id).toBe('g1');
+            limits.pop();
+            // The store pages at most 200 turns; 1000 used to fail with an internal error.
+            expect((await chats().listMessages({ chatId: 'g1', pageSize: 1000 })).messages.map(m => m.id)).toEqual(['t0', 't1']);
+            expect((await chats().listMessages({ chatId: 'g1', pageToken: 'junk' })).messages.length).toBe(2);
+            await expect(chats().listMessages({ chatId: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
+            expect(limits).toEqual([1, 200, 20, 20]);
+            expect(fullReads).toBe(0);
+        } finally {
+            Object.assign(store, real);
+        }
+    });
+
     it('creates a thread in a project that has a project chat, through the queue', async () => {
         const { chat, message } = await chats().createChat({ projectId: PROJECT, text: 'Add tests', model: { provider: 'copilot', model: 'gpt-5', effort: 'high' } });
         expect(rest[0]).toMatchObject({ method: 'POST', url: '/api/queue', body: { type: 'chat', payload: { kind: 'chat', prompt: 'Add tests', workspaceId: PROJECT, provider: 'copilot', model: 'gpt-5', reasoningEffort: 'high' } } });
@@ -446,7 +474,30 @@ describe('Connect RPC: ChatService', () => {
         it('shows a user turn\'s images as attachments', async () => {
             addProcess({ id: 'g6', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'See', { images: [`data:image/png;base64,${Buffer.from(png).toString('base64')}`] })]);
             const { messages } = await chats().listMessages({ chatId: 'g6' });
-            expect(messages[0].attachments.map(a => [a.name, a.mimeType, Number(a.sizeBytes)])).toEqual([['image-1.png', 'image/png', 4]]);
+            expect(messages[0].attachments.map(a => [a.id, a.name, a.mimeType, Number(a.sizeBytes), a.data.length])).toEqual([['a1', 'image-1.png', 'image/png', 4, 4]]);
+        });
+
+        it('caps tool calls except the kept tools', async () => {
+            const tool = (id: string, name: string) => ({ type: 'tool-complete' as const, timestamp: new Date(), toolCall: { id, name, status: 'completed' as const, startTime: new Date(), args: { thread: 'th-1' }, result: 'Task #3 created' } });
+            addProcess({ id: 'g8', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Go'), turn(1, 'assistant', '', { timeline: [tool('c1', 'mcp__coc_llm_tools__start_thread'), tool('c2', 'grep')] as ConversationTurn['timeline'] })]);
+            const { messages } = await chats().listMessages({ chatId: 'g8', toolOutputMaxBytes: 0, keepToolNames: ['start_thread'] });
+            expect(messages[1].parts.map(p => p.kind.case === 'toolCall' ? [p.kind.value.name, p.kind.value.inputJson, p.kind.value.output] : [])).toEqual([
+                ['mcp__coc_llm_tools__start_thread', '{"thread":"th-1"}', 'Task #3 created'],
+                ['grep', '', ''],
+            ]);
+        });
+
+        it('lists attachments without bytes on request and serves them by id', async () => {
+            const image = `data:image/png;base64,${Buffer.from(png).toString('base64')}`;
+            addProcess({ id: 'g7', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'See', { images: [image, image] }), turn(1, 'assistant', 'Nice')]);
+            const { messages } = await chats().listMessages({ chatId: 'g7', omitAttachmentData: true });
+            expect(messages[0].attachments.map(a => [a.id, a.name, Number(a.sizeBytes), a.data.length])).toEqual([['a1', 'image-1.png', 4, 0], ['a2', 'image-2.png', 4, 0]]);
+            const { attachment } = await chats().getAttachment({ chatId: 'g7', messageId: messages[0].id, attachmentId: 'a2' });
+            expect([attachment?.id, attachment?.name, [...attachment?.data ?? []]]).toEqual(['a2', 'image-2.png', [...png]]);
+            await expect(chats().getAttachment({ chatId: 'g7', messageId: 't0', attachmentId: 'a3' })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(chats().getAttachment({ chatId: 'g7', messageId: 't1', attachmentId: 'a1' })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(chats().getAttachment({ chatId: 'g7', messageId: 'bad', attachmentId: 'a1' })).rejects.toMatchObject({ code: Code.NotFound });
+            await expect(chats().getAttachment({ chatId: 'nope', messageId: 't0', attachmentId: 'a1' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
         it('deletes a queued message, and refuses an unknown one', async () => {

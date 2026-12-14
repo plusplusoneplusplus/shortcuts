@@ -31,19 +31,9 @@ function stop(server: http.Server): Promise<void> {
 
 async function startHealthServer(label: string, healthStatus = 200): Promise<StartedServer> {
     const server = http.createServer((req, res) => {
-        if (req.url === '/api/health') {
-            res.writeHead(healthStatus, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ status: 'ok', uptime: 1, processCount: 1 }));
-            return;
-        }
-        if (req.url === '/api/admin/version') {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ version: '1.0.0', commit: 'abc123' }));
-            return;
-        }
         if (req.url === '/rpc/coc.v1.ServerService/GetServer') {
-            res.writeHead(200, { 'Content-Type': 'application/json' });
-            res.end(JSON.stringify({ server: { name: label } }));
+            res.writeHead(healthStatus, { 'Content-Type': 'application/json' });
+            res.end(JSON.stringify({ server: { name: label, version: '1.0.0', commit: 'abc123', chatCount: '1' } }));
             return;
         }
         res.writeHead(404);

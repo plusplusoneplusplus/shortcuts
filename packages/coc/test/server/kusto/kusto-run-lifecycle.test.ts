@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { recordDocumentId } from '@plusplusoneplusplus/coc-api';
 import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -68,8 +69,10 @@ describe('Kusto Run production lifecycle', () => {
     }
 
     function run(canvas: CanvasRecord, signal?: AbortSignal) {
-        return fetch(`${server!.url}/api/workspaces/${canvas.workspaceId}/canvases/${canvas.id}/run`, {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}', signal,
+        // DocumentService.RunDocument over Connect JSON: Internal answers 500, FailedPrecondition 400.
+        return fetch(`${server!.url}/rpc/coc.v1.DocumentService/RunDocument`, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ id: recordDocumentId(canvas.workspaceId, canvas.id) }), signal,
         });
     }
 
@@ -120,7 +123,8 @@ describe('Kusto Run production lifecycle', () => {
         expect((await pending).status).toBe(500);
         work[0].finish({ primaryResults: [] });
         expect(canvases.getCanvas(canvas.workspaceId, canvas.id)).toEqual(canvas);
-        expect((await run(canvas)).status).toBe(404);
+        // Kusto off: FailedPrecondition.
+        expect((await run(canvas)).status).toBe(400);
         await update(true);
         const next = run(canvas);
         await vi.waitFor(() => expect(work).toHaveLength(2));

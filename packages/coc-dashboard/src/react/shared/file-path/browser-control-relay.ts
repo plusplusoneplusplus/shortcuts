@@ -13,6 +13,7 @@ import { startBrowserControlActivity, updateBrowserControlTab, finishBrowserCont
 import { clearBrowserControlNotice, setBrowserControlNotice } from './browser-control-notice';
 import { setBrowserTakeover, clearBrowserTakeover } from './browser-takeover';
 import { clearBrowserNavigationPrompt, setBrowserNavigationPrompt } from './browser-navigation-prompts';
+import { llmToolsApi } from '../../api/llmTools';
 import { chatSettings } from '../../api/chatSettings';
 
 /**
@@ -270,7 +271,7 @@ export function createBrowserSocketRelay(connection: Pick<ProcessWebSocketConnec
         for (const [ref, targetWorkspace] of scopes) {
             visibilityRefs.add(ref);
             if (!baseUrl && !isBrowserControlEnabled()) { control.setVisible(false, ref); continue; }
-            void client.preferences.getLlmToolsConfig(targetWorkspace).then(config => {
+            void llmToolsApi(client).getLlmToolsConfig(targetWorkspace).then(config => {
                 if (!disposed && connected && version === visibilityRevision) control.setVisible?.(
                     config.tools.some(tool => tool.name === 'browser') && !config.disabledLlmTools.includes('browser'), ref);
             }, () => { if (!disposed && connected && version === visibilityRevision) control.setVisible?.(false, ref); });

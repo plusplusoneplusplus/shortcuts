@@ -9,6 +9,7 @@ import { request, seedWorkspace, patchUserSettings } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { useClassicDiffEngine } from './fixtures/diff-engine';
 import { encodeCommentId } from '@plusplusoneplusplus/coc-api';
+import { routeRepoGit } from './fixtures/repo-git-rpc';
 import { legacyGitRoutes } from './fixtures/git-rpc';
 
 /** A REST-shaped diff comment as CommentService answers it. */
@@ -164,19 +165,7 @@ async function mockGitRoutes(page: Page, wsId: string, opts: MockOptions = {}): 
         route => route.fulfill({ json: { comments: (opts.comments ?? []).map(c => rpcComment(wsId, c)) } }),
     );
     // Make the Git tab available for the fixture's non-Git temporary workspace.
-    await page.route(
-        url => url.pathname.includes('/git-info/batch'),
-        route => route.fulfill({
-            json: {
-                results: {
-                    [wsId]: {
-                        isGitRepo: true, branch: 'feature/test-branch', dirty: false,
-                        ahead: 2, behind: 0, remoteUrl: null,
-                    },
-                },
-            },
-        }),
-    );
+    await routeRepoGit(page, wsId, { branch: 'feature/test-branch', ahead: 2 });
 }
 
 async function openBranchRangeOverview(

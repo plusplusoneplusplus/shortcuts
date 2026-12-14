@@ -21,6 +21,7 @@ import { getConversationTurns } from '../chat/conversation/chatConversationUtils
 import { MetaRow, FilePathValue } from '../../queue/PendingTaskPayload';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import type { ChatProvider } from '../chat/ProviderBadge';
+import { queueApi } from '../../api/queue';
 
 export interface WorkItemExecutionSessionProps {
     taskId: string;
@@ -145,7 +146,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
     // Derive queue position while task is queued
     useEffect(() => {
         if (!isPending) { setQueuePosition(null); return; }
-        cloneClient.queue.list()
+        queueApi(cloneClient).list()
             .then((data: any) => {
                 const queued: any[] = data?.queued ?? [];
                 const idx = queued.findIndex((t: any) => t.id === taskId);

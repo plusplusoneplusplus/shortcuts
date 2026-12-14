@@ -26,6 +26,7 @@ import { openWorkspacePanel } from './fixtures/remote-shell';
 import { seedWorkspace, request, patchUserSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
 import { routeMcpConfig } from './fixtures/mcp-rpc';
+import { getLlmTools } from './fixtures/llm-tools-rpc';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -266,10 +267,11 @@ test.describe('Project Settings — LLM Tools (AC-04)', () => {
         const groupId = await seedGroup(serverUrl);
 
         // Pick a tool that is on by default so the toggle has somewhere to go.
-        const config = await getJson(serverUrl, `/api/workspaces/${encodeURIComponent(groupId)}/llm-tools-config`);
-        const disabled: string[] = config.disabledLlmTools ?? [];
-        const tool = config.tools.find((t: { name: string }) => !disabled.includes(t.name));
-        expect(tool, 'expected at least one enabled LLM tool').toBeTruthy();
+        const config = await getLlmTools(serverUrl, groupId);
+        const disabled = config.disabledLlmTools;
+        const name = config.tools.find(t => !disabled.includes(t));
+        expect(name, 'expected at least one enabled LLM tool').toBeTruthy();
+        const tool = { name: name! };
 
         await openGroupSettings(page, serverUrl, groupId, 'llm-tools');
         const toggle = page.locator(`[data-testid="llm-tool-toggle-${tool.name}"]`);
@@ -283,7 +285,7 @@ test.describe('Project Settings — LLM Tools (AC-04)', () => {
         await expect(page.locator(`[data-testid="llm-tool-toggle-${tool.name}"]`)).not.toBeChecked({ timeout: 15_000 });
 
         // The member repo keeps the tool.
-        const memberConfig = await getJson(serverUrl, `/api/workspaces/${MEMBER_ID}/llm-tools-config`);
-        expect(memberConfig.disabledLlmTools ?? []).not.toContain(tool.name);
+        const memberConfig = await getLlmTools(serverUrl, MEMBER_ID);
+        expect(memberConfig.disabledLlmTools).not.toContain(tool.name);
     });
 });

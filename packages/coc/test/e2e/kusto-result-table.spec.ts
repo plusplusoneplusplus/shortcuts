@@ -30,6 +30,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { test, expect, type Page } from './fixtures/server-fixture';
 import { seedWorkspace } from './fixtures/seed';
+import { recordDocumentId } from '@plusplusoneplusplus/coc-api';
 
 const WS_ID = 'ws-kusto-table';
 const CANVAS_ID = 'cv-kusto-table';
@@ -125,21 +126,23 @@ test.describe('Kusto result table (real browser)', () => {
         const calls: unknown[] = [];
         let failure: string | undefined;
         let revision = 1;
-        await page.route(`**/api/workspaces/${WS_ID}/canvases/${CANVAS_ID}/run`, async route => {
+        await page.route('**/rpc/coc.v1.DocumentService/RunDocument', async route => {
             calls.push(route.request().postDataJSON());
             if (failure) {
-                await route.fulfill({ status: 409, json: { error: failure } });
+                await route.fulfill({ status: 409, json: { code: 'aborted', message: failure } });
                 return;
             }
-            await route.fulfill({ json: { canvas: {
-                id: CANVAS_ID, workspaceId: WS_ID, title: 'Latency percentiles', type: 'kusto',
-                revision: ++revision, createdAt: '', updatedAt: '', lastEditor: 'user',
+            await route.fulfill({ json: {
+                document: {
+                    id: recordDocumentId(WS_ID, CANVAS_ID), kind: 'DOCUMENT_KIND_CANVAS', title: 'Latency percentiles', format: 'kusto',
+                    repoId: WS_ID, revision: String(++revision), lastEditor: 'user',
+                },
                 content: JSON.stringify({
                     ...JSON.parse(kustoContent()), query: 'print Count=42',
                     columns: [{ name: 'Count', type: 'long' }], rows: [[42]],
                     lastRun: { timestamp: '', status: 'success', rowCount: 1 },
                 }),
-            } } });
+            } });
         });
         const conversationWrites: string[] = [];
         page.on('request', req => {
@@ -152,7 +155,7 @@ test.describe('Kusto result table (real browser)', () => {
         await page.getByTestId('kusto-run').click();
         await expect(page.locator('.interactive-md-table tbody tr').first()).toHaveText('42');
         expect(calls).toEqual([{
-            query: 'print Count=42', clusterUrl: 'https://help.kusto.windows.net', database: 'Samples',
+            id: recordDocumentId(WS_ID, CANVAS_ID), query: 'print Count=42', clusterUrl: 'https://help.kusto.windows.net', database: 'Samples',
         }]);
         for (const [index, message] of [
             'Kusto is disabled', 'Tool execute_kusto_query is not allowed',
@@ -374,7 +377,7 @@ test.describe('Kusto result table (real browser)', () => {
 
         const writes: string[] = [];
         page.on('request', req => {
-            if (req.method() !== 'GET' && /\/canvases\//.test(req.url())) writes.push(`${req.method()} ${req.url()}`);
+            if (/DocumentService\/(?:Update|Run|Create)Document/.test(req.url())) writes.push(`${req.method()} ${req.url()}`);
         });
 
         const firstCellBefore = await page.locator('.interactive-md-table tbody tr').first().locator('td').first().textContent();

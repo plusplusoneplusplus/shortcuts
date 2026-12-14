@@ -4,6 +4,7 @@ package coc.v1;
 
 import "coc/v1/common.proto";
 import "coc/v1/pull_request.proto";
+import "coc/v1/queue.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
@@ -24,6 +25,9 @@ service ChatService {
   // StopChat cancels the turn that is running.
   rpc StopChat(StopChatRequest) returns (StopChatResponse);
   rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  // GetAttachment reads one attachment of a message with its bytes, for
+  // clients that listed or watched with omit_attachment_data.
+  rpc GetAttachment(GetAttachmentRequest) returns (GetAttachmentResponse);
   // SendMessage adds a user message; the reply arrives through WatchChat.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
@@ -51,6 +55,12 @@ service ChatService {
   // CompactChat summarizes the chat's model context in place (the /compact
   // command). The transcript is kept and a notice is added.
   rpc CompactChat(CompactChatRequest) returns (CompactChatResponse);
+  // GetQueue reads a repo's queue (or every repo's): waiting and running
+  // chats, pause markers, stats and optionally history and per-repo counts.
+  rpc GetQueue(GetQueueRequest) returns (GetQueueResponse);
+  // UpdateQueue pauses, resumes, delays, clears or marks a queue. One waiting
+  // chat is moved, frozen or admitted with UpdateChat's queue.* paths.
+  rpc UpdateQueue(UpdateQueueRequest) returns (UpdateQueueResponse);
   // CompletePrompt suggests how to finish a prompt being typed (inline ghost
   // text), from the user's earlier prompts or, if enabled, a model. Answers
   // with an empty completion when nothing fits or promptAutocomplete is off.
@@ -136,6 +146,8 @@ message Chat {
   // The chat folder (in its repo or project) the chat is filed in; empty
   // when it is in none.
   string folder_id = 23;
+  // Set while the chat waits in (or runs from) its repo's queue.
+  QueueTask queue = 24;
   // Free-form keys the apps keep on the chat (plan file, implementation runs,
   // effort for the next turn...). Read on GetChat and UpdateChat; written with
   // UpdateChat mask "metadata", which merges keys (a null value removes one).
@@ -296,8 +308,11 @@ message Attachment {
   string name = 1;
   string mime_type = 2;
   int64 size_bytes = 3;
-  // The bytes, on send. On read, set for images only.
+  // The bytes, on send. On read, set for images only, unless the read asked
+  // for omit_attachment_data.
   bytes data = 4;
+  // On read: the attachment's id within its message, for GetAttachment.
+  string id = 5;
 }
 
 message Usage {
@@ -516,6 +531,10 @@ message UpdateChatRequest {
   // response's chat has a new id and the other fields apply to the copy. To
   // switch models, pass model on the next SendMessage. This is the only way
   // to change these fields; for many chats, call it once per chat.
+  // A chat waiting in its queue also takes queue.position (0-based place),
+  // queue.priority (only "high", with queue.position 0: moves it to the top
+  // as high priority), queue.frozen (with queue.frozen_until) and
+  // queue.admitted.
   // Also: metadata (merges keys; null removes), auto_compact,
   // auto_compact.paused (false resumes a paused auto-compact), restart_resume
   // (unset cancels a pending resume), usage_limit (unset cancels the pending
@@ -539,6 +558,10 @@ message DeleteChatResponse {}
 
 message StopChatRequest {
   string id = 1;
+  // Marks a running chat failed at once (assumed stale) instead of asking
+  // its turn to stop; reason becomes its error.
+  bool force_fail = 2;
+  string reason = 3;
 }
 
 message StopChatResponse {
@@ -551,7 +574,27 @@ message ListMessagesRequest {
   // Pages go from newest to oldest; messages in a page are oldest first.
   string page_token = 3;
   // Cap on each tool call's output, in UTF-8 bytes. Unset = full output; 0 = no output.
+  // Also cuts each string in input_json to this size (input still more than four
+  // times the cap after that is dropped). page_size is clamped to 200.
   optional int32 tool_output_max_bytes = 4;
+  // Send attachments without their bytes (id, name, type and size only);
+  // read the bytes with GetAttachment when they are shown.
+  bool omit_attachment_data = 9;
+  // Tools whose calls keep full input_json and output under
+  // tool_output_max_bytes. Matched by bare name: an MCP server prefix such as
+  // "mcp__coc_llm_tools__" or "coc_llm_tools-" is ignored on both sides.
+  repeated string keep_tool_names = 10;
+}
+
+message GetAttachmentRequest {
+  string chat_id = 1;
+  string message_id = 2;
+  // Attachment.id as a read returned it.
+  string attachment_id = 3;
+}
+
+message GetAttachmentResponse {
+  Attachment attachment = 1;
 }
 
 message ListMessagesResponse {
@@ -632,6 +675,10 @@ message WatchChatRequest {
   string after_message_id = 2;
   // Cap on each tool call's output in sent messages and parts, as in ListMessagesRequest.
   optional int32 tool_output_max_bytes = 3;
+  // As in ListMessagesRequest: attachments without their bytes.
+  bool omit_attachment_data = 9;
+  // As in ListMessagesRequest: tools exempt from tool_output_max_bytes.
+  repeated string keep_tool_names = 10;
 }
 
 message WatchChatResponse {

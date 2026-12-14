@@ -15,6 +15,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { getCocClientForWorkspace, requestForWorkspace } from '../../../repos/cloneRegistry';
+import { primeDiffCache } from '../diff/diffSource';
 
 /** Module-level cache — survives re-renders, cleared on page reload. */
 const diffCache = new Map<string, string>();
@@ -60,6 +61,8 @@ export function prePopulatePerFileCache(
         if (!diffCache.has(url)) {
             diffCache.set(url, section);
         }
+        // The same section answers the commit DiffSource's per-file loads.
+        primeDiffCache(workspaceId, `commit:${hash}`, filePath, { diff: section, truncated: false, totalLines: 0 });
     }
 }
 

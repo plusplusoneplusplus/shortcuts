@@ -1,14 +1,4 @@
 import type {
-  Canvas,
-  CanvasResponse,
-  CanvasSummary,
-  CanvasVersion,
-  CanvasVersionMeta,
-  CanvasVersionResponse,
-  CreateCanvasRequest,
-  ListCanvasesResponse,
-  ListCanvasVersionsResponse,
-  SaveCanvasRequest,
   OpenCopilotExtensionResponse,
   CopilotExtensionSummary,
   ListCopilotExtensionsResponse,
@@ -20,38 +10,12 @@ function canvasesPath(workspaceId: string, suffix = ''): string {
   return `/workspaces/${encodePathSegment(workspaceId)}/canvases${suffix}`;
 }
 
+/**
+ * Copilot extension canvases. Records themselves (list, read, save, versions,
+ * Kusto run) go over DocumentService (coc-api `createCanvasesFacade`).
+ */
 export class CanvasesClient {
   constructor(private readonly transport: RequestAdapter) {}
-
-  async list(workspaceId: string, query?: { processId?: string }): Promise<CanvasSummary[]> {
-    const params = new URLSearchParams();
-    if (query?.processId) params.set('processId', query.processId);
-    const queryString = params.toString();
-    const response = await this.transport.request<ListCanvasesResponse>(
-      canvasesPath(workspaceId, queryString ? `?${queryString}` : ''),
-    );
-    return response.canvases ?? [];
-  }
-
-  /**
-   * Create a new canvas (AC-07 manual Kusto create). The server gates
-   * this on the Kusto feature flag and currently accepts only
-   * `type: 'kusto'`.
-   */
-  async create(workspaceId: string, request: CreateCanvasRequest): Promise<Canvas> {
-    const response = await this.transport.request<CanvasResponse>(
-      canvasesPath(workspaceId),
-      { method: 'POST', body: request },
-    );
-    return response.canvas;
-  }
-
-  async get(workspaceId: string, canvasId: string): Promise<Canvas> {
-    const response = await this.transport.request<CanvasResponse>(
-      canvasesPath(workspaceId, `/${encodePathSegment(canvasId)}`),
-    );
-    return response.canvas;
-  }
 
   /** Reopens the persisted extension instance using its saved input and identity. */
   async openCopilotExtension(workspaceId: string, canvasId: string): Promise<OpenCopilotExtensionResponse> {
@@ -92,44 +56,5 @@ export class CanvasesClient {
       `/workspaces/${encodePathSegment(workspaceId)}/canvas-extensions/commands/run`,
       { method: 'POST', body: request },
     );
-  }
-
-  async save(workspaceId: string, canvasId: string, request: SaveCanvasRequest): Promise<Canvas> {
-    const response = await this.transport.request<CanvasResponse>(
-      canvasesPath(workspaceId, `/${encodePathSegment(canvasId)}`),
-      { method: 'PUT', body: request },
-    );
-    return response.canvas;
-  }
-
-  /**
-   * Run a Kusto canvas's query server-side (AC-02/AC-04). Optional
-   * overrides update the stored query/cluster/database before executing. The
-   * updated canvas (with fresh columns/rows/lastRun) is returned.
-   */
-  async run(
-    workspaceId: string,
-    canvasId: string,
-    overrides?: { query?: string; clusterUrl?: string; database?: string },
-  ): Promise<Canvas> {
-    const response = await this.transport.request<CanvasResponse>(
-      canvasesPath(workspaceId, `/${encodePathSegment(canvasId)}/run`),
-      { method: 'POST', body: overrides ?? {} },
-    );
-    return response.canvas;
-  }
-
-  async listVersions(workspaceId: string, canvasId: string): Promise<CanvasVersionMeta[]> {
-    const response = await this.transport.request<ListCanvasVersionsResponse>(
-      canvasesPath(workspaceId, `/${encodePathSegment(canvasId)}/versions`),
-    );
-    return response.versions ?? [];
-  }
-
-  async getVersion(workspaceId: string, canvasId: string, revision: number): Promise<CanvasVersion> {
-    const response = await this.transport.request<CanvasVersionResponse>(
-      canvasesPath(workspaceId, `/${encodePathSegment(canvasId)}/versions/${revision}`),
-    );
-    return response.version;
   }
 }

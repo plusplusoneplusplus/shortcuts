@@ -21,6 +21,7 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { withScheduleRpc } from './helpers/schedule-rpc';
 import { commentRequest } from '../helpers/comment-rpc-request';
 import { mcpRequest } from './helpers/mcp-rpc-routes';
+import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
 
 // ============================================================================
 // Helpers
@@ -54,7 +55,9 @@ function rawRequest(
     });
 }
 
-const request = withScheduleRpc(rawRequest);
+const scheduleRequest = withScheduleRpc(rawRequest);
+// git-info moved to ProjectService.ListRepos; keep the old wire's scenarios.
+const request: typeof scheduleRequest = (url, options) => isGitInfoUrl(url) ? gitInfoWireRequest(url, options) : scheduleRequest(url, options);
 
 function postJSON(url: string, data: unknown) {
     return request(url, {

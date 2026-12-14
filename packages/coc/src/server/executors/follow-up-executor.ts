@@ -45,7 +45,7 @@ import {
 } from '@plusplusoneplusplus/coc-core';
 import { getModelContextWindow, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
-import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON } from '@plusplusoneplusplus/forge';
+import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON, getProcessInfo } from '@plusplusoneplusplus/forge';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
 import { resolveContinuationMode } from './continuation-mode';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
@@ -212,7 +212,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
      * concurrent metadata writes are preserved.
      */
     private async persistTurnReasoningEffort(processId: string, effort: string | undefined): Promise<void> {
-        const current = await this.store.getProcess(processId);
+        const current = await getProcessInfo(this.store, processId);
         if (!current) return;
         const recorded = current.metadata?.reasoningEffort;
         if ((recorded ?? undefined) === (effort ?? undefined)) return;
@@ -909,7 +909,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 logLabel: FOLLOW_UP_LOG_LABEL,
             });
 
-            const finalStatus = (await this.store.getProcess(processId))?.status === 'cancelled' ? 'cancelled' : 'completed';
+            const finalStatus = (await getProcessInfo(this.store, processId))?.status === 'cancelled' ? 'cancelled' : 'completed';
             this.settleTurnPerformance(processId, {
                 turnIndex: turnPerformanceOrdinal,
                 workspaceId: wsId,
@@ -1001,7 +1001,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 kind: (process.metadata?.type as string | undefined) ?? process.type,
                 status: turnAbort.signal.aborted ? 'cancelled' : 'errored',
             });
-            const finalStatus = (await this.store.getProcess(processId))?.status === 'cancelled' ? 'cancelled' : 'failed';
+            const finalStatus = (await getProcessInfo(this.store, processId))?.status === 'cancelled' ? 'cancelled' : 'failed';
             this.store.emitProcessComplete(processId, finalStatus, `${duration}ms`);
             if (continuation.strictResume) {
                 throw error instanceof Error ? error : new Error(errorMsg);

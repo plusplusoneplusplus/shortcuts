@@ -107,30 +107,25 @@ async function injectPrCreateTurns(page: Page, processId: string): Promise<void>
     });
 }
 
-/** Stand in for the GitHub-backed PR endpoints (bindings stay on the real server). */
+/** Stand in for the GitHub-backed PullRequestService reads (chat bindings stay on the real server). */
 async function mockPrProvider(page: Page): Promise<void> {
-    await page.route('**/api/origins/*/pull-requests/**', (route) => {
-        const url = route.request().url();
-        if (url.includes('/reviewers')) {
-            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ reviewers: [] }) });
-        }
-        if (url.includes('/checks')) {
-            return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ checks: [] }) });
-        }
-        return route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
+    const rpc = (method: string) => `**/rpc/coc.v1.PullRequestService/${method}`;
+    await page.route(rpc('ListReviewers'), route => route.fulfill({ status: 200, json: { reviewers: [] } }));
+    await page.route(rpc('ListPullRequestChecks'), route => route.fulfill({ status: 200, json: { checks: [] } }));
+    await page.route(rpc('GetPullRequest'), route => route.fulfill({
+        status: 200,
+        json: {
+            pullRequest: {
                 number: PR_NUMBER,
                 title: PR_TITLE,
-                status: 'active',
+                state: 'PULL_REQUEST_STATE_OPEN',
                 sourceBranch: 'pr/workspace-id-fallback',
                 targetBranch: 'main',
                 createdAt: '2026-09-01T00:00:00Z',
                 url: PR_URL,
-            }),
-        });
-    });
+            },
+        },
+    }));
 }
 
 test.describe('composer PR chips in a pop-out chat', () => {
