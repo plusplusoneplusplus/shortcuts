@@ -535,6 +535,30 @@ describe('OpenCodeSDKService', () => {
             expect(chunks).toEqual(['Hello ', 'World!', '']);
         });
 
+        it('streams text deltas from message.part.updated without repeating the final parts', async () => {
+            const client = createMockClient();
+            const text = (delta?: string) => ({
+                type: 'message.part.updated',
+                properties: { part: { type: 'text', id: 'p1', sessionID: 'new-session-1', messageID: 'msg-1', text: 'x' }, ...(delta !== undefined ? { delta } : {}) },
+            });
+            client.session.prompt.mockResolvedValue({
+                data: { info: { id: 'msg-1', sessionID: 'new-session-1', role: 'assistant' }, parts: [{ type: 'text', text: 'Hello World!' }] },
+            });
+            client.event.subscribe.mockResolvedValue({ stream: (async function* () {
+                yield text('Hello ');
+                yield text();
+                yield text('World!');
+            })() });
+            stubSDKWithClient(client);
+
+            const chunks: string[] = [];
+            const result = await svc.sendMessage({ prompt: 'Hello', onStreamingChunk: (chunk) => chunks.push(chunk) });
+
+            expect(result.success).toBe(true);
+            expect(result.response).toBe('Hello World!');
+            expect(chunks).toEqual(['Hello ', 'World!', '']);
+        });
+
         it('emits tool events from tool-invocation parts', async () => {
             const client = createMockClient();
             client.session.prompt.mockResolvedValue({
