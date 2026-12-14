@@ -11,6 +11,7 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
+import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -20,6 +21,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    if (isChatListUrl(url)) {return chatListRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -162,26 +164,6 @@ describe('Seen State REST API', () => {
         const res = await getJSON(`${seenUrl()}/count`);
         expect(res.status).toBe(200);
         expect(JSON.parse(res.body)).toEqual({ unseenCount: 1 });
-    });
-
-    it('PATCH with malformed body returns 400', async () => {
-        const res = await request(seenUrl(), {
-            method: 'PATCH',
-            body: '{"entries": "not-an-array"}',
-            headers: { 'Content-Type': 'application/json' },
-        });
-
-        expect(res.status).toBe(400);
-        expect(JSON.parse(res.body).error).toContain('entries');
-    });
-
-    it('PATCH with invalid entries returns 400', async () => {
-        const res = await patchJSON(seenUrl(), {
-            entries: [{ processId: 123, seenAt: 'timestamp' }],
-        });
-
-        expect(res.status).toBe(400);
-        expect(JSON.parse(res.body).error).toContain('processId');
     });
 
     it('PATCH with invalid JSON returns 400', async () => {

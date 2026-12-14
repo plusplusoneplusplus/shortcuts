@@ -74,7 +74,7 @@ export async function repoFilesWire(files: RepoFiles, repoId: string, pathAndQue
     switch (route) {
         case 'GET /tree': return wire(files.tree(repoId, { path: p, depth: num(q, 'depth'), showIgnored: flag(q, 'showIgnored') }));
         case 'GET /files': return wire(files.listFiles(repoId, { path: p, showIgnored: flag(q, 'showIgnored') }));
-        case 'GET /search': return wire(files.searchFiles(repoId, q.get('q') ?? '', { limit: num(q, 'limit'), showIgnored: flag(q, 'showIgnored') }));
+        case 'GET /search': return wire(files.searchFiles(repoId, q.get('q') ?? '', { limit: num(q, 'limit'), showIgnored: flag(q, 'showIgnored'), path: q.get('path') ?? undefined }));
         case 'GET /search/content': return wire(files.searchContent(repoId, q.get('q') ?? '', {
             path: p, caseSensitive: flag(q, 'caseSensitive'), wholeWord: flag(q, 'wholeWord'), regex: flag(q, 'regex'),
             showIgnored: flag(q, 'showIgnored'), fileScope: q.get('fileScope') === 'tracked' ? 'tracked' : undefined,

@@ -115,9 +115,9 @@ export function createRepoFilesFacade(rpc: Client<typeof FileService>) {
             return { files: res.files.map(f => f.path), truncated: res.truncated };
         },
 
-        async searchFiles(repoId: string, query: string, options: { limit?: number; showIgnored?: boolean } & Signal = {}) {
+        async searchFiles(repoId: string, query: string, options: { limit?: number; showIgnored?: boolean; path?: string } & Signal = {}) {
             const res = await rpc.searchFiles(
-                { root: root(repoId), query, limit: options.limit ?? 0, showIgnored: options.showIgnored ?? false },
+                { root: root(repoId), query, path: options.path ?? '', limit: options.limit ?? 0, showIgnored: options.showIgnored ?? false },
                 { signal: options.signal },
             );
             return {

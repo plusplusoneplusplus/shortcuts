@@ -125,7 +125,12 @@ pub struct RankedFileMatch {
     pub ranking: FileMatchRanking,
 }
 
-fn search_ranked(matcher: &FuzzyMatcher, query: &str, limit: usize) -> Vec<RankedFileMatch> {
+fn search_ranked(
+    matcher: &FuzzyMatcher,
+    query: &str,
+    under: &str,
+    limit: usize,
+) -> Vec<RankedFileMatch> {
     let snapshot = matcher.snapshot();
     let ranked = |hit: Hit| RankedFileMatch {
         path: snapshot.path_at(hit.index).to_owned(),
@@ -138,7 +143,7 @@ fn search_ranked(matcher: &FuzzyMatcher, query: &str, limit: usize) -> Vec<Ranke
             snapshot_index: hit.index,
         },
     };
-    matcher.search(query, limit).into_iter().map(ranked).collect()
+    matcher.search_under(query, under, limit).into_iter().map(ranked).collect()
 }
 
 /// A path escaping the root is the caller's mistake (`InvalidArg`); the
@@ -325,16 +330,19 @@ impl RepoFiles {
     }
 
     /// Fuzzy-search the whole-root index; the best `limit` matches first.
+    /// `under` (root-relative folder) keeps only the paths inside it.
     #[napi(ts_return_type = "Promise<FileMatch[]>")]
     pub fn search_files(
         &self,
         query: String,
         limit: u32,
         show_ignored: bool,
+        under: Option<String>,
     ) -> AsyncTask<Blocking<Vec<FileMatch>>> {
         self.run(move |indexes, _| {
             let matcher = indexes.index(show_ignored)?.searcher();
-            Ok(search_ranked(&matcher, &query, limit as usize)
+            let under = under.unwrap_or_default();
+            Ok(search_ranked(&matcher, &query, &under, limit as usize)
                 .into_iter()
                 .map(|hit| FileMatch { path: hit.path, score: hit.score, indices: hit.indices })
                 .collect())
@@ -351,7 +359,7 @@ impl RepoFiles {
     ) -> AsyncTask<Blocking<Vec<RankedFileMatch>>> {
         self.run(move |indexes, _| {
             let matcher = indexes.index(show_ignored)?.searcher();
-            Ok(search_ranked(&matcher, &query, limit as usize))
+            Ok(search_ranked(&matcher, &query, "", limit as usize))
         })
     }
 

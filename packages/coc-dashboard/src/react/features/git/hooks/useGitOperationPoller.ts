@@ -21,6 +21,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import type { GitOpJob } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../../../repos/cloneRouting';
+import { gitApi } from '../../../api/git';
 
 /** A polled job, or `null` when the server reports no such operation. */
 export type PolledGitOperation = GitOpJob | null;
@@ -113,7 +114,7 @@ export function useGitOperationPoller(
         intervalRef.current = setInterval(async () => {
             let job: PolledGitOperation;
             try {
-                job = await cloneClient.git.getOperation(startedWorkspace, jobId);
+                job = await gitApi(cloneClient).getOperation(startedWorkspace, jobId);
             } catch (err) {
                 if (isStale()) return;
                 stop();

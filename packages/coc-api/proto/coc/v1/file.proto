@@ -148,7 +148,8 @@ message SearchFilesRequest {
   string query = 2;
   // Match lines of text instead of file names (repo and notes roots).
   bool content = 3;
-  // Repo content search: only under this folder, and the usual switches.
+  // Repo search: only under this folder (names and text). Text search also
+  // takes the switches below.
   string path = 4;
   bool case_sensitive = 5;
   bool whole_word = 6;

@@ -218,7 +218,7 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 await known(req.path);
                 if (!req.content) {
                     const limit = Math.min(req.limit > 0 ? req.limit : 50, 200);
-                    const result = await repoCall(() => repos.tree.searchFiles(id, req.query, { limit, showIgnored }));
+                    const result = await repoCall(() => repos.tree.searchFiles(id, req.query, { limit, showIgnored, path: req.path || undefined }));
                     return {
                         results: result.results.map(r => ({ path: r.path, line: 0, text: nameOf(r.path), highlights: codePointRangesOf(r.path, r.indices ?? []), score: r.score })),
                         truncated: result.truncated,

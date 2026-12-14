@@ -1,111 +1,143 @@
+import { execFileSync } from 'child_process';
+import * as fs from 'fs';
 import * as http from 'http';
+import * as os from 'os';
+import * as path from 'path';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { ChangeStage, FileStatus, GitService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChangeStage, CompareBase, FileStatus, GitService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerGitService } from '../../src/server/rpc/git-service';
+import { gitCache } from '../../src/server/git/git-cache';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { initializeDatabase } from '@plusplusoneplusplus/forge';
 
-/** Canned REST answers keyed by `METHOD path?query`; anything else is a 404. */
-type Routes = Record<string, { status?: number; json: unknown }>;
+function git(cwd: string, ...args: string[]): string {
+    return execFileSync('git', args, { cwd, encoding: 'utf-8', env: { ...process.env, GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: 'dev@example.com', GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@example.com' } }).trim();
+}
 
 describe('Connect RPC: GitService', () => {
-    let routes: Routes;
-    let requests: { method: string; url: string; body: unknown }[];
-    let restServer: http.Server;
+    let tmp: string;
+    let repo: string;
     let rpcServer: http.Server;
     let baseUrl: string;
+    let store: ReturnType<typeof createMockProcessStore>;
 
     beforeEach(async () => {
-        routes = {};
-        requests = [];
-        restServer = http.createServer((req, res) => {
-            let body = '';
-            req.on('data', c => { body += c; });
-            req.on('end', () => {
-                requests.push({ method: req.method ?? '', url: req.url ?? '', body: body ? JSON.parse(body) : undefined });
-                const hit = routes[`${req.method} ${req.url}`];
-                res.writeHead(hit?.status ?? (hit ? 200 : 404), { 'content-type': 'application/json' });
-                res.end(JSON.stringify(hit ? hit.json : { error: 'Workspace not found' }));
-            });
-        });
-        await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
-        const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
-        const store = createMockProcessStore();
-        (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: '/test/repo' }]);
-        const handleRpc = createRpcHandler(router => registerGitService(router, { getLocalBaseUrl: () => restUrl, store, readRepoBlob: async (repoId, path) => {
-            const hit = routes[`GET /api/repos/${repoId}/blob?path=${path}`];
-            if (!hit) {throw new Error(`File not found: ${path}`);}
-            return hit.json as { content: string; encoding: string };
-        } }));
+        tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'rpc-git-')));
+        const remote = path.join(tmp, 'remote.git');
+        repo = path.join(tmp, 'repo');
+        git(tmp, 'init', '--bare', '-b', 'main', remote);
+        git(tmp, 'clone', remote, repo);
+        git(repo, 'checkout', '-B', 'main');
+        fs.writeFileSync(path.join(repo, 'a.ts'), 'one\ntwo\n');
+        git(repo, 'add', '.');
+        git(repo, 'commit', '-m', 'first');
+        fs.writeFileSync(path.join(repo, 'a.ts'), 'one\ntwo\nthree\n');
+        git(repo, 'commit', '-am', 'second', '-m', 'the body');
+        git(repo, 'push', '-u', 'origin', 'main');
+        git(remote, 'symbolic-ref', 'HEAD', 'refs/heads/main');
+        git(repo, 'remote', 'set-head', 'origin', 'main');
+        store = createMockProcessStore();
+        (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: repo }]);
+        const db = new NativeDatabase(':memory:');
+        initializeDatabase(db);
+        (store as any).getDatabase = () => db;
+        const handleRpc = createRpcHandler(router => registerGitService(router, { store, dataDir: tmp }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
+        gitCache.clear();
     });
 
     afterEach(async () => {
-        for (const server of [rpcServer, restServer]) {
-            server.closeAllConnections();
-            await new Promise<void>(resolve => server.close(() => resolve()));
-        }
+        rpcServer.closeAllConnections();
+        await new Promise<void>(resolve => rpcServer.close(() => resolve()));
+        fs.rmSync(tmp, { recursive: true, force: true });
     });
 
     const client = () => createCocClient(GitService, createCocTransport({ baseUrl }));
 
-    it('reports status from branch status and working-tree changes', async () => {
-        routes['GET /api/workspaces/ws1/git/branch-status'] = { json: { name: 'main', isDetached: false, ahead: 2, behind: 1, trackingBranch: 'origin/main', hasUncommittedChanges: true } };
-        routes['GET /api/workspaces/ws1/git/changes'] = { json: { changes: [
-            { filePath: 'a.ts', status: 'M', stage: 'staged', additions: 3, deletions: 1 },
-            { filePath: 'b.ts', oldPath: 'old.ts', status: 'R', stage: 'unstaged' },
-            { filePath: 'n.txt', status: '?', stage: 'untracked' },
-        ], repoState: { operation: 'rebase' }, untrackedTruncated: true } };
-        const status = await client().getStatus({ repoId: 'ws1' });
-        expect(status).toMatchObject({ branch: 'main', upstream: 'origin/main', ahead: 2, behind: 1, untrackedTruncated: true, operation: 'rebase' });
-        expect(status.changes.map(c => [c.path, c.oldPath, c.status, c.stage, c.additions])).toEqual([
-            ['a.ts', '', FileStatus.MODIFIED, ChangeStage.STAGED, 3],
-            ['b.ts', 'old.ts', FileStatus.RENAMED, ChangeStage.UNSTAGED, 0],
-            ['n.txt', '', FileStatus.UNTRACKED, ChangeStage.UNTRACKED, 0],
+    it('reports status: branch, changes relative to root_path, and the parts asked for', async () => {
+        fs.writeFileSync(path.join(repo, 'a.ts'), 'one\ntwo\nthree\nfour\n');
+        git(repo, 'add', 'a.ts');
+        fs.writeFileSync(path.join(repo, 'a.ts'), 'one\ntwo\nthree\nfour\nfive\n');
+        fs.writeFileSync(path.join(repo, 'n.txt'), 'new\n');
+        const status = await client().getStatus({ repoId: 'ws1', refresh: true });
+        expect(status).toMatchObject({ branch: 'main', upstream: 'origin/main', ahead: 0, behind: 0, dirty: true, rootPath: repo, operation: '' });
+        expect(status.changes.map(c => [c.path, c.stage]).sort()).toEqual([
+            ['a.ts', ChangeStage.STAGED], ['a.ts', ChangeStage.UNSTAGED], ['n.txt', ChangeStage.UNTRACKED],
         ]);
+        const changesOnly = await client().getStatus({ repoId: 'ws1', skipBranch: true });
+        expect(changesOnly.branch).toBe('');
+        expect(changesOnly.changes).toHaveLength(3);
+        const stateOnly = await client().getStatus({ repoId: 'ws1', skipBranch: true, skipChanges: true });
+        expect(stateOnly.changes).toEqual([]);
+        expect(stateOnly.conflictPaths).toEqual([]);
     });
 
-    it('reads working-tree, untracked and commit diffs', async () => {
-        routes['GET /api/workspaces/ws1/git/changes/files/src/a%20b.ts/diff?stage=staged'] = { json: { diff: 'staged diff', truncated: true } };
-        routes['GET /api/workspaces/ws1/git/changes/files/src/a%20b.ts/diff'] = { json: { diff: 'unstaged diff' } };
-        routes['GET /api/repos/ws1/blob?path=n.txt'] = { json: { content: 'one\ntwo\n', encoding: 'utf-8', mimeType: 'text/plain' } };
-        routes['GET /api/workspaces/ws1/git/commits/abcd123/files/b.ts/diff?oldPath=old.ts'] = { json: { diff: 'rename diff' } };
+    it('reads patches and both texts of working-tree and commit changes', async () => {
+        fs.writeFileSync(path.join(repo, 'a.ts'), 'one\ntwo\nthree\nfour\n');
+        fs.writeFileSync(path.join(repo, 'n.txt'), 'x\ny\n');
         const c = client();
-        expect(await c.diff({ repoId: 'ws1', path: 'src/a b.ts', source: { case: 'stage', value: ChangeStage.STAGED } })).toMatchObject({ diff: 'staged diff', truncated: true });
-        expect((await c.diff({ repoId: 'ws1', path: 'src/a b.ts', source: { case: 'stage', value: ChangeStage.UNSTAGED } })).diff).toBe('unstaged diff');
+        expect((await c.diff({ repoId: 'ws1', path: 'a.ts', source: { case: 'stage', value: ChangeStage.UNSTAGED } })).diff).toContain('+four');
         expect((await c.diff({ repoId: 'ws1', path: 'n.txt', source: { case: 'stage', value: ChangeStage.UNTRACKED } })).diff)
-            .toBe('--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1,2 @@\n+one\n+two\n');
-        expect((await c.diff({ repoId: 'ws1', path: 'b.ts', oldPath: 'old.ts', source: { case: 'commitSha', value: 'abcd123' } })).diff).toBe('rename diff');
+            .toBe('--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1,2 @@\n+x\n+y\n');
+        const sides = await c.diff({ repoId: 'ws1', path: 'a.ts', sides: true, source: { case: 'stage', value: ChangeStage.UNSTAGED } });
+        expect(sides.base?.content).toBe('one\ntwo\nthree\n');
+        expect(sides.head?.content).toBe('one\ntwo\nthree\nfour\n');
+        const head = git(repo, 'rev-parse', 'HEAD');
+        expect((await c.diff({ repoId: 'ws1', path: 'a.ts', source: { case: 'commitSha', value: head } })).diff).toContain('+three');
+        expect((await c.diff({ repoId: 'ws1', source: { case: 'commitSha', value: head } })).diff).toContain('diff --git a/a.ts b/a.ts');
+        const commitSides = await c.diff({ repoId: 'ws1', path: 'a.ts', sides: true, source: { case: 'commitSha', value: head } });
+        expect([commitSides.base?.content, commitSides.head?.content]).toEqual(['one\ntwo\n', 'one\ntwo\nthree\n']);
+        await expect(c.diff({ repoId: 'ws1', path: 'a.ts' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
-    it('pages history, reads a commit with its files, and lists branches', async () => {
-        const commit = (n: number) => ({ hash: `${n}`.repeat(40).slice(0, 40), shortHash: `${n}`.repeat(7), subject: `c${n}`, author: 'Dev', date: '2026-12-13T01:00:00Z', parentHashes: [], body: '\nbody\n' });
-        routes['GET /api/workspaces/ws1/git/commits?limit=3&skip=2'] = { json: { commits: [commit(1), commit(2), commit(3)], unpushedCount: 1 } };
-        routes['GET /api/workspaces/ws1/git/commits?limit=51&skip=0&search=fix'] = { json: { commits: [commit(4)], unpushedCount: 0 } };
-        routes['GET /api/workspaces/ws1/git/commits/abcd123'] = { json: commit(5) };
-        routes['GET /api/workspaces/ws1/git/commits/abcd123/files'] = { json: { files: [{ path: 'a.ts', status: 'A', additions: 4, deletions: 0 }] } };
-        routes['GET /api/workspaces/ws1/git/branches?type=remote&limit=500'] = { json: { remote: { branches: [
-            { name: 'origin/main', isCurrent: false, isRemote: true, lastCommitSubject: 'x', lastCommitDate: '2 days ago' },
-        ] } } };
+    it('pages history, follows one file, reads a commit, and blames a file', async () => {
         const c = client();
-        const page = await c.listCommits({ repoId: 'ws1', pageSize: 2, pageToken: '2' });
-        expect(page.commits.map(x => x.subject)).toEqual(['c1', 'c2']);
-        expect(page.nextPageToken).toBe('4');
-        expect(page.unpushedCount).toBe(1);
-        expect(page.commits[0]).toMatchObject({ body: 'body', author: 'Dev' });
-        expect(page.commits[0]?.committedAt).toBeDefined();
-        const last = await c.listCommits({ repoId: 'ws1', query: 'fix' });
-        expect(last.nextPageToken).toBe('');
-        const detail = await c.getCommit({ repoId: 'ws1', sha: 'abcd123' });
-        expect(detail.commit?.subject).toBe('c5');
-        expect(detail.files.map(f => [f.path, f.status, f.additions])).toEqual([['a.ts', FileStatus.ADDED, 4]]);
+        const page = await c.listCommits({ repoId: 'ws1', pageSize: 1 });
+        expect(page.commits.map(x => [x.subject, x.body, x.authorEmail])).toEqual([['second', 'the body', 'dev@example.com']]);
+        expect(page).toMatchObject({ nextPageToken: '1', upstream: 'origin/main', unpushedCount: 0 });
+        expect((await c.listCommits({ repoId: 'ws1', pageToken: '1' })).commits.map(x => x.subject)).toEqual(['first']);
+        const history = await c.listCommits({ repoId: 'ws1', path: 'a.ts' });
+        expect(history.commits.map(x => [x.subject, x.file?.path])).toEqual([['second', 'a.ts'], ['first', 'a.ts']]);
+        const head = git(repo, 'rev-parse', 'HEAD');
+        const detail = await c.getCommit({ repoId: 'ws1', sha: head });
+        expect(detail.commit?.subject).toBe('second');
+        expect(detail.files.map(f => [f.path, f.status, f.additions])).toEqual([['a.ts', FileStatus.MODIFIED, 1]]);
+        expect((await c.getCommit({ repoId: 'ws1', sha: head, skipFiles: true })).files).toEqual([]);
         await expect(c.getCommit({ repoId: 'ws1', sha: '../x' })).rejects.toMatchObject({ code: Code.NotFound });
-        const branches = await c.listBranches({ repoId: 'ws1', remote: true });
-        expect(branches.branches.map(b => [b.name, b.remote, b.lastCommitAt])).toEqual([['origin/main', true, undefined]]);
+        const blame = await c.blame({ repoId: 'ws1', path: 'a.ts' });
+        expect(blame.lines.map(l => l.text)).toEqual(['one', 'two', 'three']);
+        expect(blame.commits.map(x => x.subject).sort()).toEqual(['first', 'second']);
+    });
+
+    it('compares the branch with its base and diffs one file of it', async () => {
+        const c = client();
+        expect(await c.compare({ repoId: 'ws1' })).toMatchObject({ onBase: true, branch: 'main' });
+        git(repo, 'checkout', '-b', 'feature');
+        fs.writeFileSync(path.join(repo, 'b.ts'), 'b\n');
+        git(repo, 'add', '.');
+        git(repo, 'commit', '-m', 'feature work');
+        const range = await c.compare({ repoId: 'ws1', refresh: true });
+        expect(range).toMatchObject({ onBase: false, branch: 'feature', commitCount: 1, fileCount: 1, base: CompareBase.DEFAULT_BRANCH });
+        expect(range.files.map(f => f.path)).toEqual(['b.ts']);
+        expect(range.commits.map(x => x.subject)).toEqual(['feature work']);
+        expect((await c.diff({ repoId: 'ws1', path: 'b.ts', source: { case: 'compare', value: CompareBase.DEFAULT_BRANCH } })).diff).toContain('+b');
+    });
+
+    it('pages branches and reads git op jobs', async () => {
+        for (const name of ['x1', 'x2', 'x3']) {git(repo, 'branch', name);}
+        const c = client();
+        const first = await c.listBranches({ repoId: 'ws1', pageSize: 2, query: 'x' });
+        expect(first).toMatchObject({ totalCount: 3, nextPageToken: '2' });
+        expect((await c.listBranches({ repoId: 'ws1', pageSize: 2, pageToken: first.nextPageToken, query: 'x' })).branches.map(b => b.name)).toEqual(['x3']);
+        expect((await c.listBranches({ repoId: 'ws1', remote: true })).branches.map(b => [b.name, b.remote])).toContainEqual(['origin/main', true]);
+        expect((await c.getOperation({ repoId: 'ws1' })).operation).toBeUndefined();
+        await expect(c.getOperation({ repoId: 'ws1', id: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
     });
 
     it('runs writes only on a known repo and only with an op', async () => {
@@ -114,5 +146,50 @@ describe('Connect RPC: GitService', () => {
         await expect(client().run({ repoId: 'ws1' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(client().run({ repoId: 'ws1', op: { case: 'commit', value: { message: ' ' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(client().run({ repoId: 'ws1', op: { case: 'discard', value: { paths: [] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('binds a chat to a commit, shows it on GetCommit, moves it and clears it', async () => {
+        const c = client();
+        const head = git(repo, 'rev-parse', 'HEAD');
+        const first = git(repo, 'rev-parse', 'HEAD~1');
+        expect((await c.getCommit({ repoId: 'ws1', sha: head, skipFiles: true })).commit?.chatId).toBe('');
+        expect(await c.run({ repoId: 'ws1', op: { case: 'bindChat', value: { sha: head, chatId: 'task-1' } } })).toMatchObject({ success: true, chatId: 'task-1' });
+        expect((await c.getCommit({ repoId: 'ws1', sha: head, skipFiles: true })).commit?.chatId).toBe('task-1');
+        expect((await c.run({ repoId: 'ws1', op: { case: 'rebindChat', value: { oldSha: head, newSha: first } } })).chatId).toBe('task-1');
+        expect((await c.getCommit({ repoId: 'ws1', sha: first, skipFiles: true })).commit?.chatId).toBe('task-1');
+        await expect(c.run({ repoId: 'ws1', op: { case: 'rebindChat', value: { oldSha: head, newSha: first } } })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(c.run({ repoId: 'ws1', op: { case: 'bindChat', value: { sha: 'zz', chatId: 'x' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await c.run({ repoId: 'ws1', op: { case: 'unbindChat', value: first } });
+        expect((await c.getCommit({ repoId: 'ws1', sha: first, skipFiles: true })).commit?.chatId).toBe('');
+        await expect(c.run({ repoId: 'ws1', op: { case: 'freshChat', value: first } })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
+    it('exports commits as a patch and applies it to another clone of the same repo', async () => {
+        const c = client();
+        const head = git(repo, 'rev-parse', 'HEAD');
+        const exported = await c.exportPatch({ repoId: 'ws1', shas: [head] });
+        expect(exported.patch).toContain('Subject: [PATCH] second');
+        expect(exported.source).toMatchObject({ repoId: 'ws1', repoName: 'Repo', commits: [{ sha: head, subject: 'second' }] });
+        // A second clone, one commit behind, takes the patch.
+        const other = path.join(tmp, 'other');
+        git(tmp, 'clone', path.join(tmp, 'remote.git'), other);
+        git(other, 'reset', '--hard', 'HEAD~1');
+        (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: repo }, { id: 'ws2', name: 'Other', rootPath: other }]);
+        const applied = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.patch, source: exported.source } } });
+        expect(applied).toMatchObject({ success: true, targetBranch: 'main', appliedCount: 1, stashed: false });
+        expect(git(other, 'log', '-1', '--format=%s')).toBe('second');
+        expect((await c.getOperation({ repoId: 'ws2', id: applied.jobId })).operation?.kind).toBe('cherry-pick-transfer');
+        // No source identity: refused before anything changes.
+        const refused = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.patch } } });
+        expect(refused).toMatchObject({ success: false, code: 'repo-mismatch' });
+    });
+
+    it('refuses a commit message with nothing to commit, lists no worktrees while off, and needs a queue to reorder', async () => {
+        const c = client();
+        expect(await c.run({ repoId: 'ws1', op: { case: 'generateMessage', value: {} } })).toMatchObject({ success: false, message: 'Nothing to commit', fileCount: 0 });
+        expect((await c.listWorktrees({ repoId: 'ws1' })).worktrees).toEqual([]);
+        await expect(c.run({ repoId: 'ws1', op: { case: 'removeWorktree', value: 'wt-1' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(c.run({ repoId: 'ws1', op: { case: 'rebaseReorder', value: { shas: [] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(c.run({ repoId: 'ws1', op: { case: 'rebaseReorder', value: { shas: [git(repo, 'rev-parse', 'HEAD')] } } })).rejects.toMatchObject({ code: Code.Aborted });
     });
 });

@@ -18,6 +18,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { defaultFollowUpDelivery } from '../processes/follow-up-delivery';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { ChatService, ChatState as RpcChatState, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { CocApiError, type CreateSandboxRequest, type RemoteProjectChat, type SandboxInfo, type StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
 import type {
     AIProcess,
@@ -57,8 +58,27 @@ export interface ChatToolsClient {
         listTurns(processId: string, query?: ProcessTurnsQuery): Promise<ConversationTurnsPage>;
         sendMessage(processId: string, request: ProcessMessageRequest): Promise<ProcessMessageResponse>;
         search(query: ProcessSearchQuery): Promise<ProcessSearchResponse>;
-        cancel(processId: string): Promise<{ process: AIProcess }>;
     };
+    /** Stop a chat's running work; defaults to ChatService.StopChat on the client's server. */
+    stopChat?(chatId: string): Promise<{ state: string }>;
+    /** REST base of the server, for its Connect services at `/rpc`. */
+    options?: { baseUrl?: string; fetch?: typeof fetch; defaultHeaders?: ConstructorParameters<typeof Headers>[0] };
+}
+
+/** ChatService.StopChat on the server behind `client`. */
+async function stopChat(client: ChatToolsClient, chatId: string): Promise<string> {
+    if (client.stopChat) {return (await client.stopChat(chatId)).state;}
+    const { baseUrl, fetch: fetchImpl = globalThis.fetch, defaultHeaders } = client.options ?? {};
+    const rpc = createCocClient(ChatService, createCocTransport({
+        baseUrl,
+        fetch: ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+            const headers = new Headers(defaultHeaders);
+            new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
+            return fetchImpl(input, { ...init, headers });
+        }) as typeof fetch,
+    }));
+    const { chat } = await rpc.stopChat({ id: chatId });
+    return chat ? RpcChatState[chat.state].toLowerCase() : 'idle';
 }
 
 /** A remote CoC server the tools can reach, one level deep. */
@@ -326,8 +346,7 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
                 if (!(error instanceof CocApiError)) {throw error;}
             }
         }
-        const { process: proc } = await target.client.processes.cancel(target.id);
-        return { thread: args.thread, cancelled: true, status: proc.status };
+        return { thread: args.thread, cancelled: true, status: await stopChat(target.client, target.id) };
     }));
 
     return server;
