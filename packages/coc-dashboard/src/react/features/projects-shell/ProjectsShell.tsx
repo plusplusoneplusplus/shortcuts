@@ -12,10 +12,11 @@
  * looks.
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { RemoteConnectionPoller } from '../remote-shell/RemoteConnectionPoller';
+import { setProjectRouteForRouting } from '../../repos/cloneRegistry';
 import { isRemoteRepo } from '../../repos/repoGrouping';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { applyRuntimeConfigPatch } from '../../utils/config';
@@ -159,6 +160,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // Home is a new global chat, like the Claude app's New.
     const global = route.kind === 'home' || isGlobalSelection(routeSelection);
     const project = global ? null : findProject(sections, routeSelection);
+    // Bare workspace ids (`group-coc`) can exist on a remote server too: tell the
+    // clone registry which project is open so its reads go to that project's
+    // server. A layout effect, so it is set before children's fetch effects run.
+    const routedSelection = global ? null : routeSelection;
+    useLayoutEffect(() => { setProjectRouteForRouting(routedSelection); }, [routedSelection]);
+    useLayoutEffect(() => () => { setProjectRouteForRouting(null); }, []);
     // "Manage" on an inline "Updated project instructions" row: that chat's project, on its instructions.
     const openProjectInstructions = useCallback((workspaceId: string) => {
         const target = project?.workspaceId === workspaceId ? project : allProjects.find(p => p.workspaceId === workspaceId);
