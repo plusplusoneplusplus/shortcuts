@@ -18,7 +18,6 @@ import type { Route } from '../types';
 import { registerBrowserRoutes } from './admin-browser-routes';
 import { registerDataRoutes } from './admin-data-routes';
 import { registerProviderRoutes } from './admin-provider-routes';
-import { registerPromptRoutes } from './admin-prompt-routes';
 import type { AdminRouteOptions } from './admin-route-types';
 import { registerStorageRoutes } from './admin-storage-routes';
 import { registerSystemRoutes } from './admin-system-routes';
@@ -29,7 +28,7 @@ import { registerSystemRoutes } from './admin-system-routes';
 
 export type { AdminConfigFunctions, AdminRouteOptions } from './admin-route-types';
 export type { BuiltInPrompt } from './admin-prompt-catalog';
-export { getBuiltInPrompts, getPromptsWithOverrides, validatePromptOverride } from './admin-prompt-catalog';
+export { getBuiltInPrompts } from './admin-prompt-catalog';
 export {
     generateImportToken,
     generateWipeToken,
@@ -52,7 +51,6 @@ export {
  */
 export function registerAdminRoutes(routes: Route[], options: AdminRouteOptions): void {
     registerDataRoutes(routes, options);
-    registerPromptRoutes(routes, options);
     registerSystemRoutes(routes, options);
     registerStorageRoutes(routes, options);
     registerProviderRoutes(routes, options);

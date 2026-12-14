@@ -1,10 +1,9 @@
 /**
- * Pure metadata + override projection/validation for the admin prompt editor.
- * No route or HTTP concerns live here.
+ * Built-in prompt texts, listed read-only in Admin > System Prompts
+ * (ExtensionService, EXTENSION_KIND_PROMPT). No route or HTTP concerns live here.
  */
 
 import { READ_ONLY_SYSTEM_MESSAGE } from '@plusplusoneplusplus/coc-agent-sdk';
-import { getAllPromptOverrides } from './admin-prompt-overrides';
 import { SUGGEST_FOLLOW_UPS_DESCRIPTION } from '../llm-tools/suggest-follow-ups-tool';
 
 export interface BuiltInPrompt {
@@ -15,14 +14,6 @@ export interface BuiltInPrompt {
     description: string;
     /** Built-in default text. */
     text: string;
-    /** Whether this prompt supports admin overrides. */
-    editable?: boolean;
-    /** Required template variable names that must appear in any override. */
-    templateVars?: string[];
-    /** Active override text, if set. */
-    overrideText?: string;
-    /** True when an override is currently active. */
-    hasOverride?: boolean;
 }
 
 export function getBuiltInPrompts(): Record<string, BuiltInPrompt> {
@@ -95,32 +86,3 @@ The plan file should include:
     };
 }
 
-/**
- * Return all built-in prompts annotated with any active admin overrides.
- * Called by GET /api/admin/prompts so the UI sees override state without a
- * separate request.
- */
-export function getPromptsWithOverrides(dataDir: string): Record<string, BuiltInPrompt> {
-    const builtins = getBuiltInPrompts();
-    const overrides = getAllPromptOverrides(dataDir);
-    for (const [id, overrideText] of Object.entries(overrides)) {
-        if (builtins[id]) {
-            builtins[id].overrideText = overrideText;
-            builtins[id].hasOverride = true;
-        }
-    }
-    return builtins;
-}
-
-/**
- * Validate a prompt override.  Returns an error message, or undefined if valid.
- * Currently only checks required template variables.
- */
-export function validatePromptOverride(prompt: BuiltInPrompt, text: string): string | undefined {
-    const vars = prompt.templateVars ?? [];
-    const missing = vars.filter(v => !text.includes(v));
-    if (missing.length > 0) {
-        return `Override must contain required template variable(s): ${missing.join(', ')}`;
-    }
-    return undefined;
-}

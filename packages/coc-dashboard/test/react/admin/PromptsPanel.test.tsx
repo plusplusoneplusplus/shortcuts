@@ -13,8 +13,6 @@ const mocks = vi.hoisted(() => ({
         getPrompts: vi.fn(),
         getConfig: vi.fn(),
         updateConfig: vi.fn(),
-        updatePrompt: vi.fn(),
-        resetPromptOverride: vi.fn(),
     },
 }));
 
@@ -109,7 +107,7 @@ describe('PromptsPanel', () => {
 
         await waitFor(() => {
             expect(screen.getByText('Prompt Templates')).toBeDefined();
-            expect(screen.getByText(/Editable prompts can be customised/)).toBeDefined();
+            expect(screen.getByText(/Built-in AI instructions used by CoC \(read-only\)/)).toBeDefined();
         });
     });
 
@@ -192,24 +190,15 @@ describe('PromptsPanel — Global System Prompt editor', () => {
         return event;
     }
 
-    it.each(['ctrlKey', 'metaKey'] as const)('%s saves the global draft but never template edits or Clear', async (modifier) => {
-        mocks.admin.getPrompts.mockResolvedValue({
-            editable: { ...MOCK_PROMPTS['read-only-mode'], id: 'editable', editable: true, hasOverride: true },
-        });
+    it.each(['ctrlKey', 'metaKey'] as const)('%s saves the global draft but never Clear', async (modifier) => {
+        mocks.admin.getPrompts.mockResolvedValue(MOCK_PROMPTS);
         await act(async () => { renderPanel(); });
         const input = await screen.findByTestId('global-system-prompt-input');
         act(() => { expect(shortcut(modifier).defaultPrevented).toBe(true); });
         expect(mocks.admin.updateConfig).not.toHaveBeenCalled();
-        act(() => { fireEvent.click(screen.getByTestId('prompt-edit-btn')); });
-        act(() => {
-            fireEvent.change(screen.getByTestId('prompt-editor'), { target: { value: 'Template draft' } });
-            fireEvent.change(input, { target: { value: ' Global draft ' } });
-        });
+        act(() => { fireEvent.change(input, { target: { value: ' Global draft ' } }); });
         await act(async () => { expect(shortcut(modifier).defaultPrevented).toBe(true); });
         expect(mocks.admin.updateConfig).toHaveBeenCalledExactlyOnceWith({ 'chat.globalSystemPrompt': ' Global draft ' });
-        expect(mocks.admin.updatePrompt).not.toHaveBeenCalled();
-        expect(mocks.admin.resetPromptOverride).not.toHaveBeenCalled();
-        expect(screen.getByDisplayValue('Template draft')).toBeDefined();
         act(() => { shortcut(modifier); });
         expect(mocks.admin.updateConfig).toHaveBeenCalledTimes(1);
     });

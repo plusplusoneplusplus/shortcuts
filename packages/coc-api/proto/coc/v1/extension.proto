@@ -8,11 +8,11 @@ import "google/protobuf/timestamp.proto";
 
 // ExtensionService covers what extends chats: agent plugins and the
 // marketplaces they come from, skills and the folders skills are read from,
-// and MCP servers (templates and prompts move here next). One resource, the
-// usual verbs, plus Install.
+// MCP servers, and the server's built-in prompts. One resource, the usual
+// verbs, plus Install.
 //
 // Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>",
-// "skill:<name>", "skill-folder:<path>", "mcp:<name>".
+// "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>".
 // A plugin is on for a chat when the chat's own setting says so, else the
 // project's, else the global one; with no setting anywhere it is on.
 //
@@ -27,6 +27,9 @@ import "google/protobuf/timestamp.proto";
 // and, for a project, its member repos' (a repo's own definition wins over a
 // global one of the same name). The repo's MCP policy (which servers and
 // which of their tools are on) comes back with the list as `mcp_policy`.
+//
+// Prompts are the server's built-in prompt texts (no repo_id), read-only:
+// List and Get only.
 service ExtensionService {
   // ListExtensions lists installed extensions, by kind when `kinds` is set
   // (empty = plugins and marketplaces). Pass project_id and/or chat_id to get
@@ -103,6 +106,7 @@ enum ExtensionKind {
   EXTENSION_KIND_SKILL = 3;
   EXTENSION_KIND_SKILL_FOLDER = 4;
   EXTENSION_KIND_MCP_SERVER = 5;
+  EXTENSION_KIND_PROMPT = 6;
 }
 
 // Where a skill, or a skill folder, comes from.
@@ -241,6 +245,18 @@ message Extension {
   McpServer mcp = 46;
   // Only with an empty id: the repo's MCP policy.
   McpPolicy mcp_policy = 47;
+
+  // Prompts (name = title).
+  Prompt prompt = 48;
+}
+
+message Prompt {
+  // Where it is used, for grouping ("Pipeline", "UI", ...).
+  string group = 1;
+  // The source file that defines it, for display.
+  string source = 2;
+  // The prompt's text.
+  string text = 3;
 }
 
 message McpMember {

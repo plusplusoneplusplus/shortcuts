@@ -20,6 +20,7 @@ import {
 } from '../plugins';
 import type { SkillOps } from '../skills/skill-ops';
 import type { McpExtensions } from './mcp-extensions';
+import { getPromptExtension, listPromptExtensions } from './prompt-extensions';
 
 export interface ExtensionServiceDeps {
     dataDir: string;
@@ -48,7 +49,7 @@ export const marketplaceExtensionId = (name: string) => `marketplace:${name}`;
 
 const PREFIX: Record<string, ExtensionKind> = {
     'plugin': ExtensionKind.PLUGIN, 'marketplace': ExtensionKind.MARKETPLACE, 'skill': ExtensionKind.SKILL, 'skill-folder': ExtensionKind.SKILL_FOLDER,
-    'mcp': ExtensionKind.MCP_SERVER,
+    'mcp': ExtensionKind.MCP_SERVER, 'prompt': ExtensionKind.PROMPT,
 };
 const isSkill = (kind: ExtensionKind) => kind === ExtensionKind.SKILL || kind === ExtensionKind.SKILL_FOLDER;
 const isOwn = (kind: ExtensionKind) => isSkill(kind) || kind === ExtensionKind.MCP_SERVER;
@@ -237,6 +238,10 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
                 if (kinds.length > 1) {throw new ConnectError('list MCP servers on their own', Code.InvalidArgument);}
                 return mcp.list(req);
             }
+            if (kinds.includes(ExtensionKind.PROMPT)) {
+                if (kinds.length > 1) {throw new ConnectError('list prompts on their own', Code.InvalidArgument);}
+                return { extensions: listPromptExtensions(), autoUpdate: false };
+            }
             const plain = kinds.filter(k => !isSkill(k));
             const out = plain.length ? await plugins.listExtensions({ ...req, kinds: plain }) : { extensions: [], autoUpdate: false };
             if (kinds.includes(ExtensionKind.SKILL)) {out.extensions.push(...await skills.list(req.repoId, req.available));}
@@ -249,11 +254,13 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (kind === ExtensionKind.SKILL) {return skills.get(req.repoId, key, req.filePath);}
             if (kind === ExtensionKind.SKILL_FOLDER) {return { extension: await skills.getFolder(req.repoId, key) };}
             if (kind === ExtensionKind.MCP_SERVER) {return mcp.get(req, key);}
+            if (kind === ExtensionKind.PROMPT) {return { extension: getPromptExtension(key) };}
             return plugins.getExtension(req);
         },
 
         async installExtension(req) {
             if (req.kind === ExtensionKind.MCP_SERVER) {return mcp.install(req);}
+            if (req.kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are not installed', Code.InvalidArgument);}
             if (!isSkill(req.kind)) {return plugins.installExtension(req);}
             const source = req.source.trim();
             if (!source) {throw new ConnectError('source is required', Code.InvalidArgument);}
@@ -272,6 +279,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (!x?.id && x?.kind === ExtensionKind.MCP_SERVER) {return mcp.update(req, undefined);}
             const kind = x?.id ? parseId(x.id).kind : undefined;
             if (kind === ExtensionKind.MCP_SERVER) {return mcp.update(req, parseId(x!.id).key);}
+            if (kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are read-only', Code.InvalidArgument);}
             if (kind === undefined || !isOwn(kind)) {return plugins.updateExtension(req);}
             if (kind === ExtensionKind.SKILL_FOLDER) {throw new ConnectError('a skill folder has nothing to update; delete it and add another', Code.InvalidArgument);}
             if (!paths.length) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
@@ -292,6 +300,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (kind === ExtensionKind.SKILL) {await skills.delete(req.repoId, key); return {};}
             if (kind === ExtensionKind.SKILL_FOLDER) {await skills.removeFolder(req.repoId, key); return {};}
             if (kind === ExtensionKind.MCP_SERVER) {await mcp.delete(req.repoId, key); return {};}
+            if (kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are read-only', Code.InvalidArgument);}
             return plugins.deleteExtension(req);
         },
     };
