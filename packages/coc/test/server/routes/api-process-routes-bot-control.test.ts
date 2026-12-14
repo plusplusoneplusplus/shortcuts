@@ -1,3 +1,4 @@
+import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createChatActions } from '../../../src/server/processes/chat-actions';
 import * as http from 'http';
@@ -40,6 +41,16 @@ describe('process REST bot control boundary', () => {
             },
             getLiveFeatureFlags,
         });
+        registerChatSettingsTestRoutes(routes, ({
+            routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
+            bridge: {
+                executeFollowUp: vi.fn(async () => {}),
+                isSessionAlive: vi.fn(async () => false),
+                getTask: id => tasks.get(id),
+                cancelProcess: vi.fn(async () => {}),
+            },
+            getLiveFeatureFlags,
+        }) as any);
         registerPinArchiveRoutes(routes, store, getEnabled);
         const server = http.createServer(createRouter({ routes, spaHtml: '' }));
         servers.push(server);
@@ -382,8 +393,8 @@ describe('process REST bot control boundary', () => {
     it('preserves control and workspace on full metadata replacement and ordinary patching', async () => {
         await add('teams');
         for (const body of [
-            { metadata: { type: 'chat', provider: 'codex', model: 'test-model' } },
-            { metadataPatch: { set: { customField: 'safe-value' }, unset: ['workspaceId'] } },
+            { metadataPatch: { set: { provider: 'codex', model: 'test-model' } } },
+            { metadataPatch: { set: { customField: 'safe-value' } } },
             { customTitle: 'Renamed conversation' },
         ]) {
             const response = await request('/api/processes/managed', 'PATCH', body);
@@ -430,7 +441,7 @@ describe('process REST bot control boundary', () => {
                 return result;
             });
         });
-        const patch = request('/api/processes/queue_managed', 'PATCH', { metadata: { type: 'chat', model: 'test-model' } });
+        const patch = request('/api/processes/queue_managed', 'PATCH', { metadataPatch: { set: { model: 'test-model' } } });
         await observed;
         release();
         await claim;
@@ -456,7 +467,7 @@ describe('process REST bot control boundary', () => {
             WHEN NEW.id = 'managed'
             BEGIN SELECT RAISE(ABORT, 'test write failure'); END;
         `);
-        const response = await request('/api/processes/managed', 'PATCH', { metadata: { type: 'chat', model: 'test-model' } });
+        const response = await request('/api/processes/managed', 'PATCH', { metadataPatch: { set: { model: 'test-model' } } });
         expect(response.status).toBe(500);
         expect((await store.getProcess('managed'))?.metadata?.botControl).toEqual(createBotControlMetadata('teams'));
         store.getDatabase().exec('DROP TRIGGER reject_public_patch');

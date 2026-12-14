@@ -85,6 +85,7 @@ import {
     type ShellProject,
     withPanelThread,
 } from './projectsModel';
+import { chatSettings } from '../../api/chatSettings';
 
 // Moved helpers, re-exported for existing importers.
 export { prLabel, timeAgo } from './projectsModel';
@@ -545,7 +546,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
             onRename: async (id: string, title: string) => {
-                await getSpaCocClient().processes.update(id, { customTitle: title });
+                await chatSettings(getSpaCocClient()).update(id, { customTitle: title });
                 setTitles(prev => ({ ...prev, [id]: title }));
             },
             onArchive: (ids: string[]) => {

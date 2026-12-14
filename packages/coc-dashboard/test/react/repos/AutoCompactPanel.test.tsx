@@ -11,9 +11,9 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 function makeClient() {
     const client = new CocClient({ baseUrl: 'https://owner.example.test' });
-    vi.spyOn(client.processes, 'updateAutoCompact').mockImplementation(async (_id, settings) =>
+    ((client.processes as any).updateAutoCompact = vi.fn()).mockImplementation(async (_id, settings) =>
         ({ autoCompact: { ...settings, consecutiveFailures: 0 } }));
-    vi.spyOn(client.processes, 'resumeAutoCompact').mockResolvedValue({ autoCompact: { enabled: true, thresholdTokens: 700_000, consecutiveFailures: 0 } });
+    ((client.processes as any).resumeAutoCompact = vi.fn()).mockResolvedValue({ autoCompact: { enabled: true, thresholdTokens: 700_000, consecutiveFailures: 0 } });
     return client;
 }
 

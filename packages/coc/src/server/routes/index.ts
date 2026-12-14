@@ -91,6 +91,7 @@ import { registerPinOrderRoutes } from '../processes/pin-order-handler';
 import { registerChatFolderRoutes } from '../processes/chat-folder-handler';
 import { createChatUpdates, type ChatUpdates, type ChatUpdateStore } from '../processes/chat-updates';
 import { createChatActions, type ChatActions } from '../processes/chat-actions';
+import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import { GroupFolderStore } from '../processes/group-folder-store';
 import { registerGroupFolderRoutes } from '../processes/group-folder-handler';
 import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
@@ -165,9 +166,7 @@ import type { SettingServiceDeps } from '../rpc/setting-service';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
-import { registerUsageLimitRetryRoutes } from '../agent-providers/usage-limit-retry-routes';
 import { RestartResumeService } from '../agent-providers/restart-resume';
-import { registerRestartResumeRoutes } from '../agent-providers/restart-resume-routes';
 import {
     resolveAutoAgentProvider,
     type AutoProviderAvailabilityMap,
@@ -296,6 +295,7 @@ export interface RpcRouteDeps {
     providers?: ProviderServiceDeps;
     chatUpdates: ChatUpdates;
     chatActions: ChatActions;
+    chatSettings: ChatSettingsOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     chatAutomations: ChatAutomationDeps;
     comments: CommentOps;
@@ -781,7 +781,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const groupFolderStore = new GroupFolderStore(store.getDatabase(), dataDir);
     registerChatFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, folders: chatFolderStore, getWsServer });
-    let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean> } | undefined;
+    let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
+    let restartResumeForActions: { resumeNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;
+    const chatSettings = createChatSettingsOps({
+        store, bridge, dataDir, getLiveFeatureFlags,
+        getUsageLimitRetry: () => usageLimitRetryForActions,
+        getRestartResume: () => restartResumeForActions,
+    });
     const chatActions = createChatActions({
         store, getWsServer,
         cancelQueuedTask: taskId => (bridge as { cancelQueuedTask?: (id: string) => unknown }).cancelQueuedTask?.(taskId),
@@ -950,7 +956,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             if (event.type === 'process-updated') usageLimitRetry.onProcessChanged(event.process);
         };
         usageLimitRetryForActions = usageLimitRetry;
-        registerUsageLimitRetryRoutes(routes, usageLimitRetry);
         const restartResume = new RestartResumeService({
             store,
             getWakeups: () => opts.usageLimitRetryWakeups,
@@ -961,7 +966,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             previousResumeProcessChange?.(event);
             if (event.type === 'process-updated') restartResume.onProcessChanged(event.process);
         };
-        registerRestartResumeRoutes(routes, restartResume);
+        restartResumeForActions = restartResume;
         void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? []);
         agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
         registerAgentProvidersRoutes(routes, agentProvidersContext);
@@ -1541,6 +1546,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         rpc: {
             chatUpdates,
             chatActions,
+            chatSettings,
             chatAutomations,
             comments: commentOps,
             pullRequestActions,

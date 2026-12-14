@@ -8,6 +8,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -20,7 +21,7 @@ import type { ExecutionServer } from '../../src/server/types';
 // HTTP helpers
 // ============================================================================
 
-function request(
+function requestHttp(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -354,4 +355,9 @@ describe('Workspace History Delete API', () => {
         expect(res.status).toBe(204);
         expect(await store.getProcess('proc/special')).toBeUndefined();
     });
-});
+});/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
+async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+}
+
+

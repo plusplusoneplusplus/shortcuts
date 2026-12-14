@@ -34,3 +34,4 @@ export * from './notes-compat';
 export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';
+export * from './chat-settings-compat';

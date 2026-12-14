@@ -21,6 +21,7 @@ import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 import { validateSessionContextAttachmentsForSend } from '../sessionContextDrop';
 import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
+import { chatSettings } from '../../../api/chatSettings';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
@@ -323,7 +324,7 @@ export function useSendMessage({
         compactingRef.current = true;
         setCompacting?.(true, customInstructions);
         try {
-            const result = await (compactClient ?? getMessageClient()).processes.compact(
+            const result = await chatSettings((compactClient ?? getMessageClient())).compact(
                 pid,
                 customInstructions,
                 (scopedOwner?.workspaceId ?? messageOwnerWorkspaceId ?? workspaceId)
