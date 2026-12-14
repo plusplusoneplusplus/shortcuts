@@ -561,7 +561,7 @@ Origin `/execute`, `/submit-pr`, `/ai-review`, `/resolve-comments` require same-
 | GET/PATCH | `/api/workspaces/:id/seen-state` | Get / update seen state |
 | DELETE | `/api/workspaces/:id/seen-state/:processId` | Clear process seen state |
 | GET | `/api/workspaces/:id/seen-state/count` | Unseen count |
-| GET | `/api/workspaces/:id/history` | Terminal process history (`limit` ≤200, `offset`, `type`) with injected `seenAt`; `unseen=true` pages over rows whose seen stamp differs from their completion time (older servers ignore it and return every row) |
+| RPC | `ChatService.ListChats` with `repo_id` | A repo's chat list (was `GET /api/workspaces/:id/history` and `/pinned`): `include_detail` fills `Chat.detail` (raw status, seen/pinned stamps, Ralph, task group, bot control...), `status_in`, `unseen_only`, `pinned_only`, `page_token` = offset; `DeleteChat` deletes the spawned subtree and finished queue entry (running queue task -> FailedPrecondition) |
 
 ## LLM Tools
 

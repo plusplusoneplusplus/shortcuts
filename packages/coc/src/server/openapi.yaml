@@ -695,27 +695,6 @@ paths:
 
   # ── Pin/Archive ─────────────────────────────────────────────
 
-  /api/workspaces/{id}/pinned:
-    get:
-      tags: [pin-archive]
-      operationId: getPinnedProcesses
-      summary: List pinned processes for a workspace
-      parameters:
-        - $ref: '#/components/parameters/WorkspaceId'
-      responses:
-        '200':
-          description: Pinned processes
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [entries]
-                properties:
-                  entries:
-                    type: array
-                    items:
-                      $ref: '#/components/schemas/ProcessIndexEntry'
-
   /api/workspaces/{id}/pin-order:
     put:
       tags: [pin-archive]
