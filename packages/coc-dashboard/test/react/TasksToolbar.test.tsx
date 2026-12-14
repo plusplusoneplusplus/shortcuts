@@ -52,7 +52,7 @@ describe('TasksToolbar — status filter pills', () => {
         renderToolbar({ statusFilter: [] });
         const allBtn = screen.getByTestId('task-filter-all');
         expect(allBtn.className).toContain('font-medium');
-        expect(allBtn.className).toContain('bg-[#0078d4]');
+        expect(allBtn.className).toContain('bg-[#5b4bdb]');
     });
 
     it('All pill has inactive style when a filter is active', () => {
@@ -86,7 +86,7 @@ describe('TasksToolbar — status filter pills', () => {
         renderToolbar({ statusFilter: ['done'] });
         const doneBtn = screen.getByTestId('task-filter-done');
         expect(doneBtn.className).toContain('font-medium');
-        expect(doneBtn.className).toContain('bg-[#0078d4]');
+        expect(doneBtn.className).toContain('bg-[#5b4bdb]');
     });
 
     it('inactive status pill has inactive styling', () => {

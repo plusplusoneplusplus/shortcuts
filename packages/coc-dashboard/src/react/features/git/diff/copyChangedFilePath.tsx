@@ -21,7 +21,7 @@ export function useCopyChangedFilePath() {
     /** Icon button that copies `path` exactly as given (the full, untruncated header path). */
     function button(path: string, testId?: string) {
         return <button type="button" onClick={() => copy(path)} title={`Copy path: ${path}`} aria-label="Copy file path"
-            className="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded text-[#848484] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#0078d4]"
+            className="flex-shrink-0 w-5 h-5 flex items-center justify-center rounded text-[#848484] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus-visible:outline focus-visible:outline-1 focus-visible:outline-[#5b4bdb]"
             data-testid={testId}>
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="h-3.5 w-3.5" aria-hidden>
                 <rect x="9" y="9" width="11" height="11" rx="2" />

@@ -312,7 +312,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                             type="button"
                             disabled={addingRoot || !newRootPath.trim()}
                             onClick={handleAddRoot}
-                            className="px-3 py-1 text-xs rounded bg-[#0078d4] text-white hover:bg-[#106ebe] disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
+                            className="px-3 py-1 text-xs rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
                             data-testid="add-root-button"
                         >
                             {addingRoot ? 'Adding…' : 'Add root'}
@@ -402,7 +402,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                             type="button"
                             disabled={initBusy}
                             onClick={handleInitGit}
-                            className="px-3 py-1 text-xs rounded bg-[#0078d4] text-white hover:bg-[#106ebe] disabled:opacity-60 disabled:cursor-not-allowed"
+                            className="px-3 py-1 text-xs rounded bg-[#5b4bdb] text-white hover:bg-[#4a3bcc] disabled:opacity-60 disabled:cursor-not-allowed"
                             data-testid="notes-git-init-button"
                         >
                             {initBusy ? 'Initializing…' : 'Initialize Git Tracking'}
@@ -420,7 +420,7 @@ export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps)
                                 checked={autoCommitEnabled}
                                 disabled={enabling}
                                 onChange={e => handleToggle(e.target.checked)}
-                                className="w-4 h-4 accent-[#0078d4]"
+                                className="w-4 h-4 accent-[#5b4bdb]"
                                 data-testid="auto-commit-toggle"
                             />
                             <span className="text-xs text-[#616161] dark:text-[#999]">

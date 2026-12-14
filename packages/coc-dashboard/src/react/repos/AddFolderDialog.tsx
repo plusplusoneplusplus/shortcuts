@@ -264,7 +264,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                         <>
                             <label className="text-xs font-medium text-[#616161] dark:text-[#999]">Agent</label>
                             <select
-                                className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                                className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                                 value={selectedAgentId}
                                 onChange={e => {
                                     setSelectedAgentId(e.target.value);
@@ -361,7 +361,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                         {repos.length > 0 && (
                             <button
                                 type="button"
-                                className="text-[#0078d4] hover:underline text-[11px]"
+                                className="text-[#5b4bdb] hover:underline text-[11px]"
                                 onClick={toggleAll}
                             >
                                 {checked.size === repos.length ? 'Deselect all' : 'Select all'}
@@ -408,7 +408,7 @@ export function AddFolderDialog({ open, onClose, onAdded, serverId, baseUrl }: A
                     </div>
                     <div className="h-1.5 rounded bg-[#e0e0e0] dark:bg-[#3c3c3c] overflow-hidden">
                         <div
-                            className="h-full bg-[#0078d4] transition-all duration-200"
+                            className="h-full bg-[#5b4bdb] transition-all duration-200"
                             style={{ width: `${Math.round((addingIdx / selected.length) * 100)}%` }}
                         />
                     </div>

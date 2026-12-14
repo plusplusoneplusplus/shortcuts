@@ -242,7 +242,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                 <input
                     id="clone-repo-url"
                     data-testid="clone-repo-url"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                     value={url}
                     onChange={event => setUrl(event.target.value)}
                     placeholder="https://github.com/org/repo.git or git@host:org/repo.git"
@@ -255,7 +255,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                 <input
                     id="clone-parent-dir"
                     data-testid="clone-parent-dir"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                     value={parentDir}
                     onChange={event => setParentDir(event.target.value)}
                     placeholder="/path/to/parent"
@@ -316,7 +316,7 @@ export function CloneRepoDialog({ open, onClose, onSuccess, serverId, baseUrl }:
                 <input
                     id="clone-folder-name"
                     data-testid="clone-folder-name"
-                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]"
+                    className="px-2 py-1 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]"
                     value={folderName}
                     onChange={handleFolderNameChange}
                     placeholder="my-repo"

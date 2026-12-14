@@ -251,7 +251,7 @@ describe('LogRow — method badge color coding', () => {
         fireHistory([{ ts: BASE_TS, level: 'info', msg: 'request', method: 'GET', path: '/a', status: 200, durationMs: 1 }]);
 
         const el = document.querySelector('[data-testid="log-field-method"]') as HTMLElement;
-        expect(el.className).toContain('text-[#0078d4]');
+        expect(el.className).toContain('text-[#5b4bdb]');
     });
 
     it('POST uses green badge', () => {

@@ -66,7 +66,7 @@ export function AIEditNavigator({ editCount, onNext, onDismiss, onDiscard, narro
 
             <button
                 onClick={onNext}
-                className="text-[#0078d4] hover:text-[#005a9e] dark:text-[#4fc3f7] dark:hover:text-[#81d4fa] font-bold leading-none px-1 py-0.5 rounded"
+                className="text-[#5b4bdb] hover:text-[#4a3bcc] dark:text-[#4fc3f7] dark:hover:text-[#81d4fa] font-bold leading-none px-1 py-0.5 rounded"
                 title="Jump to next AI edit"
                 aria-label="Jump to next AI edit"
                 data-testid="ai-edit-navigator-next"

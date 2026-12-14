@@ -35,7 +35,7 @@ function NoticeCard({ notice }: { notice: BrowserControlNotice }) {
         </div>
         <div className="mt-2 flex items-center gap-2">
             <button type="button" data-testid="browser-control-switch-back" onClick={notice.switchBack}
-                className="rounded bg-[#0969da] text-white px-2 py-0.5 text-xs hover:bg-[#0860c4]">Switch back</button>
+                className="rounded bg-[#5b4bdb] text-white px-2 py-0.5 text-xs hover:bg-[#0860c4]">Switch back</button>
             <button type="button" data-testid="browser-control-notice-stop" onClick={() => { void stop(); }} disabled={stopping}
                 className="rounded border border-[#e0e0e0] dark:border-[#3c3c3c] px-2 py-0.5 text-xs hover:bg-black/5 dark:hover:bg-white/5">
                 {stopping ? 'Stopping…' : 'Stop'}

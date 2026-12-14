@@ -1026,7 +1026,7 @@ export function FollowUpInputArea({
                             data-testid="retry-task-button"
                             onClick={onRetryTask}
                             disabled={retryingTask}
-                            className="mt-2 px-3 py-1.5 text-sm rounded bg-[#0e639c] hover:bg-[#1177bb] text-white disabled:opacity-50 disabled:cursor-not-allowed"
+                            className="mt-2 px-3 py-1.5 text-sm rounded bg-[#4a3bcc] hover:bg-[#6a5ce0] text-white disabled:opacity-50 disabled:cursor-not-allowed"
                         >
                             {retryingTask ? 'Retrying…' : 'Retry task'}
                         </button>
@@ -1130,12 +1130,12 @@ export function FollowUpInputArea({
                             'relative flex flex-col rounded-lg border bg-white dark:bg-[#1f1f1f] focus-within:ring-2 transition-[box-shadow,border-color]',
                             MODE_BORDER_COLORS[selectedMode].border,
                             MODE_BORDER_COLORS[selectedMode].ring,
-                            sessionContextDragActive && 'border-[#0078d4] ring-2 ring-[#0078d4]/60 shadow-sm',
+                            sessionContextDragActive && 'border-[#5b4bdb] ring-2 ring-[#5b4bdb]/60 shadow-sm',
                         )}
                     >
                         {sessionContextDragActive && (
                             <div
-                                className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#0078d4]/70 bg-[#eaf4ff]/80 text-xs font-medium text-[#005a9e] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
+                                className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-[#5b4bdb]/70 bg-[#f2f1fd]/80 text-xs font-medium text-[#4a3bcc] dark:bg-[#06314f]/80 dark:text-[#9cdcfe]"
                                 data-testid="session-context-drop-hint"
                             >
                                 Drop to copy context
@@ -1220,7 +1220,7 @@ export function FollowUpInputArea({
                                     type="button"
                                     onClick={() => setSelectedMode(cycleMode(selectedMode, allowedModes))}
                                     className={cn(
-                                        'ctool shrink-0 inline-flex items-center gap-0.5 h-8 px-2 lg:h-[22px] lg:px-1.5 mr-0.5 rounded-sm border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors',
+                                        'ctool shrink-0 inline-flex items-center gap-0.5 h-8 px-2 lg:h-[22px] lg:px-1.5 mr-0.5 rounded-sm border border-[#d0d0d0] dark:border-[#3c3c3c] bg-white dark:bg-[#1f1f1f] text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors',
                                         !isToolbarTight && 'lg:hidden',
                                     )}
                                     data-testid="mode-cycle-btn-compact"
@@ -1271,7 +1271,7 @@ export function FollowUpInputArea({
                                 <div className="relative shrink-0" data-testid="model-picker-chip-container">
                                     <button
                                         type="button"
-                                        className="ctool inline-flex items-center gap-1 h-8 px-2 lg:h-[22px] lg:px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 min-w-0 max-w-[40vw] sm:max-w-[180px] transition-colors"
+                                        className="ctool inline-flex items-center gap-1 h-8 px-2 lg:h-[22px] lg:px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#cccccc] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 min-w-0 max-w-[40vw] sm:max-w-[180px] transition-colors"
                                         onClick={() => {
                                             if (modelCommand.modelMenuVisible) {
                                                 modelCommand.dismissModelMenu();
@@ -1406,7 +1406,7 @@ export function FollowUpInputArea({
                             <div ref={toolsMenuRef} className={cn('relative shrink-0', !isToolbarTight && 'lg:hidden')} data-testid="chat-toolbar-overflow">
                                 <button
                                     type="button"
-                                    className="ctool inline-flex items-center justify-center h-8 w-8 lg:h-[22px] lg:w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors"
+                                    className="ctool inline-flex items-center justify-center h-8 w-8 lg:h-[22px] lg:w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                     onClick={() => setToolsMenuOpen(o => !o)}
                                     aria-label="More actions"
                                     title="More actions (slash, attach)"
@@ -1457,7 +1457,7 @@ export function FollowUpInputArea({
                             {!isToolbarTight && <>
                             <button
                                 type="button"
-                                className="ctool shrink-0 hidden lg:inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 transition-colors"
+                                className="ctool shrink-0 hidden lg:inline-flex items-center gap-0.5 h-[22px] px-1.5 rounded-sm text-[11px] text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 transition-colors"
                                 onClick={focusInputAndInsertSlash}
                                 aria-label="Insert slash command"
                                 title="Insert slash command (/)"
@@ -1472,7 +1472,7 @@ export function FollowUpInputArea({
                                 type="button"
                                 disabled={inputDisabled}
                                 onClick={() => fileInputRef.current?.click()}
-                                className="ctool shrink-0 hidden lg:inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                                className="ctool shrink-0 hidden lg:inline-flex items-center justify-center h-[22px] w-[22px] rounded-sm text-[#5a5a5a] dark:text-[#999999] hover:bg-[#f3f3f3] dark:hover:bg-[#2a2d2e] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                                 data-testid="follow-up-attach-btn"
                                 aria-label="Attach file"
                                 title="Attach files"

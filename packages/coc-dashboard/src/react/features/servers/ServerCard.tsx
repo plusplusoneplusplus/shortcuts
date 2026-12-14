@@ -224,7 +224,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                                     href={health.publicUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="text-[#0078d4] dark:text-[#3794ff] hover:underline"
+                                    className="text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                                 >
                                     {health.publicUrl}
                                 </a>
@@ -273,7 +273,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                 {isLocal ? (
                     <span
                         data-testid="server-card-current-label"
-                        className="inline-block text-xs text-[#0078d4] dark:text-[#3794ff] font-medium"
+                        className="inline-block text-xs text-[#5b4bdb] dark:text-[#8577f5] font-medium"
                     >
                         Current — You're here
                     </span>
@@ -283,7 +283,7 @@ export function ServerCard({ health, isLocal, onRemove, onEdit, onReconnect, rec
                         target="_blank"
                         rel="noopener noreferrer"
                         data-testid="server-card-open-link"
-                        className="text-xs text-[#0078d4] dark:text-[#3794ff] hover:underline font-medium"
+                        className="text-xs text-[#5b4bdb] dark:text-[#8577f5] hover:underline font-medium"
                     >
                         Open Dashboard →
                     </a>

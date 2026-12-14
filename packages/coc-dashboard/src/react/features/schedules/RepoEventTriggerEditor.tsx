@@ -206,7 +206,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
                         {d.filters.length < MAX_REPO_EVENT_FILTERS && (
                             <button
                                 type="button"
-                                className="self-start text-xs text-[#0969da] hover:underline"
+                                className="self-start text-xs text-[#5b4bdb] hover:underline"
                                 data-testid={`repo-event-add-filter-${i}`}
                                 onClick={() => update(i, cur => ({
                                     ...cur,
@@ -222,7 +222,7 @@ export function RepoEventTriggerEditor({ triggers, onSave, onCancel }: RepoEvent
             {drafts.length < MAX_REPO_EVENT_TRIGGERS && (
                 <button
                     type="button"
-                    className="self-start text-xs text-[#0969da] hover:underline"
+                    className="self-start text-xs text-[#5b4bdb] hover:underline"
                     onClick={() => setDrafts(prev => [...prev, newTrigger()])}
                     data-testid="repo-event-add"
                 >

@@ -20,9 +20,9 @@
   --mcp-fg: #1f2328;
   --mcp-fg-muted: #656d76;
   --mcp-fg-subtle: #6e7781;
-  --mcp-accent: #0969da;
-  --mcp-accent-hover: #0550ae;
-  --mcp-accent-subtle: #ddf4ff;
+  --mcp-accent: #5b4bdb;
+  --mcp-accent-hover: #4a3bcc;
+  --mcp-accent-subtle: #eeecfc;
   --mcp-success: #1f883d;
   --mcp-success-emph: #1a7f37;
   --mcp-success-subtle: #dafbe1;
@@ -58,9 +58,9 @@
   --mcp-fg: #e6edf3;
   --mcp-fg-muted: #8b949e;
   --mcp-fg-subtle: #6e7781;
-  --mcp-accent: #58a6ff;
+  --mcp-accent: #8577f5;
   --mcp-accent-hover: #79c0ff;
-  --mcp-accent-subtle: rgba(56,139,253,0.15);
+  --mcp-accent-subtle: rgba(133,119,245,0.15);
   --mcp-success: #3fb950;
   --mcp-success-emph: #56d364;
   --mcp-success-subtle: rgba(63,185,80,0.15);
@@ -936,7 +936,7 @@
   border: 0;
   padding: 0;
   cursor: pointer;
-  color: var(--mcp-accent, #0078d4);
+  color: var(--mcp-accent, #5b4bdb);
   font-size: 11px;
   font: inherit;
   font-size: 11px;

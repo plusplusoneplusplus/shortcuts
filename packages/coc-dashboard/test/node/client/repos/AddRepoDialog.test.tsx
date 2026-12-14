@@ -65,7 +65,7 @@ function makeRepo(overrides: Record<string, any> = {}) {
             id: 'ws-existing',
             name: 'Existing Repo',
             rootPath: '/existing/path',
-            color: '#0078d4',
+            color: '#5b4bdb',
             remoteUrl: null,
             ...overrides,
         },
@@ -274,8 +274,8 @@ describe('AddRepoDialog', () => {
             });
 
             const body = repositoryServiceMocks.registerWorkspace.mock.calls[0][0];
-            // resolveAutoColor mock returns first palette entry: '#0078d4'
-            expect(body.color).toBe('#0078d4');
+            // resolveAutoColor mock returns first palette entry: '#5b4bdb'
+            expect(body.color).toBe('#5b4bdb');
         });
     });
 

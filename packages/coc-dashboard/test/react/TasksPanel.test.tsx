@@ -654,7 +654,7 @@ describe('TasksPanel', () => {
             expect(screen.getByTestId('miller-column-1')).toBeTruthy();
         });
         const folderRow = screen.getByTestId('task-tree-item-feature1');
-        expect(folderRow.className).toContain('bg-[#0078d4]');
+        expect(folderRow.className).toContain('bg-[#5b4bdb]');
     });
 
     it('updates URL on folder click via history.replaceState', async () => {
@@ -713,7 +713,7 @@ describe('TasksPanel', () => {
         });
         // The feature1 folder should be highlighted as active
         const folderRow = screen.getByTestId('task-tree-item-feature1');
-        expect(folderRow.className).toContain('bg-[#0078d4]');
+        expect(folderRow.className).toContain('bg-[#5b4bdb]');
         // Cleanup
         window.location.hash = '';
     });
@@ -986,7 +986,7 @@ describe('TasksPanel — folder click clears preview', () => {
             expect(screen.getByTestId('miller-column-2')).toBeTruthy();
         });
         // chat should have the active-folder highlight.
-        expect(screen.getByTestId('task-tree-item-chat').className).toContain('bg-[#0078d4]');
+        expect(screen.getByTestId('task-tree-item-chat').className).toContain('bg-[#5b4bdb]');
 
         // Click sibling file fix-wiki-graph in column 1.
         fireEvent.click(screen.getByTestId('task-tree-item-fix-wiki-graph'));
@@ -995,7 +995,7 @@ describe('TasksPanel — folder click clears preview', () => {
         });
 
         // chat should no longer have the active-folder highlight.
-        expect(screen.getByTestId('task-tree-item-chat').className).not.toContain('bg-[#0078d4]/[0.12]');
+        expect(screen.getByTestId('task-tree-item-chat').className).not.toContain('bg-[#5b4bdb]/[0.12]');
     });
 
     it('resumes folder navigation after clicking a file', async () => {

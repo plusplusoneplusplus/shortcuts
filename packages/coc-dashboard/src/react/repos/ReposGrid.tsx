@@ -251,7 +251,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
             onDrop: (e: React.DragEvent) => handleDrop(e, idx),
         };
 
-        const dropIndicatorClass = 'h-0.5 bg-[#0078d4] dark:bg-[#3794ff] rounded mx-1 my-0.5';
+        const dropIndicatorClass = 'h-0.5 bg-[#5b4bdb] dark:bg-[#8577f5] rounded mx-1 my-0.5';
 
         if (group.normalizedUrl) {
             return (
@@ -397,7 +397,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                                 className={cn(
                                     'flex items-center gap-2 w-full text-left px-3 py-2 rounded transition-colors mb-2',
                                     state.selectedRepoId === '__container_default__'
-                                        ? 'bg-[#0078d4]/10 dark:bg-[#3794ff]/15 border border-[#0078d4]/40 dark:border-[#3794ff]/40'
+                                        ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/15 border border-[#5b4bdb]/40 dark:border-[#8577f5]/40'
                                         : 'bg-[#f8f8f8] dark:bg-[#252526] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2a2a] border border-[#e0e0e0] dark:border-[#3c3c3c]',
                                 )}
                                 onClick={() => {
@@ -432,11 +432,11 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                                     }}
                                 >
                                     <span className="text-[11px]">{isExpanded ? '▾' : '▸'}</span>
-                                    <span className="text-xs font-semibold text-[#0078d4] dark:text-[#3794ff]">Agent: {ag.label}</span>
+                                    <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#8577f5]">Agent: {ag.label}</span>
                                     <span className="ml-auto text-[10px] bg-[#e0e0e0] dark:bg-[#3c3c3c] px-1.5 py-px rounded text-[#616161] dark:text-[#999]">{ag.repos.length}</span>
                                 </button>
                                 {isExpanded && (
-                                    <div className="flex flex-col gap-1 mt-1 pl-1 border-l-2 border-[#0078d4]/20 dark:border-[#3794ff]/20 ml-2">
+                                    <div className="flex flex-col gap-1 mt-1 pl-1 border-l-2 border-[#5b4bdb]/20 dark:border-[#8577f5]/20 ml-2">
                                         {orderedSubGroups.map((group, idx) => renderGroup(group, idx))}
                                     </div>
                                 )}
