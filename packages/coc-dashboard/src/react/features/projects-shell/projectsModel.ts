@@ -267,7 +267,7 @@ export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
 }
 
 export function threadState(summary: ProcessSummaryLike): ThreadState {
-    if ((summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
+    if ((summary.status === 'running' || summary.status === 'cancelling') && (summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';
         case 'queued': return 'queued';

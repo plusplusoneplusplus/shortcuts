@@ -234,19 +234,17 @@ test.describe('My Work mobile responsive', () => {
         await expect(bar.locator('button[data-tab="settings"]')).toHaveCount(0);
     });
 
-    test('mobile: header actions live behind the `···` sheet', async ({ page, serverUrl }) => {
+    test('mobile: the `···` sheet holds only the overflow tabs', async ({ page, serverUrl }) => {
         await openWorkspace(page, serverUrl, 'my-work');
 
-        // Labelled buttons are collapsed away on mobile.
         await expect(page.locator('[data-testid="my-work-sync-btn"]')).toHaveCount(0);
         await expect(page.locator('[data-testid="my-work-generate-btn"]')).toHaveCount(0);
 
         await mobileTabBar(page, 'my-work').locator('button[data-tab="more"]').click();
         const sheet = page.locator('[data-testid="mobile-tab-more-sheet"]');
         await expect(sheet).toBeVisible();
-        // Sync / Generate sit above the overflow tabs, in header-config order.
-        await expect(sheet.locator('[data-testid="mobile-tab-action-0"]')).toContainText('Sync Work IQ');
-        await expect(sheet.locator('[data-testid="mobile-tab-action-1"]')).toContainText('Generate Summary');
+        // My Work has no header actions (Sync / Generate Summary were removed).
+        await expect(sheet.locator('[data-testid="mobile-tab-action-0"]')).toHaveCount(0);
 
         // The sheet portals to `document.body`, so sweep it as its own root —
         // scoped to `#view-repos` this assertion would pass vacuously.

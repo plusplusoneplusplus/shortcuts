@@ -10,7 +10,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/provider.proto.
  */
 export const file_coc_v1_provider: GenFile = /*@__PURE__*/
-  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSKJAQoIUHJvdmlkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAQgASgJEh0KBm1vZGVscxgFIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAYgASgJIvIBCgVNb2RlbBIKCgJpZBgBIAEoCRIMCgRuYW1lGAIgASgJEh8KB2VmZm9ydHMYAyADKAsyDi5jb2MudjEuRWZmb3J0EhYKDmRlZmF1bHRfZWZmb3J0GAQgASgJEg8KB2VuYWJsZWQYBSABKAgSHQoVY29udGV4dF93aW5kb3dfdG9rZW5zGAYgASgDEhkKEW1heF9wcm9tcHRfdG9rZW5zGAcgASgDEg4KBnZpc2lvbhgIIAEoCBIaChJiaWxsaW5nX211bHRpcGxpZXIYCSABKAESHwoXbG9uZ19jb250ZXh0X21heF90b2tlbnMYCiABKAMiIgoGRWZmb3J0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkiFgoUTGlzdFByb3ZpZGVyc1JlcXVlc3QiVgoVTGlzdFByb3ZpZGVyc1Jlc3BvbnNlEiMKCXByb3ZpZGVycxgBIAMoCzIQLmNvYy52MS5Qcm92aWRlchIYChBkZWZhdWx0X3Byb3ZpZGVyGAIgASgJIiUKEUxpc3RNb2RlbHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIjMKEkxpc3RNb2RlbHNSZXNwb25zZRIdCgZtb2RlbHMYASADKAsyDS5jb2MudjEuTW9kZWwiPgoXU2V0RW5hYmxlZE1vZGVsc1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSEQoJbW9kZWxfaWRzGAIgAygJIi0KGFNldEVuYWJsZWRNb2RlbHNSZXNwb25zZRIRCgltb2RlbF9pZHMYASADKAkiKwoXTGlzdE1vZGVsRWZmb3J0c1JlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkiigEKGExpc3RNb2RlbEVmZm9ydHNSZXNwb25zZRI+CgdlZmZvcnRzGAEgAygLMi0uY29jLnYxLkxpc3RNb2RlbEVmZm9ydHNSZXNwb25zZS5FZmZvcnRzRW50cnkaLgoMRWZmb3J0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiSwoVU2V0TW9kZWxFZmZvcnRSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEhAKCG1vZGVsX2lkGAIgASgJEg4KBmVmZm9ydBgDIAEoCSKGAQoWU2V0TW9kZWxFZmZvcnRSZXNwb25zZRI8CgdlZmZvcnRzGAEgAygLMisuY29jLnYxLlNldE1vZGVsRWZmb3J0UmVzcG9uc2UuRWZmb3J0c0VudHJ5Gi4KDEVmZm9ydHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBMqMDCg9Qcm92aWRlclNlcnZpY2USTAoNTGlzdFByb3ZpZGVycxIcLmNvYy52MS5MaXN0UHJvdmlkZXJzUmVxdWVzdBodLmNvYy52MS5MaXN0UHJvdmlkZXJzUmVzcG9uc2USQwoKTGlzdE1vZGVscxIZLmNvYy52MS5MaXN0TW9kZWxzUmVxdWVzdBoaLmNvYy52MS5MaXN0TW9kZWxzUmVzcG9uc2USVQoQU2V0RW5hYmxlZE1vZGVscxIfLmNvYy52MS5TZXRFbmFibGVkTW9kZWxzUmVxdWVzdBogLmNvYy52MS5TZXRFbmFibGVkTW9kZWxzUmVzcG9uc2USVQoQTGlzdE1vZGVsRWZmb3J0cxIfLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVxdWVzdBogLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVzcG9uc2USTwoOU2V0TW9kZWxFZmZvcnQSHS5jb2MudjEuU2V0TW9kZWxFZmZvcnRSZXF1ZXN0Gh4uY29jLnYxLlNldE1vZGVsRWZmb3J0UmVzcG9uc2ViBnByb3RvMw");
+  fileDesc("ChVjb2MvdjEvcHJvdmlkZXIucHJvdG8SBmNvYy52MSLZAQoIUHJvdmlkZXISCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglhdmFpbGFibGUYAyABKAgSGgoSdW5hdmFpbGFibGVfcmVhc29uGAQgASgJEh0KBm1vZGVscxgFIAMoCzINLmNvYy52MS5Nb2RlbBIVCg1kZWZhdWx0X21vZGVsGAYgASgJEg8KB2VuYWJsZWQYByABKAgSDgoGbG9ja2VkGAggASgIEhYKDmluc3RhbGxfc3RhdHVzGAkgASgJEhUKDWluc3RhbGxfZXJyb3IYCiABKAki8gEKBU1vZGVsEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSHwoHZWZmb3J0cxgDIAMoCzIOLmNvYy52MS5FZmZvcnQSFgoOZGVmYXVsdF9lZmZvcnQYBCABKAkSDwoHZW5hYmxlZBgFIAEoCBIdChVjb250ZXh0X3dpbmRvd190b2tlbnMYBiABKAMSGQoRbWF4X3Byb21wdF90b2tlbnMYByABKAMSDgoGdmlzaW9uGAggASgIEhoKEmJpbGxpbmdfbXVsdGlwbGllchgJIAEoARIfChdsb25nX2NvbnRleHRfbWF4X3Rva2VucxgKIAEoAyIiCgZFZmZvcnQSCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCSJFChRMaXN0UHJvdmlkZXJzUmVxdWVzdBIYChBpbmNsdWRlX2Rpc2FibGVkGAEgASgIEhMKC3N0YXR1c19vbmx5GAIgASgIIlYKFUxpc3RQcm92aWRlcnNSZXNwb25zZRIjCglwcm92aWRlcnMYASADKAsyEC5jb2MudjEuUHJvdmlkZXISGAoQZGVmYXVsdF9wcm92aWRlchgCIAEoCSIlChFMaXN0TW9kZWxzUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCSIzChJMaXN0TW9kZWxzUmVzcG9uc2USHQoGbW9kZWxzGAEgAygLMg0uY29jLnYxLk1vZGVsIj4KF1NldEVuYWJsZWRNb2RlbHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJEhEKCW1vZGVsX2lkcxgCIAMoCSItChhTZXRFbmFibGVkTW9kZWxzUmVzcG9uc2USEQoJbW9kZWxfaWRzGAEgAygJIisKF0xpc3RNb2RlbEVmZm9ydHNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIooBChhMaXN0TW9kZWxFZmZvcnRzUmVzcG9uc2USPgoHZWZmb3J0cxgBIAMoCzItLmNvYy52MS5MaXN0TW9kZWxFZmZvcnRzUmVzcG9uc2UuRWZmb3J0c0VudHJ5Gi4KDEVmZm9ydHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIksKFVNldE1vZGVsRWZmb3J0UmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRIQCghtb2RlbF9pZBgCIAEoCRIOCgZlZmZvcnQYAyABKAkihgEKFlNldE1vZGVsRWZmb3J0UmVzcG9uc2USPAoHZWZmb3J0cxgBIAMoCzIrLmNvYy52MS5TZXRNb2RlbEVmZm9ydFJlc3BvbnNlLkVmZm9ydHNFbnRyeRouCgxFZmZvcnRzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASI7CgpFZmZvcnRUaWVyEg0KBW1vZGVsGAEgASgJEg4KBmVmZm9ydBgCIAEoCRIOCgZzb3VyY2UYAyABKAkiKQoVR2V0RWZmb3J0VGllcnNSZXF1ZXN0EhAKCHByb3ZpZGVyGAEgASgJIpkCChZHZXRFZmZvcnRUaWVyc1Jlc3BvbnNlEjgKBXRpZXJzGAEgAygLMikuY29jLnYxLkdldEVmZm9ydFRpZXJzUmVzcG9uc2UuVGllcnNFbnRyeRI+CghkZWZhdWx0cxgCIAMoCzIsLmNvYy52MS5HZXRFZmZvcnRUaWVyc1Jlc3BvbnNlLkRlZmF1bHRzRW50cnkaQAoKVGllcnNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuRWZmb3J0VGllcjoCOAEaQwoNRGVmYXVsdHNFbnRyeRILCgNrZXkYASABKAkSIQoFdmFsdWUYAiABKAsyEi5jb2MudjEuRWZmb3J0VGllcjoCOAEipAEKFVNldEVmZm9ydFRpZXJzUmVxdWVzdBIQCghwcm92aWRlchgBIAEoCRI3CgV0aWVycxgCIAMoCzIoLmNvYy52MS5TZXRFZmZvcnRUaWVyc1JlcXVlc3QuVGllcnNFbnRyeRpACgpUaWVyc0VudHJ5EgsKA2tleRgBIAEoCRIhCgV2YWx1ZRgCIAEoCzISLmNvYy52MS5FZmZvcnRUaWVyOgI4ASKZAgoWU2V0RWZmb3J0VGllcnNSZXNwb25zZRI4CgV0aWVycxgBIAMoCzIpLmNvYy52MS5TZXRFZmZvcnRUaWVyc1Jlc3BvbnNlLlRpZXJzRW50cnkSPgoIZGVmYXVsdHMYAiADKAsyLC5jb2MudjEuU2V0RWZmb3J0VGllcnNSZXNwb25zZS5EZWZhdWx0c0VudHJ5GkAKClRpZXJzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLkVmZm9ydFRpZXI6AjgBGkMKDURlZmF1bHRzRW50cnkSCwoDa2V5GAEgASgJEiEKBXZhbHVlGAIgASgLMhIuY29jLnYxLkVmZm9ydFRpZXI6AjgBIioKFkluc3RhbGxQcm92aWRlclJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkiOgoXSW5zdGFsbFByb3ZpZGVyUmVzcG9uc2USDgoGc3RhdHVzGAEgASgJEg8KB21lc3NhZ2UYAiABKAkiWAoRUXVlcnlNb2RlbFJlcXVlc3QSEAoIcHJvdmlkZXIYASABKAkSDgoGcHJvbXB0GAIgASgJEg0KBW1vZGVsGAMgASgJEhIKCnRpbWVvdXRfbXMYBCABKAUiXgoSUXVlcnlNb2RlbFJlc3BvbnNlEhAKCHJlc3BvbnNlGAEgASgJEg0KBW1vZGVsGAIgASgJEhIKCnNlc3Npb25faWQYAyABKAkSEwoLZHVyYXRpb25fbXMYBCABKAMy3gUKD1Byb3ZpZGVyU2VydmljZRJMCg1MaXN0UHJvdmlkZXJzEhwuY29jLnYxLkxpc3RQcm92aWRlcnNSZXF1ZXN0Gh0uY29jLnYxLkxpc3RQcm92aWRlcnNSZXNwb25zZRJDCgpMaXN0TW9kZWxzEhkuY29jLnYxLkxpc3RNb2RlbHNSZXF1ZXN0GhouY29jLnYxLkxpc3RNb2RlbHNSZXNwb25zZRJVChBTZXRFbmFibGVkTW9kZWxzEh8uY29jLnYxLlNldEVuYWJsZWRNb2RlbHNSZXF1ZXN0GiAuY29jLnYxLlNldEVuYWJsZWRNb2RlbHNSZXNwb25zZRJVChBMaXN0TW9kZWxFZmZvcnRzEh8uY29jLnYxLkxpc3RNb2RlbEVmZm9ydHNSZXF1ZXN0GiAuY29jLnYxLkxpc3RNb2RlbEVmZm9ydHNSZXNwb25zZRJPCg5TZXRNb2RlbEVmZm9ydBIdLmNvYy52MS5TZXRNb2RlbEVmZm9ydFJlcXVlc3QaHi5jb2MudjEuU2V0TW9kZWxFZmZvcnRSZXNwb25zZRJPCg5HZXRFZmZvcnRUaWVycxIdLmNvYy52MS5HZXRFZmZvcnRUaWVyc1JlcXVlc3QaHi5jb2MudjEuR2V0RWZmb3J0VGllcnNSZXNwb25zZRJPCg5TZXRFZmZvcnRUaWVycxIdLmNvYy52MS5TZXRFZmZvcnRUaWVyc1JlcXVlc3QaHi5jb2MudjEuU2V0RWZmb3J0VGllcnNSZXNwb25zZRJSCg9JbnN0YWxsUHJvdmlkZXISHi5jb2MudjEuSW5zdGFsbFByb3ZpZGVyUmVxdWVzdBofLmNvYy52MS5JbnN0YWxsUHJvdmlkZXJSZXNwb25zZRJDCgpRdWVyeU1vZGVsEhkuY29jLnYxLlF1ZXJ5TW9kZWxSZXF1ZXN0GhouY29jLnYxLlF1ZXJ5TW9kZWxSZXNwb25zZWIGcHJvdG8z");
 
 /**
  * @generated from message coc.v1.Provider
@@ -54,6 +54,36 @@ export type Provider = Message<"coc.v1.Provider"> & {
    * @generated from field: string default_model = 6;
    */
   defaultModel: string;
+
+  /**
+   * Turned on in the server's settings. Always true unless
+   * ListProvidersRequest.include_disabled is set.
+   *
+   * @generated from field: bool enabled = 7;
+   */
+  enabled: boolean;
+
+  /**
+   * Can't be turned off (Copilot).
+   *
+   * @generated from field: bool locked = 8;
+   */
+  locked: boolean;
+
+  /**
+   * Optional SDK package state: "not-installed", "installing", "installed",
+   * "install-failed"; empty for providers that need no install.
+   *
+   * @generated from field: string install_status = 9;
+   */
+  installStatus: string;
+
+  /**
+   * Why the last install failed, when install_status is "install-failed".
+   *
+   * @generated from field: string install_error = 10;
+   */
+  installError: string;
 };
 
 /**
@@ -161,6 +191,19 @@ export const EffortSchema: GenMessage<Effort> = /*@__PURE__*/
  * @generated from message coc.v1.ListProvidersRequest
  */
 export type ListProvidersRequest = Message<"coc.v1.ListProvidersRequest"> & {
+  /**
+   * Also list providers turned off in the server's settings.
+   *
+   * @generated from field: bool include_disabled = 1;
+   */
+  includeDisabled: boolean;
+
+  /**
+   * Read status only (no model lists, no cache): what the admin page polls.
+   *
+   * @generated from field: bool status_only = 2;
+   */
+  statusOnly: boolean;
 };
 
 /**
@@ -350,6 +393,238 @@ export const SetModelEffortResponseSchema: GenMessage<SetModelEffortResponse> = 
   messageDesc(file_coc_v1_provider, 12);
 
 /**
+ * @generated from message coc.v1.EffortTier
+ */
+export type EffortTier = Message<"coc.v1.EffortTier"> & {
+  /**
+   * @generated from field: string model = 1;
+   */
+  model: string;
+
+  /**
+   * Empty = the model's own default effort.
+   *
+   * @generated from field: string effort = 2;
+   */
+  effort: string;
+
+  /**
+   * "config" when saved by the user, "default" when the provider default.
+   *
+   * @generated from field: string source = 3;
+   */
+  source: string;
+};
+
+/**
+ * Describes the message coc.v1.EffortTier.
+ * Use `create(EffortTierSchema)` to create a new message.
+ */
+export const EffortTierSchema: GenMessage<EffortTier> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 13);
+
+/**
+ * @generated from message coc.v1.GetEffortTiersRequest
+ */
+export type GetEffortTiersRequest = Message<"coc.v1.GetEffortTiersRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+};
+
+/**
+ * Describes the message coc.v1.GetEffortTiersRequest.
+ * Use `create(GetEffortTiersRequestSchema)` to create a new message.
+ */
+export const GetEffortTiersRequestSchema: GenMessage<GetEffortTiersRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 14);
+
+/**
+ * @generated from message coc.v1.GetEffortTiersResponse
+ */
+export type GetEffortTiersResponse = Message<"coc.v1.GetEffortTiersResponse"> & {
+  /**
+   * Tier key ("very-low", "low", "medium", "high") -> what it runs.
+   *
+   * @generated from field: map<string, coc.v1.EffortTier> tiers = 1;
+   */
+  tiers: { [key: string]: EffortTier };
+
+  /**
+   * The provider's built-in tiers.
+   *
+   * @generated from field: map<string, coc.v1.EffortTier> defaults = 2;
+   */
+  defaults: { [key: string]: EffortTier };
+};
+
+/**
+ * Describes the message coc.v1.GetEffortTiersResponse.
+ * Use `create(GetEffortTiersResponseSchema)` to create a new message.
+ */
+export const GetEffortTiersResponseSchema: GenMessage<GetEffortTiersResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 15);
+
+/**
+ * @generated from message coc.v1.SetEffortTiersRequest
+ */
+export type SetEffortTiersRequest = Message<"coc.v1.SetEffortTiersRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * Tier key -> model and effort; source is ignored.
+   *
+   * @generated from field: map<string, coc.v1.EffortTier> tiers = 2;
+   */
+  tiers: { [key: string]: EffortTier };
+};
+
+/**
+ * Describes the message coc.v1.SetEffortTiersRequest.
+ * Use `create(SetEffortTiersRequestSchema)` to create a new message.
+ */
+export const SetEffortTiersRequestSchema: GenMessage<SetEffortTiersRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 16);
+
+/**
+ * @generated from message coc.v1.SetEffortTiersResponse
+ */
+export type SetEffortTiersResponse = Message<"coc.v1.SetEffortTiersResponse"> & {
+  /**
+   * The tiers as saved, merged over the defaults.
+   *
+   * @generated from field: map<string, coc.v1.EffortTier> tiers = 1;
+   */
+  tiers: { [key: string]: EffortTier };
+
+  /**
+   * @generated from field: map<string, coc.v1.EffortTier> defaults = 2;
+   */
+  defaults: { [key: string]: EffortTier };
+};
+
+/**
+ * Describes the message coc.v1.SetEffortTiersResponse.
+ * Use `create(SetEffortTiersResponseSchema)` to create a new message.
+ */
+export const SetEffortTiersResponseSchema: GenMessage<SetEffortTiersResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 17);
+
+/**
+ * @generated from message coc.v1.InstallProviderRequest
+ */
+export type InstallProviderRequest = Message<"coc.v1.InstallProviderRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+};
+
+/**
+ * Describes the message coc.v1.InstallProviderRequest.
+ * Use `create(InstallProviderRequestSchema)` to create a new message.
+ */
+export const InstallProviderRequestSchema: GenMessage<InstallProviderRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 18);
+
+/**
+ * @generated from message coc.v1.InstallProviderResponse
+ */
+export type InstallProviderResponse = Message<"coc.v1.InstallProviderResponse"> & {
+  /**
+   * "installing" when the install started, "installed" when the package
+   * was already there.
+   *
+   * @generated from field: string status = 1;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string message = 2;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message coc.v1.InstallProviderResponse.
+ * Use `create(InstallProviderResponseSchema)` to create a new message.
+ */
+export const InstallProviderResponseSchema: GenMessage<InstallProviderResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 19);
+
+/**
+ * @generated from message coc.v1.QueryModelRequest
+ */
+export type QueryModelRequest = Message<"coc.v1.QueryModelRequest"> & {
+  /**
+   * @generated from field: string provider = 1;
+   */
+  provider: string;
+
+  /**
+   * @generated from field: string prompt = 2;
+   */
+  prompt: string;
+
+  /**
+   * Empty = the provider's default model.
+   *
+   * @generated from field: string model = 3;
+   */
+  model: string;
+
+  /**
+   * 1,000-120,000; 0 = 60,000.
+   *
+   * @generated from field: int32 timeout_ms = 4;
+   */
+  timeoutMs: number;
+};
+
+/**
+ * Describes the message coc.v1.QueryModelRequest.
+ * Use `create(QueryModelRequestSchema)` to create a new message.
+ */
+export const QueryModelRequestSchema: GenMessage<QueryModelRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 20);
+
+/**
+ * @generated from message coc.v1.QueryModelResponse
+ */
+export type QueryModelResponse = Message<"coc.v1.QueryModelResponse"> & {
+  /**
+   * @generated from field: string response = 1;
+   */
+  response: string;
+
+  /**
+   * @generated from field: string model = 2;
+   */
+  model: string;
+
+  /**
+   * @generated from field: string session_id = 3;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: int64 duration_ms = 4;
+   */
+  durationMs: bigint;
+};
+
+/**
+ * Describes the message coc.v1.QueryModelResponse.
+ * Use `create(QueryModelResponseSchema)` to create a new message.
+ */
+export const QueryModelResponseSchema: GenMessage<QueryModelResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_provider, 21);
+
+/**
  * ProviderService lists the AI providers a chat can use, and each
  * provider's model catalog with the user's model settings.
  *
@@ -401,6 +676,47 @@ export const ProviderService: GenService<{
     methodKind: "unary";
     input: typeof SetModelEffortRequestSchema;
     output: typeof SetModelEffortResponseSchema;
+  },
+  /**
+   * The model and effort each effort tier (very-low, low, medium, high) runs.
+   *
+   * @generated from rpc coc.v1.ProviderService.GetEffortTiers
+   */
+  getEffortTiers: {
+    methodKind: "unary";
+    input: typeof GetEffortTiersRequestSchema;
+    output: typeof GetEffortTiersResponseSchema;
+  },
+  /**
+   * Replaces the saved tiers; tiers left out fall back to the defaults.
+   *
+   * @generated from rpc coc.v1.ProviderService.SetEffortTiers
+   */
+  setEffortTiers: {
+    methodKind: "unary";
+    input: typeof SetEffortTiersRequestSchema;
+    output: typeof SetEffortTiersResponseSchema;
+  },
+  /**
+   * Installs (or re-registers) an optional provider's SDK package. The
+   * install runs in the background: poll ListProviders for install_status.
+   *
+   * @generated from rpc coc.v1.ProviderService.InstallProvider
+   */
+  installProvider: {
+    methodKind: "unary";
+    input: typeof InstallProviderRequestSchema;
+    output: typeof InstallProviderResponseSchema;
+  },
+  /**
+   * Sends one prompt to a provider's model, outside any chat.
+   *
+   * @generated from rpc coc.v1.ProviderService.QueryModel
+   */
+  queryModel: {
+    methodKind: "unary";
+    input: typeof QueryModelRequestSchema;
+    output: typeof QueryModelResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_provider, 0);
