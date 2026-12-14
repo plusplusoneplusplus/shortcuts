@@ -85,6 +85,12 @@ describe('Connect RPC: CommentService', () => {
         const resolved = (await c.updateComment({ comment: { id: made.id, data: { status: 'resolved' } }, updateMask: { paths: ['data.status'] } })).comment!;
         expect(resolved.data).toMatchObject({ status: 'resolved', comment: 'Tighten' });
         expect(resolved.replies.map(r => r.text)).toEqual(['Done now']);
+        // "data" merges camelCase fields (a mask path can't name them over JSON); null clears.
+        const merged = (await c.updateComment({ comment: { id: made.id, data: { resolvedAt: '2026-01-01T00:00:00.000Z', selectedText: 'x', id: 'ignored' } }, updateMask: { paths: ['data'] } })).comment!;
+        expect(merged.data).toMatchObject({ resolvedAt: '2026-01-01T00:00:00.000Z', selectedText: 'x', status: 'resolved' });
+        expect(decodeCommentId(merged.id)?.commentId).toBe(decodeCommentId(made.id)?.commentId);
+        const cleared = (await c.updateComment({ comment: { id: made.id, data: { resolvedAt: null } }, updateMask: { paths: ['data'] } })).comment!;
+        expect(cleared.data?.resolvedAt ?? null).toBeNull();
 
         expect((await c.getComment({ id: reply.id })).comment?.text).toBe('Done now');
         expect((await c.listComments({ target })).comments.map(x => x.id)).toEqual([made.id]);

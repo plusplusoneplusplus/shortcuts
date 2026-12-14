@@ -101,6 +101,14 @@ export function createCommentService(ops: CommentOps): ServiceImpl<typeof Commen
             const data = (c.data ?? {}) as JsonObject;
             const body: Record<string, unknown> = {};
             for (const p of paths) {
+                if (p === 'data') {
+                    // Merge every field data names (JSON null clears one). The
+                    // fixed fields are ignored, as the old PATCH did.
+                    for (const [field, value] of Object.entries(data)) {
+                        if (!FIXED.has(field)) {body[field] = value ?? null;}
+                    }
+                    continue;
+                }
                 const field = p.startsWith('data.') ? p.slice('data.'.length) : '';
                 if (!field || field.includes('.') || FIXED.has(field)) {throw new ConnectError(`cannot update ${p}`, Code.InvalidArgument);}
                 body[field] = data[field] ?? null;

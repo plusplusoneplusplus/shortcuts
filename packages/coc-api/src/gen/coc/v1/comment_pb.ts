@@ -502,8 +502,11 @@ export const CommentService: GenService<{
     output: typeof CreateCommentResponseSchema;
   },
   /**
-   * UpdateComment changes the masked fields: "data.<field>" for a comment
-   * (id, created_at and replies can't change), "text" for a reply.
+   * UpdateComment changes the masked fields. For a comment, "data" merges
+   * every field comment.data names (null clears one; id, createdAt, updatedAt
+   * and replies are ignored), and "data.<field>" sets one field whose name
+   * has no capitals (field masks travel snake_case over JSON). For a reply,
+   * "text".
    *
    * @generated from rpc coc.v1.CommentService.UpdateComment
    */
