@@ -34,6 +34,7 @@ import { useCocClient } from '../../repos/cloneRouting';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { RALPH_MULTI_LOOP } from '../../featureFlags';
 import { ModalJobAiControls, type ResolvedModalJobAiSelection, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
+import { ralphSessions } from '../../api/ralphSessions';
 
 /** Combined view fetched from the server. */
 export interface RalphSessionView {
@@ -63,7 +64,7 @@ export interface RalphWorkflowPaneProps {
      *  submit `processId` so the host can open that chat process. */
     onSelectSubmit?: (processId: string) => void;
     /** Override the Submit PR handler (used by tests). When omitted, calls
-     *  `workspaces.submitRalphPr` on the selected clone's server directly. */
+     *  `ralphSessions(client).submitRalphPr` on the selected clone's server directly. */
     onSubmitPr?: () => Promise<void>;
     onClose?: () => void;
     /** Override clock for tests. */
@@ -90,10 +91,10 @@ export interface RalphWorkflowPaneProps {
     onCleanupWorktree?: (worktreeId: string) => Promise<CleanupWorktreeResponse>;
     /**
      * Override the awaiting-input answer handler (used by tests / the
-     * container). When omitted, calls `workspaces.submitRalphInput` directly.
+     * container). When omitted, calls `ralphSessions(client).submitRalphInput` directly.
      */
     onSubmitInput?: (answers: RalphInputAnswer[], note: string | undefined) => Promise<void>;
-    /** Override the "Stop session" handler. When omitted, calls `workspaces.stopRalphSession`. */
+    /** Override the "Stop session" handler. When omitted, calls `ralphSessions(client).stopRalphSession`. */
     onStopSession?: () => Promise<void>;
 }
 
@@ -483,7 +484,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
             if (onSubmitPr) {
                 await onSubmitPr();
             } else {
-                await cloneClient.workspaces.submitRalphPr(workspaceId, sessionId);
+                await ralphSessions(cloneClient).submitRalphPr(workspaceId, sessionId);
             }
         } catch (err) {
             setSubmitPrError(err instanceof Error ? err.message : String(err));
@@ -515,10 +516,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
         setCapState('submitting');
         setCapError(null);
         try {
-            const res = await cloneClient.request<{ maxIterations?: number }>(
-                `/workspaces/${encodeURIComponent(workspaceId)}/ralph-sessions/${encodeURIComponent(sessionId)}/max-iterations`,
-                { method: 'POST', body: { maxIterations: value } },
-            );
+            const res = await ralphSessions(cloneClient).setRalphMaxIterations(workspaceId, sessionId, value);
             setCapOverride(typeof res?.maxIterations === 'number' ? res.maxIterations : value);
             closeCapEditor();
         } catch (err) {
@@ -598,7 +596,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
             if (onResume) {
                 await onResume(resolvedResumeSelection);
             } else {
-                await cloneClient.workspaces.resumeRalphSession(
+                await ralphSessions(cloneClient).resumeRalphSession(
                     workspaceId,
                     sessionId,
                     buildRalphResumeRequest(resolvedResumeSelection),
@@ -616,7 +614,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
             await onSubmitInput(answers, note);
             return;
         }
-        await cloneClient.workspaces.submitRalphInput(workspaceId, sessionId, { answers, ...(note ? { note } : {}) });
+        await ralphSessions(cloneClient).submitRalphInput(workspaceId, sessionId, { answers, ...(note ? { note } : {}) });
     };
 
     const handleStopSession = async () => {
@@ -624,7 +622,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
             await onStopSession();
             return;
         }
-        await cloneClient.workspaces.stopRalphSession(workspaceId, sessionId);
+        await ralphSessions(cloneClient).stopRalphSession(workspaceId, sessionId);
     };
 
     const handleContinueConfirmed = async () => {
@@ -637,7 +635,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
             if (onContinue) {
                 await onContinue(continueDefaultIterations, resolvedContinueSelection);
             } else {
-                await cloneClient.workspaces.continueRalphSession(
+                await ralphSessions(cloneClient).continueRalphSession(
                     workspaceId,
                     sessionId,
                     buildRalphContinueRequest(continueDefaultIterations, resolvedContinueSelection),
@@ -661,7 +659,7 @@ export function RalphWorkflowPane(props: RalphWorkflowPaneProps): React.ReactEle
             if (onNewLoop) {
                 await onNewLoop(trimmed, resolvedNewLoopIterations);
             } else {
-                await cloneClient.workspaces.startNewRalphLoop(workspaceId, sessionId, {
+                await ralphSessions(cloneClient).startNewRalphLoop(workspaceId, sessionId, {
                     newGoal: trimmed,
                     additionalIterations: resolvedNewLoopIterations,
                 });

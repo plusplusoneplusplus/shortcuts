@@ -217,12 +217,20 @@ function SelectedRepoConsumer() {
     );
 }
 
+// Ralph attention counts go over ChatService RPCs; the test shim routes them to
+// a `client.workspaces.ralphAttention` fake when one is set.
+function fakeRalphAttention(client: { workspaces: unknown }) {
+    const fn = vi.fn();
+    (client.workspaces as Record<string, unknown>).ralphAttention = fn;
+    return fn;
+}
+
 describe('ReposContext', () => {
     beforeEach(() => {
         groupBadgeMocks.enabled = false;
         groupBadgeMocks.getRepoGroupChats.mockReset();
         vi.spyOn(getCocClientFor().health, 'get').mockResolvedValue(healthResponse());
-        vi.spyOn(getCocClientFor().workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
+        fakeRalphAttention(getCocClientFor()).mockResolvedValue({ count: 0 });
         vi.mocked(fetchUnseenCount).mockResolvedValue(0);
         webSocketMock.options = null;
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([]);
@@ -381,7 +389,7 @@ describe('ReposContext', () => {
         const baseUrl = 'https://owner.example';
         const aggregate = remoteAggregate('owner', baseUrl, 'remote-id');
         aggregateRemoteWorkspacesMock.mockResolvedValue(aggregate);
-        vi.spyOn(getCocClientFor(baseUrl).workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
+        fakeRalphAttention(getCocClientFor(baseUrl)).mockResolvedValue({ count: 0 });
         repositoryServiceMocks.listQueueRepos.mockResolvedValue({ repos: [{
             repoId: 'local-only', rootPath: aggregate.workspaces[0].rootPath,
             runningCount: 1, queuedCount: 0, isPaused: true,
@@ -470,7 +478,7 @@ describe('ReposContext', () => {
     it('shows awaiting-input attention after reload and clears it on answer or stop independently of unread', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
         vi.mocked(fetchUnseenCount).mockResolvedValueOnce(2);
-        const attention = vi.mocked(getCocClientFor().workspaces.ralphAttention);
+        const attention = vi.mocked((getCocClientFor().workspaces as unknown as { ralphAttention: () => Promise<unknown> }).ralphAttention);
         attention.mockResolvedValueOnce({ count: 1 }).mockResolvedValue({ count: 0 });
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(3));
@@ -490,7 +498,7 @@ describe('ReposContext', () => {
         vi.mocked(fetchUnseenCount).mockResolvedValue(2);
         const remoteUrl = 'http://127.0.0.1:4000';
         aggregateRemoteWorkspacesMock.mockResolvedValue(remoteAggregate('srv-1', remoteUrl, 'ws-1'));
-        const remoteAttention = vi.spyOn(getCocClientFor(remoteUrl).workspaces, 'ralphAttention').mockResolvedValue({ count: 2 });
+        const remoteAttention = fakeRalphAttention(getCocClientFor(remoteUrl)).mockResolvedValue({ count: 2 });
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         const remoteKey = buildRemoteCloneKey('srv-1', 'ws-1');
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts[remoteKey]).toBe(4));
@@ -513,7 +521,7 @@ describe('ReposContext', () => {
         const baseUrl = 'https://owner.test';
         const remoteKey = buildRemoteCloneKey('srv-1', 'ws-1');
         aggregateRemoteWorkspacesMock.mockResolvedValue(remoteAggregate('srv-1', baseUrl, 'ws-1'));
-        vi.spyOn(getCocClientFor(baseUrl).workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
+        fakeRalphAttention(getCocClientFor(baseUrl)).mockResolvedValue({ count: 0 });
         vi.spyOn(getCocClientFor(baseUrl).seenState, 'updateMany').mockResolvedValue({});
         vi.spyOn(getCocClientFor(baseUrl).seenState, 'markUnseen').mockResolvedValue({ ok: true });
         vi.mocked(fetchUnseenCount).mockResolvedValue(1);
@@ -540,7 +548,7 @@ describe('ReposContext', () => {
 
     it('ignores a stale pause response after a newer answer response', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
-        const attention = vi.mocked(getCocClientFor().workspaces.ralphAttention);
+        const attention = vi.mocked((getCocClientFor().workspaces as unknown as { ralphAttention: () => Promise<unknown> }).ralphAttention);
         render(<Wrapper><ReposProvider><AttentionConsumer /></ReposProvider></Wrapper>);
         await waitFor(() => expect(attention).toHaveBeenCalled());
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(0));
@@ -554,7 +562,7 @@ describe('ReposContext', () => {
 
     it('preserves known waiting attention if a refresh fails', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1')]);
-        const attention = vi.mocked(getCocClientFor().workspaces.ralphAttention);
+        const attention = vi.mocked((getCocClientFor().workspaces as unknown as { ralphAttention: () => Promise<unknown> }).ralphAttention);
         attention.mockResolvedValueOnce({ count: 1 }).mockRejectedValueOnce(new Error('offline'));
         const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
         try {
@@ -796,7 +804,7 @@ describe('ReposContext', () => {
             const a = remoteAggregate('box-a', 'https://box-a.example', 'same');
             const b = remoteAggregate('box-b', 'https://box-b.example', 'same');
             for (const url of ['https://box-a.example', 'https://box-b.example']) {
-                vi.spyOn(getCocClientFor(url).workspaces, 'ralphAttention').mockResolvedValue({ count: 0 });
+                fakeRalphAttention(getCocClientFor(url)).mockResolvedValue({ count: 0 });
             }
             const bKey = buildRemoteCloneKey('box-b', 'same');
             const aKey = buildRemoteCloneKey('box-a', 'same');

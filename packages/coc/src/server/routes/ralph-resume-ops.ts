@@ -1,5 +1,5 @@
 /**
- * POST /api/workspaces/:workspaceId/ralph-sessions/:sessionId/resume
+ * Ralph `resume` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/resume)
  *
  * Resumes a Ralph session that is stuck in `phase=executing` with no
  * in-flight task (i.e. the last iteration failed, was cancelled, or the
@@ -9,8 +9,7 @@
  * Contrast with `/continue` which extends a completed-at-cap session.
  */
 
-import { sendJSON, sendError, parseBody } from '../core/api-handler';
-import type { Route } from '../types';
+import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -29,56 +28,38 @@ export interface RalphResumeRouteContext {
     dataDir: string;
 }
 
-export function registerRalphResumeRoutes(routes: Route[], ctx: RalphResumeRouteContext): void {
+export function createRalphResumeOps(ctx: RalphResumeRouteContext) {
     const { bridge, store, dataDir } = ctx;
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/ralph-sessions\/([^/]+)\/resume$/,
-        handler: async (req, res, match) => {
-            const workspaceId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
-            const sessionId = match?.[2] ? decodeURIComponent(match[2]) : undefined;
-            if (!workspaceId || !sessionId) {
-                return sendError(res, 400, 'Missing workspaceId or sessionId');
-            }
+    const resumeSession = async (workspaceId: string, sessionId: string, body: any = {}): Promise<any> => {
 
-            let body: unknown;
-            try {
-                body = await parseBody(req);
-            } catch {
-                return sendError(res, 400, 'Invalid JSON');
-            }
 
             const aiSelection = parseRalphAiSelection(body);
             if ('error' in aiSelection) {
-                return sendError(res, 400, aiSelection.error);
+                throw new RalphOpError(400, aiSelection.error);
             }
 
             const journal = new RalphSessionStore({ dataDir });
             const record = await journal.readSessionRecord(workspaceId, sessionId);
             if (!record) {
-                return sendError(res, 404, 'Ralph session not found');
+                throw new RalphOpError(404, 'Ralph session not found');
             }
 
             if (record.phase !== 'executing') {
-                return sendError(
-                    res,
-                    409,
+                throw new RalphOpError(409,
                     `Session phase is "${record.phase}"; resume is only for stuck executing sessions`,
                 );
             }
 
             if (record.currentIteration >= record.maxIterations) {
-                return sendError(
-                    res,
-                    409,
+                throw new RalphOpError(409,
                     'Session has reached its iteration cap; use /continue instead to extend the cap',
                 );
             }
 
             const inFlight = findInFlightRalphTask(bridge, sessionId);
             if (inFlight) {
-                return sendError(res, 409, `A Ralph task for this session is still ${inFlight.status}`);
+                throw new RalphOpError(409, `A Ralph task for this session is still ${inFlight.status}`);
             }
 
             const recovered = await recoverIterationPaths(record, store, workspaceId);
@@ -137,10 +118,10 @@ export function registerRalphResumeRoutes(routes: Route[], ctx: RalphResumeRoute
                     LogCategory.AI,
                     `[Ralph] resume enqueue failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
                 );
-                return sendError(res, 500, 'Failed to enqueue next iteration');
+                throw new RalphOpError(500, 'Failed to enqueue next iteration');
             }
 
-            sendJSON(res, 200, {
+            return ({
                 resumed: true,
                 sessionId,
                 workspaceId,
@@ -148,6 +129,6 @@ export function registerRalphResumeRoutes(routes: Route[], ctx: RalphResumeRoute
                 nextIteration,
                 maxIterations: record.maxIterations,
             });
-        },
-    });
+    };
+    return { resumeSession };
 }

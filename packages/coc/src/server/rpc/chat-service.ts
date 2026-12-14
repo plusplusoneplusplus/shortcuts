@@ -19,6 +19,8 @@ import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
+import type { RalphSessionOps } from '../ralph/ralph-session-ops';
+import { createRalphRpc } from './ralph-rpc';
 
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
@@ -39,6 +41,8 @@ export interface ChatServiceDeps {
     chatActions?: ChatActions;
     /** Skills for ListCommands; it lists only the built-in commands without it. */
     skills?: Pick<SkillOps, 'list'>;
+    /** Ralph session reads and actions; the Ralph RPCs are Unimplemented without it. */
+    ralphSessions?: RalphSessionOps;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -461,6 +465,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     }
 
     const impl: ServiceImpl<typeof ChatService> = {
+        ...createRalphRpc({ ops: deps.ralphSessions, dataDir }),
         async listChats(req) {
             const chats = await listFiltered(req);
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;

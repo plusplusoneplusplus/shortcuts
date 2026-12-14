@@ -4,6 +4,7 @@ package coc.v1;
 
 import "coc/v1/common.proto";
 import "coc/v1/pull_request.proto";
+import "coc/v1/ralph.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -42,6 +43,11 @@ service ChatService {
   // CompactChat summarizes the chat's model context in place (the /compact
   // command). The transcript is kept and a notice is added.
   rpc CompactChat(CompactChatRequest) returns (CompactChatResponse);
+  // Ralph sessions: the journal, the repo's sessions (attention count), and
+  // continue / new loop / resume / answer / stop / submit PR / cap changes.
+  rpc GetRalphSession(GetRalphSessionRequest) returns (GetRalphSessionResponse);
+  rpc ListRalphSessions(ListRalphSessionsRequest) returns (ListRalphSessionsResponse);
+  rpc RunRalphAction(RunRalphActionRequest) returns (RunRalphActionResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.
