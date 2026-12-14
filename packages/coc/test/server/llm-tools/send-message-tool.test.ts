@@ -8,15 +8,20 @@ import { describe, it, expect, vi } from 'vitest';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createSendMessageTools } from '../../../src/server/llm-tools/send-message-tool';
 import type { SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
+import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 
 const invocation = { sessionId: 's', toolCallId: 'c', toolName: 'send_message', arguments: {} } as never;
 const PARENT = 'queue_parent';
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+const PNG_ID = chatImageId(PNG);
 
 function makeTools(opts: { workspaceId?: string; runtime?: SendToConversationRuntimeOptions } = {}) {
     const workspaceId = opts.workspaceId ?? 'ws-1';
     const store = {
         getWorkspaces: vi.fn().mockResolvedValue([{ id: workspaceId, name: workspaceId, rootPath: `/repo/${workspaceId}` }]),
-        getProcess: vi.fn(async (id: string) => ({ id, metadata: { workspaceId, provider: 'copilot' } }) as never),
+        getProcess: vi.fn(async (id: string) => ({ id, metadata: { workspaceId, provider: 'copilot' },
+            // The invoking chat holds one user-attached image.
+            ...(id === PARENT ? { conversationTurns: [{ role: 'user', content: 'see this', images: [PNG] }] } : {}) }) as never),
     } as Partial<ProcessStore> as ProcessStore;
     const enqueueChat = vi.fn(async (_input: CreateTaskInput) => 'task-1');
     const deliver = vi.fn().mockResolvedValue({ turnIndex: 3 });
@@ -123,6 +128,47 @@ describe('send_message', () => {
         const { sendMessage } = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start, list: vi.fn() } } });
         expect(await sendMessage.handler!({ content: 'x', server: 'nope' }, invocation))
             .toEqual({ error: 'Could not start the sandbox thread: Server \'nope\' is not registered' });
+    });
+});
+
+describe('send_message attachments', () => {
+    const wire = { name: `${PNG_ID}.png`, mimeType: 'image/png', size: expect.any(Number), dataUrl: PNG };
+
+    it('attaches the named images to a new in-place thread', async () => {
+        const { sendMessage, enqueueChat } = makeTools();
+        await sendMessage.handler!({ content: 'Fix what the screenshot shows', attachments: [PNG_ID] }, invocation);
+        expect(enqueueChat.mock.calls[0][0].payload.attachments).toEqual([wire]);
+    });
+
+    it('attaches the named images to a follow-up', async () => {
+        const { sendMessage, deliver } = makeTools();
+        await sendMessage.handler!({ thread: 'queue_target', content: 'here is the screenshot', attachments: [PNG_ID] }, invocation);
+        expect(deliver).toHaveBeenCalledWith(expect.objectContaining({ processId: 'queue_target', attachments: [wire] }));
+    });
+
+    it('passes image ids to a sandbox thread, which resolves them when its first message goes out', async () => {
+        const start = vi.fn().mockResolvedValue(thread);
+        const { sendMessage } = makeTools({ workspaceId: 'group-p', runtime: { projectThreads: { start, list: vi.fn() } } });
+        await sendMessage.handler!({ content: 'Fix it', server: 'devbox', attachments: [PNG_ID, PNG_ID] }, invocation);
+        expect(start).toHaveBeenCalledWith(expect.objectContaining({ parentProcessId: PARENT, imageIds: [PNG_ID] }));
+    });
+
+    it('sends nothing when an id is unknown or the target is a Ralph goal', async () => {
+        const { sendMessage, enqueueChat, deliver } = makeTools();
+        expect(await sendMessage.handler!({ content: 'x', attachments: ['img_0123456789'] }, invocation))
+            .toMatchObject({ error: expect.stringContaining('Unknown attachment id'), dispatchState: 'not-started' });
+        expect(await sendMessage.handler!({ thread: 'queue_target', content: 'x', attachments: ['/tmp/coc-attach-1/a.png'] }, invocation))
+            .toMatchObject({ error: expect.stringContaining('Invalid attachment id') });
+        expect(await sendMessage.handler!({ content: 'x', mode: 'ralph', attachments: [PNG_ID] }, invocation))
+            .toMatchObject({ error: expect.stringContaining('Ralph') });
+        expect(enqueueChat).not.toHaveBeenCalled();
+        expect(deliver).not.toHaveBeenCalled();
+    });
+
+    it('omits attachments when none are named', async () => {
+        const { sendMessage, enqueueChat } = makeTools();
+        await sendMessage.handler!({ content: 'x', attachments: [] }, invocation);
+        expect(enqueueChat.mock.calls[0][0].payload).not.toHaveProperty('attachments');
     });
 });
 

@@ -12,7 +12,7 @@ mod codex;
 mod copilot;
 pub mod json;
 mod store;
-mod turns;
+pub(crate) mod turns;
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};

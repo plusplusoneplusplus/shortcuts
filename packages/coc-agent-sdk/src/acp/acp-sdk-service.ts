@@ -45,7 +45,7 @@ import { CocToolRuntime } from '../llm-tools/coc-tool-runtime';
 import { cocToolBridgeServer } from '../llm-tools/bridge-server';
 import { buildCocLlmToolsHttpMcpConfig, buildCocLlmToolsMcpConfig, COC_LLM_TOOLS_MCP_SERVER_NAME } from '../llm-tools/mcp-config';
 import { createMidTurnUsagePoller } from '../mid-turn-usage';
-import { AcpConnection, AcpConnectionClosedError, AcpRpcError } from './acp-connection';
+import { AcpConnection, AcpConnectionClosedError, AcpRpcError, type AcpNotificationHandler, type AcpRequestHandler } from '@plusplusoneplusplus/coc-native';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -451,8 +451,8 @@ export class AcpSDKService implements ISDKService {
     private spawn(
         launch: AcpLaunchOptions,
         cwd: string | undefined,
-        onNotification: ConstructorParameters<typeof AcpConnection>[0]['onNotification'],
-        onRequest: ConstructorParameters<typeof AcpConnection>[0]['onRequest'],
+        onNotification: AcpNotificationHandler,
+        onRequest: AcpRequestHandler,
         extraEnv?: Record<string, string>,
     ): AcpConnection {
         const args = typeof this.spec.args === 'function' ? this.spec.args(launch) : this.spec.args;

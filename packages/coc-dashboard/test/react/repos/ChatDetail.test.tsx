@@ -13,7 +13,7 @@
 /* @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import React, { useEffect, type ReactNode, createRef } from 'react';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContext';
@@ -1111,7 +1111,8 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect(fixture.reads()).toBe(beforeRetry + 1);
         expect(screen.getByTestId('retry-btn')).toBeDisabled();
         expect(mockState.sendFollowUp).not.toHaveBeenCalled();
-        expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+        // Read-only RPCs (e.g. the header's plugin list) are POSTs too; only REST POSTs submit.
+        expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'POST' && !String(url).includes('/rpc/'))).toBe(false);
         await act(async () => resolveRead(new Response(JSON.stringify(fixture.data('recovered history')), {
             headers: { 'content-type': 'application/json' },
         })));
@@ -1173,7 +1174,21 @@ describe('ChatDetail owner WebSocket refresh batching', () => {
         expect((globalThis as any).__useSendMessage_opts.followUpInputRef.current).toBe('Unsent draft');
         expect(screen.queryByTestId('retry-btn')).toBeNull();
         expect(mockState.sendFollowUp).not.toHaveBeenCalled();
-        expect(fetchMock.mock.calls.some(([, init]) => init?.method === 'POST')).toBe(false);
+        // Read-only RPCs (e.g. the header's plugin list) are POSTs too; only REST POSTs submit.
+        expect(fetchMock.mock.calls.some(([url, init]) => init?.method === 'POST' && !String(url).includes('/rpc/'))).toBe(false);
+    });
+
+    it('saves the unsent follow-up draft on pagehide so a page reload keeps it', async () => {
+        const fixture = ownerFixture();
+        render(fixture.tree());
+        await screen.findByText('initial history');
+        const options = (globalThis as any).__useSendMessage_opts;
+        act(() => options.setFollowUpInput('Unsent draft'));
+        mockState.setDraft.mockClear();
+        act(() => { window.dispatchEvent(new Event('pagehide')); });
+        expect(mockState.setDraft).toHaveBeenCalledTimes(1);
+        expect(mockState.setDraft.mock.calls[0][1]).toBe('Unsent draft');
+        expect(mockState.sendFollowUp).not.toHaveBeenCalled();
     });
 
     it('does not offer message retry for an unrelated error after a failed submission', async () => {
@@ -3599,6 +3614,42 @@ describe('ChatDetail', () => {
 
             await waitFor(() => {
                 expect(screen.getByText('AI Generated Title')).toBeTruthy();
+            });
+        });
+
+        it('shows the visible prompt for a stopped untitled chat, then the generated title', async () => {
+            const styled = '<chat-style>\nSelected style: Direct.\nLead with the answer.\n</chat-style>\n\nWhy is the build red';
+            const proc = makeProcess({
+                title: undefined,
+                status: 'cancelled',
+                promptPreview: 'Why is the build red',
+                fullPrompt: styled,
+                conversationTurns: [{ role: 'user', content: styled, turnIndex: 0, timeline: [] }],
+            });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/processes/queue_proc-1': { body: { process: proc } },
+                '/models': { body: [] },
+            });
+            const appRef: { current: ((process: any) => void) | null } = { current: null };
+
+            render(
+                <Wrap>
+                    <ChatDetail taskId="queue_proc-1" />
+                    <AppDispatcher dispatchRef={appRef} />
+                </Wrap>,
+            );
+
+            await waitFor(() => {
+                expect(within(screen.getByTestId('chat-header')).getByText('Why is the build red')).toBeTruthy();
+            });
+            expect(within(screen.getByTestId('chat-header')).queryByText(/Selected style|chat-style/)).toBeNull();
+
+            await act(async () => {
+                appRef.current?.({ id: 'queue_proc-1', title: 'Red build cause' });
+            });
+            await waitFor(() => {
+                expect(within(screen.getByTestId('chat-header')).getByText('Red build cause')).toBeTruthy();
             });
         });
 

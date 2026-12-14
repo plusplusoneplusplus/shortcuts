@@ -128,6 +128,7 @@ import { queueJobHash } from '../../queue/queueJobRoute';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { inheritDraftPanelTabs } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
+import { skillsApi } from '../../api/skills';
 
 export interface NewChatAreaProps {
     workspaceId?: string;
@@ -737,19 +738,23 @@ export function InitialChatComposer({
 
     // Persist draft to localStorage on input/mode/model changes (debounced)
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    // A page reload can land inside the debounce window, so pagehide saves at once.
     useEffect(() => {
+        const save = () => setDraft(draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride);
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-        saveTimerRef.current = setTimeout(() => {
-            setDraft(draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride);
-        }, 300);
-        return () => { if (saveTimerRef.current) clearTimeout(saveTimerRef.current); };
+        saveTimerRef.current = setTimeout(save, 300);
+        window.addEventListener('pagehide', save);
+        return () => {
+            if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
+            window.removeEventListener('pagehide', save);
+        };
     }, [draftStorageKey, input, selectedMode, modelCommand.modelOverride, effortOverride]);
 
     // Fetch skills when workspaceId changes
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        cloneClient.skills.listAllWorkspace(workspaceId)
+        skillsApi(cloneClient).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);

@@ -22,3 +22,4 @@ export * from './sse';
 export * from './models/types';
 export * from './models/model-info';
 export * from './models/model-reasoning';
+export * from './chat/visible-prompt-text';

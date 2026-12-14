@@ -57,6 +57,8 @@ export interface HealthResponse {
   processCount: number;
   nativeFileIndex: NativeCapabilityStatus;
   nativeNotesIndex: NativeCapabilityStatus;
+  /** Content hash of the dashboard bundle the server serves now; absent on older servers. */
+  dashboardBuild?: string;
 }
 
 export interface OpenApiDocument extends JsonObject {}

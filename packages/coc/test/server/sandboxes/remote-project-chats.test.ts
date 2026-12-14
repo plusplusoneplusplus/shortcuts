@@ -24,6 +24,7 @@ import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-p
 import { createMcpRequestHandler } from '../../../src/server/mcp/mcp-routes';
 import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
+import { chatImageId } from '../../../src/server/processes/chat-image-ids';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -188,6 +189,34 @@ describe('remote project chats', () => {
         } finally {
             fs.rmSync(upload, { recursive: true, force: true });
         }
+    });
+
+    describe('images from the orchestrator chat', () => {
+        const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+        const wire = () => ({ name: `${chatImageId(PNG)}.png`, mimeType: 'image/png', size: expect.any(Number), dataUrl: PNG });
+        beforeEach(async () => {
+            await localStore.addProcess({ id: 'orch-1', type: 'chat', status: 'completed', promptPreview: '', fullPrompt: '', startTime: new Date(),
+                conversationTurns: [{ role: 'user', content: 'see this', images: [PNG], timestamp: new Date(), turnIndex: 0, timeline: [] }] } as never);
+        });
+
+        it('attaches the named images to the first message once the sandbox is ready', async () => {
+            const created = await chats.start(groupId, { content: 'Fix what the screenshot shows', parentProcessId: 'orch-1', imageIds: [chatImageId(PNG)] });
+            await settle(created.sandboxId);
+            expect(startRemoteChat.mock.calls[0][0].body.payload.attachments).toEqual([wire()]);
+        });
+
+        it('sends them with the first chat over the remote\'s /mcp', async () => {
+            remoteKind = 'devtunnel';
+            const created = await chats.start(groupId, { content: 'Fix it', parentProcessId: 'orch-1', imageIds: [chatImageId(PNG)] });
+            await settle(created.sandboxId);
+            expect(remoteStartChat.mock.calls[0][1].attachments).toEqual([wire()]);
+        });
+
+        it('refuses an id the chat does not hold before creating a sandbox', async () => {
+            await expect(chats.start(groupId, { content: 'Fix it', parentProcessId: 'orch-1', imageIds: ['img_0123456789'] }))
+                .rejects.toMatchObject({ status: 400, message: expect.stringContaining('Unknown attachment id') });
+            expect(await host.list()).toHaveLength(0);
+        });
     });
 
     it('sends no attachments when the first message names no upload', async () => {

@@ -49,11 +49,10 @@ The API is moving to Protobuf services served with Connect RPC; REST areas are d
 | `coc.v1.RepoService` | `ListFiles`, `ReadFile`, `FindFiles`, `SearchText`, `GetStatus`, `GetDiff`, `ListCommits`, `GetCommit`, `ListBranches`, `Commit` | Files and Git of one repo workspace (`rpc/repo-service.ts`), all over this server's own `/api/repos/:id/{tree,blob,search,search/content}` and `/api/workspaces/:id/git/...` routes (loopback). Highlights are code-point ranges (`codePointRange`/`codePointRangesOf` in coc-api turn the routes' UTF-16 offsets). An untracked file's diff is built from its text. `ListCommits` pages with an offset token. `Commit` commits the staged changes (all changes when none are staged); push and pull stay in the dashboard |
 | `coc.v1.PullRequestService` | `ListPullRequests`, `GetPullRequest`, `ListPullRequestCommits`, `ListPullRequestChecks`, `ListReviewThreads`, `GetPullRequestDiff`, `SetAutoMerge` | One repo's GitHub/ADO pull requests by number (`rpc/pull-request-service.ts`), over this server's `/api/origins/:origin/pull-requests/...` routes (loopback, `workspaceId` = repo id; `originIdResolver` maps the repo id to its origin id like the routes do). One `PullRequest` message (also `Chat.pull_requests`, now in `pull_request.proto`): lists fill summary fields, `GetPullRequest` adds description, reviewers, mergeability, auto-merge, head/base SHAs. Merged/closed filters and title search read the newest 100 and page in the handler. Classification, roster, suggestions and review progress stay in the dashboard |
 | `coc.v1.WorkItemService` | `ListWorkItems`, `GetWorkItem`, `CreateWorkItem`, `UpdateWorkItem`, `DeleteWorkItem`, `RunWorkItem` | A repo's work items (`rpc/work-item-service.ts`) over this server's `/api/workspaces/:repo/work-items/...` routes (loopback). Statuses map 1:1 (`readyToExecute` = READY, `executing` = RUNNING), type `work-item` = TASK. `UpdateWorkItem` takes a field mask and writes fields via PATCH, `plan` via PUT `/plan` (new version), `pinned`/`archived` via `/pin` and `/archive`, then re-reads. `runs` come from `executionHistory`, newest first, `chat_id` = process id (task id while queued). `RunWorkItem` posts `/execute` with the composer `ModelChoice`. AI drafting, plan versions, sync/import, submit-PR and review stay in the dashboard |
-| `coc.v1.SkillService` | `ListSkills`, `GetSkill`, `DeleteSkill`, `SetSkillEnabled` | Skills (`rpc/skill-service.ts`) over `/api/skills...` (empty `repo_id` = global) and `/api/workspaces/:repo/skills...` (loopback). `enabled` folds the global `globalDisabledSkills` (`/api/skills/config`) and the repo's `disabledSkills` (`/skills-config`); `SetSkillEnabled` rewrites the matching list. Install, scan and extra folders stay in the dashboard |
 | `coc.v1.SandboxService` | `ListSandboxes`, `GetSandboxCapacity`, `RestoreSandbox`, `AddSandboxRepo`, `CreateSandboxPullRequests`, `DeleteSandbox` | Sandboxes this server hosts (`rpc/sandbox-service.ts`) over `/api/sandboxes/overview`, `/status`, `/:id/restore`, `/:id/repos`, `/:id/pr`, `DELETE /:id?force=true` (loopback). A `Sandbox` is the overview row (who uses it, chats, PRs); mutations re-read it. Creating a sandbox stays with chats |
 | `coc.v1.RemoteServerService` | `ListRemoteServers`, `AddRemoteServer`, `UpdateRemoteServer`, `RemoveRemoteServer`, `TestRemoteServer`, `ConnectRemoteServer`, `DisconnectRemoteServer`, `RestartRemoteServer` | Remote CoC servers (`rpc/remote-server-service.ts`) over `/api/servers...` (loopback). One `address` field is the URL, Dev Tunnel id or SSH host by `kind`; `UpdateRemoteServer` takes a field mask (`label`, `address`, `local_port`). Connect/disconnect re-read the list for the whole record |
 | `coc.v1.AdminService` | `ListSettings`, `UpdateSettings`, `ListLogs`, `RestartServer` | Server admin (`rpc/admin-service.ts`). Settings come from `ADMIN_SETTING_DEFINITIONS` (type, runtime, display) plus `GET/PUT /api/admin/config` (value, default, source, revision, restart effects); values are `google.protobuf.Value`, null clears a nullable one. Logs over `/api/logs/history` (fields = the entry's extra JSON). Restart over `POST /api/admin/restart` |
-| `coc.v1.PluginService` | `ListPlugins`, `SetPluginEnabled` | Installed agent plugins (`rpc/plugin-service.ts`) over `/api/plugins` and `PUT /api/plugins/:id/enabled` (loopback). `enabled` resolves chat > project > global (default on) for the asked project/chat; each scope's own setting is ON/OFF/UNSPECIFIED (inherit). |
+| `coc.v1.ExtensionService` | `ListExtensions`, `GetExtension`, `InstallExtension`, `UpdateExtension`, `DeleteExtension` | Agent plugins and their marketplaces (`rpc/extension-service.ts`, straight over the plugin store; FailedPrecondition while `plugins.enabled` is off). Ids `plugin:<plugin@marketplace>` / `marketplace:<name>`. List `available` adds uninstalled catalog entries, `check_updates` looks for updates first. Install takes a source; installing an installed one updates it (a marketplace re-reads its catalog). Update masks: `global_setting`/`project_setting`/`chat_setting` (ids from `project_id`/`chat_id`; UNSPECIFIED clears, inherit), marketplace `auto_update`; empty id + `auto_update` sets the default. `enabled` resolves chat > project > global (default on). Delete of a marketplace with installed plugins needs `force`. Skills (`skill:<name>`) and skill folders (`skill-folder:<path>`) go over `skills/skill-ops.ts`, always on: `repo_id` scopes them (empty = global skills folder / global extra folders); List with `repo_id` = what that repo's chats see, plus turned-off names not installed (`installed = false`); `available` adds bundled skills; Get `file_path` reads a file in the skill; Install `source` = `bundled`, GitHub/ClawHub URL or folder, `names`, `replace`, `dry_run` (= scan), per-skill `results`; Install of a SKILL_FOLDER adds an extra folder; masks `global_setting`/`repo_setting` turn a skill off (by name); empty id + `auto_detect` toggles auto-detected folders. Dashboard: `skillsApi(client)` (`api/skills.ts`, REST-era shapes via coc-api `createSkillsFacade`). No REST routes. |
 
 Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<typeof X>`, so every RPC of a service must be implemented. The same protos are served from fixtures by the mock server in `packages/coc-api/src/mock/` for client tests.
 
@@ -61,7 +60,7 @@ Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<
 
 | Method | Path | Description |
 |--------|------|-------------|
-| GET | `/api/health` | Health, uptime, process count, and native file/Notes index availability |
+| GET | `/api/health` | Health, uptime, process count, native file/Notes index availability, and the dashboard build id (`dashboardBuild`) |
 | GET | `/api/config` | Server configuration |
 | GET | `/api/config/runtime` | Runtime feature/provider flags and config revision; remote worktree capability via `gitWorktreeExecutionEnabled` |
 | GET/PUT | `/api/preferences` | Read/update global UI preferences |
@@ -75,10 +74,6 @@ Real handlers live in `packages/coc/src/server/rpc/` and are typed `ServiceImpl<
 | POST | `/api/accounts/github/import-gh-cli` | Copy every GitHub CLI sign-in (gh `hosts.yml` accounts, tokens via the native auth SDK, checked with `GET /user`) as `gh-cli` accounts → `{imported, failed[{host, login, error}]}`; CoC never runs `gh` afterwards |
 | PUT | `/api/accounts/rules`, `/api/accounts/bindings` | Owner/org rules (`host` or `host/owner` -> login); per-repo/project account per host |
 | POST/DELETE | `/api/accounts/:id/default`, `/api/accounts/:id` | Make host default / remove account and its token. `POST /api/accounts/verify` re-checks GitHub tokens |
-| GET | `/api/plugins`, `/api/plugins/catalog?marketplace=` | Installed plugins, marketplaces, enablement overrides, auto-update setting / catalog entries with `installed` and `supported`. All `/api/plugins` routes 404 while `plugins.enabled` is off |
-| POST/DELETE | `/api/plugins/marketplaces`, `/api/plugins/marketplaces/:name[?force=1]` | Add a marketplace (`{ source }`: `owner/repo#ref`, GitHub URL, local folder) / remove it; `POST .../:name/refresh`, `PUT .../:name/auto-update` |
-| POST/DELETE | `/api/plugins/install`, `/api/plugins/:id[?deleteData=1]` | Install (`{ spec }`: `plugin@marketplace`, `owner/repo[:path][#ref]`, folder) / remove. `POST /api/plugins/:id/update`, `POST /api/plugins/check-updates { apply? }`, `PUT /api/plugins/settings { autoUpdate }` |
-| PUT | `/api/plugins/:id/enabled` | `{ scope: global\|project\|chat, key?, enabled: true\|false\|null }` (null = inherit) |
 
 ## Agent Providers
 
@@ -411,20 +406,7 @@ Default managed root plus ≤10 configured workspace-repo subfolders and protect
 
 ## Skills
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/workspaces/:id/skills` | Priority-merged workspace/global/configured/auto-detected skills; earlier source wins |
-| GET | `/api/workspaces/:id/skills/:name` | Skill detail from any merged source, same folder settings and precedence as the list route |
-| POST | `/api/workspaces/:id/skills/install` | Install skill |
-| GET | `/api/workspaces/:id/skills/:name/file?path=<rel>` | Read a file inside a skill folder |
-| DELETE | `/api/workspaces/:id/skills/:name` | Delete skill |
-| GET | `/api/skills` | List global skills |
-| POST | `/api/skills/install` | Install global skill |
-| GET | `/api/skills/config` | Disabled skills, managed directory and global folder-source settings |
-| PUT | `/api/skills/config` | Save disabled skills and optional extra folders/auto-detection; invalidate source caches |
-| GET | `/api/skills/effective-paths` | Read-only search-order diagnostics; optional known `workspaceId` adds repo sources, unknown falls back to global-only |
-
-Only managed install sources are writable; extra/auto-detected folders are read-only. Resolution/settings: [admin-config.md](admin-config.md).
+No REST routes: skills and skill folders are `coc.v1.ExtensionService` kinds (see the RPC table). Only managed install sources are writable; extra/auto-detected folders are read-only. Resolution/settings: [admin-config.md](admin-config.md).
 
 ## Memory
 

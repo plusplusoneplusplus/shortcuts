@@ -11,6 +11,9 @@
  *
  * Per-invocation factory: the chat owner is bound at construction. An explicit
  * repository workspace must be that repo or a writable member of its group.
+ * A sandbox chat's workspace is the sandbox root, not a repo: the PR targets
+ * one of the sandbox's own writable repos (named by `repository` when there is
+ * more than one), and the binding and Auto-fix monitor use that repo's origin.
  */
 
 import * as os from 'os';
@@ -25,10 +28,20 @@ import {
     type CreatePullRequestResult,
     type PullRequestMergeMethod,
 } from '../git/create-pull-request-service';
+import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/forge';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { buildRepoGroupAccessPolicy } from '../workspaces/repo-group-access-policy';
 import type { CreateTriggerFn } from '../triggers/create-trigger-service';
-import { bareTaskIdForProcess, recordPullRequestBinding, type RecordPullRequestBindingResult, type PrBindingWriterStore } from '../processes/record-pull-request-binding';
+import {
+    bareTaskIdForProcess,
+    recordPullRequestBinding,
+    recordPullRequestBindingForOrigin,
+    type RecordPullRequestBindingResult,
+    type PrBindingWriterStore,
+} from '../processes/record-pull-request-binding';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
+import { sandboxRepoOriginId, selectSandboxPullRequestRepo } from '../sandboxes/sandbox-pr-repo';
 
 export const CREATE_PULL_REQUEST_TOOL_NAME = 'create_pull_request';
 
@@ -47,10 +60,13 @@ export interface CreatePullRequestToolDeps {
     getCreateTrigger?: () => CreateTriggerFn | undefined;
     /** Injectable service (tests). Defaults to the shared create-PR service. */
     createPullRequest?: (input: CreatePullRequestInput) => Promise<CreatePullRequestResult>;
+    /** Reads a sandbox repo's `origin` remote (tests). Defaults to the shared PR Git operations. */
+    git?: Pick<PullRequestGit, 'remoteUrl'>;
 }
 
 export interface CreatePullRequestArgs {
     repositoryWorkspaceId?: string;
+    repository?: string;
     title?: string;
     body?: string;
     base?: string;
@@ -76,7 +92,9 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
         description:
             'Create a pull request for this chat\'s repo or a selected project member (GitHub or Azure DevOps; the provider '
             + 'comes from the origin remote). Pass `repositoryWorkspaceId` as the exact member workspace ID for projects; '
-            + 'multiple members require an explicit selection. Names and paths are not selectors. Use this ONLY when the user explicitly asks to create, open, or submit a '
+            + 'multiple members require an explicit selection. Names and paths are not selectors. In a sandbox chat, pass '
+            + '`repository` as the sandbox repo\'s folder name instead (required when the sandbox has more than one writable repo). '
+            + 'Use this ONLY when the user explicitly asks to create, open, or submit a '
             + 'PR — never on your own initiative. Do not open PRs any other way (CLI or API); this tool '
             + 'is what links the PR to the chat. Two modes: pass `commits` (a SHA, a list of SHAs, or `A..B`) to '
             + 'cherry-pick those commits onto a fresh branch off origin/<base> in a temporary worktree (your checkout '
@@ -86,7 +104,8 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
         parameters: {
             type: 'object',
             properties: {
-                repositoryWorkspaceId: { type: 'string', description: 'Exact registered repository workspace ID. In a project, select a writable member; required when the project has multiple members. In a single repo, omit or use this chat’s workspace ID.' },
+                repositoryWorkspaceId: { type: 'string', description: 'Exact registered repository workspace ID. In a project, select a writable member; required when the project has multiple members. In a single repo, omit or use this chat’s workspace ID. Not used in sandbox chats.' },
+                repository: { type: 'string', description: 'Sandbox chats only: folder name of the writable sandbox repo to submit (e.g. "shortcuts"). Required when the sandbox has more than one writable repo; omit when it has one.' },
                 title: { type: 'string', description: 'PR title.' },
                 body: { type: 'string', description: 'Markdown explaining what changed, why, and material validation/limitations; omit SHA manifests and internal automation bookkeeping unless requested (keep exact SHAs in tool arguments/job evidence).' },
                 base: { type: 'string', description: 'Target branch. Defaults to the repo\'s default branch.' },
@@ -117,12 +136,26 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
                 && (typeof a.repositoryWorkspaceId !== 'string' || !a.repositoryWorkspaceId.trim())) {
                 return { success: false, code: 'invalid-input', error: 'repositoryWorkspaceId must be an exact non-empty workspace ID.' };
             }
+            if (a.repository !== undefined && (typeof a.repository !== 'string' || !a.repository.trim())) {
+                return { success: false, code: 'invalid-input', error: 'repository must be a sandbox repo folder name.' };
+            }
             const requested = a.repositoryWorkspaceId;
+            if (a.repository !== undefined && !isSandboxWorkspaceId(deps.workspaceId)) {
+                return { success: false, code: 'invalid-input', error: 'repository applies only to sandbox chats; use repositoryWorkspaceId.' };
+            }
             const workspaces = await deps.store.getWorkspaces();
             const workspace = workspaces.find(ws => ws.id === deps.workspaceId);
             let repositoryWorkspaceId = deps.workspaceId;
             let repoRoot = deps.workingDirectory || workspace?.rootPath;
-            if (isRepoGroupWorkspaceId(deps.workspaceId)) {
+            /** Sandbox chats: the selected sandbox repo's origin, which no registered workspace carries. */
+            let sandboxOriginId: string | undefined;
+            if (isSandboxWorkspaceId(deps.workspaceId)) {
+                const sandbox = await resolveSandboxTarget(deps, a.repository?.trim(), requested);
+                if (!sandbox.ok) return sandbox.failure;
+                // The sandbox root is a plain folder; Git runs only in the selected repo's worktree.
+                repoRoot = sandbox.root;
+                sandboxOriginId = sandbox.originId;
+            } else if (isRepoGroupWorkspaceId(deps.workspaceId)) {
                 try {
                     if (!workspace) throw new Error('The current project is not registered.');
                     const members = await resolveRepoGroupMembers(
@@ -178,8 +211,11 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
 
             let binding: RecordPullRequestBindingResult | undefined;
             try {
-                binding = await recordPullRequestBinding(deps.store, repositoryWorkspaceId, deps.processId, result.id,
-                    a.autoFix === true && result.existing);
+                binding = sandboxOriginId !== undefined
+                    ? recordPullRequestBindingForOrigin(deps.store, sandboxOriginId, deps.processId, result.id,
+                        a.autoFix === true && result.existing)
+                    : await recordPullRequestBinding(deps.store, repositoryWorkspaceId, deps.processId, result.id,
+                        a.autoFix === true && result.existing);
             } catch (err) {
                 getLogger().warn(
                     LogCategory.AI,
@@ -219,4 +255,48 @@ export function createCreatePullRequestTool(deps: CreatePullRequestToolDeps): { 
     });
 
     return { tool };
+}
+
+type SandboxTarget =
+    | { ok: true; root: string; originId: string }
+    | { ok: false; failure: Record<string, unknown> & { success: false } };
+
+/**
+ * The sandbox repo a sandbox chat's PR goes to. Registered workspaces (the
+ * project's own checkouts included) are never targets here, and the worktree's
+ * `origin` must still be the repo the sandbox cloned.
+ */
+async function resolveSandboxTarget(
+    deps: CreatePullRequestToolDeps,
+    repository: string | undefined,
+    requestedWorkspaceId: string | undefined,
+): Promise<SandboxTarget> {
+    const record = readSandboxRecordByWorkspace(deps.store, deps.workspaceId);
+    if (requestedWorkspaceId !== undefined && requestedWorkspaceId !== deps.workspaceId) {
+        return { ok: false, failure: { success: false, code: 'invalid-repository',
+            error: 'This chat runs in a sandbox: registered workspaces, including the project\'s own checkouts, are not PR targets here. '
+                + 'Omit repositoryWorkspaceId and name the sandbox repo with `repository`.',
+            repositories: (record?.repos ?? []).filter(repo => !repo.readOnly).map(repo => repo.name) } };
+    }
+    const selection = selectSandboxPullRequestRepo(record, repository);
+    if (!selection.ok) {
+        return { ok: false, failure: { success: false, code: selection.code, error: selection.error, repositories: selection.repositories } };
+    }
+    const { repo, root } = selection;
+    let remoteUrl: string;
+    try {
+        remoteUrl = (await (deps.git ?? pullRequestGit).remoteUrl(root)).trim();
+    } catch {
+        remoteUrl = '';
+    }
+    if (!remoteUrl) {
+        return { ok: false, failure: { success: false, code: 'unknown-remote',
+            error: `The sandbox repo ${JSON.stringify(repo.name)} has no \`origin\` remote.`, repository: repo.name } };
+    }
+    const originId = sandboxRepoOriginId(record!, repo);
+    if (resolveCanonicalOriginId({ remoteUrl, workspaceId: deps.workspaceId }) !== originId) {
+        return { ok: false, failure: { success: false, code: 'invalid-repository',
+            error: `The \`origin\` remote of sandbox repo ${JSON.stringify(repo.name)} no longer points at ${repo.url}.`, repository: repo.name } };
+    }
+    return { ok: true, root, originId };
 }

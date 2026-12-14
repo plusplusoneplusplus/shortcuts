@@ -30,6 +30,14 @@ export type { NativeAddon, NativeAddonStatus } from './types';
 
 // Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.
 export * from './sdks';
+export { AcpConnection, AcpConnectionClosedError, AcpRpcError, loadNativeAcp, nativeAcpStatus } from './acp';
+export type {
+    AcpNotificationHandler,
+    AcpRequestHandler,
+    AcpSpawnOptions,
+    NativeAcpAddon,
+    NativeAcpWireEvent,
+} from './acp';
 export { AdoRequestError, loadNativeAdo, NativeAdoRestClient } from './ado';
 export type {
     AdoRawResponse,
@@ -39,6 +47,13 @@ export type {
     NativeAdoRateLimit,
     NativeAdoRestClientOptions,
 } from './ado';
+export { CodexAppServerConnection, loadNativeCodexAppServer, nativeCodexAppServerStatus } from './codex-app-server';
+export type {
+    CodexAppServerLogger,
+    CodexAppServerSpawnSpec,
+    NativeCodexAppServerAddon,
+    NativeCodexAppServerWireEvent,
+} from './codex-app-server';
 export { GitHubGraphqlResponseError, GitHubRequestError, loadNativeGitHub, NativeGitHubRestClient } from './github';
 export type {
     GitHubRequestErrorKind,
@@ -107,6 +122,34 @@ export {
     symbolsLspStatus,
     SymbolsLspBinaryError,
 } from './symbols-lsp';
+
+export {
+    chunkWhatsAppText,
+    formatMessagingHelp,
+    formatMessagingHelpCommands,
+    formatWhatsAppOutbound,
+    formatWhatsAppQuestion,
+    isMessagingControlCommand,
+    loadNativeConnector,
+    messagingCommandSpecs,
+    messagingModeSpecs,
+    nativeConnectorStatus,
+    parseMessagingCommand,
+    stripWhatsAppGlobalPrefix,
+} from './connector';
+export type {
+    MessagingChatMode,
+    MessagingCommand,
+    MessagingCommandSpec,
+    MessagingControlCommand,
+    MessagingHelpCommandSpec,
+    MessagingHelpFormat,
+    MessagingModeSpec,
+    MessagingPlatform,
+    NativeConnectorAddon,
+    WhatsAppOutbound,
+    WhatsAppQuestion,
+} from './connector';
 
 export {
     describeCron,
@@ -192,6 +235,19 @@ export {
     NotesFsError,
     toNotesFsError,
 } from './notes-fs';
+
+export { loadNativeNotesSync, nativeNotesSyncStatus, planSyncMirror, planSyncUnionMerge } from './notes-sync';
+export type {
+    NativeNotesSyncAddon,
+    NativeSyncMergeEntry,
+    NativeSyncMergeOutcome,
+    NativeSyncMergePlan,
+    NativeSyncMirrorOp,
+    NativeSyncMirrorPlanInput,
+    NativeSyncNameFolding,
+    NativeSyncTreeEntry,
+    NativeSyncTreeFile,
+} from './notes-sync';
 
 export { loadNativeSqlite, NativeDatabase, nativeSqliteStatus, NativeStatement } from './sqlite';
 export type {

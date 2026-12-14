@@ -9,8 +9,9 @@ import {
     normalizeSkillFolderPath,
     type SkillRepoSummary,
 } from './skills-ui-model';
+import { skillsApi, type SkillsApi } from '../../api/skills';
 
-export type WorkspaceSkillsClient = Pick<CocClient, 'skills' | 'preferences' | 'options'>;
+export type WorkspaceSkillsClient = Pick<CocClient, 'preferences' | 'options'>;
 export type WorkspaceSkillsClientResolver = (workspaceId: string) => WorkspaceSkillsClient;
 export type SkillsNotification = (message: string, type: 'success' | 'error') => void;
 
@@ -110,9 +111,9 @@ export function useWorkspaceSkillsController({
         setSkillsLoading(true);
         setSkillsError(null);
 
-        const requests: [Promise<SkillInfo[]>, ReturnType<typeof client.skills.getWorkspaceConfig>, Promise<unknown>?] = [
-            client.skills.listWorkspace(workspaceId),
-            client.skills.getWorkspaceConfig(workspaceId),
+        const requests: [Promise<SkillInfo[]>, ReturnType<SkillsApi['getWorkspaceConfig']>, Promise<unknown>?] = [
+            skillsApi(client).listWorkspace(workspaceId),
+            skillsApi(client).getWorkspaceConfig(workspaceId),
         ];
         if (loadLinkedRepoPreferences) {requests.push(getRepoPreferences(client, workspaceId));}
         const [skillsResult, configResult, preferencesResult] = await Promise.allSettled(requests);
@@ -189,8 +190,8 @@ export function useWorkspaceSkillsController({
         try {
             const client = resolveClientRef.current(workspaceId);
             const response = listedSkill?.source === 'global'
-                ? await client.skills.detailGlobal(name)
-                : await client.skills.detailWorkspace(workspaceId, name);
+                ? await skillsApi(client).detailGlobal(name)
+                : await skillsApi(client).detailWorkspace(workspaceId, name);
             if (requestGeneration !== detailGeneration.current || requestScope !== scopeGeneration.current) {return;}
             setSkillDetail(response.skill ?? null);
         } catch (error) {
@@ -206,7 +207,7 @@ export function useWorkspaceSkillsController({
     const deleteSkill = useCallback(async (name: string) => {
         const requestScope = scopeGeneration.current;
         try {
-            await resolveClientRef.current(workspaceId).skills.deleteWorkspace(workspaceId, name);
+            await skillsApi(resolveClientRef.current(workspaceId)).deleteWorkspace(workspaceId, name);
             if (requestScope !== scopeGeneration.current) {return;}
             notifyRef.current?.(`Deleted skill: ${name}`, 'success');
             if (expandedSkillRef.current === name) {
@@ -235,7 +236,7 @@ export function useWorkspaceSkillsController({
         setDisabledSkills(next);
         setSkillToggleSaving(true);
         try {
-            await resolveClientRef.current(workspaceId).skills.updateWorkspaceConfig(workspaceId, { disabledSkills: next });
+            await skillsApi(resolveClientRef.current(workspaceId)).updateWorkspaceConfig(workspaceId, { disabledSkills: next });
         } catch (error) {
             if (requestGeneration === toggleGeneration.current && requestScope === scopeGeneration.current) {
                 setDisabledSkills(previous);
@@ -255,7 +256,7 @@ export function useWorkspaceSkillsController({
         const next = uniqueStrings(nextFolders);
         setExtraSkillFolders(next);
         try {
-            await resolveClientRef.current(workspaceId).skills.updateWorkspaceConfig(workspaceId, {
+            await skillsApi(resolveClientRef.current(workspaceId)).updateWorkspaceConfig(workspaceId, {
                 disabledSkills: disabledSkillsRef.current,
                 extraSkillFolders: next,
             });
@@ -305,7 +306,7 @@ export function useWorkspaceSkillsController({
         try {
             const client = resolveClientRef.current(workspaceId);
             await Promise.all([
-                client.skills.updateWorkspaceConfig(workspaceId, {
+                skillsApi(client).updateWorkspaceConfig(workspaceId, {
                     disabledSkills: disabledSkillsRef.current,
                     extraSkillFolders: nextFolders,
                 }),
@@ -339,7 +340,7 @@ export function useWorkspaceSkillsController({
         const requestScope = scopeGeneration.current;
         try {
             const client = resolveClientRef.current(workspaceId);
-            const pathInfo = await client.skills.getWorkspacePath(repo.id);
+            const pathInfo = await skillsApi(client).getWorkspacePath(repo.id);
             if (requestGeneration !== linkedGeneration.current || requestScope !== scopeGeneration.current) {return false;}
             if (!pathInfo.accessible) {throw new Error(`Skills folder for ${repo.name ?? repo.id} is not accessible`);}
 
@@ -351,7 +352,7 @@ export function useWorkspaceSkillsController({
             setLinkedRepoIds(nextIds);
             try {
                 await Promise.all([
-                    client.skills.updateWorkspaceConfig(workspaceId, {
+                    skillsApi(client).updateWorkspaceConfig(workspaceId, {
                         disabledSkills: disabledSkillsRef.current,
                         extraSkillFolders: nextFolders,
                     }),
@@ -377,11 +378,11 @@ export function useWorkspaceSkillsController({
     }, [refresh, workspaceId]);
 
     const readSkillFile = useCallback((skillName: string, relativePath: string) => (
-        resolveClientRef.current(workspaceId).skills.readWorkspaceSkillFile(workspaceId, skillName, relativePath)
+        skillsApi(resolveClientRef.current(workspaceId)).readWorkspaceSkillFile(workspaceId, skillName, relativePath)
     ), [workspaceId]);
 
     const probeRepoSkills = useCallback((repoId: string) => (
-        resolveClientRef.current(workspaceId).skills.getWorkspacePath(repoId)
+        skillsApi(resolveClientRef.current(workspaceId)).getWorkspacePath(repoId)
     ), [workspaceId]);
 
     return {

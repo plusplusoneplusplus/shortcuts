@@ -12,6 +12,7 @@ import * as path from 'path';
 import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
+import { isSkillUrl, skillRequest } from './helpers/skill-rpc-routes';
 
 // ============================================================================
 // Helpers
@@ -22,6 +23,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // Skill routes moved to ExtensionService; run the old wire over the RPC.
+    if (isSkillUrl(url, options.method)) {return skillRequest(url, options).then(r => ({ ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -133,7 +136,7 @@ describe('Prompt Handler', () => {
             const res = await request(`${srv.url}/api/workspaces/nonexistent/skills`);
             expect(res.status).toBe(404);
             const body = JSON.parse(res.body);
-            expect(body.error).toBe('Workspace not found');
+            expect(body.error).toBe('repo nonexistent not found');
         });
 
         it('should return empty skills when .github/skills does not exist', async () => {

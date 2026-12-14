@@ -37,6 +37,8 @@ export interface ProjectThreadsCapability {
         repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
         /** `local` or a remote server id instead of the project's "Run chats on". */
         serverId?: string;
+        /** Images (`img_…` ids) from the `parentProcessId` chat for the first message. */
+        imageIds?: string[];
         /**
          * A repo the caller named (workspace id). A project repo with a remote
          * URL is checked out first; any other folder resolves `undefined`.

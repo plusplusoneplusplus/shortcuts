@@ -132,6 +132,14 @@ No JavaScript fallback. Root resolution and `localeCompare` sorting stay in Node
 - Writes are atomic via a containment-checked `.tmp` rename. A successful write updates the live Rust search index in process. Index failure does not fail the save. A directory rename that exceeds the bound falls back to full `refresh()`.
 - The capability guard in `src/notes-fs.ts` lists every export.
 
+## Notes sync planners
+
+`rust/core/src/notes_sync/` holds the notes sync engine's pure planners: `planSyncMirror` (the mirror copy's mkdir, delete and copy-or-compare steps over two tree snapshots) and `planSyncUnionMerge` (the reconcile's per-path outcomes and `.local` variant names). Synchronous. Snapshots, git, locking, ordering and applying the plans stay in `packages/coc/src/server/sync/`.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/sync_mirror/golden.json` (from `generate-golden.cjs`, which runs the pre-port code over an in-memory filesystem with Linux, Windows and macOS name semantics and cross-checks case-sensitive cases on disk). `packages/coc/test/server/sync-mirror-parity.test.ts` replays the disk cases through the new apply path.
+- Name lookups follow each side's `NameFolding`: NFC when normalization-insensitive, then per-code-point single-character uppercase when case-insensitive. Destination paths use the source's spelling, as `path.join(dest, name)` did. The plan updates its destination model as it goes, so later steps see earlier writes.
+- Union-merge paths sort by UTF-16 code units (JavaScript `sort()`). Text is valid UTF-8 without NUL.
+
 ## Agent CLI transcripts
 
 Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. No CoC server code calls these since the CLI Sessions browser was removed; the Rust `transcripts::json` helpers are shared by other modules.
@@ -214,6 +222,30 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - `runDevTunnelCli` never rejects. Missing binary is `spawnError.code: 'ENOENT'`; a timeout kills the tree with `SIGTERM` and appends `timed out after <n>s` to stderr; each stream caps at 1 MiB.
 - Children lead their own process group on Unix, so kills reach grandchildren. Windows hides the window and kills with `taskkill /T /F`. `.cmd` paths run through Rust's `cmd.exe` escaping. Process tests use a fake `devtunnel` script (`core/tests/devtunnel_process.rs`).
 - `NativeDevTunnelHost` holds a referenced TSFN until its exit, which comes last and once.
+- Spawning, supervising and tree kills live in `core/src/child_process.rs`, shared with ACP and Codex; do not add another copy.
+
+## ACP connection
+
+`rust/core/src/acp/` is the Agent Client Protocol wire layer for `coc-agent-sdk`'s `AcpSDKService` (Freehand and any other ACP agent): spawn, newline-delimited JSON-RPC 2.0, request ids, agent→client requests, close on exit with the stderr tail, dispose. `src/acp.ts` `AcpConnection` keeps the old callback API (`onNotification`, `onRequest`, `onExit`, `request`, `notify`, `dispose`, `closed`). Turn orchestration, permissions, MCP config, usage accounting and timeouts stay in coc-agent-sdk.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/acp/golden.json` (`generate-golden.cjs` over the pre-port build) records each `scenarios.json` entry played by `fake-agent.cjs` (node) through `replay.cjs`. `core/tests/acp.rs` replays it against the core, `test/acp-boundary.test.ts` through the wrapper. Add a scenario for every new wire edge case.
+- Everything the agent says (notifications, agent requests, responses, `closed`) arrives through one referenced TSFN in wire order, one batch per stdout read, so request promises settle after the updates that preceded their response. `closed` comes last and once, after up to 1s of output drain; nothing follows `dispose()`.
+- JSON crosses as text: `params`, `result` and `error.data` are the agent's bytes; outbound lines are byte-identical to `JSON.stringify`. A malformed `error.code` becomes `-32603`.
+- Writes go through a writer thread and never block the event loop. A failed start throws natively; the wrapper reports it asynchronously as the close reason (`failed to start '<cmd>': spawn <cmd> ENOENT`).
+- Dispose sends `SIGTERM` to the agent's process group (Unix) or `taskkill /T /F` (Windows), so MCP children die with the agent.
+
+## JSON-RPC over child stdio
+
+`rust/core/src/jsonrpc_stdio/` is the one connection for agent CLIs that speak newline-delimited JSON-RPC 2.0 on stdio: spawn (`child_process.rs`), writer thread, request ids and response matching, peer→client requests, one ordered event batch per stdout read, `Closed` last and once after up to 1s of drain, dispose with a tree kill. A `Protocol` impl supplies framing (`Trimmed` or Node `readline`), classification, stderr capture (tail or head) and close-reason text. ACP (`acp/`) and Codex (`codex/`) are its two protocols; add the next one (Copilot, Claude) as another `Protocol`, not another connection.
+
+## Codex app-server connection
+
+`rust/core/src/codex/` is the `codex app-server --listen stdio://` wire layer under coc-agent-sdk's `CodexAppServerClient`. `src/codex-app-server.ts` `CodexAppServerConnection` keeps the old API (`start()` with the `initialize`/`initialized` handshake, `request(method, params, timeoutMs)`, `notify`, `onNotification`, `onExit_`, `close`, `alive`). Threads, turns, steering, interrupts, event translation, usage, thread config restarts, idle close and exec path resolution stay in coc-agent-sdk.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/codex/golden.json` (`generate-golden.cjs` over the pre-port build) records each `scenarios.json` entry played by `../acp/fake-agent.cjs` through `replay.cjs`. `core/tests/codex_app_server.rs` replays it against the core, `test/codex-app-server-boundary.test.ts` through the wrapper.
+- Framing is `readline`'s: `\n`, `\r\n` or lone `\r`, untrimmed, last unterminated line delivered at EOF. `params`/`result` cross as JSON text and stay `undefined` when absent; `error.code` is any JSON value.
+- Server→client requests (truthy `method` plus any `id`, even `null`) are refused natively with `-32601 CoC does not handle <String(method)>`; the `request` event (method as JSON text) is only for the debug log.
+- Exit message: `Codex app-server exited (exit code N): <last 500 of trimmed stderr>`, stderr kept while under 8,192 UTF-16 units. A failed spawn is `spawn <cmd> ENOENT` with `code`. `close()` is `Codex app-server closed` and kills the process tree.
 
 ## Build / test
 
@@ -233,3 +265,11 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - Fields follow `parseInt`, and only a wrong field count throws. A zero step over a non-empty range (`*/0`) is rejected. The TypeScript never returned from it.
 - `nextCronTime` replays `Date`'s setter sequence with ECMAScript local-time rules: a skipped wall time takes the offset before the transition, a repeated one its earlier instant. Do not "fix" the walk. The quirks are the contract.
 - The wrapper passes `Intl`'s zone name on every call, so `process.env.TZ` changes apply. Rust resolves it in jiff's bundled tz database on every platform, never host zoneinfo. ICU may name a legacy alias (`Asia/Calcutta`), which the bundle also has. An unknown name is UTC.
+
+## Messaging connector text
+
+`rust/core/src/connector/` is the pure text logic of `coc-connector`'s bot glue: the Teams/WhatsApp command grammar (`parseMessagingCommand`), the spec tables and help layout, and WhatsApp's outbound/question layouts, chunker and `[global]` prefix. Synchronous. `coc-connector`'s `shared/commands.ts` and `whatsapp/message-utils.ts` keep the old names as one-line delegates. Transports, timers (the Teams notification scheduler), image streaming and Graph HTTP stay in TypeScript or the SDK addon.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/connector/golden.json` (from `generate-golden.cjs`, which reads the pre-port files from git) covers parsing per platform and fixed-channel flag, help under every formatter combination, and chunk lengths. `test/connector-boundary.test.ts` replays it through the wrapper, key presence included. Regenerate after a deliberate change.
+- Patterns are the old `RegExp` sources run by `regress` over UTF-16, without its `i` flag: subjects are ASCII-lowercased instead, because `regress` folds U+017F/U+212A onto ASCII and non-unicode JavaScript does not. Trimming uses JavaScript's whitespace set (U+FEFF yes, U+0085 no). Chunk limits count UTF-16 code units.
+- Help crosses as styled segments (`text`, `escape`, `strong`, `code`, with `escapeFallback` for the grouped command layout); the wrapper applies the caller's formatter functions in output order.

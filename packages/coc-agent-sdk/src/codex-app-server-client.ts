@@ -19,17 +19,16 @@
  * as soon as `turn/start` answers, the steered input appears as a `userMessage`
  * item in the same turn, and a wrong `expectedTurnId` is rejected (-32600).
  * `turn/interrupt` ends the turn with `turn/completed` status `interrupted`.
+ *
+ * The JSON-RPC connection itself (process, framing, request ids, refusing
+ * server requests, exit messages, the `initialize` handshake) is coc-native's
+ * {@link CodexAppServerConnection}, run in Rust; this file is the thread and
+ * turn orchestration on top of it.
  */
 
-import { spawn, type ChildProcess } from 'child_process';
-import * as readline from 'readline';
+import { CodexAppServerConnection, type CodexAppServerSpawnSpec } from '@plusplusoneplusplus/coc-native';
 
-/** How to launch `codex` so that `spawn(command, [...args, 'app-server', ...])` works. */
-export interface CodexAppServerSpawnSpec {
-    command: string;
-    prefixArgs: string[];
-    env?: NodeJS.ProcessEnv;
-}
+export type { CodexAppServerSpawnSpec };
 
 /** Thread options, in the SDK's `ThreadOptions` vocabulary. */
 export interface CodexAppServerThreadOptions {
@@ -59,145 +58,7 @@ interface Logger {
     debug(obj: unknown, msg?: string): void;
 }
 
-interface RpcMessage {
-    id?: number | string;
-    method?: string;
-    params?: any;
-    result?: any;
-    error?: { code?: number; message?: string };
-}
-
-const CLIENT_INFO = { name: 'coc', title: 'Copilot of Copilot', version: '0.1.0' };
-const REQUEST_TIMEOUT_MS = 60_000;
 const INTERRUPT_GRACE_MS = 5_000;
-
-/** One `codex app-server --listen stdio://` process and its JSON-RPC channel. */
-export class CodexAppServerConnection {
-    private child: ChildProcess | null = null;
-    private nextId = 1;
-    private readonly pending = new Map<number, { resolve: (value: any) => void; reject: (error: Error) => void; timer?: ReturnType<typeof setTimeout> }>();
-    private readonly listeners = new Set<(method: string, params: any) => void>();
-    private readonly exitListeners = new Set<(error: Error) => void>();
-    private stderr = '';
-    private exitError: Error | null = null;
-
-    constructor(private readonly spec: CodexAppServerSpawnSpec, private readonly logger?: Logger) {}
-
-    get alive(): boolean {
-        return !!this.child && !this.exitError;
-    }
-
-    async start(): Promise<void> {
-        const child = spawn(this.spec.command, [...this.spec.prefixArgs, 'app-server', '--listen', 'stdio://'], {
-            stdio: ['pipe', 'pipe', 'pipe'],
-            windowsHide: true,
-            ...(this.spec.env ? { env: this.spec.env } : {}),
-        });
-        this.child = child;
-        child.stderr?.on('data', (chunk: Buffer | string) => {
-            if (this.stderr.length < 8192) this.stderr += chunk.toString();
-        });
-        const rl = readline.createInterface({ input: child.stdout! });
-        rl.on('line', line => this.onLine(line));
-        const fail = (error: Error) => this.onExit(error);
-        child.on('error', fail);
-        child.stdin?.on('error', fail);
-        child.on('exit', code => this.onExit(new Error(
-            `Codex app-server exited${code != null ? ` (exit code ${code})` : ''}`
-            + (this.stderr.trim() ? `: ${this.stderr.trim().slice(-500)}` : ''),
-        )));
-        await this.request('initialize', { clientInfo: CLIENT_INFO, capabilities: null });
-        this.notify('initialized', {});
-    }
-
-    request<T = any>(method: string, params: unknown, timeoutMs = REQUEST_TIMEOUT_MS): Promise<T> {
-        if (this.exitError) return Promise.reject(this.exitError);
-        const id = this.nextId++;
-        return new Promise<T>((resolve, reject) => {
-            const timer = timeoutMs > 0
-                ? setTimeout(() => {
-                    this.pending.delete(id);
-                    reject(new Error(`Codex app-server ${method} timed out`));
-                }, timeoutMs)
-                : undefined;
-            this.pending.set(id, { resolve, reject, timer });
-            this.write({ id, method, params });
-        });
-    }
-
-    notify(method: string, params: unknown): void {
-        this.write({ method, params });
-    }
-
-    onNotification(listener: (method: string, params: any) => void): () => void {
-        this.listeners.add(listener);
-        return () => this.listeners.delete(listener);
-    }
-
-    onExit_(listener: (error: Error) => void): () => void {
-        this.exitListeners.add(listener);
-        return () => this.exitListeners.delete(listener);
-    }
-
-    close(): void {
-        const child = this.child;
-        this.onExit(new Error('Codex app-server closed'));
-        if (child && child.exitCode === null) child.kill('SIGTERM');
-    }
-
-    private write(message: Record<string, unknown>): void {
-        if (!this.child?.stdin || this.exitError) return;
-        this.child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...message }) + '\n');
-    }
-
-    private onLine(line: string): void {
-        let message: RpcMessage;
-        try {
-            message = JSON.parse(line) as RpcMessage;
-        } catch {
-            return;
-        }
-        if (message.method && message.id !== undefined) {
-            // A server-to-client request (approval, user input, dynamic tool).
-            // CoC runs Codex with approvals off and registers no dynamic tools,
-            // so none should arrive; refuse rather than leave the turn waiting.
-            this.logger?.debug({ method: message.method }, 'Codex app-server request refused');
-            this.write({ id: message.id, error: { code: -32601, message: `CoC does not handle ${message.method}` } });
-            return;
-        }
-        if (message.method) {
-            for (const listener of [...this.listeners]) {
-                try { listener(message.method, message.params); } catch { /* observers never break the channel */ }
-            }
-            return;
-        }
-        if (typeof message.id !== 'number') return;
-        const pending = this.pending.get(message.id);
-        if (!pending) return;
-        this.pending.delete(message.id);
-        if (pending.timer) clearTimeout(pending.timer);
-        if (message.error) {
-            const error = new Error(message.error.message ?? 'Codex app-server error') as Error & { code?: number };
-            error.code = message.error.code;
-            pending.reject(error);
-        } else {
-            pending.resolve(message.result);
-        }
-    }
-
-    private onExit(error: Error): void {
-        if (this.exitError) return;
-        this.exitError = error;
-        for (const [, pending] of this.pending) {
-            if (pending.timer) clearTimeout(pending.timer);
-            pending.reject(error);
-        }
-        this.pending.clear();
-        for (const listener of [...this.exitListeners]) listener(error);
-        this.exitListeners.clear();
-        this.listeners.clear();
-    }
-}
 
 /** Map SDK-style input onto app-server `UserInput` items. */
 export function toAppServerInput(input: CodexAppServerInput): Array<Record<string, unknown>> {

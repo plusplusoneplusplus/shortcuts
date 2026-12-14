@@ -7,6 +7,7 @@
  * useSendMessage, useQueuedTaskPoll, and useChatWindowActions.
  */
 
+import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { formatQuotedReply } from './quick-ask/quickReply';
 import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
@@ -25,7 +26,7 @@ import { chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow 
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
-import { getConversationTurns, getRetryProvider } from './conversation/chatConversationUtils';
+import { getConversationTurns, getRetryProvider, isStopSettling } from './conversation/chatConversationUtils';
 import type { ChatHeaderMetadata } from './conversation/ChatMetadataButton';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
@@ -138,8 +139,12 @@ import { UsageLimitRetryBanner } from './UsageLimitRetryBanner';
 import { RestartResumeBanner } from './RestartResumeBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
+import { skillsApi } from '../../api/skills';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
+/** How often, and how many times, a chat still settling a Stop is re-read. */
+const CANCELLING_REFRESH_MS = 1000;
+const CANCELLING_REFRESH_LIMIT = 30;
 
 function chatTaskFromProcess(taskId: string, processId: string, process: AIProcess) {
     return {
@@ -152,6 +157,7 @@ function chatTaskFromProcess(taskId: string, processId: string, process: AIProce
         title: process.title,
         customTitle: process.customTitle,
         lastMessagePreview: process.lastMessagePreview,
+        promptPreview: process.promptPreview,
         displayName: process.customTitle || process.title,
     };
 }
@@ -829,7 +835,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         publishChatAutomationChat(chatChangesScopeId, taskId, { ownerWorkspaceId: automationOwnerWorkspaceId, processId });
         return () => withdrawChatAutomationChat(chatChangesScopeId, taskId);
     }, [chatChangesScopeId, taskId, automationOwnerWorkspaceId, processId]);
-    const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName;
+    // Same order as the sidebar: a chat stopped before it got a title shows the
+    // user's own prompt text, never the hidden style block.
+    const chatTitle: string | undefined = (task?.customTitle as string | undefined) || title || task?.title || task?.displayName
+        || visiblePromptText(task?.promptPreview || task?.prompt) || undefined;
 
     // Hosted file links use the workspace panel. Async group/folder resolution
     // belongs to the initiating chat; a later selection must not claim it.
@@ -1442,6 +1451,24 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         }
     }, [taskId, readScope, getOwnerProcess, setTurnsAndRef, seedSessionTokensFromProcess]);
     compactionRefreshRef.current = refreshConversation;
+
+    // A chat read while a Stop is still being saved gets no more stream
+    // events, so re-read it until the server has written the stopped turn;
+    // otherwise the reply stays missing or empty without the Stopped card.
+    const cancellingRefreshes = useRef(0);
+    const stopSettling = isStopSettling(effectiveStatus, turns, processDetails?.endTime);
+    useEffect(() => {
+        if (!stopSettling || isStreaming || !processId) {
+            cancellingRefreshes.current = 0;
+            return;
+        }
+        if (cancellingRefreshes.current >= CANCELLING_REFRESH_LIMIT) return;
+        const timer = setTimeout(() => {
+            cancellingRefreshes.current++;
+            void refreshConversation(processId);
+        }, CANCELLING_REFRESH_MS);
+        return () => clearTimeout(timer);
+    }, [stopSettling, isStreaming, processId, processDetails, refreshConversation]);
     useEffect(() => {
         if ((!scopedOwner && !historyBaseUrl) || !processId) return;
         let active = true;
@@ -1939,7 +1966,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        client.skills.listAllWorkspace(workspaceId)
+        skillsApi(client).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);
@@ -2190,6 +2217,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setDraft(conversationStateKey, followUpInputRef.current, selectedModeRef.current);
         };
     }, [client, taskId, conversationStateKey, getOwnerProcess, pagingEnabled, loadVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    // A page reload skips effect cleanups, so save the follow-up draft on
+    // pagehide too; otherwise reloading (e.g. after a server update) drops it.
+    useEffect(() => {
+        const saveOnPageHide = () => setDraft(conversationStateKey, followUpInputRef.current, selectedModeRef.current);
+        window.addEventListener('pagehide', saveOnPageHide);
+        return () => window.removeEventListener('pagehide', saveOnPageHide);
+    }, [conversationStateKey]);
 
     // Sync mode selector with the loaded task's mode. Depends on the task
     // object (not just its id): a freshly enqueued chat's first snapshot may

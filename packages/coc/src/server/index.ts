@@ -90,12 +90,11 @@ import { registerRepoService } from './rpc/repo-service';
 import { registerGitService } from './rpc/git-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
 import { registerWorkItemService } from './rpc/work-item-service';
-import { registerSkillService } from './rpc/skill-service';
 import { registerSandboxService } from './rpc/sandbox-service';
 import { registerRemoteServerService } from './rpc/remote-server-service';
 import { registerAdminService } from './rpc/admin-service';
 import { registerSettingService } from './rpc/setting-service';
-import { registerPluginService } from './rpc/plugin-service';
+import { registerExtensionService } from './rpc/extension-service';
 import { registerEnvironmentService } from './rpc/environment-service';
 import { registerCommentService } from './rpc/comment-service';
 import { registerProjectService } from './rpc/project-service';
@@ -1038,7 +1037,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             configFilePath: () => runtimeConfigService.configPath,
         });
         registerProjectService(router, rpcDeps.projects);
-        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions });
+        registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, skills: rpcDeps.extensions.skills });
         registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
         registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations) });
         registerMessagingService(router, teamsChats);
@@ -1050,12 +1049,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             actions: rpcDeps.pullRequestActions,
         });
         registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerSkillService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
-        registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerExtensionService(router, rpcDeps.extensions);
         registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
         registerCommentService(router, rpcDeps.comments);
         registerDeviceService(router, {

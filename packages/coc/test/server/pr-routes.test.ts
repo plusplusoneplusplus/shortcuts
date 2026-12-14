@@ -351,6 +351,23 @@ describe('authoritative PR repair snapshots', () => {
         mockSvc.getPullRequest.mockRejectedValue(new Error('Permission denied'));
         await expect(fetchOriginPullRequestChecksHeadless(options())).rejects.toThrow('Permission denied');
     });
+
+    it('reads a caller-resolved sandbox repo without looking up a registered workspace', async () => {
+        const repo = { ...makeMockRepoInfo('sandbox-sb1'), localPath: path.join(tmpDir, 'sb1', 'repo') };
+        mockSvc.getPullRequest.mockResolvedValue(pr());
+        expect(await fetchOriginPullRequestChecksHeadless({ ...options(), workspaceId: 'sandbox-sb1', repo }))
+            .toMatchObject({ prNumber: 42, headSha: 'head' });
+        expect(mockResolveRepo).not.toHaveBeenCalled();
+        expect(ProviderFactory.createPullRequestsService).toHaveBeenCalledWith(REMOTE_URL, expect.anything(), expect.anything());
+        expect(mockSvc.getPullRequest).toHaveBeenCalledWith('sandbox-sb1', '42', { freshRefs: true });
+    });
+
+    it('rejects a caller-resolved repo whose remote is another origin', async () => {
+        const repo = makeMockRepoInfo('sandbox-sb1', 'https://github.com/other/repo.git');
+        await expect(fetchOriginPullRequestChecksHeadless({ ...options(), workspaceId: 'sandbox-sb1', repo }))
+            .rejects.toThrow(/not gh_org_repo/);
+        expect(mockSvc.getPullRequest).not.toHaveBeenCalled();
+    });
 });
 
 describe('production PR Rust scope wiring', () => {

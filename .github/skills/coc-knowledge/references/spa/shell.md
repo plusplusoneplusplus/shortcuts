@@ -17,6 +17,21 @@ budget, feature flags, and coc-client integration.
   `test/server/monaco-worker-urls.test.ts` checks them against the build and the router, because an unresolved asset URL
   silently returns the SPA page.
 
+### Build identity and the update notice
+
+`getDashboardBuildId()` (`html-template.ts`) hashes the bundle CSS and JS content only, so
+it survives restarts and config revisions (unlike the SPA ETag, which mixes in a
+per-process nonce and the config revision). The page embeds it as
+`__DASHBOARD_CONFIG__.buildId` and `/api/health` reports the current one as
+`dashboardBuild`. `layout/server-update/serverUpdateMonitor.ts` compares them: only a
+successful read that names a different build counts as an update; failed reads, a
+missing field or a page without a build id change nothing, and a read of the page's
+own build clears the notice. `App` runs the check on every `/ws` (re)connect and
+`useServerUpdateNotice` again when the tab becomes visible (at most once a minute).
+`ServerUpdateBanner` offers Reload and Later (hides that build only); it never reloads by
+itself. Chat composers (`ChatDetail`, `NewChatArea`) save drafts on `pagehide`, since a
+reload skips effect cleanups.
+
 ## Module layout
 
 ```

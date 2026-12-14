@@ -264,13 +264,22 @@ per-turn paths on success, error and cancellation, including queued cancellation
 direct follow-up delivery. WSL image-capable providers consume these host files
 through the SDK host-path adapter, with workspace distro ownership checks and no
 workspace staging copies. `chat-image-policy.ts` preserves images while cleaning
-non-image uploads; rejected/unadmitted inputs still use immediate cleanup. This is a
-temporary local-delegation workaround, without a sweeper or durable attachment IDs.
-OS temp cleanup is environment-dependent and not guaranteed under disk pressure;
-remote paths and native delegated image forwarding remain unsolved. One exception:
-a project thread started in a remote sandbox (`sandboxes/remote-project-chats.ts`)
-reads the `<tmpdir>/coc-attach-*/<file>` uploads its first message names and sends
-them as wire attachments, with each path replaced by the file name
+non-image uploads; rejected/unadmitted inputs still use immediate cleanup. There is no
+sweeper; OS temp cleanup is environment-dependent.
+
+Delegated threads do not read these paths. Each user image has a durable id,
+`img_<10 hex of sha256(dataUrl)>` (`processes/chat-image-ids.ts`), computed from the data
+URL the user turn already stores; the turn's prompt lists them in an
+`<attached_images ids="…">` line (`decorateChatTurnPrompt`). `send_message`
+`attachments: [ids]` resolves them against the invoking chat's user turns only (unknown
+id = nothing sent, max 5) into wire attachments (`dataUrl`), which every destination
+decodes into its own `coc-attach-*` uploads like a composer upload: local create
+(`prepareEnqueueTask` runs `decodeChatPayloadAttachments` for in-process enqueues), local
+follow-up (`send-message-capability.ts`), remote create/follow-up (`POST /api/queue` /
+`/message` body; a send with images skips tracked remote admission, which carries no
+files) and sandbox threads (`imageIds` on `projectThreads.start`, resolved again when
+the first message goes out). Remote sandbox threads also still forward the
+`<tmpdir>/coc-attach-*/<file>` paths their first message names
 (`sandboxes/forward-attachments.ts`).
 
 ### Runtime capability wiring

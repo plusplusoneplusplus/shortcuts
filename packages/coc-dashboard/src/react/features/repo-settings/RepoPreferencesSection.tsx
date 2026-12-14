@@ -13,6 +13,7 @@ import { SkillPicker, type SkillOption } from '../../queue/SkillPicker';
 import { useWorkspaceSettingsClient, useWorkspaceSettingsRepos } from './workspaceSettingsClient';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
+import { skillsApi } from '../../api/skills';
 
 interface RepoPreferencesSectionProps {
     workspaceId: string;
@@ -54,7 +55,7 @@ export function RepoPreferencesSection({ workspaceId }: RepoPreferencesSectionPr
     const fetchAvailableSkills = useCallback(async () => {
         setSkillsLoading(true);
         try {
-            const data = await client.skills.listAllWorkspace(workspaceId);
+            const data = await skillsApi(client).listAllWorkspace(workspaceId);
             setAvailableSkills(data.merged ?? []);
         } catch {
             setAvailableSkills([]);

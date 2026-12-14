@@ -1,0 +1,293 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/field_mask.proto";
+import "google/protobuf/timestamp.proto";
+
+// ExtensionService covers what extends chats: agent plugins and the
+// marketplaces they come from, skills and the folders skills are read from
+// (MCP servers, templates and prompts move here next). One resource, the usual
+// verbs, plus Install.
+//
+// Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>",
+// "skill:<name>", "skill-folder:<path>".
+// A plugin is on for a chat when the chat's own setting says so, else the
+// project's, else the global one; with no setting anywhere it is on.
+//
+// Skills and skill folders belong to a repo (repo_id) or, with an empty
+// repo_id, to this server: the global skills folder and the global extra
+// folders. A repo sees its own skills, its project's member repos' and linked
+// repos', its extra folders', the global ones and auto-detected folders'. A
+// skill is off for a repo when it is turned off there or globally.
+service ExtensionService {
+  // ListExtensions lists installed extensions, by kind when `kinds` is set
+  // (empty = plugins and marketplaces). Pass project_id and/or chat_id to get
+  // `enabled` and their own settings for that chat or project. `available`
+  // adds the marketplaces' catalog entries and the bundled skills that are not
+  // installed (installed = false); `check_updates` looks for plugin updates
+  // first.
+  //
+  // Skills: with repo_id, the skills that repo's chats see, most recently
+  // used first; without, the global skills folder's. Names turned off that
+  // no folder has are listed too, with installed = false. Skill folders: the
+  // folders skills are read from, in search order (missing and skipped
+  // configured folders included, with a note).
+  rpc ListExtensions(ListExtensionsRequest) returns (ListExtensionsResponse);
+  rpc GetExtension(GetExtensionRequest) returns (GetExtensionResponse);
+  // InstallExtension installs from a source and returns what was installed:
+  // EXTENSION_KIND_PLUGIN takes "plugin@marketplace", a GitHub URL or
+  // owner/repo[/path], or a local folder; EXTENSION_KIND_MARKETPLACE takes a
+  // GitHub URL or owner/repo, or a local folder. Installing an extension that
+  // is already installed updates it to the newest version (a marketplace
+  // re-reads its catalog).
+  //
+  // EXTENSION_KIND_SKILL takes "bundled", a GitHub URL, a ClawHub URL or a
+  // local folder and installs the skills found there (only `names` when set)
+  // into the repo's .github/skills, or the global skills folder without
+  // repo_id; each skill's outcome is in `results`. `dry_run` only looks:
+  // `extensions` lists what was found (installed = already there).
+  // EXTENSION_KIND_SKILL_FOLDER adds a folder to read skills from: the repo's
+  // extra folders (relative to the repo or absolute), or the global extra
+  // folders (absolute or ~/) without repo_id.
+  rpc InstallExtension(InstallExtensionRequest) returns (InstallExtensionResponse);
+  // UpdateExtension changes the fields named in update_mask:
+  //   global_setting, project_setting, chat_setting (plugins; scope ids come
+  //   from project_id/chat_id in the request), auto_update (marketplaces),
+  //   global_setting, repo_setting (skills: OFF turns it off, ON or
+  //   UNSPECIFIED back on, by name, installed or not; repo_setting needs
+  //   repo_id).
+  // With an empty extension.id, update_mask ["auto_update"] sets the default
+  // for every marketplace without its own setting (ON or OFF), and
+  // ["auto_detect"] turns auto-detected skill folders (OneDrive, cloud
+  // storage) ON or OFF.
+  rpc UpdateExtension(UpdateExtensionRequest) returns (UpdateExtensionResponse);
+  // DeleteExtension uninstalls. A marketplace that still has installed
+  // plugins needs `force`, which removes them too. A skill is deleted from the
+  // repo's .github/skills (or the global skills folder without repo_id); a
+  // skill folder is removed from the configured extra folders, the folder
+  // itself stays.
+  rpc DeleteExtension(DeleteExtensionRequest) returns (DeleteExtensionResponse);
+}
+
+enum ExtensionKind {
+  EXTENSION_KIND_UNSPECIFIED = 0;
+  EXTENSION_KIND_PLUGIN = 1;
+  EXTENSION_KIND_MARKETPLACE = 2;
+  EXTENSION_KIND_SKILL = 3;
+  EXTENSION_KIND_SKILL_FOLDER = 4;
+}
+
+// Where a skill, or a skill folder, comes from.
+enum SkillOrigin {
+  SKILL_ORIGIN_UNSPECIFIED = 0;
+  // The global skills folder.
+  SKILL_ORIGIN_GLOBAL = 1;
+  // The repo's own .github/skills.
+  SKILL_ORIGIN_REPO = 2;
+  // Shipped with CoC.
+  SKILL_ORIGIN_BUNDLED = 3;
+  // A repo linked to this one.
+  SKILL_ORIGIN_LINKED_REPO = 4;
+  // A member repo of the project this repo stands for.
+  SKILL_ORIGIN_PROJECT_REPO = 5;
+  // One of the repo's extra folders.
+  SKILL_ORIGIN_EXTRA_FOLDER = 6;
+  // One of the global extra folders.
+  SKILL_ORIGIN_GLOBAL_EXTRA_FOLDER = 7;
+  // A folder found on its own (OneDrive, cloud storage).
+  SKILL_ORIGIN_AUTO_DETECTED = 8;
+}
+
+enum SkillFolderStatus {
+  SKILL_FOLDER_STATUS_UNSPECIFIED = 0;
+  SKILL_FOLDER_STATUS_AVAILABLE = 1;
+  SKILL_FOLDER_STATUS_NO_SKILLS = 2;
+  SKILL_FOLDER_STATUS_MISSING = 3;
+  // A configured folder that cannot be used; `note` says why.
+  SKILL_FOLDER_STATUS_SKIPPED = 4;
+}
+
+enum InstallAction {
+  INSTALL_ACTION_UNSPECIFIED = 0;
+  INSTALL_ACTION_INSTALLED = 1;
+  INSTALL_ACTION_REPLACED = 2;
+  INSTALL_ACTION_SKIPPED = 3;
+  INSTALL_ACTION_FAILED = 4;
+}
+
+message InstallResult {
+  string name = 1;
+  InstallAction action = 2;
+  // Why it was skipped or failed.
+  string reason = 3;
+}
+
+// A setting at one scope. UNSPECIFIED means none: inherit from the wider scope.
+enum ExtensionSetting {
+  EXTENSION_SETTING_UNSPECIFIED = 0;
+  EXTENSION_SETTING_ON = 1;
+  EXTENSION_SETTING_OFF = 2;
+}
+
+message Extension {
+  string id = 1;
+  ExtensionKind kind = 2;
+  string name = 3;
+  string description = 4;
+  // A version number, else a short commit; empty for a local folder.
+  string version = 5;
+  // Where it comes from, for display: "owner/repo", a folder, a marketplace.
+  string source = 6;
+  // False for a catalog entry that can be installed.
+  bool installed = 7;
+  // False for a catalog entry no provider here can load.
+  bool supported = 8;
+  google.protobuf.Timestamp updated_at = 9;
+
+  // Plugins.
+  // The marketplace it came from ("direct" when installed by URL).
+  string marketplace = 10;
+  string category = 11;
+  // Providers that can load it: claude, copilot, codex.
+  repeated string providers = 12;
+  // On for the project/chat asked about (globally when neither was given).
+  bool enabled = 13;
+  ExtensionSetting global_setting = 14;
+  ExtensionSetting project_setting = 15;
+  ExtensionSetting chat_setting = 16;
+  // What it brings, by name.
+  repeated string skills = 17;
+  repeated string commands = 18;
+  repeated string agents = 19;
+  repeated string mcp_servers = 20;
+  bool hooks = 21;
+  bool lsp_servers = 27;
+  // Ships programs (a bin/ folder).
+  bool programs = 28;
+  // A newer version found by the last update check; empty when none.
+  string update_version = 22;
+  // The newer version adds hooks, MCP servers, LSP servers or programs, so it
+  // is only installed by hand (InstallExtension).
+  bool update_needs_confirm = 23;
+
+  // Marketplaces.
+  // This marketplace's own auto-update setting; UNSPECIFIED = the default.
+  ExtensionSetting auto_update = 24;
+  // Plugins in its catalog.
+  int32 plugin_count = 25;
+  // Account login that fetched it, for display.
+  string fetched_with = 26;
+
+  // Skills and skill folders.
+  SkillOrigin origin = 29;
+  // The repo it comes from (linked or project repos).
+  string origin_repo_id = 30;
+  string origin_repo_name = 31;
+  // Skills: turned off for the repo asked about.
+  ExtensionSetting repo_setting = 32;
+  // Skills: the folder holding the skill folder. Skill folders: the folder.
+  // Catalog skills: the path in the source.
+  string path = 33;
+  // Skills, only from GetExtension: the SKILL.md instructions without the
+  // frontmatter, the files beside SKILL.md (relative to the skill's folder),
+  // and the skill's path relative to the repo (absolute outside it).
+  string body = 34;
+  repeated string references = 35;
+  repeated string scripts = 36;
+  string relative_path = 37;
+  // Skills: frontmatter `variables` and `output`.
+  repeated string variables = 38;
+  repeated string output = 39;
+  // Skill folders.
+  SkillFolderStatus folder_status = 40;
+  int32 skill_count = 41;
+  string note = 42;
+  // Skill folders: whether it applies to every repo (else only the repo asked
+  // about), and the configured value it comes from (extra folders).
+  bool global = 43;
+  string configured = 44;
+  // Only set with an empty id (UpdateExtension): auto-detected skill folders.
+  ExtensionSetting auto_detect = 45;
+}
+
+message ListExtensionsRequest {
+  repeated ExtensionKind kinds = 1;
+  string project_id = 2;
+  string chat_id = 3;
+  bool available = 4;
+  // Re-read the marketplaces and look for plugin updates first (fills
+  // update_version; where auto-update is on, safe updates are installed).
+  bool check_updates = 5;
+  // Skills and skill folders: the repo asked about; empty = global.
+  string repo_id = 6;
+}
+
+message ListExtensionsResponse {
+  repeated Extension extensions = 1;
+  // Whether marketplaces without their own setting update automatically.
+  bool auto_update = 2;
+  // Whether skill folders are auto-detected (OneDrive, cloud storage).
+  bool auto_detect = 3;
+}
+
+message GetExtensionRequest {
+  string id = 1;
+  string project_id = 2;
+  string chat_id = 3;
+  string repo_id = 4;
+  // Skills: also read this file of the skill (relative to its folder, at
+  // most 1 MiB) into `file_content`.
+  string file_path = 5;
+}
+
+message GetExtensionResponse {
+  Extension extension = 1;
+  string file_content = 2;
+  int64 file_size = 3;
+}
+
+message InstallExtensionRequest {
+  ExtensionKind kind = 1;
+  string source = 2;
+  string repo_id = 3;
+  // Skills: install only these (by name); empty = all found.
+  repeated string names = 4;
+  // Skills: replace a skill that is already installed (else it is skipped).
+  bool replace = 5;
+  // Skills: only list what the source has, install nothing.
+  bool dry_run = 6;
+}
+
+message InstallExtensionResponse {
+  // Plugins, marketplaces and skill folders: what was installed.
+  Extension extension = 1;
+  // Skills: what was installed, or with dry_run what was found.
+  repeated Extension extensions = 2;
+  repeated InstallResult results = 3;
+}
+
+message UpdateExtensionRequest {
+  Extension extension = 1;
+  google.protobuf.FieldMask update_mask = 2;
+  // Scope ids for project_setting / chat_setting, and the context for the
+  // returned extension's `enabled`.
+  string project_id = 3;
+  string chat_id = 4;
+  string repo_id = 5;
+}
+
+message UpdateExtensionResponse {
+  // Empty when the default auto-update was set.
+  Extension extension = 1;
+}
+
+message DeleteExtensionRequest {
+  string id = 1;
+  bool force = 2;
+  // Plugins: also delete the plugin's saved data.
+  bool delete_data = 3;
+  string repo_id = 4;
+}
+
+message DeleteExtensionResponse {}

@@ -13,7 +13,10 @@
 // where the N-API proc macro's exported entry points look unused to rustc.
 #![cfg_attr(test, allow(dead_code))]
 
+mod acp;
 mod ado;
+mod codex_app_server;
+mod connector;
 mod cron;
 mod dangerous_command;
 mod devtunnel;
@@ -22,6 +25,7 @@ mod github;
 mod mcp_oauth;
 mod notes_fs;
 mod notes_index;
+mod notes_sync;
 mod process_store;
 mod pty;
 mod queue_store;

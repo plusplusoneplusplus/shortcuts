@@ -21,7 +21,6 @@ export { QueueClient, type QueueRetryOptions } from './queue';
 export { SchedulesClient } from './schedules';
 export { SeenStateClient } from './seen-state';
 export { ServersClient } from './servers';
-export { SkillsClient } from './skills';
 export { StatsClient } from './stats';
 export { SuggestionsClient } from './suggestions';
 export { TaskGroupsClient } from './task-groups';

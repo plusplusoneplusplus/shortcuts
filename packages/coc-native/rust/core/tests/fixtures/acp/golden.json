@@ -1,0 +1,407 @@
+{
+  "basic": {
+    "events": [],
+    "settled": [
+      [
+        "resolved",
+        "init",
+        {
+          "protocolVersion": 1,
+          "agentCapabilities": {
+            "loadSession": true
+          }
+        }
+      ]
+    ],
+    "exit": "agent process exited (code 0)",
+    "closed": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":1,\"clientCapabilities\":{\"fs\":{\"readTextFile\":false}},\"clientInfo\":{\"name\":\"coc\",\"version\":\"1\"}}}",
+      "{\"jsonrpc\":\"2.0\",\"method\":\"session/cancel\",\"params\":{\"sessionId\":\"s-1\"}}"
+    ]
+  },
+  "framing": {
+    "events": [
+      [
+        "notification",
+        "session/update",
+        {
+          "n": 1
+        }
+      ],
+      [
+        "notification",
+        "session/update",
+        {
+          "n": 2
+        }
+      ],
+      [
+        "notification",
+        "n/params",
+        {}
+      ],
+      [
+        "notification",
+        "n/params",
+        [
+          1,
+          "a"
+        ]
+      ],
+      [
+        "notification",
+        "n/params",
+        {}
+      ],
+      [
+        "notification",
+        "n/params",
+        {}
+      ],
+      [
+        "notification",
+        "n/dup",
+        {
+          "b": 2,
+          "a": {
+            "z": 1,
+            "y": [
+              1.5,
+              100
+            ]
+          }
+        }
+      ],
+      [
+        "notification",
+        "n/bom",
+        {
+          "k": "v"
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "resolved",
+        "r1",
+        {}
+      ],
+      [
+        "resolved",
+        "r2",
+        {}
+      ],
+      [
+        "resolved",
+        "r3",
+        false
+      ]
+    ],
+    "exit": "agent process exited (code 0)",
+    "closed": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"r1\",\"params\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"r2\"}",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"r3\",\"params\":{\"s\":\"quote \\\" backslash \\\\ nl \\n tab \\t ctl \\u0001 é\"}}"
+    ]
+  },
+  "errors": {
+    "events": [
+      [
+        "notification",
+        "session/update",
+        {
+          "sessionId": "s",
+          "update": {
+            "sessionUpdate": "agent_message_chunk"
+          }
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "resolved",
+        "m2",
+        {
+          "second": true
+        }
+      ],
+      [
+        "rejected",
+        "m1",
+        "AcpRpcError",
+        -32602,
+        "Invalid params",
+        {
+          "field": "cwd"
+        }
+      ],
+      [
+        "rejected",
+        "m3",
+        "AcpRpcError",
+        -32603,
+        "Unknown ACP error",
+        "<undefined>"
+      ],
+      [
+        "rejected",
+        "m4",
+        "AcpRpcError",
+        -1,
+        "Unknown ACP error",
+        null
+      ],
+      [
+        "resolved",
+        "m5",
+        {
+          "ok": 1
+        }
+      ],
+      [
+        "rejected",
+        "m6",
+        "AcpRpcError",
+        -32603,
+        "Unknown ACP error",
+        "<undefined>"
+      ],
+      [
+        "resolved",
+        "m7",
+        [
+          1
+        ]
+      ]
+    ],
+    "exit": "agent process exited (code 0)",
+    "closed": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"m1\",\"params\":{\"i\":1}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"m2\",\"params\":{\"i\":2}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"m3\",\"params\":{\"i\":3}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"m4\",\"params\":{\"i\":4}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"m5\",\"params\":{\"i\":5}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":6,\"method\":\"m6\",\"params\":{\"i\":6}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"m7\",\"params\":{\"i\":7}}"
+    ]
+  },
+  "agent-requests": {
+    "events": [
+      [
+        "request",
+        "client/ok",
+        {
+          "path": "/tmp/a",
+          "line": 1
+        }
+      ],
+      [
+        "request",
+        "client/undefined",
+        {}
+      ],
+      [
+        "request",
+        "client/rpcError",
+        {}
+      ],
+      [
+        "request",
+        "client/throw",
+        [
+          1
+        ]
+      ],
+      [
+        "request",
+        "client/slow",
+        {}
+      ],
+      [
+        "request",
+        "fs/write_text_file",
+        {
+          "path": "x"
+        }
+      ],
+      [
+        "notification",
+        "n/null-id",
+        {}
+      ]
+    ],
+    "settled": [],
+    "exit": "agent process exited (code 0)",
+    "closed": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":0,\"result\":{\"echo\":{\"path\":\"/tmp/a\",\"line\":1}}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":\"req-α\",\"result\":{}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":5,\"error\":{\"code\":-32001,\"message\":\"nope\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":6,\"error\":{\"code\":-32603,\"message\":\"kaboom\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":8,\"error\":{\"code\":-32601,\"message\":\"Method not found: fs/write_text_file\"}}",
+      "{\"jsonrpc\":\"2.0\",\"id\":7,\"result\":{\"slow\":true}}"
+    ]
+  },
+  "exit-stderr": {
+    "events": [
+      [
+        "notification",
+        "session/update",
+        {
+          "last": true
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "rejected",
+        "prompt",
+        "AcpConnectionClosedError",
+        null,
+        "agent process exited (code 3): warning: noisy\n  fatal: boom",
+        "<undefined>"
+      ],
+      [
+        "rejected",
+        "after",
+        "AcpConnectionClosedError",
+        null,
+        "agent process exited (code 3): warning: noisy\n  fatal: boom",
+        "<undefined>"
+      ]
+    ],
+    "exit": "agent process exited (code 3): warning: noisy\n  fatal: boom",
+    "closed": [
+      true
+    ],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session/prompt\",\"params\":{\"sessionId\":\"s\"}}"
+    ]
+  },
+  "stderr-tail": {
+    "events": [],
+    "settled": [],
+    "exit": {
+      "$long": 4126,
+      "head": "agent process ex",
+      "tail": "eeeeeeeeeeeEND é"
+    },
+    "closed": [],
+    "received": []
+  },
+  "signal": {
+    "events": [],
+    "settled": [
+      [
+        "rejected",
+        "prompt",
+        "AcpConnectionClosedError",
+        null,
+        "agent process exited (signal SIGKILL)",
+        "<undefined>"
+      ]
+    ],
+    "exit": "agent process exited (signal SIGKILL)",
+    "closed": [],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session/prompt\",\"params\":{}}"
+    ]
+  },
+  "dispose": {
+    "events": [],
+    "settled": [
+      [
+        "rejected",
+        "prompt",
+        "AcpConnectionClosedError",
+        null,
+        "connection disposed",
+        "<undefined>"
+      ],
+      [
+        "rejected",
+        "later",
+        "AcpConnectionClosedError",
+        null,
+        "connection disposed",
+        "<undefined>"
+      ]
+    ],
+    "exit": "connection disposed",
+    "closed": [
+      true
+    ],
+    "received": [
+      "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"session/prompt\",\"params\":{}}"
+    ]
+  },
+  "spawn-failure": {
+    "events": [],
+    "settled": [
+      [
+        "rejected",
+        "init",
+        "AcpConnectionClosedError",
+        null,
+        "failed to start 'acp-fake-no-such-agent': spawn acp-fake-no-such-agent ENOENT",
+        "<undefined>"
+      ]
+    ],
+    "exit": "failed to start 'acp-fake-no-such-agent': spawn acp-fake-no-such-agent ENOENT",
+    "closed": [
+      true
+    ],
+    "received": []
+  },
+  "big-and-utf8": {
+    "events": [
+      [
+        "notification",
+        "n/big",
+        {
+          "text": {
+            "$long": 70000,
+            "head": "xxxxxxxxxxxxxxxx",
+            "tail": "xxxxxxxxxxxxxxxx"
+          }
+        }
+      ],
+      [
+        "notification",
+        "n/utf8",
+        {
+          "t": "héllo 世界 🎉"
+        }
+      ],
+      [
+        "notification",
+        "n/bad",
+        {
+          "t": "a��b"
+        }
+      ]
+    ],
+    "settled": [
+      [
+        "resolved",
+        "go",
+        {
+          "done": true
+        }
+      ]
+    ],
+    "exit": "agent process exited (code 0)",
+    "closed": [],
+    "received": [
+      {
+        "$long": 70059,
+        "head": "{\"jsonrpc\":\"2.0\"",
+        "tail": "yyyyyyyyyyyyy\"}}"
+      },
+      "{\"jsonrpc\":\"2.0\",\"method\":\"bye\",\"params\":{\"emoji\":\"🎉\"}}"
+    ]
+  }
+}

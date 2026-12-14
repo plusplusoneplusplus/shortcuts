@@ -59,6 +59,31 @@ export async function recordPullRequestBinding(
         { id: workspace.id, remoteUrl: workspace.remoteUrl, rootPath: workspace.rootPath },
         store,
     );
+    return bindPullRequestOwner(db, originId, processId, prId, preserveOwner);
+}
+
+/**
+ * Upsert the binding under an origin the caller already resolved: a sandbox
+ * repo's origin, which no registered workspace carries.
+ */
+export function recordPullRequestBindingForOrigin(
+    store: Pick<PrBindingWriterStore, 'getDatabase'>,
+    originId: string,
+    processId: string,
+    prId: string | number,
+    preserveOwner = false,
+): RecordPullRequestBindingResult | undefined {
+    const db = store.getDatabase?.();
+    return db ? bindPullRequestOwner(db, originId, processId, prId, preserveOwner) : undefined;
+}
+
+function bindPullRequestOwner(
+    db: NativeDatabase,
+    originId: string,
+    processId: string,
+    prId: string | number,
+    preserveOwner: boolean,
+): RecordPullRequestBindingResult {
     const taskId = bareTaskIdForProcess(processId);
     const id = String(prId);
     const bindings = new PullRequestChatBindingStore(db);

@@ -116,6 +116,71 @@ export declare class GitPatchStore {
   dispose(): void
 }
 
+/** An agent child speaking ACP on stdio. */
+export declare class NativeAcpConnection {
+  /**
+   * Spawn the agent. Events arrive in batches (one per stdout read)
+   * through `onEvents`, which is held until the `closed` event or
+   * `dispose()`. Throws the close reason when the program cannot start
+   * (`failed to start '<command>': spawn <command> ENOENT`).
+   */
+  constructor(options: AcpConnectionOptions, onEvents: (arg: Array<AcpWireEvent>) => void)
+  get pid(): number
+  /**
+   * Why the connection closed, once it has (natively; the `closed` event
+   * may still be on its way).
+   */
+  get closedReason(): string | null
+  /**
+   * Send a request and return its id, whose outcome is a `response` event
+   * (or the `closed` event). `null` when already closed.
+   */
+  request(method: string, paramsJson?: string | undefined | null): number | null
+  /** Send a notification; a no-op once closed. */
+  notify(method: string, paramsJson?: string | undefined | null): void
+  /**
+   * Answer the agent request `id` (from its `request` event) with JSON
+   * text; a no-op once closed.
+   */
+  respond(id: string, resultJson: string): void
+  /** Answer the agent request `id` with a JSON-RPC error; a no-op once closed. */
+  respondError(id: string, code: number, message: string): void
+  /**
+   * Close (no `closed` event follows), release the callback and kill the
+   * agent's process tree if it is still running.
+   */
+  dispose(): void
+}
+
+/** A `codex app-server --listen stdio://` child speaking JSON-RPC on stdio. */
+export declare class NativeCodexAppServerConnection {
+  /**
+   * Spawn the app-server. Events arrive in batches (one per stdout read)
+   * through `onEvents`, which is held until the `closed` event or
+   * `dispose()`. Throws Node's spawn message when the program cannot start
+   * (`spawn <command> ENOENT`).
+   */
+  constructor(options: CodexAppServerConnectionOptions, onEvents: (arg: Array<CodexAppServerWireEvent>) => void)
+  get pid(): number
+  /**
+   * Why the connection closed, once it has (natively; the `closed` event
+   * may still be on its way).
+   */
+  get closedReason(): string | null
+  /**
+   * Send a request and return its id, whose outcome is a `response` event
+   * (or the `closed` event). `null` when already closed.
+   */
+  request(method: string, paramsJson?: string | undefined | null): number | null
+  /** Send a notification; a no-op once closed. */
+  notify(method: string, paramsJson?: string | undefined | null): void
+  /**
+   * Close (no `closed` event follows), release the callback and kill the
+   * server's process tree if it is still running.
+   */
+  dispose(): void
+}
+
 export declare class NativeDatabaseHandle {
   constructor(path: string, options?: NativeDatabaseOptions | undefined | null)
   exec(sql: string): void
@@ -403,6 +468,46 @@ export declare class TranscriptStore {
   stats(): TranscriptStoreStats
 }
 
+/**
+ * How to start the agent. `env` is the whole environment; omitted, the
+ * agent inherits this process's.
+ */
+export interface AcpConnectionOptions {
+  command: string
+  args: Array<string>
+  cwd?: string
+  env?: Record<string, string>
+}
+
+/** A JSON-RPC error the agent answered with. */
+export interface AcpWireError {
+  code: number
+  message: string
+  /** `error.data` as JSON text, when present. */
+  data?: string
+}
+
+/**
+ * One thing the agent did, in wire order.
+ *
+ * - `notification`: `method`, `params` (JSON text).
+ * - `request`: `id` (JSON text to answer with), `method`, `params`.
+ * - `response`: `requestId` (from `request()`), then `result` (JSON text)
+ *   or `error`.
+ * - `closed`: `reason`; the agent exited and every pending request failed.
+ *   Last and once; never sent after `dispose()`.
+ */
+export interface AcpWireEvent {
+  kind: string
+  method?: string
+  params?: string
+  id?: string
+  requestId?: number
+  result?: string
+  error?: AcpWireError
+  reason?: string
+}
+
 /** `resourceAreaUrl`'s answer. */
 export interface AdoResourceAreaResult {
   ok: boolean
@@ -488,6 +593,13 @@ export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Pro
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 
 /**
+ * Split into chunks of at most `limit` UTF-16 code units on natural
+ * boundaries, keeping every character. Throws for a `limit` that is not an
+ * integer of at least 2.
+ */
+export declare function chunkWhatsAppText(text: string, limit: number): Array<string>
+
+/**
  * Resolved Claude Code store inputs; path joining and environment defaults
  * stay in Node.
  */
@@ -506,6 +618,48 @@ export interface ClaudeMcpOAuthStoreOptions {
 
 /** Delete every metadata/token file pair for `serverUrl`; whether any went. */
 export declare function clearCopilotMcpServerAuth(cacheDir: string, serverUrl: string): boolean
+
+/**
+ * How to launch `codex`: `command [...prefixArgs, 'app-server', '--listen',
+ * 'stdio://']`. `env` is the whole environment; omitted, the server
+ * inherits this process's.
+ */
+export interface CodexAppServerConnectionOptions {
+  command: string
+  prefixArgs: Array<string>
+  env?: Record<string, string>
+}
+
+/** A JSON-RPC error the app-server answered with. */
+export interface CodexAppServerWireError {
+  /** `error.code` as JSON text, when present (any JSON value). */
+  code?: string
+  /** `String(error.message ?? 'Codex app-server error')`. */
+  message: string
+}
+
+/**
+ * One thing the app-server did, in wire order.
+ *
+ * - `notification`: `method`, `params` (JSON text; absent when the server
+ *   sent none).
+ * - `request`: `id` and `method` (both JSON text), `params`; already refused
+ *   on the wire with `-32601`, reported for logging.
+ * - `response`: `requestId` (from `request()`), then `result` (JSON text;
+ *   absent when the server sent none) or `error`.
+ * - `closed`: `reason`; the server exited and every pending request failed.
+ *   Last and once; never sent after `dispose()`.
+ */
+export interface CodexAppServerWireEvent {
+  kind: string
+  method?: string
+  params?: string
+  id?: string
+  requestId?: number
+  result?: string
+  error?: CodexAppServerWireError
+  reason?: string
+}
 
 /** Resolved Codex store inputs. */
 export interface CodexMcpOAuthStoreOptions {
@@ -699,6 +853,15 @@ export interface FileMatchRanking {
 }
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
+
+/** Bold sender, agent/repo/title lines, then the message. */
+export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): string
+
+/**
+ * Bold question lines, one option per line, an optional quoted draft, then
+ * the reply hint.
+ */
+export declare function formatWhatsAppQuestion(question: NativeWhatsAppQuestion): string
 
 /** One branch as the branch list renders it. */
 export interface GitBranchEntry {
@@ -1368,6 +1531,18 @@ export interface McpServerHeader {
  */
 export declare function mcpServerStoreKey(name: string, kind: string, url: string, headers?: Array<McpServerHeader> | undefined | null): string
 
+/** Every control command, in parse and help order. */
+export declare function messagingCommandSpecs(): Array<NativeMessagingCommandSpec>
+
+/** The grouped command layout for `specs`, as styled segments. */
+export declare function messagingHelpCommandSegments(specs: Array<NativeHelpCommandSpec>): Array<NativeHelpSegment>
+
+/** The connectors' help as styled segments. */
+export declare function messagingHelpSegments(platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): Array<NativeHelpSegment>
+
+/** The chat mode prefixes, in help order. */
+export declare function messagingModeSpecs(): Array<NativeMessagingModeSpec>
+
 export interface NativeConversationSearchFilter {
   workspaceId?: string
   statuses?: Array<string>
@@ -1399,6 +1574,56 @@ export interface NativeConversationSearchPage {
 
 export interface NativeDatabaseOptions {
   readonly?: boolean
+}
+
+/** A help entry supplied by a consumer with its own grammar. */
+export interface NativeHelpCommandSpec {
+  group: string
+  usage: string
+  summary: string
+  example?: string
+}
+
+/** One run of help text. */
+export interface NativeHelpSegment {
+  /** `text` (literal), `escape`, `strong` or `code`. */
+  style: string
+  text: string
+  /**
+   * For `strong`/`code` without that formatter: apply `escape` rather than
+   * leaving the text as is.
+   */
+  escapeFallback: boolean
+}
+
+/** One parsed message, flattened; the wrapper rebuilds the tagged union. */
+export interface NativeMessagingCommand {
+  /** `list-repos`, `select-repo`, …, `chat`, `chat-explicit` or `invalid`. */
+  type: string
+  args: string
+  /** `chat-explicit` only. */
+  chatId?: string
+  /** `chat`/`chat-explicit` with a mode prefix only. */
+  mode?: string
+  /** `list-topics` only. */
+  verbose?: boolean
+}
+
+/** One control command's help entry. */
+export interface NativeMessagingCommandSpec {
+  type: string
+  group: string
+  usage: string
+  summary: string
+  example?: string
+  /** Only these connectors parse and advertise the command; all when unset. */
+  platforms?: Array<string>
+}
+
+/** A chat mode prefix and its help summary. */
+export interface NativeMessagingModeSpec {
+  mode: string
+  summary: string
 }
 
 export interface NativePendingAskUserCount {
@@ -1592,6 +1817,25 @@ export interface NativeWatchSubscriptionOptions {
   extensions: Array<string>
   respectGitignore: boolean
   debounceMs: number
+}
+
+/** A container turn relayed to WhatsApp. */
+export interface NativeWhatsAppOutbound {
+  role: string
+  agent: string
+  repo: string
+  title: string
+  content: string
+  userName?: string
+}
+
+/** A question asked over WhatsApp. */
+export interface NativeWhatsAppQuestion {
+  progress?: string
+  question: string
+  options: Array<string>
+  draft?: string
+  hint: string
 }
 
 /**
@@ -1830,10 +2074,26 @@ export declare function parseGitPatch(raw: string): Promise<PatchFile[]>
 export declare function parseGitStatusPorcelain(output: string): Promise<GitStatusEntry[]>
 
 /**
+ * Parse one inbound message with the shared grammar. `platform` (`teams` or
+ * `whatsapp`) enables that connector's platform-limited commands;
+ * `fixedTeamsChannel` applies with `teams` only.
+ */
+export declare function parseMessagingCommand(text: string, platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): NativeMessagingCommand
+
+/**
  * `SKILL.md` text parsed as the JSON text of `{ description?, version?,
  * variables?, output?, promptBody? }`.
  */
 export declare function parseSkillMd(content: string): string
+
+/**
+ * Plan a mirror copy of one tree over another: the old `copyDirContents`
+ * decisions, in the order it made them.
+ */
+export declare function planSyncMirror(input: SyncMirrorPlanInput): Array<SyncMirrorOp>
+
+/** Decide the reconcile's union merge of two trees. Paths are unique per side. */
+export declare function planSyncUnionMerge(local: Array<SyncTreeFile>, remote: Array<SyncTreeFile>): SyncMergePlan
 
 /** Metadata batch for WSL, sharing the host plan. */
 export declare function prepareGitCommitFiles(commit: string): Promise<string[][]>
@@ -1986,6 +2246,103 @@ export interface SearchContentOptions {
 
 /** The public URL for `port` in captured `devtunnel host` output. */
 export declare function selectDevTunnelUrl(text: string, port: number): string | null
+
+/** The text after a leading `[global]` (any case) and whitespace, or `null`. */
+export declare function stripWhatsAppGlobalPrefix(text: string): string | null
+
+/** How many paths landed in each outcome. */
+export interface SyncMergeCounts {
+  identical: number
+  addedFromLocal: number
+  keptFromRemote: number
+  combined: number
+  keptBothBinary: number
+}
+
+/** The union merge's decision for one path. */
+export interface SyncMergeEntry {
+  path: string
+  /**
+   * `identical`, `addedFromLocal`, `keptFromRemote`, `combined` or
+   * `keptBothBinary`.
+   */
+  outcome: string
+  /** `keptBothBinary` only: where the local version is parked. */
+  localVariantPath?: string
+}
+
+/** Every path's decision, in JavaScript sort order, plus the report lists. */
+export interface SyncMergePlan {
+  entries: Array<SyncMergeEntry>
+  counts: SyncMergeCounts
+  /** Paths for the conflict resolver. */
+  combined: Array<string>
+  /** Paths where both binaries were kept. */
+  flagged: Array<string>
+}
+
+/**
+ * One step of a mirror plan. Paths are root-relative, `/`-separated, and
+ * empty for the root.
+ */
+export interface SyncMirrorOp {
+  /** `mkdir` (recursive), `remove`, or `copy`. */
+  kind: string
+  /** The destination path. */
+  path: string
+  /** `copy`: the source path. */
+  src?: string
+  /** `remove`: a directory, removed recursively; otherwise unlinked. */
+  recursive?: boolean
+  /**
+   * `copy`: sizes matched, mtimes did not — compare bytes first, and only
+   * realign the mtime when they are identical.
+   */
+  compare?: boolean
+}
+
+/** What to mirror, and how. */
+export interface SyncMirrorPlanInput {
+  /** The source root's entries; absent when it does not exist. */
+  src?: Array<SyncTreeEntry>
+  /** The destination root's entries; absent when it does not exist. */
+  dest?: Array<SyncTreeEntry>
+  /** Basenames never copied nor deleted, compared exactly at every depth. */
+  ignore: Array<string>
+  /** Whether destination entries the source lacks are deleted. */
+  mirrorDeletes: boolean
+  /** Destination-only entries with an mtime at or after this are kept. */
+  preserveNewerThanMs?: number
+  srcNames: SyncNameFolding
+  destNames: SyncNameFolding
+}
+
+/** How one volume compares names. */
+export interface SyncNameFolding {
+  /** `Note.md` and `note.md` are the same entry (Windows, default macOS). */
+  caseInsensitive: boolean
+  /** NFC and NFD spellings are the same entry (macOS). */
+  normalizeUnicode: boolean
+}
+
+/** One directory entry of a snapshot, in readdir order. */
+export interface SyncTreeEntry {
+  name: string
+  /** The `Dirent`'s directory bit. */
+  isDir: boolean
+  /** `fs.stat` size, absent when the stat failed or was not taken. */
+  size?: number
+  /** `fs.stat` mtime in ms, absent when the stat failed or was not taken. */
+  mtimeMs?: number
+  /** A directory's entries; absent when unreadable or not descended into. */
+  children?: Array<SyncTreeEntry>
+}
+
+/** One file of a tree, by repo-relative POSIX path. */
+export interface SyncTreeFile {
+  path: string
+  bytes: Buffer
+}
 
 /** Which files one `list` call walks. */
 export interface TranscriptListOptions {

@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, LanguageServersClient, MemoryClient, MyWorkClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, LanguageServersClient, MemoryClient, MyWorkClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -25,7 +25,6 @@ export class CocClient {
   readonly schedules: SchedulesClient;
   readonly seenState: SeenStateClient;
   readonly servers: ServersClient;
-  readonly skills: SkillsClient;
   readonly stats: StatsClient;
   readonly suggestions: SuggestionsClient;
   readonly taskGroups: TaskGroupsClient;
@@ -63,7 +62,6 @@ export class CocClient {
     this.schedules = new SchedulesClient(this.transport);
     this.seenState = new SeenStateClient(this.transport);
     this.servers = new ServersClient(this.transport);
-    this.skills = new SkillsClient(this.transport);
     this.stats = new StatsClient(this.transport);
     this.suggestions = new SuggestionsClient(this.transport);
     this.taskGroups = new TaskGroupsClient(this.transport);

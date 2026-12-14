@@ -136,7 +136,7 @@ describe('createSendToConversationTool — shape & description', () => {
         const { tool } = makeTool();
         const props = (tool.parameters as { properties: Record<string, unknown> }).properties;
         expect(Object.keys(props).sort()).toEqual(
-            ['action', 'content', 'deliveryMode', 'effortTier', 'entryPoint', 'mode', 'model', 'priority', 'processId', 'provider', 'title', 'workspaceId'].sort(),
+            ['action', 'attachments', 'content', 'deliveryMode', 'effortTier', 'entryPoint', 'mode', 'model', 'priority', 'processId', 'provider', 'title', 'workspaceId'].sort(),
         );
         expect(props.provider).toMatchObject({ type: 'string', enum: ['auto', 'copilot', 'codex', 'claude', 'opencode', 'freehand'] });
         expect(props.effortTier).toMatchObject({ type: 'string', enum: ['very-low', 'low', 'medium', 'high'] });

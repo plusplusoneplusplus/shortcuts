@@ -477,6 +477,8 @@ export interface StartRemoteProjectChatRequest {
     repos?: SandboxRepoRequest[];
     /** Machine to run on instead of the project's "Run chats on": `local` or a remote server id. */
     serverId?: string;
+    /** Images (`img_…` ids) from the `parentProcessId` chat to attach to the first message. */
+    imageIds?: string[];
     /** Project repo (workspace id) to check out first (server-internal callers). */
     mainWorkspaceId?: string;
 }

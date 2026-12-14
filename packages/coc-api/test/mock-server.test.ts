@@ -11,8 +11,8 @@ import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode,
 import { ChangeStage, FileStatus, GitService, RepoService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
-import { CommandKind, PluginScope, PluginService, PluginSetting } from '../src';
-import { SkillService, SkillSource } from '../src';
+import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
+import { InstallAction, SkillOrigin } from '../src';
 import { ChatMode, DeliveryMode, Role } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
 import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
@@ -591,17 +591,35 @@ describe('mock CoC server', () => {
         await items.deleteWorkItem({ repoId: 'repo-shortcuts', id: made.id });
         await expect(items.getWorkItem({ repoId: 'repo-shortcuts', id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
-    it('lists global and repo skills, reads one, toggles and deletes', async () => {
-        const skills = client(SkillService);
-        expect((await skills.listSkills({ repoId: '' })).skills.map(s => s.name)).toEqual(['draft', 'terse-replies']);
-        const repo = await skills.listSkills({ repoId: 'repo-shortcuts' });
-        expect(repo.skills.map(s => [s.name, s.source, s.body])).toEqual([['impl', SkillSource.REPO, ''], ['draft', SkillSource.GLOBAL, ''], ['terse-replies', SkillSource.BUNDLED, '']]);
-        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).skill?.body).toContain('Add tests');
-        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: false });
-        expect((await skills.getSkill({ repoId: 'repo-shortcuts', name: 'draft' })).skill?.enabled).toBe(false);
-        await skills.setSkillEnabled({ repoId: '', name: 'draft', enabled: true });
-        await skills.deleteSkill({ repoId: 'repo-shortcuts', name: 'impl' });
-        await expect(skills.getSkill({ repoId: 'repo-shortcuts', name: 'impl' })).rejects.toMatchObject({ code: Code.NotFound });
+    it('lists global and repo skills as extensions, reads one, toggles, installs and deletes', async () => {
+        const ext = client(ExtensionService);
+        const list = async (repoId: string, available = false) =>
+            (await ext.listExtensions({ kinds: [ExtensionKind.SKILL], repoId, available })).extensions;
+        expect((await list('')).map(s => s.name)).toEqual(['draft', 'terse-replies']);
+        const repo = await list('repo-shortcuts');
+        expect(repo.map(s => [s.id, s.origin, s.body])).toEqual([['skill:impl', SkillOrigin.REPO, ''], ['skill:draft', SkillOrigin.GLOBAL, ''], ['skill:terse-replies', SkillOrigin.GLOBAL, '']]);
+        const impl = await ext.getExtension({ id: 'skill:impl', repoId: 'repo-shortcuts', filePath: 'references/api.md' });
+        expect(impl.extension?.body).toContain('Add tests');
+        expect(impl.fileContent).toContain('# API');
+        const off = { id: 'skill:draft', globalSetting: ExtensionSetting.OFF };
+        await ext.updateExtension({ extension: off, updateMask: { paths: ['global_setting'] } });
+        expect((await ext.getExtension({ id: 'skill:draft', repoId: 'repo-shortcuts' })).extension?.enabled).toBe(false);
+        await ext.updateExtension({ extension: { ...off, globalSetting: ExtensionSetting.ON }, updateMask: { paths: ['global_setting'] } });
+        // Bundled skills not installed show as available; a dry run lists them, an install adds them.
+        expect((await list('', true)).filter(s => !s.installed).map(s => s.name)).toEqual(['code-review']);
+        const found = await ext.installExtension({ kind: ExtensionKind.SKILL, source: 'bundled', repoId: 'repo-shortcuts', dryRun: true });
+        expect(found.extensions.map(s => [s.name, s.installed])).toEqual([['code-review', false], ['terse-replies', false]]);
+        const installed = await ext.installExtension({ kind: ExtensionKind.SKILL, source: 'bundled', repoId: 'repo-shortcuts', names: ['code-review'] });
+        expect(installed.results.map(r => [r.name, r.action])).toEqual([['code-review', InstallAction.INSTALLED]]);
+        await ext.deleteExtension({ id: 'skill:impl', repoId: 'repo-shortcuts' });
+        await expect(ext.getExtension({ id: 'skill:impl', repoId: 'repo-shortcuts' })).rejects.toMatchObject({ code: Code.NotFound });
+        // Skill folders: add a repo extra folder, then remove it.
+        await ext.installExtension({ kind: ExtensionKind.SKILL_FOLDER, source: 'docs/skills', repoId: 'repo-shortcuts' });
+        const folders = (await ext.listExtensions({ kinds: [ExtensionKind.SKILL_FOLDER], repoId: 'repo-shortcuts' })).extensions;
+        expect(folders.map(f => [f.path, f.origin])).toEqual([['.github/skills', SkillOrigin.REPO], ['docs/skills', SkillOrigin.EXTRA_FOLDER], ['~/.coc/skills', SkillOrigin.GLOBAL]]);
+        await ext.deleteExtension({ id: 'skill-folder:docs/skills', repoId: 'repo-shortcuts' });
+        await ext.updateExtension({ extension: { autoDetect: ExtensionSetting.OFF }, updateMask: { paths: ['auto_detect'] } });
+        expect((await ext.listExtensions({ kinds: [ExtensionKind.SKILL_FOLDER] })).autoDetect).toBe(false);
     });
     it('lists sandboxes, restores, adds a repo, opens PRs and deletes', async () => {
         const sbx = client(SandboxService);
@@ -832,30 +850,61 @@ describe('mock CoC server: chat parity features', () => {
     });
 });
 
-describe('mock CoC server: plugins and slash commands', () => {
+describe('mock CoC server: extensions and slash commands', () => {
     let server: MockCocServer;
     const transport = () => createCocTransport({ baseUrl: server.url });
     const chats = () => createCocClient(ChatService, transport());
-    const plugins = () => createCocClient(PluginService, transport());
+    const extensions = () => createCocClient(ExtensionService, transport());
+    const plugins = async (req: { projectId?: string; chatId?: string } = {}) =>
+        (await extensions().listExtensions({ kinds: [ExtensionKind.PLUGIN], ...req })).extensions;
 
     beforeAll(async () => { server = await startMockCocServer({ port: 0, replyDelayMs: 20 }); });
     afterAll(() => server.close());
 
-    it('lists two plugins with chat > project > global enablement, and sets or clears a chat override', async () => {
-        const global = await plugins().listPlugins({});
-        expect(global.plugins.map(p => [p.id, p.enabled, p.globalSetting])).toEqual([
-            ['code-review@claude-plugins', true, PluginSetting.UNSPECIFIED],
-            ['github-tools@acme-plugins', false, PluginSetting.OFF],
+    it('lists plugins with chat > project > global enablement, and sets or clears a chat override', async () => {
+        expect((await plugins()).map(p => [p.id, p.enabled, p.globalSetting])).toEqual([
+            ['plugin:code-review@claude-plugins', true, ExtensionSetting.UNSPECIFIED],
+            ['plugin:github-tools@acme-plugins', false, ExtensionSetting.OFF],
         ]);
-        const inProject = await plugins().listPlugins({ projectId: 'proj-coc', chatId: 'chat-coc-api' });
-        expect(inProject.plugins.map(p => [p.enabled, p.projectSetting])).toEqual([[true, PluginSetting.UNSPECIFIED], [true, PluginSetting.ON]]);
+        expect((await plugins({ projectId: 'proj-coc', chatId: 'chat-coc-api' })).map(p => [p.enabled, p.projectSetting]))
+            .toEqual([[true, ExtensionSetting.UNSPECIFIED], [true, ExtensionSetting.ON]]);
 
-        const off = await plugins().setPluginEnabled({ pluginId: 'github-tools@acme-plugins', scope: PluginScope.CHAT, scopeId: 'chat-coc-api', setting: PluginSetting.OFF, projectId: 'proj-coc' });
-        expect([off.plugin?.enabled, off.plugin?.chatSetting, off.plugin?.projectSetting]).toEqual([false, PluginSetting.OFF, PluginSetting.ON]);
-        const cleared = await plugins().setPluginEnabled({ pluginId: 'github-tools@acme-plugins', scope: PluginScope.CHAT, scopeId: 'chat-coc-api', projectId: 'proj-coc' });
-        expect([cleared.plugin?.enabled, cleared.plugin?.chatSetting]).toEqual([true, PluginSetting.UNSPECIFIED]);
-        await expect(plugins().setPluginEnabled({ pluginId: 'nope', scope: PluginScope.GLOBAL })).rejects.toMatchObject({ code: Code.NotFound });
-        await expect(plugins().setPluginEnabled({ pluginId: 'code-review@claude-plugins', scope: PluginScope.PROJECT })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const id = 'plugin:github-tools@acme-plugins';
+        const chatMask = { paths: ['chat_setting'] };
+        const off = await extensions().updateExtension({ extension: { id, chatSetting: ExtensionSetting.OFF }, updateMask: chatMask, chatId: 'chat-coc-api', projectId: 'proj-coc' });
+        expect([off.extension?.enabled, off.extension?.chatSetting, off.extension?.projectSetting]).toEqual([false, ExtensionSetting.OFF, ExtensionSetting.ON]);
+        const cleared = await extensions().updateExtension({ extension: { id }, updateMask: chatMask, chatId: 'chat-coc-api', projectId: 'proj-coc' });
+        expect([cleared.extension?.enabled, cleared.extension?.chatSetting]).toEqual([true, ExtensionSetting.UNSPECIFIED]);
+        await expect(extensions().updateExtension({ extension: { id: 'plugin:nope' }, updateMask: chatMask, chatId: 'c' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(extensions().updateExtension({ extension: { id }, updateMask: { paths: ['project_setting'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(extensions().updateExtension({ extension: { id }, updateMask: { paths: ['auto_update'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
+    it('installs and updates plugins, browses the catalog, and manages marketplaces', async () => {
+        const available = (await extensions().listExtensions({ kinds: [ExtensionKind.PLUGIN], available: true })).extensions;
+        expect(available.filter(x => !x.installed).map(x => [x.id, x.supported])).toEqual([
+            ['plugin:docs-writer@claude-plugins', true], ['plugin:lsp-pack@claude-plugins', false],
+        ]);
+        const installed = await extensions().installExtension({ kind: ExtensionKind.PLUGIN, source: 'docs-writer@claude-plugins' });
+        expect([installed.extension?.installed, installed.extension?.enabled]).toEqual([true, true]);
+        await expect(extensions().installExtension({ kind: ExtensionKind.PLUGIN, source: 'lsp-pack@claude-plugins' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+
+        const updated = await extensions().installExtension({ kind: ExtensionKind.PLUGIN, source: 'github-tools@acme-plugins' });
+        expect([updated.extension?.version, updated.extension?.updateVersion]).toEqual(['0.5.0', '']);
+
+        const markets = (await extensions().listExtensions({ kinds: [ExtensionKind.MARKETPLACE] }));
+        expect(markets.extensions.map(m => [m.name, m.autoUpdate])).toEqual([['claude-plugins', ExtensionSetting.UNSPECIFIED], ['acme-plugins', ExtensionSetting.OFF]]);
+        expect(markets.autoUpdate).toBe(true);
+        await extensions().updateExtension({ extension: { autoUpdate: ExtensionSetting.OFF }, updateMask: { paths: ['auto_update'] } });
+        expect((await extensions().listExtensions({})).autoUpdate).toBe(false);
+        const on = await extensions().updateExtension({ extension: { id: 'marketplace:acme-plugins', autoUpdate: ExtensionSetting.ON }, updateMask: { paths: ['auto_update'] } });
+        expect(on.extension?.autoUpdate).toBe(ExtensionSetting.ON);
+
+        await expect(extensions().deleteExtension({ id: 'marketplace:acme-plugins' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await extensions().deleteExtension({ id: 'marketplace:acme-plugins', force: true });
+        expect((await plugins()).map(p => p.id)).not.toContain('plugin:github-tools@acme-plugins');
+        const added = await extensions().installExtension({ kind: ExtensionKind.MARKETPLACE, source: 'https://github.com/acme/more-plugins' });
+        expect(added.extension?.id).toBe('marketplace:more-plugins');
     });
 
     it('lists built-in commands then enabled skills, sends a skill, and compacts', async () => {
