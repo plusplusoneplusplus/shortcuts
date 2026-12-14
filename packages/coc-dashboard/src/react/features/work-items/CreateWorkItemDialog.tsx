@@ -4,6 +4,7 @@ import { Button } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
 import { isWorkItemsHierarchyEnabled, isWorkItemsWorkflowEnabled } from '../../utils/config';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
 
 type WorkItemTypeAll = 'work-item' | 'bug' | 'goal' | 'epic' | 'feature' | 'pbi';
 
@@ -67,10 +68,10 @@ export function CreateWorkItemDialog({ open, onClose, workspaceId, originId, onC
         try {
             let data: any;
             if (fromChatId) {
-                data = await cloneClient.workItems.createFromChat(workspaceId, { processId: fromChatId });
+                data = await workItemsApi(cloneClient).createFromChat(workspaceId, { processId: fromChatId });
             } else {
                 const parsedTags = tags.split(',').map(t => t.trim()).filter(Boolean);
-                data = await cloneClient.workItems.createForOrigin(workItemOriginId, {
+                data = await workItemsApi(cloneClient).createForOrigin(workItemOriginId, {
                     title: title.trim(),
                     description: description.trim() || undefined,
                     priority,

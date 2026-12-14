@@ -4,6 +4,8 @@ import { NativeDatabase as Database } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
+import { registerWorkItemChatRoutes } from '../../src/server/routes/api-work-item-chat-routes';
+import type { ApiRouteContext } from '../../src/server/routes/api-shared';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
@@ -82,6 +84,8 @@ describe('Lens chat fresh binding API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, undefined, undefined, db);
+        // Work item chat bindings are served only by WorkItemService; mount their handlers directly.
+        registerWorkItemChatRoutes({ routes, store, db } as unknown as ApiRouteContext);
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

@@ -11,7 +11,6 @@ import {
   ProcessesClient,
   PullRequestsClient,
   QueueClient,
-  WorkItemsClient,
   WorkspacesClient,
   SeenStateClient,
   type CocEventSource,
@@ -103,7 +102,6 @@ describe('CocClient integration wiring', () => {
     expect(client.pullRequests).toBeInstanceOf(PullRequestsClient);
     expect(client.queue).toBeInstanceOf(QueueClient);
     expect(client.seenState).toBeInstanceOf(SeenStateClient);
-    expect(client.workItems).toBeInstanceOf(WorkItemsClient);
     expect(client.workspaces).toBeInstanceOf(WorkspacesClient);
     expect(client.repos).toBe(client.workspaces);
     expect(client.events).toBeInstanceOf(EventsClient);
@@ -125,7 +123,6 @@ describe('CocClient integration wiring', () => {
       client.pullRequests,
       client.queue,
       client.seenState,
-      client.workItems,
       client.workspaces,
     ];
 
@@ -143,7 +140,6 @@ describe('CocClient integration wiring', () => {
     await client.pullRequests.getProviderConfig();
     await client.queue.list();
     await client.seenState.getMap('repo-a');
-    await client.workItems.list('repo-a');
     await client.workspaces.list();
     await client.request('/direct', { query: { source: 'client' } });
 
@@ -156,7 +152,6 @@ describe('CocClient integration wiring', () => {
       '/providers/config',
       '/queue',
       '/workspaces/repo-a/seen-state',
-      '/workspaces/repo-a/work-items',
       '/workspaces',
       '/direct',
     ]);
@@ -370,7 +365,6 @@ function typeCheckPublicSurface(): string {
       ProcessesClient,
       QueueClient,
       SeenStateClient,
-      WorkItemsClient,
       WorkspacesClient,
       EventsClient,
       ProcessSseClient,
@@ -418,7 +412,6 @@ function typeCheckPublicSurface(): string {
       ProcessesClient,
       QueueClient,
       SeenStateClient,
-      WorkItemsClient,
       WorkspacesClient,
       EventsClient,
       ProcessSseClient,

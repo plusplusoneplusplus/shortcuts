@@ -1050,7 +1050,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             resolveOriginId: originIdResolver(repoTreeService, store),
             actions: rpcDeps.pullRequestActions,
         });
-        registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerWorkItemService(router, { ops: rpcDeps.workItems });
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });

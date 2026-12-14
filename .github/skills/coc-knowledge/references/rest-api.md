@@ -1,6 +1,6 @@
 # REST API
 
-Single-file endpoint lookup catalog. Route registration: `packages/coc/src/server/routes/index.ts` (work item and Dreams wiring in `routes/work-item-wiring.ts` and `routes/dream-wiring.ts`); typed clients: `packages/coc-client/src/`.
+Single-file endpoint lookup catalog. Route registration: `packages/coc/src/server/routes/index.ts` (Dreams wiring in `routes/dream-wiring.ts`; work item handlers in `routes/work-item-wiring.ts` are not HTTP routes, see [Work Items](#work-items)); typed clients: `packages/coc-client/src/`.
 
 ## Conventions
 
@@ -23,7 +23,7 @@ Caches use canonical origin plus item/PR identity and `headSha` where noted; `fo
 
 ### Chat bindings
 
-Commit/PR/Work Item collections list/create bindings; keyed routes read/remove them (missing removal is a no-op). `POST /:key/fresh` archives the chat and clears its binding; an absent process yields `archivedTaskId: null`.
+Commit/PR collections list/create bindings; keyed routes read/remove them (missing removal is a no-op). Work item chat bindings are `WorkItemService` actions (BIND_CHAT, UNBIND_CHAT, START_FRESH_CHAT; `GetWorkItem.include_chat_binding`). `POST /:key/fresh` archives the chat and clears its binding; an absent process yields `archivedTaskId: null`.
 
 ### Feature gates
 
@@ -49,7 +49,7 @@ The API is moving to Protobuf services served with Connect RPC; REST areas are d
 | `coc.v1.ScheduleService` | `ListSchedules`, `UpdateSchedule`, `RunSchedule` | Phone view of schedules (`rpc/schedule-service.ts`) over this server's `/api/workspaces/:ws/schedules` routes (loopback). A project lists its group workspace's and member repos' schedules; no project = every workspace. `UpdateSchedule` sets `status` active/paused; `last_run` is the newest history record. Ids are opaque (base64url of workspace and schedule id). Creating and editing stay in the dashboard |
 | `coc.v1.FileService` | `ListFiles`, `GetFile`, `CreateFile`, `UpdateFile` (mask: `content` with `base_revision`, `path` = move, `pinned`, `order`), `DeleteFile`, `SearchFiles` (names, or lines with `content`) | Files in a `Root` (`rpc/file-service.ts`): `REPO` (repo id; `/api/repos/:id/{tree,blob,entry,search,search/content}`; no folders, moves or recursive lists; revision empty), `NOTES` (repo or project workspace id, `name` = named notes root; served directly by `createNotesFileOps`, there are no notes file REST routes; absolute paths inside the allowed folders (plans, skill files) are kept; revision = note mtime, stale write = Aborted; a folder is a notebook at the top and a section below; `ListFiles` returns `root_path` and marks system folders `system`; `UpdateFile` `order` on path "" orders the root), `PROJECT_FILES` (project id; `/api/repo-groups/:id/files*`; revision = modifiedAt; name search only). REPO and PROJECT_FILES go over this server's own REST routes (loopback) until those pages move. Highlights are code-point ranges (`codePointRange`/`codePointRangesOf`). Replaced RepoService |
 | `coc.v1.PullRequestService` | `ListPullRequests`, `GetPullRequest`, `ListPullRequestCommits`, `ListPullRequestChecks`, `ListReviewThreads`, `GetPullRequestDiff`, `SetAutoMerge` | One repo's GitHub/ADO pull requests by number (`rpc/pull-request-service.ts`), over this server's `/api/origins/:origin/pull-requests/...` routes (loopback, `workspaceId` = repo id; `originIdResolver` maps the repo id to its origin id like the routes do). One `PullRequest` message (also `Chat.pull_requests`, now in `pull_request.proto`): lists fill summary fields, `GetPullRequest` adds description, reviewers, mergeability, auto-merge, head/base SHAs. Merged/closed filters and title search read the newest 100 and page in the handler. Review progress stays in the dashboard |
-| `coc.v1.WorkItemService` | `ListWorkItems`, `GetWorkItem`, `CreateWorkItem`, `UpdateWorkItem`, `DeleteWorkItem`, `RunWorkItem` | A repo's work items (`rpc/work-item-service.ts`) over this server's `/api/workspaces/:repo/work-items/...` routes (loopback). Statuses map 1:1 (`readyToExecute` = READY, `executing` = RUNNING), type `work-item` = TASK. `UpdateWorkItem` takes a field mask and writes fields via PATCH, `plan` via PUT `/plan` (new version), `pinned`/`archived` via `/pin` and `/archive`, then re-reads. `runs` come from `executionHistory`, newest first, `chat_id` = process id (task id while queued). `RunWorkItem` posts `/execute` with the composer `ModelChoice`. AI drafting, plan versions, sync/import, submit-PR and review stay in the dashboard |
+| `coc.v1.WorkItemService` | `ListWorkItems`, `GetWorkItem`, `CreateWorkItem`, `UpdateWorkItem`, `DeleteWorkItem`, `RunWorkItem` | Work items; see [Work Items](#work-items). Statuses map 1:1 (`readyToExecute` = READY, `executing` = RUNNING), type `work-item` = TASK; `details` carries the stored record. `runs` come from `executionHistory`, newest first, `chat_id` = process id (task id while queued). `RunWorkItem` takes the composer `ModelChoice` or an `action` |
 | `coc.v1.SandboxService` | `ListSandboxes`, `GetSandboxCapacity`, `RestoreSandbox`, `AddSandboxRepo`, `CreateSandboxPullRequests`, `DeleteSandbox` | Sandboxes this server hosts (`rpc/sandbox-service.ts`) over `/api/sandboxes/overview`, `/status`, `/:id/restore`, `/:id/repos`, `/:id/pr`, `DELETE /:id?force=true` (loopback). A `Sandbox` is the overview row (who uses it, chats, PRs); mutations re-read it. Creating a sandbox stays with chats |
 | `coc.v1.RemoteServerService` | `ListRemoteServers`, `AddRemoteServer`, `UpdateRemoteServer`, `RemoveRemoteServer`, `TestRemoteServer`, `ConnectRemoteServer`, `DisconnectRemoteServer`, `RestartRemoteServer` | Remote CoC servers (`rpc/remote-server-service.ts`) over `/api/servers...` (loopback). One `address` field is the URL, Dev Tunnel id or SSH host by `kind`; `UpdateRemoteServer` takes a field mask (`label`, `address`, `local_port`). Connect/disconnect re-read the list for the whole record |
 | `coc.v1.AdminService` | `ListSettings`, `UpdateSettings`, `ListLogs`, `RestartServer` | Server admin (`rpc/admin-service.ts`). Settings come from `ADMIN_SETTING_DEFINITIONS` (type, runtime, display) plus `GET/PUT /api/admin/config` (value, default, source, revision, restart effects); values are `google.protobuf.Value`, null clears a nullable one. Logs over `/api/logs/history` (fields = the entry's extra JSON). Restart over `POST /api/admin/restart` |
@@ -487,106 +487,18 @@ Server-global connection settings. IC3 direct operations require an explicit reg
 
 ## Work Items
 
-Core storage/cache is canonical-origin scoped; workspace aliases select the concrete clone. Mutations invalidate caches and broadcast both scopes when different. `syncLinks` input is rejected. Use REST/client commands, never direct storage writes. See [spa/work-items.md](spa/work-items.md).
+No REST routes: work items are served only by `coc.v1.WorkItemService` (`rpc/work-item-service.ts`). Its handlers are the old route handlers (`routes/work-item-*.ts`, `routes/api-work-item-chat-routes.ts`), registered by `registerWorkItemArea` into a private table that is never added to the HTTP router and run in process (`rpc/in-process-routes.ts`). Storage and cache are canonical-origin scoped; `origin_id` names the shared origin and `repo_id` the concrete clone (queue, Git, provider and filesystem work). Mutations invalidate caches and broadcast both scopes when different. `syncLinks` input is rejected. Never write storage directly. Dashboard: `workItemsApi(client)` (`api/workItems.ts`, coc-api `createWorkItemsFacade`) keeps the REST-era `WorkItemsApi` shapes from `WorkItem.details`. See [spa/work-items.md](spa/work-items.md).
 
-| Method | Path | Description |
-|--------|------|-------------|
-| GET | `/api/origins/:originId/work-items` | Filtered list, including inherited Epic `tracker`; warmed cache unless force |
-| GET | `/api/origins/:originId/work-items/grouped` | Grouped by status, per-group pagination; warmed cache unless `force=true` |
-| GET | `/api/origins/:originId/work-items/tree` | Tracker/content/status/type-filtered hierarchy, archive/done controls; warmed cache unless force |
-| POST | `/api/origins/:originId/work-items` | Create; root Epic tracker defaults local-only. Provider-backed children create remote item/parent link before local mirror |
-| GET | `/api/origins/:originId/work-items/:itemId` | Read work item |
-| PATCH | `/api/origins/:originId/work-items/:itemId` | Update fields + optional [plan](#plan-versioning-on-patch); tracker only on root Epics. Provider edits precede local save; stale snapshot needs reviewed sync resolution |
-| DELETE | `/api/origins/:originId/work-items/:itemId` | Delete work item |
-| GET/PUT | `/api/origins/:originId/work-items/:itemId/plan` | Read/replace current plan; PUT creates immutable non-empty version, optional workspace |
-| GET | `/api/origins/:originId/work-items/:itemId/plan/versions` | List immutable plan/content versions |
-| GET | `/api/origins/:originId/work-items/:itemId/plan/versions/:version` | Read one version |
-| GET | `/api/origins/:originId/work-items/:itemId/plan/versions/compare?base=N&target=M` | Compare two versions for a local-only `work-item`/`goal`. Requires `workItems.workflow.enabled` |
-| POST | `/api/origins/:originId/work-items/:itemId/plan/versions/:version/restore` | Restore as new version; local-only work-item/goal, workflow gate required |
-| POST | `/api/origins/:originId/work-items/:itemId/plan/refine` | AI-assisted current-plan refinement when a refinement invoker is configured |
-| POST | `/api/origins/:originId/work-items/:itemId/execute` | Concrete workspace run, one-shot default; workflow local Goals default Ralph (local work-item/goal only). AI/skill overrides; worktree creation fails before enqueue |
-| POST | `/api/origins/:originId/work-items/:itemId/ai-review` | Workflow-gated Review-state local work-item/goal; Ask code review leaves state unchanged |
-| POST | `/api/origins/:originId/work-items/:itemId/submit-pr` | Workflow-gated Review-state local change with commits; clean registered clone, `gh` auth, no prior PR required. Success links PR and marks Done |
-| POST | `/api/origins/:originId/work-items/:itemId/resolve-comments` | Resolve plan/commit comments through selected clone |
-| GET | `/api/origins/:originId/work-items/:itemId/changes` | List plan-version/commit change records; optional `workspaceId` validates the clone. No workspace alias |
-| POST | `/api/origins/:originId/work-items/:itemId/changes` | Create open change linked to plan version/task/base HEAD |
-| PATCH | `/api/origins/:originId/work-items/:itemId/changes/:changeId` | Update change commits/status/completion/task/base HEAD |
-| GET | `/api/origins/:originId/work-items/sync/status?workspaceId=:workspaceId` | Clone provider status; hierarchy + sync gates required. Omitted provider derives from remote; unsupported host reports none |
-| POST | `/api/origins/:originId/work-items/import-from-github` | Clone-backed Epic issue/tree import; issue URL must match configured repository |
-| POST | `/api/origins/:originId/work-items/import-from-azure-boards` | Clone-backed Epic/tree import; remote org/project precedes config, supplied URL must match |
-| POST | `/api/origins/:originId/work-items/:itemId/convert-to-github?workspaceId=:workspaceId` | Publish local root Epic tree as linked GitHub issues |
-| POST | `/api/origins/:originId/work-items/:itemId/convert-to-local?workspaceId=:workspaceId` | Detach GitHub mirrors; retain local history/plans/runs, leave remote issues untouched |
-| POST | `/api/origins/:originId/work-items/:itemId/request-changes` | Incorporate review comments into plan and transition to ready-to-execute |
-| PATCH | `/api/origins/:originId/work-items/:itemId/pin` | Pin/unpin item |
-| PATCH | `/api/origins/:originId/work-items/:itemId/archive` | Archive/unarchive item |
-| GET | `/api/workspaces/:id/work-items/tree` | Workspace-compatible tree route resolving to the canonical origin |
-| GET/POST | `/api/workspaces/:id/work-items` | List/create at workspace's origin |
-| GET | `/api/workspaces/:id/work-items/grouped` | Grouped list at workspace's origin |
-| GET/PATCH/DELETE | `/api/workspaces/:id/work-items/:itemId` | Read/update/delete at workspace's origin |
-| POST | `/api/workspaces/:id/work-items/:itemId/request-changes` | Review-comment plan update |
-| PATCH | `/api/workspaces/:id/work-items/:itemId/pin` | Pin/unpin |
-| PATCH | `/api/workspaces/:id/work-items/:itemId/archive` | Archive/unarchive |
-| GET/PUT | `/api/workspaces/:id/work-items/:itemId/plan` | Read/replace immutable plan |
-| GET | `/api/workspaces/:id/work-items/:itemId/plan/versions` | List versions |
-| GET | `/api/workspaces/:id/work-items/:itemId/plan/versions/:version` | Read version |
-| GET | `/api/workspaces/:id/work-items/:itemId/plan/versions/compare?base=N&target=M` | Workflow-gated version compare |
-| POST | `/api/workspaces/:id/work-items/:itemId/plan/versions/:version/restore` | Workflow-gated restore as new version |
-| POST | `/api/workspaces/:id/work-items/:itemId/plan/refine` | AI plan refinement |
-| POST | `/api/workspaces/:id/work-items/:itemId/execute` | Run through this concrete workspace |
-| POST | `/api/workspaces/:id/work-items/:itemId/ai-review` | Workflow-gated AI review |
-| POST | `/api/workspaces/:id/work-items/:itemId/submit-pr` | Workflow-gated PR submission |
-| POST | `/api/workspaces/:id/work-items/:itemId/resolve-comments` | Resolve comments in this clone |
-| GET | `/api/workspaces/:id/work-items/sync/status` | Remote-derived provider status |
-| POST | `/api/workspaces/:id/work-items/import-from-github` | Import GitHub Epic tree |
-| POST | `/api/workspaces/:id/work-items/import-from-azure-boards` | Import Azure Boards Epic tree |
-| POST | `/api/workspaces/:id/work-items/:itemId/convert-to-github` | Publish local Epic tree |
-| POST | `/api/workspaces/:id/work-items/:itemId/convert-to-local` | Detach GitHub mirror |
-| POST | `/api/workspaces/:id/work-items/from-chat` | Create item from chat |
+| RPC | What it does |
+|-----|--------------|
+| `ListWorkItems` | Default view: filtered page (status, type, `q`, source, priority, tags, inherited Epic `tracker`), warmed cache unless `refresh`. `GROUPED`: per-status pages. `TREE`: hierarchy with rollups (`include_archived`, `include_done`). `SYNC_STATUS`: clone provider status (hierarchy + sync gates; omitted provider derives from the remote) |
+| `GetWorkItem` | The item; optionally `plan_version`, `include_plan_versions`, a `compare_plan_version` diff (local-only work-item/goal, `workItems.workflow.enabled`) and `include_chat_binding` (unset when none) |
+| `CreateWorkItem` | From fields + `details` (root Epic tracker defaults local-only; provider-backed children create the remote item first); `source` CHAT (summarize a chat, `details.processId`), GITHUB_ISSUE / AZURE_BOARDS (clone-backed Epic import; URL must match the configured repo) |
+| `UpdateWorkItem` | Mask fields; `details` writes any stored field (PATCH semantics: tracker only on root Epics, provider edits precede local save, stale snapshot needs sync resolution, `plan.content` creates the next immutable version); `plan` PUTs a new version; `pinned`, `archived` |
+| `DeleteWorkItem` | Delete |
+| `RunWorkItem` | Default: run through the concrete clone (one-shot default; workflow local Goals default Ralph; worktree creation fails before enqueue). `action`: SUBMIT_PULL_REQUEST, AI_REVIEW (workflow-gated Review state), RESOLVE_COMMENTS, REQUEST_CHANGES, REFINE_PLAN, RESTORE_PLAN_VERSION (new version; workflow gate), AI_DRAFT / AI_IMPROVE / APPLY_AI_DRAFT (`workItems.aiAuthoring.enabled`; origin + clone required; apply checks `baseUpdatedAt`/`baseContentVersion`, stale → FailedPrecondition `WORK_ITEM_AI_DRAFT_STALE`), BIND_CHAT / UNBIND_CHAT / START_FRESH_CHAT (archive and clear the discussion chat), CONVERT_TO_GITHUB / CONVERT_TO_LOCAL (root Epic tree), CREATE_CHANGE / UPDATE_CHANGE (plan-version/commit change records; origin only). `result` is the action's JSON |
 
-### Work Item chat bindings
-
-Shape per [Chat bindings](#chat-bindings); workspace-scoped callers resolve to their origin and migrate workspace rows on access.
-
-| Method | Path | Purpose |
-|--------|------|---------|
-| GET | `/api/origins/:originId/work-item-chat-bindings` | List bindings for the origin |
-| GET | `/api/origins/:originId/work-item-chat-bindings/:workItemId` | Read one; `404` when none |
-| POST | `/api/origins/:originId/work-item-chat-bindings` | Create/replace; optional workspace validated against origin |
-| DELETE | `/api/origins/:originId/work-item-chat-bindings/:workItemId` | Remove (missing is a no-op) |
-| POST | `/api/origins/:originId/work-item-chat-bindings/:workItemId/fresh` | Archive/clear chat; concrete same-origin workspace required |
-| GET/POST | `/api/workspaces/:id/work-item-chat-bindings` | List/create origin bindings through workspace |
-| GET/DELETE | `/api/workspaces/:id/work-item-chat-bindings/:workItemId` | Read/remove binding |
-| POST | `/api/workspaces/:id/work-item-chat-bindings/:workItemId/fresh` | Archive/clear chat through workspace |
-
-### Tracker identity
-
-Root Epics own `tracker.kind`: `local-only`, `github-backed`, or `azure-boards-backed`. Descendants inherit identity; individual mirrors retain provider IDs/revisions, never credentials. Tracker edits on non-root items and public `syncLinks` are invalid.
-
-### Provider sync
-
-`workItems.sync.enabled` defaults off: local saves persist, provider writes/pollers stop. A changed live snapshot yields `WORK_ITEM_SYNC_CONFLICT`; reviewed retry supplies GitHub `acknowledgedRemoteUpdatedAt` or Azure `acknowledgedRemoteRevision`, which must still match. Provider-owned fields sync; plans/history/runs/commits stay local. Pollers act only on imported workspace roots and may prune deleted remote trees.
-
-### Provider registration and mapping
-
-GitHub/Azure visibility derives from the workspace remote host, not configuration alone. Auth uses external `gh`/Azure CLI, without stored tokens/PATs. Azure remote org/project precedes configured fallback; conflicting values produce mismatch status. Operations use explicit imports/conversions and background polling, not a manual pull endpoint.
-
-### Plan versioning on PATCH
-
-PATCH accepts fields plus `plan.content` (non-whitespace Markdown), creating the next immutable version/change and updating current-version pointers. PUT plan uses the same requirement; restore creates a new version. Runs carry the exact `planVersion`.
-
-### Execution routes
-
-Origin `/execute`, `/submit-pr`, `/ai-review`, `/resolve-comments` require same-origin `workspaceId` in body/query. Queue, Git, task/comment files use that clone; history/changes/cache/events use origin. Workspace aliases supply the clone through `:id`; changes and AI authoring remain origin-only. Workflow Goal grilling is queue-driven, not a separate endpoint.
-
-### AI Authoring
-
-`workItems.aiAuthoring.enabled` defaults off. Origin-only routes require body `workspaceId` for concrete clone context. Draft generation is ephemeral (clarification or draft); explicit apply persists with revision gates.
-
-| Method | Path | Description |
-|--------|------|-------------|
-| POST | `/api/origins/:originId/work-items/ai-draft` | Draft new item from prompt; ≤3 clarification rounds |
-| POST | `/api/origins/:originId/work-items/:itemId/ai-draft` | Draft improvement to fields/goal/child tasks |
-| POST | `/api/origins/:originId/work-items/:itemId/ai-draft/apply` | Generate/apply local work-item version; AI authoring + workflow gates. `baseUpdatedAt`/optional `baseContentVersion` checked before and after generation; stale → `409 WORK_ITEM_AI_DRAFT_STALE` |
+Background GitHub / Azure Boards pulls are pollers (`work-item-*-pull-poller.ts`), not an endpoint. Workflow Goal grilling is queue-driven.
 
 ## Seen State
 

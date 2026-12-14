@@ -37,6 +37,7 @@ import { extractDocumentContext } from '../../utils/document-context';
 import { DASHBOARD_AI_COMMANDS } from '../../shared/ai-commands';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
 import { commentsApi } from '../../api/comments';
+import { workItemsApi } from '../../api/workItems';
 
 interface PlanVersionMeta {
     version: number;
@@ -204,7 +205,7 @@ export function WorkItemPlanSection({
     const loadVersions = useCallback(async () => {
         if (!plan) return;
         try {
-            const data: PlanVersionMeta[] = await cloneClient.workItems.planVersionsForOrigin(workItemOriginId, workItemId, originOptions);
+            const data: PlanVersionMeta[] = await workItemsApi(cloneClient).planVersionsForOrigin(workItemOriginId, workItemId, originOptions);
             setVersions(data || []);
         } catch { /* ignore */ }
     }, [workItemOriginId, workItemId, originOptions, plan, cloneClient]);
@@ -227,7 +228,7 @@ export function WorkItemPlanSection({
         setSelectedVersion(v);
         setLoadingVersion(true);
         try {
-            const data: PlanVersionFull = await cloneClient.workItems.getPlanVersionForOrigin(workItemOriginId, workItemId, v, originOptions);
+            const data: PlanVersionFull = await workItemsApi(cloneClient).getPlanVersionForOrigin(workItemOriginId, workItemId, v, originOptions);
             setSelectedContent(data.content ?? '');
         } catch {
             onError('Failed to load plan version');
@@ -253,7 +254,7 @@ export function WorkItemPlanSection({
         setComparison(null);
         setComparisonError(null);
         try {
-            const data = await cloneClient.workItems.comparePlanVersionsForOrigin(workItemOriginId, workItemId, selectedVersion, currentVersion, originOptions);
+            const data = await workItemsApi(cloneClient).comparePlanVersionsForOrigin(workItemOriginId, workItemId, selectedVersion, currentVersion, originOptions);
             setComparison(data);
         } catch (err: any) {
             setComparison(null);
@@ -268,7 +269,7 @@ export function WorkItemPlanSection({
         if (!window.confirm(`Restore plan v${selectedVersion} as a new current version?`)) return;
         setRestoreLoading(true);
         try {
-            await cloneClient.workItems.restorePlanVersionForOrigin(workItemOriginId, workItemId, selectedVersion, {
+            await workItemsApi(cloneClient).restorePlanVersionForOrigin(workItemOriginId, workItemId, selectedVersion, {
                 reason: `Restored plan v${selectedVersion} from version history`,
                 summary: `Restored plan v${selectedVersion}`,
             }, originOptions);
@@ -288,7 +289,7 @@ export function WorkItemPlanSection({
         if (open.length === 0) return;
         setResolving(true);
         try {
-            await cloneClient.workItems.resolveCommentsForOrigin(workItemOriginId, workItemId, { type: 'plan' }, originOptions);
+            await workItemsApi(cloneClient).resolveCommentsForOrigin(workItemOriginId, workItemId, { type: 'plan' }, originOptions);
             onUpdated();
         } catch (err: any) {
             onError(err.message || 'Failed to resolve plan comments');

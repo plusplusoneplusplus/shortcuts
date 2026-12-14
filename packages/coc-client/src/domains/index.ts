@@ -25,7 +25,7 @@ export { StatsClient } from './stats';
 export { SuggestionsClient } from './suggestions';
 export { TaskGroupsClient } from './task-groups';
 export { TasksClient } from './tasks';
-export { WorkItemsClient } from './work-items';
+export type { WorkItemsApi, WorkItemOriginScopeOptions, WorkItemConcreteWorkspaceOptions } from './work-items';
 export { WorkspacesClient } from './workspaces';
 export { MyWorkClient } from './my-work';
 export type {

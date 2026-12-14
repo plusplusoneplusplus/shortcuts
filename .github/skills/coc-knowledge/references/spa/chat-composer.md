@@ -556,7 +556,7 @@ Consumers: `queue/EnqueueDialog.tsx` (Advanced area — Ask AI, ad hoc autopilot
 skill/context-file runs, bulk submissions, floating-chat launches),
 `tasks/GenerateTaskDialog.tsx` (→ `/api/workspaces/:id/queue/generate`),
 `shared/UpdateDocumentDialog.tsx`, `features/work-items/WorkItemExecuteDialog.tsx` (through
-`RunSkillPanel` → `/api/workspaces/:id/work-items/:wid/execute`), and
+`RunSkillPanel` → `WorkItemService.RunWorkItem`), and
 `features/chat/SkillContextDialog.tsx` (git commit, multi-commit, branch-range skill runs).
 
 `queue/SkillPicker.tsx` splits its search box and repo/global grouped keyboard-navigable
