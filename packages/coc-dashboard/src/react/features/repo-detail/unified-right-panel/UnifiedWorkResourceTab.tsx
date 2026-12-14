@@ -7,6 +7,7 @@ import { resolveCanonicalOriginId } from '../../../repos/originScope';
 import { usePullRequestsEnabled } from '../../../hooks/feature-flags/usePullRequestsEnabled';
 import { WorkResourceNavigationContext } from './workResourceNavigation';
 import type { UnifiedPanelTab } from './unifiedPanelTabsModel';
+import { repoGitApi } from '../../../api/repoGit';
 
 export function UnifiedWorkResourceTab({ tab, scopeId }: { tab: UnifiedPanelTab; scopeId: string }) {
     const enabled = usePullRequestsEnabled();
@@ -26,7 +27,7 @@ function WorkResourceContent({ tab, ownerId }: { tab: UnifiedPanelTab; ownerId: 
     useEffect(() => {
         let current = true;
         setError('');
-        client.workspaces.gitInfo(tab.ownerWorkspaceId).then(value => {
+        repoGitApi(client).gitInfo(tab.ownerWorkspaceId).then(value => {
             if (current) setInfo(value);
         }).catch(error => { if (current) setError(String(error)); });
         return () => { current = false; };
