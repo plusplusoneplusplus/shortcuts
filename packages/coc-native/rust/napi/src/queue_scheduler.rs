@@ -68,11 +68,11 @@ fn entry(e: QueueSchedulerEntry) -> QueueEntry {
     }
 }
 
-fn entries(queue: Vec<QueueSchedulerEntry>) -> Vec<QueueEntry> {
+pub(crate) fn entries(queue: Vec<QueueSchedulerEntry>) -> Vec<QueueEntry> {
     queue.into_iter().map(entry).collect()
 }
 
-fn invalid(message: String) -> Error {
+pub(crate) fn invalid(message: String) -> Error {
     Error::new(Status::InvalidArg, message)
 }
 

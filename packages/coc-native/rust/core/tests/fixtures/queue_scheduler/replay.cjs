@@ -70,8 +70,10 @@ function managerOptions(spec = {}) {
  * @param TaskQueueManager the class under test
  * @param scenario one scenarios.json entry
  * @param instrument optional `(manager) => void`, called before the first step
+ * @param observe optional `(manager) => value`, recorded as each step's
+ *   `state` with the clock at 0 (so read paths expire nothing)
  */
-function runScenario(TaskQueueManager, scenario, instrument) {
+function runScenario(TaskQueueManager, scenario, instrument, observe) {
     const realNow = Date.now;
     const realRandom = Math.random;
     let clock = START;
@@ -114,14 +116,16 @@ function runScenario(TaskQueueManager, scenario, instrument) {
                     result = { $throws: error.message };
                 }
             }
-            steps.push({
+            const entry = {
                 step,
                 result,
                 events,
                 queue: manager.getQueueItems === undefined ? null : rawQueue(manager).map(label),
                 running: manager.getRunning().map(label),
                 history: manager.getHistory().map(t => `${t.id}:${t.status}`),
-            });
+            };
+            if (observe) entry.state = atClockZero(() => serialize(observe(manager)));
+            steps.push(entry);
         }
         return steps;
     } finally {
@@ -133,14 +137,18 @@ function runScenario(TaskQueueManager, scenario, instrument) {
 // getQueueItems() sweeps expiries, which would emit events of its own; the
 // trace reads the order without side effects.
 function rawQueue(manager) {
+    return atClockZero(() => manager.getQueueItems());
+}
+
+function atClockZero(read) {
     const realNow = Date.now;
     // A sweep at time 0 expires nothing.
     Date.now = () => 0;
     try {
-        return manager.getQueueItems();
+        return read();
     } finally {
         Date.now = realNow;
     }
 }
 
-module.exports = { runScenario, isMarker, START };
+module.exports = { runScenario, isMarker, serialize, taskInput, managerOptions, START };
