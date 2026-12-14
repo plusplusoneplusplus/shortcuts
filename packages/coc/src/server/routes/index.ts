@@ -57,7 +57,6 @@ import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { registerQuickAskAnswerRoutes } from '../processes/chat-sidenotes/quick-ask-answer-handler';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
-import { registerCanvasExtensionRoutes } from '../canvas-extensions/routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 import { createSkillOps } from '../skills/skill-ops';
 import { createMcpConfigOps } from './mcp-config-ops';
@@ -789,7 +788,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         createArtifactCommentKind(dataDir),
     ]);
     const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
-    registerCanvasExtensionRoutes(routes, { dataDir, processStore: store, runtime: opts.canvasExtensionRuntime });
     const adminDataOps = registerAdminRoutes(routes, {
         beforeDataWipe: () => opts.canvasExtensionRuntime?.hosts.prepareDataWipe() ?? Promise.resolve(),
         store,

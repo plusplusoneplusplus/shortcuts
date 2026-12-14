@@ -1,4 +1,5 @@
 import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, formatBrowserAnnotationChips, getBrowserAnnotationChips, type BrowserAnnotationChip } from '../../../shared/file-path/browser-annotation-chips';
+import { extensionCanvasesApi, recordErrorStatus } from '../../../api/canvases';
 import { sameChatOwner } from '../../../shared/file-path/browser-demo';
 import type { BrowserDemoOwner } from '../../../shared/file-path/browser-bridge';
 import { useCallback, useEffect, useMemo, useRef } from 'react';
@@ -445,11 +446,11 @@ export function useSendMessage({
         // Copilot CLI does (never as a model turn) or reports it unhandled.
         const extensionCommand = /^\/([A-Za-z0-9_.:-]{1,64})(?:\s+([\s\S]*))?$/.exec(userText.trim());
         const commandClient = extensionCommand ? getMessageClient() : undefined;
-        if (extensionCommand && commandClient?.canvases?.runCopilotExtensionCommand && !compactParse.metaCommands?.length && !compactParse.skills?.length
+        if (extensionCommand && commandClient && !compactParse.metaCommands?.length && !compactParse.skills?.length
             && !pastedContent && contextItems.length === 0 && images.length === 0 && !annotationContext) {
             setSending(true);
             try {
-                const { handled } = await commandClient.canvases.runCopilotExtensionCommand(
+                const { handled } = await extensionCanvasesApi(commandClient).runCopilotExtensionCommand(
                     owningWorkspaceId ?? workspaceId,
                     { processId, name: extensionCommand[1], args: extensionCommand[2]?.trim() ?? '' },
                 );
@@ -463,8 +464,8 @@ export function useSendMessage({
                     return;
                 }
             } catch (err) {
-                // A server without extension commands answers 404: send the text as a message.
-                if (!(err instanceof CocApiError && err.status === 404)) {
+                // A server without extension commands answers 404 (Unimplemented): send the text as a message.
+                if (recordErrorStatus(err) !== 404) {
                     setError(getSpaCocClientErrorMessage(err, 'The extension command failed.'));
                     return;
                 }

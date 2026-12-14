@@ -728,6 +728,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.emit({ message });
             return { chat: store.touch(target, { contextPercent: Math.min(target.contextPercent, 3) || 3 }), state: CompactState.COMPLETED, messagesRemoved: 2, tokensRemoved: 1000n };
         },
+        // No Copilot extensions run in the mock, so no command is ever theirs.
+        runCommand: (req) => {
+            store.chat(req.chatId);
+            if (!req.name) {throw new ConnectError('name is required', Code.InvalidArgument);}
+            return { handled: false };
+        },
         watchChats(req, context) {
             const sent = new Set<string>();
             const send = (c: Chat): WatchChatsResponse => { sent.add(c.id); return { event: { case: 'chat', value: c } } as WatchChatsResponse; };
@@ -908,6 +914,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const entry = documentEntry(req.id);
             if (entry.document.format !== 'kusto') {throw new ConnectError('only Kusto canvases run', Code.InvalidArgument);}
             throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);
+        },
+        // The mock runs no Copilot extensions: canvas extensions are always off.
+        openDocument: (req) => {
+            if (req.id) {documentEntry(req.id);} else if (!req.chatId || !req.extensionKey) {
+                throw new ConnectError('id, or chat_id and extension_key, required', Code.InvalidArgument);
+            }
+            throw new ConnectError('Canvas extensions are turned off', Code.NotFound);
         },
     };
 

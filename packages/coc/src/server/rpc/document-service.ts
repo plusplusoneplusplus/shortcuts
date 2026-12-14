@@ -14,12 +14,15 @@ import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import type { NotesFileOps } from '../notes/notes-file-ops';
 import type { TreeNode as NoteTreeNode } from '../notes/notes-tree';
 import { notesCall } from './file-service';
+import { CanvasExtensionOpError, type CanvasExtensionOps, type OpenedCanvasExtension } from '../canvas-extensions/canvas-extension-ops';
 
 export interface DocumentServiceDeps {
     store: ProcessStore;
     /** Artifact and canvas records: reads from its store, writes through it (live updates, Kusto gate). */
     canvases: CanvasMutationService;
     notes: NotesFileOps;
+    /** Copilot extension canvases (OpenDocument); OpenDocument is NotFound without it. */
+    canvasExtensions?: CanvasExtensionOps;
 }
 
 /** Formats a phone can edit as text. */
@@ -256,6 +259,32 @@ export function registerDocumentService(router: ConnectRouter, deps: DocumentSer
             if (outcome.kind === 'revision-conflict') {throw new ConnectError(`document changed: now at revision ${outcome.currentRevision}`, Code.Aborted);}
             if (outcome.kind === 'persist-failed') {throw new ConnectError(`Failed to persist run: ${outcome.error}`, Code.Internal);}
             return { document: fromRecord(outcome.canvas), content: outcome.canvas.content };
+        },
+
+        async openDocument(req, context) {
+            const ops = deps.canvasExtensions;
+            const toResponse = (opened: OpenedCanvasExtension) => ({
+                document: fromRecord(opened.canvas), url: opened.url ?? '', embed: opened.embed,
+                instanceId: opened.instanceId, extensionKey: opened.extensionKey,
+            });
+            try {
+                if (req.id) {
+                    const ref = decodeDocumentId(req.id);
+                    if (ref.kind !== 'artifact') {throw new ConnectError(`document ${req.id} is not an extension canvas`, Code.NotFound);}
+                    if (!isValidCanvasId(ref.artifactId)) {throw new ConnectError('Invalid canvas ID', Code.InvalidArgument);}
+                    if (!ops) {throw new ConnectError('Canvas extensions are turned off', Code.NotFound);}
+                    return toResponse(await ops.reopen(ref.workspaceId, ref.artifactId, { reload: req.reload, signal: context.signal }));
+                }
+                if (!req.chatId || !req.extensionKey) {throw new ConnectError('id, or chat_id and extension_key, required', Code.InvalidArgument);}
+                if (!ops) {throw new ConnectError('Canvas extensions are turned off', Code.NotFound);}
+                const { workspaceId } = await scopeOf({ projectId: '', repoId: '', chatId: req.chatId });
+                return toResponse(await ops.openByKey(workspaceId, req.chatId, req.extensionKey));
+            } catch (error) {
+                if (error instanceof CanvasExtensionOpError) {
+                    throw new ConnectError(error.message, error.kind === 'failed' ? Code.FailedPrecondition : Code.NotFound);
+                }
+                throw error;
+            }
         },
     };
     router.service(DocumentService, impl);
