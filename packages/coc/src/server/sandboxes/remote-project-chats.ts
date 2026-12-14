@@ -64,6 +64,8 @@ const REPORT_JOB_ID = 'remote-project-chats:report';
 const REPORT_EVERY_MS = 10_000;
 /** Transient delivery failures for one run are retried this many times (about five minutes), then recorded as failed. */
 const MAX_REPORT_ATTEMPTS = 30;
+/** Fall back to the listed run after repeated failures to read its exact result. */
+const MAX_RESULT_READ_ATTEMPTS = 3;
 const TERMINAL_CHAT_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 const REQUEST_TIMEOUT_MS = 10_000;
 /** A sandbox still preparing after this long is marked failed. */
@@ -94,6 +96,8 @@ interface StoredLink extends RemoteProjectChat {
     reportKey?: string;
     /** Failed delivery attempts for the run being reported. */
     reportRetry?: { key: string; attempts: number };
+    /** Failed result reads, scoped to one listed terminal run and durable across restarts. */
+    reportReadRetry?: { key: string; attempts: number };
 }
 
 /**
@@ -569,14 +573,23 @@ export class RemoteProjectChats {
         const key = `run:${chat.status}:${chat.endTime ?? chat.activityAt ?? ''}`;
         if (key === link.reportKey) return;
         const result = await host.readResult(sandbox.workspaceId, chat).catch(() => undefined);
-        // A failed read or a new run starting between reads must not settle this receipt.
-        if (!result) return;
-        const summary = result.reply;
+        const current = this.links.get(link.projectId, link.id);
+        if (!current || !isWatched(current)) return;
+        if (!result) {
+            const attempts = Math.min(MAX_RESULT_READ_ATTEMPTS,
+                (current.reportReadRetry?.key === key ? current.reportReadRetry.attempts : 0) + 1);
+            this.links.put(link.projectId, link.id, { ...current, reportReadRetry: { key, attempts } });
+            if (attempts < MAX_RESULT_READ_ATTEMPTS) return;
+        } else if (current.reportReadRetry) {
+            const { reportReadRetry: _readRetry, ...rest } = current;
+            this.links.put(link.projectId, link.id, rest);
+        }
         return this.deliverRun(link, {
             key,
             outcome: chat.status as ThreadRunReport['outcome'],
-            summary,
-            ...(chat.status === 'failed' && result?.error ? { reason: result.error } : {}),
+            summary: result ? result.reply : chat.lastReplyPreview ?? '',
+            ...(!result ? { reason: 'Could not verify the final reply after three reads; summary uses the listed run preview.' }
+                : chat.status === 'failed' && result.error ? { reason: result.error } : {}),
             serverIdentity: host.serverIdentity,
         }, sandbox);
     }
@@ -794,7 +807,8 @@ function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime'>, chat: S
 }
 
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
-    const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry, ...rest } = link;
+    const { pending: _pending, firstChatOnHost: _firstChatOnHost, reportKey: _reportKey, reportRetry: _reportRetry,
+        reportReadRetry: _readRetry, ...rest } = link;
     return { ...rest, ...(serverLabel ? { serverLabel } : {}) };
 }
 
