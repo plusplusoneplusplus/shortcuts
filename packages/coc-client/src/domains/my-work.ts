@@ -1,5 +1,3 @@
-import type { RequestAdapter } from '../types';
-
 /**
  * A single checkbox-backed task parsed from the My Work markdown files.
  *
@@ -50,7 +48,7 @@ export interface MyWorkTaskPatch {
 /**
  * One "what changed" line from the Work Radar timeline note.
  *
- * Mirrors the server's `TimelineEntry` in `my-work-timeline.ts`. Every field
+ * Mirrors `TimelineEntry` in coc-api's `my-work-timeline.ts`. Every field
  * but `id` and `text` is optional: the note is written by a sweep and
  * hand-edited, so the parser keeps whatever it can read off a line.
  */
@@ -92,52 +90,4 @@ export interface AddMyWorkTaskInput {
     text: string;
     /** Required when `list === 'followup'`: the person heading to add under. */
     person?: string;
-}
-
-/**
- * Client for the My Work "Today view" task routes (`/api/my-work/tasks*`).
- *
- * These are single-server, unscoped routes (the My Work workspace is the only
- * source), so unlike most domains they take no `workspaceId`.
- */
-export class MyWorkClient {
-    constructor(private readonly transport: RequestAdapter) {}
-
-    /** GET /api/my-work/tasks — parsed action items + follow-ups. */
-    getTasks(): Promise<MyWorkTasks> {
-        return this.transport.request<MyWorkTasks>('/my-work/tasks');
-    }
-
-    /**
-     * GET /api/my-work/timeline — the newest "what changed" entries.
-     *
-     * Answers with an empty list when the note does not exist yet, which is
-     * currently the normal case.
-     */
-    getTimeline(): Promise<MyWorkTimeline> {
-        return this.transport.request<MyWorkTimeline>('/my-work/timeline');
-    }
-
-    /** PATCH /api/my-work/tasks/:id — toggle/edit a single checkbox line. */
-    patchTask(id: string, patch: MyWorkTaskPatch): Promise<{ ok: true }> {
-        return this.transport.request<{ ok: true }>(`/my-work/tasks/${encodeURIComponent(id)}`, {
-            method: 'PATCH',
-            body: patch,
-        });
-    }
-
-    /** POST /api/my-work/tasks — quick-add an item to a list. */
-    addTask(input: AddMyWorkTaskInput): Promise<{ id: string }> {
-        return this.transport.request<{ id: string }>('/my-work/tasks', {
-            method: 'POST',
-            body: input,
-        });
-    }
-
-    /** POST /api/my-work/tasks/archive — move checked action items to Archive. */
-    archiveTasks(): Promise<{ archived: number }> {
-        return this.transport.request<{ archived: number }>('/my-work/tasks/archive', {
-            method: 'POST',
-        });
-    }
 }

@@ -586,6 +586,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const repoId = req.chatId ? store.chat(req.chatId).repoId : req.repoId;
             return { commands: commandsFor(skills.visible(repoId)) };
         },
+        // The mock keeps no prompt index: a project's chat titles stand in for first prompts.
+        listRecentPrompts: (req) => {
+            if (!req.projectId) {return { prompts: [] };}
+            const titles = store.data.chats.filter(c => c.projectId === req.projectId).sort(byRecent).map(c => c.title).filter(Boolean);
+            return { prompts: [...new Set(titles)].slice(0, req.limit > 0 ? Math.min(req.limit, 200) : 50) };
+        },
+        // The mock runs no Ralph loops or dreams, so no chat groups.
+        listChatGroups: () => ({ groups: [] }),
         compactChat: (req) => {
             const target = store.chat(req.chatId);
             idleOrThrow(target);

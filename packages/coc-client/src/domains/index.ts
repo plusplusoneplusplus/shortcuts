@@ -15,7 +15,6 @@ export { MemoryClient } from './memory';
 export { NotesClient } from './notes';
 export { PreferencesClient } from './preferences';
 export { ProcessesClient } from './processes';
-export { PromptHistoryClient } from './prompt-history';
 export { PullRequestsClient } from './pull-requests';
 export { QueueClient, type QueueRetryOptions } from './queue';
 export { SchedulesClient } from './schedules';
@@ -23,11 +22,9 @@ export { SeenStateClient } from './seen-state';
 export { ServersClient } from './servers';
 export { StatsClient } from './stats';
 export { SuggestionsClient } from './suggestions';
-export { TaskGroupsClient } from './task-groups';
 export { TasksClient } from './tasks';
 export { WorkItemsClient } from './work-items';
 export { WorkspacesClient } from './workspaces';
-export { MyWorkClient } from './my-work';
 export type {
     MyWorkTask, MyWorkTasks, MyWorkTaskPatch, AddMyWorkTaskInput,
     MyWorkTimeline, MyWorkTimelineEntry, MyWorkTimelineLink,

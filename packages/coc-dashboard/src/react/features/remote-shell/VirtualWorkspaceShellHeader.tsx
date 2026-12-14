@@ -3,7 +3,7 @@
  * virtual workspace (My Work / My Life). Mirrors `RemoteShellHeader`'s visual
  * shell (identity chip · divider · tabs) but, since a virtual workspace has no
  * repo/git context, renders its own identity + sub-tab set and action buttons
- * (Sync / Generate Summary) instead of the repo-picker / clone-switcher clusters.
+ * (none today) instead of the repo-picker / clone-switcher clusters.
  *
  * The identity chip doubles as a repository picker: clicking it opens a compact
  * dropdown of all available real repositories so the user can switch without
