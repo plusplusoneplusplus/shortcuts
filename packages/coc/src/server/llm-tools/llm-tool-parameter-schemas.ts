@@ -124,6 +124,7 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             provider: { type: 'string' },
             effortTier: { type: 'string' },
             priority: { type: 'string' },
+            attachments: { type: 'array', items: { type: 'string' } },
         },
         required: ['content'],
     },

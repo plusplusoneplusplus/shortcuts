@@ -251,6 +251,20 @@ describe('ChatDetail chat read while a Stop settles', () => {
         }, { timeout: 4000 });
     });
 
+    it('re-reads a chat already marked cancelled whose stopped reply is not saved yet', async () => {
+        let reads = 0;
+        const unsaved = { ...stopped, endTime: new Date().toISOString(), conversationTurns: [userTurn] };
+        serve(() => (++reads > 1 ? stopped : unsaved), 'cancelled');
+        render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+
+        await waitFor(() => {
+            expect(document.querySelector('.chat-message.user[data-turn-index="0"]')).toBeTruthy();
+        });
+        await waitFor(() => {
+            expect(screen.getByTestId('interrupted-turn-title').textContent).toBe('Stopped');
+        }, { timeout: 4000 });
+    });
+
     it('does not re-read a chat that has already finished', async () => {
         serve(() => stopped, 'cancelled');
         render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);

@@ -18,6 +18,8 @@ import { describe, it, expect, vi } from 'vitest';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 import { createSendToConversationTool } from '../../../src/server/llm-tools/send-to-conversation-tool';
 import { createSendMessageCapability } from '../../../src/server/processes/send-message-capability';
+import { chatImageId } from '../../../src/server/processes/chat-image-ids';
+import * as fs from 'fs';
 
 const WS_ID = 'ws-post';
 
@@ -31,7 +33,7 @@ function makeBridge(overrides: Record<string, unknown> = {}) {
     };
 }
 
-function setup(bridgeOverrides: Record<string, unknown> = {}) {
+function setup(bridgeOverrides: Record<string, unknown> = {}, parentProcessId?: string) {
     const store = createMockProcessStore();
     const bridge = makeBridge(bridgeOverrides);
     const sendMessage = createSendMessageCapability(store as any, bridge as any);
@@ -45,6 +47,7 @@ function setup(bridgeOverrides: Record<string, unknown> = {}) {
         workspaceId: WS_ID,
         enqueueChat,
         sendMessage,
+        ...(parentProcessId ? { parentProcessId } : {}),
     });
     return { store, bridge, tool, enqueueChat };
 }
@@ -75,6 +78,24 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
         expect(proc.conversationTurns).toHaveLength(1);
         expect(proc.conversationTurns[0].role).toBe('user');
         expect(proc.conversationTurns[0].content).toMatch(/follow up please$/);
+    });
+
+    it('delivers images named by id as the posted turn\'s own uploads', async () => {
+        const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUg==';
+        const { store, bridge, tool } = setup({}, 'parent-chat');
+        await store.addProcess({ id: 'parent-chat', status: 'running', metadata: { type: 'chat', workspaceId: WS_ID },
+            conversationTurns: [{ role: 'user', content: 'see this', images: [PNG], timeline: [] }] } as any);
+        await store.addProcess({ id: 'queue_target', status: 'completed', metadata: { type: 'chat', workspaceId: WS_ID }, conversationTurns: [] } as any);
+
+        const result = await tool.handler({ processId: 'queue_target', content: 'fix this', attachments: [chatImageId(PNG)] }) as any;
+
+        expect(result.error).toBeUndefined();
+        const proc = await store.getProcess('queue_target') as any;
+        expect(proc.conversationTurns[0].images).toEqual([PNG]);
+        const payload = (bridge.enqueue.mock.calls[0] as any[])[0].payload;
+        expect(payload.attachments).toEqual([expect.objectContaining({ type: 'file', path: expect.stringMatching(/coc-attach-.*img_[0-9a-f]{10}\.png$/) })]);
+        expect(fs.existsSync(payload.attachments[0].path)).toBe(true);
+        fs.rmSync(payload.imageTempDir, { recursive: true, force: true });
     });
 
     it('stores only the text of a message from another chat, never the mode notice', async () => {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getConversationTurns, getRetryProvider } from '../../../src/react/features/chat/conversation/chatConversationUtils';
+import { getConversationTurns, getRetryProvider, isStopSettling } from '../../../src/react/features/chat/conversation/chatConversationUtils';
 
 describe('getConversationTurns', () => {
     it('keeps an empty paged response empty rather than synthesizing the full prompt or task', () => {
@@ -219,5 +219,31 @@ describe('getConversationTurns', () => {
             );
             expect(result[0].content).toBe('from process');
         });
+    });
+});
+
+describe('isStopSettling', () => {
+    const now = Date.parse('2026-12-14T07:11:15Z');
+    const justStopped = '2026-12-14T07:11:12Z';
+    const user = { role: 'user' as const, content: 'Hi', turnIndex: 0, timeline: [] };
+    const empty = { role: 'assistant' as const, content: '', turnIndex: 1, timeline: [] };
+    const stopped = { ...empty, interrupted: true, interruptionReason: 'Stopped by user' };
+
+    it('is true while the run is cancelling', () => {
+        expect(isStopSettling('cancelling', [user, stopped], undefined, now)).toBe(true);
+    });
+    it('is true right after a Stop whose reply is not saved yet', () => {
+        expect(isStopSettling('cancelled', [user], justStopped, now)).toBe(true);
+        expect(isStopSettling('cancelled', [user, empty], justStopped, now)).toBe(true);
+        expect(isStopSettling('cancelled', [user], undefined, now)).toBe(true);
+    });
+    it('is false once the stopped reply is saved', () => {
+        expect(isStopSettling('cancelled', [user, stopped], justStopped, now)).toBe(false);
+        expect(isStopSettling('cancelled', [user, { ...empty, content: 'partial' }], justStopped, now)).toBe(false);
+    });
+    it('is false for chats stopped long ago or not stopped', () => {
+        expect(isStopSettling('cancelled', [user], '2026-12-14T07:00:00Z', now)).toBe(false);
+        expect(isStopSettling('completed', [user], justStopped, now)).toBe(false);
+        expect(isStopSettling('running', [user], undefined, now)).toBe(false);
     });
 });

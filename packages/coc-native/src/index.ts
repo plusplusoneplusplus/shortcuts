@@ -124,6 +124,34 @@ export {
 } from './symbols-lsp';
 
 export {
+    chunkWhatsAppText,
+    formatMessagingHelp,
+    formatMessagingHelpCommands,
+    formatWhatsAppOutbound,
+    formatWhatsAppQuestion,
+    isMessagingControlCommand,
+    loadNativeConnector,
+    messagingCommandSpecs,
+    messagingModeSpecs,
+    nativeConnectorStatus,
+    parseMessagingCommand,
+    stripWhatsAppGlobalPrefix,
+} from './connector';
+export type {
+    MessagingChatMode,
+    MessagingCommand,
+    MessagingCommandSpec,
+    MessagingControlCommand,
+    MessagingHelpCommandSpec,
+    MessagingHelpFormat,
+    MessagingModeSpec,
+    MessagingPlatform,
+    NativeConnectorAddon,
+    WhatsAppOutbound,
+    WhatsAppQuestion,
+} from './connector';
+
+export {
     describeCron,
     loadNativeCron,
     localTimeZone,

@@ -11,6 +11,7 @@ pub mod acp;
 pub mod ado;
 pub mod child_process;
 pub mod codex;
+pub mod connector;
 pub mod content_search;
 pub mod cron;
 pub mod dangerous_command;

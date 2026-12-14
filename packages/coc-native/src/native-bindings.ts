@@ -593,6 +593,13 @@ export declare function buildRemoteGitPatch(files: Array<RemotePatchInput>): Pro
 export declare function canonicalDevTunnelPublicUrl(url: string): string | null
 
 /**
+ * Split into chunks of at most `limit` UTF-16 code units on natural
+ * boundaries, keeping every character. Throws for a `limit` that is not an
+ * integer of at least 2.
+ */
+export declare function chunkWhatsAppText(text: string, limit: number): Array<string>
+
+/**
  * Resolved Claude Code store inputs; path joining and environment defaults
  * stay in Node.
  */
@@ -846,6 +853,15 @@ export interface FileMatchRanking {
 }
 
 export declare function formatDevTunnelConfig(json?: string | undefined | null): DevTunnelConfigFormat
+
+/** Bold sender, agent/repo/title lines, then the message. */
+export declare function formatWhatsAppOutbound(turn: NativeWhatsAppOutbound): string
+
+/**
+ * Bold question lines, one option per line, an optional quoted draft, then
+ * the reply hint.
+ */
+export declare function formatWhatsAppQuestion(question: NativeWhatsAppQuestion): string
 
 /** One branch as the branch list renders it. */
 export interface GitBranchEntry {
@@ -1515,6 +1531,18 @@ export interface McpServerHeader {
  */
 export declare function mcpServerStoreKey(name: string, kind: string, url: string, headers?: Array<McpServerHeader> | undefined | null): string
 
+/** Every control command, in parse and help order. */
+export declare function messagingCommandSpecs(): Array<NativeMessagingCommandSpec>
+
+/** The grouped command layout for `specs`, as styled segments. */
+export declare function messagingHelpCommandSegments(specs: Array<NativeHelpCommandSpec>): Array<NativeHelpSegment>
+
+/** The connectors' help as styled segments. */
+export declare function messagingHelpSegments(platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): Array<NativeHelpSegment>
+
+/** The chat mode prefixes, in help order. */
+export declare function messagingModeSpecs(): Array<NativeMessagingModeSpec>
+
 export interface NativeConversationSearchFilter {
   workspaceId?: string
   statuses?: Array<string>
@@ -1546,6 +1574,56 @@ export interface NativeConversationSearchPage {
 
 export interface NativeDatabaseOptions {
   readonly?: boolean
+}
+
+/** A help entry supplied by a consumer with its own grammar. */
+export interface NativeHelpCommandSpec {
+  group: string
+  usage: string
+  summary: string
+  example?: string
+}
+
+/** One run of help text. */
+export interface NativeHelpSegment {
+  /** `text` (literal), `escape`, `strong` or `code`. */
+  style: string
+  text: string
+  /**
+   * For `strong`/`code` without that formatter: apply `escape` rather than
+   * leaving the text as is.
+   */
+  escapeFallback: boolean
+}
+
+/** One parsed message, flattened; the wrapper rebuilds the tagged union. */
+export interface NativeMessagingCommand {
+  /** `list-repos`, `select-repo`, …, `chat`, `chat-explicit` or `invalid`. */
+  type: string
+  args: string
+  /** `chat-explicit` only. */
+  chatId?: string
+  /** `chat`/`chat-explicit` with a mode prefix only. */
+  mode?: string
+  /** `list-topics` only. */
+  verbose?: boolean
+}
+
+/** One control command's help entry. */
+export interface NativeMessagingCommandSpec {
+  type: string
+  group: string
+  usage: string
+  summary: string
+  example?: string
+  /** Only these connectors parse and advertise the command; all when unset. */
+  platforms?: Array<string>
+}
+
+/** A chat mode prefix and its help summary. */
+export interface NativeMessagingModeSpec {
+  mode: string
+  summary: string
 }
 
 export interface NativePendingAskUserCount {
@@ -1739,6 +1817,25 @@ export interface NativeWatchSubscriptionOptions {
   extensions: Array<string>
   respectGitignore: boolean
   debounceMs: number
+}
+
+/** A container turn relayed to WhatsApp. */
+export interface NativeWhatsAppOutbound {
+  role: string
+  agent: string
+  repo: string
+  title: string
+  content: string
+  userName?: string
+}
+
+/** A question asked over WhatsApp. */
+export interface NativeWhatsAppQuestion {
+  progress?: string
+  question: string
+  options: Array<string>
+  draft?: string
+  hint: string
 }
 
 /**
@@ -1977,6 +2074,13 @@ export declare function parseGitPatch(raw: string): Promise<PatchFile[]>
 export declare function parseGitStatusPorcelain(output: string): Promise<GitStatusEntry[]>
 
 /**
+ * Parse one inbound message with the shared grammar. `platform` (`teams` or
+ * `whatsapp`) enables that connector's platform-limited commands;
+ * `fixedTeamsChannel` applies with `teams` only.
+ */
+export declare function parseMessagingCommand(text: string, platformName?: string | undefined | null, fixedTeamsChannel?: boolean | undefined | null): NativeMessagingCommand
+
+/**
  * `SKILL.md` text parsed as the JSON text of `{ description?, version?,
  * variables?, output?, promptBody? }`.
  */
@@ -2133,6 +2237,9 @@ export interface SearchContentOptions {
 
 /** The public URL for `port` in captured `devtunnel host` output. */
 export declare function selectDevTunnelUrl(text: string, port: number): string | null
+
+/** The text after a leading `[global]` (any case) and whitespace, or `null`. */
+export declare function stripWhatsAppGlobalPrefix(text: string): string | null
 
 /** Which files one `list` call walks. */
 export interface TranscriptListOptions {
