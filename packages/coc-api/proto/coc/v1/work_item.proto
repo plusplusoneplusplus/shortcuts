@@ -13,6 +13,15 @@ import "google/protobuf/timestamp.proto";
 // Clones of one remote share their items: a call may name the shared origin
 // with origin_id instead (repo_id then picks the checkout for writes that
 // need one).
+//
+// repo_id "my_work" names the My Work lists instead: the checkbox lines of
+// the My Work notes "Action Items.md" and "Follow Ups.md". There an item is
+// one line: status DONE when checked (anything else when not), `person` set
+// for follow-ups, created_at the date of the "## Synced" heading it sits
+// under. Its id is a token for the line as it is now, so it changes when the
+// line does: list again after a write. Only title, status and due update;
+// "archived" with an empty id moves every checked action item under
+// "## Archive". Delete and Run are not supported there.
 service WorkItemService {
   // ListWorkItems is pinned first, then newest first.
   rpc ListWorkItems(ListWorkItemsRequest) returns (ListWorkItemsResponse);
@@ -101,11 +110,16 @@ message WorkItem {
   google.protobuf.Timestamp completed_at = 17;
   // Runs, newest first.
   repeated WorkItemRun runs = 18;
-  // The GitHub issue or Azure Boards item it mirrors, when it does.
+  // The GitHub issue or Azure Boards item it mirrors, when it does (My Work:
+  // the link back to the item's source).
   string external_url = 19;
+  // Due date, YYYY-MM-DD; empty = none. My Work items only.
+  string due = 20;
+  // My Work follow-ups: the person the item waits on. Empty for action items.
+  string person = 21;
   // The whole stored record as JSON (plan metadata, tracker mirrors, runs,
   // review state, comments...), for clients that show more than the fields above.
-  google.protobuf.Struct details = 20;
+  google.protobuf.Struct details = 22;
 }
 
 // What ListWorkItems returns.
@@ -202,12 +216,14 @@ message CreateWorkItemRequest {
   WorkItemPriority priority = 5;
   repeated string tags = 6;
   string parent_id = 7;
-  string origin_id = 8;
-  CreateWorkItemSource source = 9;
+  // My Work: a follow-up under this person's heading; empty = an action item.
+  string person = 8;
+  string origin_id = 9;
+  CreateWorkItemSource source = 10;
   // More create fields in the stored record's JSON names (status, plan,
   // successCriteria, tracker, autoExecute...); for GITHUB_ISSUE and
   // AZURE_BOARDS the import request; for CHAT { processId, ... }.
-  google.protobuf.Struct details = 10;
+  google.protobuf.Struct details = 11;
 }
 
 enum CreateWorkItemSource {
@@ -232,13 +248,17 @@ message UpdateWorkItemRequest {
   // title, description, status, priority, tags, parent_id, plan,
   // success_criteria, pinned, archived or details (work_item.details holds
   // any other stored fields to write, in their JSON names: autoExecute,
-  // completedAt, tracker...).
+  // completedAt, tracker...). My Work: title, status, due, and archived
+  // with an empty id.
   google.protobuf.FieldMask update_mask = 3;
   string origin_id = 4;
 }
 
 message UpdateWorkItemResponse {
+  // Empty after a My Work archive.
   WorkItem work_item = 1;
+  // My Work archive: how many items moved.
+  int32 archived_count = 2;
 }
 
 message DeleteWorkItemRequest {

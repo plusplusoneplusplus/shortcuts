@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MyWorkTask, MyWorkTaskPatch, MyWorkTasks } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { myWorkApi } from '../../api/myWork';
 
 export interface UseMyWorkTasksResult {
     tasks: MyWorkTasks | null;
@@ -37,8 +38,6 @@ export interface UseMyWorkTasksResult {
     /** Adds an action item; resolves true when the write succeeded. */
     addActionItem: (text: string) => Promise<boolean>;
     clearCompleted: () => Promise<void>;
-    /** Pulls a fresh batch from Work IQ, then reloads the snapshot. */
-    sync: () => Promise<void>;
 }
 
 /**
@@ -60,7 +59,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         setLoading(true);
         setError(null);
         try {
-            const result = await getSpaCocClient().myWork.getTasks();
+            const result = await myWorkApi(getSpaCocClient()).getTasks();
             if (mounted.current) setTasks(result);
         } catch (err) {
             if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to load tasks'));
@@ -107,7 +106,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         // Optimistic flip on whichever list the task lives in.
         applyLocal(task.id, { checked: nextChecked });
         try {
-            await getSpaCocClient().myWork.patchTask(task.id, { checked: nextChecked });
+            await myWorkApi(getSpaCocClient()).patchTask(task.id, { checked: nextChecked });
             // Refetch: toggling can change ids and (for follow-ups) grouping.
             await load();
         } catch (err) {
@@ -135,7 +134,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         setError(null);
         applyLocal(task.id, optimistic);
         try {
-            await getSpaCocClient().myWork.patchTask(task.id, patch);
+            await myWorkApi(getSpaCocClient()).patchTask(task.id, patch);
             await load();
             return true;
         } catch (err) {
@@ -165,29 +164,12 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         setBusy(true);
         setError(null);
         try {
-            await getSpaCocClient().myWork.addTask({ list: 'action', text });
+            await myWorkApi(getSpaCocClient()).addTask({ list: 'action', text });
             await load();
             return true;
         } catch (err) {
             if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to add task'));
             return false;
-        } finally {
-            if (mounted.current) setBusy(false);
-        }
-    }, [busy, load]);
-
-    // Ingestion, offered from the empty state: an empty Today is far more
-    // likely to mean "nothing has been pulled in yet" than "add something by
-    // hand". Shares the `busy` guard and the refetch with the other writes.
-    const sync = useCallback(async () => {
-        if (busy) return;
-        setBusy(true);
-        setError(null);
-        try {
-            await getSpaCocClient().repos.syncMyWork({});
-            await load();
-        } catch (err) {
-            if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to sync from Work IQ'));
         } finally {
             if (mounted.current) setBusy(false);
         }
@@ -207,7 +189,7 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         setBusy(true);
         setError(null);
         try {
-            await getSpaCocClient().myWork.archiveTasks();
+            await myWorkApi(getSpaCocClient()).archiveTasks();
             await load();
         } catch (err) {
             if (mounted.current) setError(getSpaCocClientErrorMessage(err, 'Failed to archive completed items'));
@@ -236,6 +218,5 @@ export function useMyWorkTasks(active: boolean): UseMyWorkTasksResult {
         snooze,
         addActionItem,
         clearCompleted,
-        sync,
     };
 }

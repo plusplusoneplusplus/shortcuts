@@ -16,6 +16,7 @@ import { DREAM_CONVERSION_ARTIFACT_TYPES } from '@plusplusoneplusplus/coc-client
 import { Button, Card, Spinner, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import { dreamsApi } from '../../api/dreams';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
 import { isDreamsEnabled } from '../../utils/config';
 import { toQueueProcessId } from '../../utils/queue-process-id';
@@ -903,7 +904,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
         setCardsError(null);
         try {
             const nextCards = await runDreamsRequest(
-                () => getCocClientForWorkspace(workspaceId).dreams.listCards(workspaceId, filterOptions(activeFilter)),
+                () => dreamsApi(getCocClientForWorkspace(workspaceId)).listCards(workspaceId, filterOptions(activeFilter)),
                 'Failed to load dream cards',
             );
             setCards(nextCards);
@@ -940,7 +941,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
         setCardsError(null);
         try {
             const result = await runDreamsRequest(
-                () => getCocClientForWorkspace(workspaceId).dreams.runNow(workspaceId),
+                () => dreamsApi(getCocClientForWorkspace(workspaceId)).runNow(workspaceId),
                 'Failed to run dreams',
             );
             setLastRun(result);
@@ -973,7 +974,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
         const rationale = window.prompt('Why should this dream be superseded?');
         if (!rationale?.trim()) return;
         void performCardAction(card, 'supersede', () =>
-            getCocClientForWorkspace(workspaceId).dreams.markSuperseded(workspaceId, card.id, { dedupRationale: rationale.trim() }),
+            dreamsApi(getCocClientForWorkspace(workspaceId)).markSuperseded(workspaceId, card.id, { dedupRationale: rationale.trim() }),
         ).catch(() => undefined);
     }
 
@@ -1113,12 +1114,12 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                                 onApprove={approvedCard => void performCardAction(
                                     approvedCard,
                                     'approve',
-                                    () => getCocClientForWorkspace(workspaceId).dreams.approve(workspaceId, approvedCard.id),
+                                    () => dreamsApi(getCocClientForWorkspace(workspaceId)).approve(workspaceId, approvedCard.id),
                                 ).catch(() => undefined)}
                                  onDismiss={dismissedCard => void performCardAction(
                                      dismissedCard,
                                      'dismiss',
-                                     () => getCocClientForWorkspace(workspaceId).dreams.dismiss(workspaceId, dismissedCard.id, { dedupRationale: 'Dismissed from Dreams review.' }),
+                                     () => dreamsApi(getCocClientForWorkspace(workspaceId)).dismiss(workspaceId, dismissedCard.id, { dedupRationale: 'Dismissed from Dreams review.' }),
                                  ).catch(() => undefined)}
                                  onConvert={setConvertCard}
                                  onTakeNextAction={setNextActionCard}
@@ -1137,7 +1138,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                         await performCardAction(
                             convertCard,
                             'convert',
-                            () => getCocClientForWorkspace(workspaceId).dreams.convert(workspaceId, convertCard.id, request),
+                            () => dreamsApi(getCocClientForWorkspace(workspaceId)).convert(workspaceId, convertCard.id, request),
                         );
                         setConvertCard(null);
                     }}
@@ -1154,7 +1155,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                         await performCardAction(
                             nextActionCard,
                             'convert',
-                            () => getCocClientForWorkspace(workspaceId).dreams.convert(workspaceId, nextActionCard.id, request),
+                            () => dreamsApi(getCocClientForWorkspace(workspaceId)).convert(workspaceId, nextActionCard.id, request),
                         );
                     }}
                 />
