@@ -25,7 +25,7 @@ import { chatTargetForClient, deleteQueuedMessage, forkChat, retryUsageLimitNow 
 import { useBrowserControlScope } from '../../shared/file-path/browser-control-scope';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
 import { useWorkspaceRemoteUrl } from '../../repos/useWorkspaceRemoteUrl';
-import { getConversationTurns, getRetryProvider } from './conversation/chatConversationUtils';
+import { getConversationTurns, getRetryProvider, isStopSettling } from './conversation/chatConversationUtils';
 import type { ChatHeaderMetadata } from './conversation/ChatMetadataButton';
 import { useQueue } from '../../contexts/QueueContext';
 import { useApp } from '../../contexts/AppContext';
@@ -1446,12 +1446,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [taskId, readScope, getOwnerProcess, setTurnsAndRef, seedSessionTokensFromProcess]);
     compactionRefreshRef.current = refreshConversation;
 
-    // A chat read while a Stop is still settling ('cancelling') gets no more
-    // stream events, so re-read it until the server has saved the stopped
-    // turn; otherwise its empty reply stays on screen without the Stopped card.
+    // A chat read while a Stop is still being saved gets no more stream
+    // events, so re-read it until the server has written the stopped turn;
+    // otherwise the reply stays missing or empty without the Stopped card.
     const cancellingRefreshes = useRef(0);
+    const stopSettling = isStopSettling(effectiveStatus, turns, processDetails?.endTime);
     useEffect(() => {
-        if (effectiveStatus !== 'cancelling' || isStreaming || !processId) {
+        if (!stopSettling || isStreaming || !processId) {
             cancellingRefreshes.current = 0;
             return;
         }
@@ -1461,7 +1462,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             void refreshConversation(processId);
         }, CANCELLING_REFRESH_MS);
         return () => clearTimeout(timer);
-    }, [effectiveStatus, isStreaming, processId, processDetails, refreshConversation]);
+    }, [stopSettling, isStreaming, processId, processDetails, refreshConversation]);
     useEffect(() => {
         if ((!scopedOwner && !historyBaseUrl) || !processId) return;
         let active = true;
