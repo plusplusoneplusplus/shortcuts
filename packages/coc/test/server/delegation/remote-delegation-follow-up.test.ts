@@ -14,7 +14,7 @@ import { RemoteDelegationRequestStore } from '../../../src/server/delegation/rem
 import { captureRemoteDelegationIntent, type RemoteDelegationIntent } from '../../../src/server/delegation/remote-delegation-admission';
 import type { RemoteDelegationClaim } from '../../../src/server/delegation/remote-delegation-auth';
 import { REMOTE_DELEGATION_FOLLOW_UP_PATH, REMOTE_DELEGATION_RECEIPT_PATH,
-    registerRemoteDelegationRoutes } from '../../../src/server/delegation/remote-delegation-routes';
+    registerRemoteDelegationRoutes } from '../helpers/remote-delegation-routes';
 import { createRouter, type Route } from '../../../src/server/shared/router';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { sharedTestDatabase } from '../../helpers/test-database';

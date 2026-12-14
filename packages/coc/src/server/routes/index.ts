@@ -38,7 +38,7 @@ import { createSendMessageCapability } from '../processes/send-message-capabilit
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
 import { createThreadRunReporter } from '../sandboxes/thread-run-reports';
-import { registerRemoteDelegationRoutes } from '../delegation/remote-delegation-routes';
+import { createRemoteDelegationOps, type RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import { RemoteDelegationAdmissionStore } from '../delegation/remote-delegation-admission-store';
 import { RemoteDelegationResults } from '../delegation/remote-delegation-results';
 import { RemoteDelegationReturn } from '../delegation/remote-delegation-return';
@@ -290,6 +290,7 @@ export interface RpcRouteDeps {
     chatSettings: ChatSettingsOps;
     chatUpdates: ChatUpdates;
     comments: CommentOps;
+    delegation: RemoteDelegationOps;
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
@@ -702,7 +703,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     });
     const remoteResultsReady = remoteResults.restore();
-    registerRemoteDelegationRoutes(routes, {
+    const remoteDelegation = createRemoteDelegationOps({
         admissions: remoteAdmissions, store,
         delivery: remoteDelivery, launch: remoteLaunch,
         results: { ready: remoteResultsReady, capture: () => remoteResults.restore() },
@@ -1565,6 +1566,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatGroups: taskGroupService,
             repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
             sandboxes: sandboxRpc,
+            delegation: remoteDelegation,
             projectFiles: createProjectFileOps({
                 dataDir,
                 onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),
