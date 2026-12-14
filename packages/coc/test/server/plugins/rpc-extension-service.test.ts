@@ -10,6 +10,8 @@ import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
 import { registerExtensionService } from '../../../src/server/rpc/extension-service';
 import { PluginService } from '../../../src/server/plugins/plugin-service';
 import { fakeGitHub, sha } from './fake-github';
+import { createSkillOps } from '../../../src/server/skills/skill-ops';
+import { createMockProcessStore } from '../helpers/mock-process-store';
 
 describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
     let dataDir: string;
@@ -32,7 +34,7 @@ describe('Connect RPC: ExtensionService (plugins and marketplaces)', () => {
             },
         });
         const store = new PluginService(dataDir, { tokenFor: async url => url.endsWith('/acme/market') ? { token: 't', login: 'me' } : {}, fetch: github.fetch });
-        const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, store }));
+        const handle = createRpcHandler(router => registerExtensionService(router, { dataDir, isEnabled: () => enabled, store, skills: createSkillOps({ store: createMockProcessStore(), dataDir }) }));
         server = http.createServer((req, res) => { if (!handle(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         rpc = createCocClient(ExtensionService, createCocTransport({ baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}` }));

@@ -145,14 +145,6 @@ test.describe('Git advanced — Branch file review', () => {
             }),
         );
         await page.route(
-            (url: string) => new URL(url).pathname.includes(`/workspaces/${wsId}/skills`),
-            (route) => route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({ skills: [] }),
-            }),
-        );
-        await page.route(
             (url: string) => new URL(url).pathname.includes('/git/ops/latest'),
             (route) => route.fulfill({
                 status: 200,
@@ -352,14 +344,6 @@ test.describe('Git advanced — Branch large diff', () => {
                 status: 200,
                 contentType: 'application/json',
                 body: JSON.stringify({ changes: [] }),
-            }),
-        );
-        await page.route(
-            (url: string) => new URL(url).pathname.includes(`/workspaces/${wsId}/skills`),
-            (route) => route.fulfill({
-                status: 200,
-                contentType: 'application/json',
-                body: JSON.stringify({ skills: [] }),
             }),
         );
         await page.route(

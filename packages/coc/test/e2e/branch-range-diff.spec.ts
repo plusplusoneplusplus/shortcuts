@@ -154,10 +154,6 @@ async function mockGitRoutes(page: Page, wsId: string, opts: MockOptions = {}): 
         route => route.fulfill({ json: { changes: [] } }),
     );
     await page.route(
-        url => url.pathname.includes(`/workspaces/${wsId}/skills`),
-        route => route.fulfill({ json: { skills: [] } }),
-    );
-    await page.route(
         url => url.pathname.includes('/git/ops/latest'),
         route => route.fulfill({ status: 200, contentType: 'application/json', body: 'null' }),
     );

@@ -17,7 +17,7 @@ import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../wo
 import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
-import { listSkillsFor } from './skill-service';
+import type { SkillOps } from '../skills/skill-ops';
 
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
@@ -36,6 +36,8 @@ export interface ChatServiceDeps {
     chatUpdates?: ChatUpdates;
     /** Fork, queued-message delete and usage-limit retry; those RPCs are Unimplemented without it. */
     chatActions?: ChatActions;
+    /** Skills for ListCommands; it lists only the built-in commands without it. */
+    skills?: Pick<SkillOps, 'list'>;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -689,7 +691,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async listCommands(req) {
             const repoId = req.chatId ? (await load(req.chatId)).chat.repoId : req.repoId;
-            return { commands: commandsFor(await listSkillsFor(base(), repoId)) };
+            return { commands: commandsFor(deps.skills ? await deps.skills.list(repoId, false) : []) };
         },
 
         async compactChat(req) {

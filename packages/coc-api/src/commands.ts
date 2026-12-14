@@ -1,6 +1,6 @@
 import { create } from '@bufbuild/protobuf';
 import { CommandKind, CommandSchema, type Command } from './gen/coc/v1/chat_pb';
-import type { Skill } from './gen/coc/v1/skill_pb';
+import type { Extension } from './gen/coc/v1/extension_pb';
 
 /** CoC's own slash commands; skills follow them in ListCommands. */
 export function builtinCommands(): Command[] {
@@ -11,7 +11,7 @@ export function builtinCommands(): Command[] {
 }
 
 /** Built-in commands, then the enabled skills by name (a skill can't shadow a built-in). */
-export function commandsFor(skills: Pick<Skill, 'name' | 'description' | 'enabled'>[]): Command[] {
+export function commandsFor(skills: Pick<Extension, 'name' | 'description' | 'enabled'>[]): Command[] {
     const builtins = builtinCommands();
     const taken = new Set(builtins.map(c => c.name));
     const fromSkills = skills

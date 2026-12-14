@@ -6,7 +6,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import { create } from '@bufbuild/protobuf';
-import { ChatKind, ChatMode, CommandKind, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChatKind, ChatMode, CommandKind, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
@@ -72,6 +72,7 @@ describe('Connect RPC: ChatService', () => {
     let entries: ProcessIndexEntry[];
     let processes: Map<string, AIProcess>;
     let searchedFor: string[] = [];
+    const skillsByRepo: Record<string, Extension[]> = {};
     let turns: Map<string, ConversationTurn[]>;
     let rest: { method: string; url: string; body: unknown }[];
     let restServer: http.Server;
@@ -192,6 +193,7 @@ describe('Connect RPC: ChatService', () => {
         };
         const handleRpc = createRpcHandler(router => registerChatService(router, {
             dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions,
+            skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
             pullRequests: {
                 refresh: async () => {},
                 forChat: id => id === 't1' ? [create(PullRequestSchema, { number: 7, url: 'https://github.com/o/r/pull/7', state: PullRequestState.OPEN, checks: ChecksState.PASSING, repo: 'o/r' })] : [],
@@ -501,9 +503,8 @@ describe('Connect RPC: ChatService', () => {
 
         it('lists built-in commands then enabled skills of the chat\'s repo', async () => {
             addProcess({ id: 'r1', workspaceId: 'repo-x' });
-            restReplies['GET /api/workspaces/repo-x/skills'] = () => ({ body: { skills: [{ name: 'impl', description: 'Implement', source: 'repo' }, { name: 'draft', source: 'global' }, { name: 'compact', source: 'global' }, { name: 'off', source: 'global' }] } });
-            restReplies['GET /api/skills/config'] = () => ({ body: { globalDisabledSkills: ['off'] } });
-            restReplies['GET /api/workspaces/repo-x/skills-config'] = () => ({ body: { disabledSkills: [] } });
+            const skill = (name: string, enabled = true) => create(ExtensionSchema, { id: `skill:${name}`, kind: ExtensionKind.SKILL, name, enabled });
+            skillsByRepo['repo-x'] = [skill('impl'), skill('draft'), skill('compact'), skill('off', false)];
             const { commands } = await chats().listCommands({ chatId: 'r1' });
             expect(commands.map(c => [c.name, c.kind, c.builtin])).toEqual([
                 ['compact', CommandKind.COMPACT, true], ['model', CommandKind.MODEL, true], ['draft', CommandKind.SKILL, false], ['impl', CommandKind.SKILL, false],

@@ -128,6 +128,7 @@ import { queueJobHash } from '../../queue/queueJobRoute';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { inheritDraftPanelTabs } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
+import { skillsApi } from '../../api/skills';
 
 export interface NewChatAreaProps {
     workspaceId?: string;
@@ -749,7 +750,7 @@ export function InitialChatComposer({
     useEffect(() => {
         setSkills([]);
         if (!workspaceId) return;
-        cloneClient.skills.listAllWorkspace(workspaceId)
+        skillsApi(cloneClient).listAllWorkspace(workspaceId)
             .then((data: any) => {
                 if (data?.merged && Array.isArray(data.merged)) {
                     setSkills(data.merged);

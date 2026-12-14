@@ -1,3 +1,11 @@
+/**
+ * The REST-era skill client, kept for tests only. The server serves skills over
+ * ExtensionService now, but component tests still fake skill reads and writes
+ * as fetches to the old `/api/skills` and `/api/workspaces/:id/skills*` routes;
+ * the skills shim (test/shims/skills.ts) routes `skillsApi(client)` here when
+ * the client a test hands in has no `skills` fake.
+ */
+
 import type {
   DiscoveredSkill,
   EffectiveSkillPathsResponse,
@@ -12,16 +20,14 @@ import type {
   SkillDetailResponse,
   SkillFileResponse,
   SkillInfo,
-  SkillUsageListResponse,
-  SkillUsageQuery,
-  SkillUsageResponse,
   UpdateGlobalSkillsConfigRequest,
   UpdateWorkspaceSkillsConfigRequest,
   WorkspaceSkillsConfig,
   WorkspaceSkillsPathResponse,
-} from '../contracts';
-import type { CocRequestOptions, RequestAdapter } from '../types';
-import { encodePathSegment } from '../url';
+  CocClient,
+} from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type CocRequestOptions, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import type { SkillsApi } from '../../src/react/api/skills';
 
 function skillsPath(suffix = ''): string {
   return `/skills${suffix}`;
@@ -31,19 +37,7 @@ function workspaceSkillsPath(workspaceId: string, suffix = ''): string {
   return `/workspaces/${encodePathSegment(workspaceId)}/skills${suffix}`;
 }
 
-function workspacePreferencesPath(workspaceId: string, suffix = ''): string {
-  return `/workspaces/${encodePathSegment(workspaceId)}/preferences${suffix}`;
-}
-
-function serializeSkillUsageQuery(query?: SkillUsageQuery): CocRequestOptions['query'] {
-  if (!query) return undefined;
-  return {
-    skillName: query.skillName,
-    since: query.since,
-  };
-}
-
-export class SkillsClient {
+export class RestSkillsClient implements SkillsApi {
   constructor(private readonly transport: RequestAdapter) {}
 
   async listGlobal(): Promise<SkillInfo[]> {
@@ -168,17 +162,8 @@ export class SkillsClient {
       method: 'DELETE',
     });
   }
+}
 
-  recordUsage(workspaceId: string, skillName: string): Promise<SkillUsageResponse> {
-    return this.transport.request<SkillUsageResponse>(workspacePreferencesPath(workspaceId, '/skill-usage'), {
-      method: 'PATCH',
-      body: { skillName },
-    });
-  }
-
-  getUsage(workspaceId: string, query?: SkillUsageQuery): Promise<SkillUsageListResponse> {
-    return this.transport.request<SkillUsageListResponse>(workspacePreferencesPath(workspaceId, '/skill-usage'), {
-      query: serializeSkillUsageQuery(query),
-    });
-  }
+export function restSkillsFor(client: Pick<CocClient, 'options'>): SkillsApi {
+  return new RestSkillsClient(new HttpTransport(client.options));
 }
