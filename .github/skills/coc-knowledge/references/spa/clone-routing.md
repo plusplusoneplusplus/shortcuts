@@ -187,6 +187,9 @@ workspaces from `ReposContext.repos` (`useReposOptional`, filtered by
 `(offline)` suffix when `remote.offline`. Selecting one routes the enqueue to its server
 through the same seam — no enqueue-path logic is remote-specific.
 
+`explorerApi.tree` drops `.git` folders at every depth (`withoutGitFolders`),
+so the Explorer tree and the panel breadcrumb never list Git metadata.
+
 ### QuickOpen searches on the server
 
 `QuickOpen` (Ctrl+P) fetches nothing on open. It debounces keystrokes

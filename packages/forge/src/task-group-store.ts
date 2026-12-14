@@ -10,10 +10,12 @@
  * feature-specific orchestration state (plans, items, journals, cards) stays
  * in each feature's own store.
  *
- * All methods use the synchronous coc-native SQLite handle.
+ * The queries run in Rust (coc-native's `NativeTaskGroupStore`),
+ * synchronously on the shared connection; this class maps rows to records
+ * and merges partial updates.
  */
 
-import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
+import { type NativeDatabase, NativeTaskGroupStore } from '@plusplusoneplusplus/coc-native';
 
 /**
  * Normalized group lifecycle. Feature-specific states (e.g. 'reducing',
@@ -161,10 +163,11 @@ function memberRowToLink(row: TaskGroupMemberRow): TaskGroupChildLink {
 // ============================================================================
 
 export class SqliteTaskGroupStore {
-    private readonly db: NativeDatabase;
+    /** Task-group row queries, in Rust over the shared database. */
+    private readonly native: NativeTaskGroupStore;
 
     constructor(db: NativeDatabase) {
-        this.db = db;
+        this.native = new NativeTaskGroupStore(db);
     }
 
     /**
@@ -172,24 +175,7 @@ export class SqliteTaskGroupStore {
      * `createdAt` is preserved on conflict; `updatedAt` always refreshes.
      */
     upsertGroup(record: TaskGroupRecord): TaskGroupRecord {
-        this.db.prepare(`
-            INSERT INTO task_groups
-                (workspace_id, group_id, type, title, status, hidden,
-                 origin_process_id, parent_group_id, created_at, updated_at, completed_at, extra)
-            VALUES
-                (@workspace_id, @group_id, @type, @title, @status, @hidden,
-                 @origin_process_id, @parent_group_id, @created_at, @updated_at, @completed_at, @extra)
-            ON CONFLICT(workspace_id, group_id) DO UPDATE SET
-                type = excluded.type,
-                title = COALESCE(excluded.title, task_groups.title),
-                status = excluded.status,
-                hidden = excluded.hidden,
-                origin_process_id = COALESCE(excluded.origin_process_id, task_groups.origin_process_id),
-                parent_group_id = excluded.parent_group_id,
-                updated_at = excluded.updated_at,
-                completed_at = excluded.completed_at,
-                extra = COALESCE(excluded.extra, task_groups.extra)
-        `).run({
+        this.native.upsertGroup({
             workspace_id: record.workspaceId,
             group_id: record.groupId,
             type: record.type,
@@ -234,13 +220,11 @@ export class SqliteTaskGroupStore {
     }
 
     getGroup(workspaceId: string, groupId: string): TaskGroupSummaryRecord | undefined {
-        const row = this.db.prepare(
-            'SELECT * FROM task_groups WHERE workspace_id = ? AND group_id = ?',
-        ).get(workspaceId, groupId) as TaskGroupRow | undefined;
-        if (!row) return undefined;
+        const found = this.native.getGroup(workspaceId, groupId);
+        if (!found) return undefined;
 
-        const children = this.getChildren(workspaceId, groupId);
-        return { ...rowToRecord(row), childCount: children.length, children };
+        const children = (found.members as unknown as TaskGroupMemberRow[]).map(memberRowToLink);
+        return { ...rowToRecord(found.group as unknown as TaskGroupRow), childCount: children.length, children };
     }
 
     /**
@@ -250,46 +234,23 @@ export class SqliteTaskGroupStore {
      * "that folder lives in another workspace" — two different HTTP statuses.
      */
     findGroupAnywhere(groupId: string, options?: { type?: string }): TaskGroupRecord | undefined {
-        const clauses = ['group_id = @groupId'];
-        const params: Record<string, unknown> = { groupId };
-        if (options?.type !== undefined) {
-            clauses.push('type = @type');
-            params.type = options.type;
-        }
-        const row = this.db.prepare(
-            `SELECT * FROM task_groups WHERE ${clauses.join(' AND ')} ORDER BY created_at ASC LIMIT 1`,
-        ).get(params) as TaskGroupRow | undefined;
+        const row = this.native.findGroupAnywhere(groupId, options?.type) as unknown as TaskGroupRow | undefined;
         return row ? rowToRecord(row) : undefined;
     }
 
     listGroups(workspaceId: string, options?: ListTaskGroupsOptions): TaskGroupSummaryRecord[] {
-        const clauses = ['workspace_id = @workspaceId'];
-        const params: Record<string, unknown> = { workspaceId };
-
-        if (options?.type !== undefined) {
-            clauses.push('type = @type');
-            params.type = options.type;
-        }
-        if (!options?.includeHidden) {
-            clauses.push('hidden = 0');
-        }
         const statuses = options?.status === undefined
             ? []
             : Array.isArray(options.status) ? options.status : [options.status];
-        if (statuses.length > 0) {
-            const placeholders = statuses.map((_, i) => `@status${i}`);
-            clauses.push(`status IN (${placeholders.join(', ')})`);
-            statuses.forEach((status, i) => { params[`status${i}`] = status; });
-        }
-
-        const rows = this.db.prepare(
-            `SELECT * FROM task_groups WHERE ${clauses.join(' AND ')} ORDER BY updated_at DESC`,
-        ).all(params) as TaskGroupRow[];
+        const { groups, members } = this.native.listGroups(workspaceId, {
+            type: options?.type,
+            statuses,
+            includeHidden: options?.includeHidden === true,
+        });
+        const rows = groups as unknown as TaskGroupRow[];
         if (rows.length === 0) return [];
 
-        const memberRows = this.db.prepare(
-            'SELECT * FROM task_group_members WHERE workspace_id = ? ORDER BY member_index ASC, id ASC',
-        ).all(workspaceId) as TaskGroupMemberRow[];
+        const memberRows = members as unknown as TaskGroupMemberRow[];
         const childrenByGroup = new Map<string, TaskGroupChildLink[]>();
         for (const memberRow of memberRows) {
             const links = childrenByGroup.get(memberRow.group_id);
@@ -320,57 +281,18 @@ export class SqliteTaskGroupStore {
         link: Omit<TaskGroupChildLink, 'linkedAt'> & { linkedAt?: string },
     ): void {
         const linkedAt = link.linkedAt ?? new Date().toISOString();
-        const rows = this.db.prepare(
-            'SELECT * FROM task_group_members WHERE workspace_id = ? AND group_id = ?',
-        ).all(workspaceId, groupId) as TaskGroupMemberRow[];
-
-        const match = (link.taskId !== undefined ? rows.find(row => row.task_id === link.taskId) : undefined)
-            ?? (link.processId !== undefined ? rows.find(row => row.process_id === link.processId) : undefined)
-            ?? (link.itemKey !== undefined
-                ? rows.find(row => row.role === link.role && row.item_key === link.itemKey && row.task_id === null && row.process_id === null)
-                : undefined);
-
-        if (match) {
-            this.db.prepare(`
-                UPDATE task_group_members SET
-                    role = @role,
-                    task_id = COALESCE(@task_id, task_id),
-                    process_id = COALESCE(@process_id, process_id),
-                    item_key = COALESCE(@item_key, item_key),
-                    member_index = COALESCE(@member_index, member_index)
-                WHERE id = @id
-            `).run({
-                id: match.id,
-                role: link.role,
-                task_id: link.taskId ?? null,
-                process_id: link.processId ?? null,
-                item_key: link.itemKey ?? null,
-                member_index: link.memberIndex ?? null,
-            });
-            return;
-        }
-
-        this.db.prepare(`
-            INSERT INTO task_group_members
-                (workspace_id, group_id, role, task_id, process_id, item_key, member_index, linked_at)
-            VALUES
-                (@workspace_id, @group_id, @role, @task_id, @process_id, @item_key, @member_index, @linked_at)
-        `).run({
-            workspace_id: workspaceId,
-            group_id: groupId,
+        this.native.linkChild(workspaceId, groupId, {
             role: link.role,
-            task_id: link.taskId ?? null,
-            process_id: link.processId ?? null,
-            item_key: link.itemKey ?? null,
-            member_index: link.memberIndex ?? null,
-            linked_at: linkedAt,
+            taskId: link.taskId,
+            processId: link.processId,
+            itemKey: link.itemKey,
+            memberIndex: link.memberIndex,
+            linkedAt,
         });
     }
 
     getChildren(workspaceId: string, groupId: string): TaskGroupChildLink[] {
-        const rows = this.db.prepare(
-            'SELECT * FROM task_group_members WHERE workspace_id = ? AND group_id = ? ORDER BY member_index ASC, id ASC',
-        ).all(workspaceId, groupId) as TaskGroupMemberRow[];
+        const rows = this.native.getMemberRows(workspaceId, groupId) as unknown as TaskGroupMemberRow[];
         return rows.map(memberRowToLink);
     }
 
@@ -379,10 +301,7 @@ export class SqliteTaskGroupStore {
      * of rows removed, so a caller can tell a real unfiling from a no-op.
      */
     unlinkChild(workspaceId: string, groupId: string, processId: string): number {
-        const result = this.db.prepare(
-            'DELETE FROM task_group_members WHERE workspace_id = ? AND group_id = ? AND process_id = ?',
-        ).run(workspaceId, groupId, processId);
-        return result.changes;
+        return this.native.unlinkChild(workspaceId, groupId, processId);
     }
 
     /**
@@ -396,20 +315,7 @@ export class SqliteTaskGroupStore {
         processId: string,
         options?: { type?: string },
     ): { groupId: string; link: TaskGroupChildLink } | undefined {
-        const clauses = ['m.workspace_id = @workspaceId', 'm.process_id = @processId'];
-        const params: Record<string, unknown> = { workspaceId, processId };
-        if (options?.type !== undefined) {
-            clauses.push('g.type = @type');
-            params.type = options.type;
-        }
-        const row = this.db.prepare(`
-            SELECT m.* FROM task_group_members m
-            JOIN task_groups g
-              ON g.workspace_id = m.workspace_id AND g.group_id = m.group_id
-            WHERE ${clauses.join(' AND ')}
-            ORDER BY m.linked_at DESC, m.id DESC
-            LIMIT 1
-        `).get(params) as TaskGroupMemberRow | undefined;
+        const row = this.native.findMembership(workspaceId, processId, options?.type) as unknown as TaskGroupMemberRow | undefined;
         if (!row) return undefined;
         return { groupId: row.group_id, link: memberRowToLink(row) };
     }
@@ -420,24 +326,12 @@ export class SqliteTaskGroupStore {
      * stamp membership onto its rows without a per-row lookup.
      */
     listMembershipsByProcess(workspaceId: string, options?: { type?: string }): Map<string, string> {
-        const clauses = ['m.workspace_id = @workspaceId', 'm.process_id IS NOT NULL'];
-        const params: Record<string, unknown> = { workspaceId };
-        if (options?.type !== undefined) {
-            clauses.push('g.type = @type');
-            params.type = options.type;
-        }
-        const rows = this.db.prepare(`
-            SELECT m.process_id, m.group_id FROM task_group_members m
-            JOIN task_groups g
-              ON g.workspace_id = m.workspace_id AND g.group_id = m.group_id
-            WHERE ${clauses.join(' AND ')}
-            ORDER BY m.linked_at ASC, m.id ASC
-        `).all(params) as Array<{ process_id: string; group_id: string }>;
+        const rows = this.native.listMemberships(workspaceId, options?.type);
 
         const byProcess = new Map<string, string>();
         for (const row of rows) {
             // Ascending order plus overwrite means the most recent link wins.
-            byProcess.set(row.process_id, row.group_id);
+            byProcess.set(row.processId, row.groupId);
         }
         return byProcess;
     }
@@ -448,15 +342,6 @@ export class SqliteTaskGroupStore {
      * so the two deletes must not be separable.
      */
     removeGroup(workspaceId: string, groupId: string): boolean {
-        const remove = this.db.transaction((): boolean => {
-            this.db.prepare(
-                'DELETE FROM task_group_members WHERE workspace_id = ? AND group_id = ?',
-            ).run(workspaceId, groupId);
-            const result = this.db.prepare(
-                'DELETE FROM task_groups WHERE workspace_id = ? AND group_id = ?',
-            ).run(workspaceId, groupId);
-            return result.changes > 0;
-        });
-        return remove();
+        return this.native.removeGroup(workspaceId, groupId);
     }
 }

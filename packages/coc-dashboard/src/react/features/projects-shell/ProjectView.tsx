@@ -34,6 +34,7 @@ import { UnifiedPanelHostProvider } from '../repo-detail/unified-right-panel/uni
 import { useWorkspaceDock } from '../repo-detail/useWorkspaceDock';
 import { setWorkspaceDockOpen } from '../repo-detail/WorkspaceDockToggle';
 import { usePanelExplorerToggle } from '../repo-detail/unified-right-panel/usePanelExplorerToggle';
+import { closeOwnerFileTabs } from '../repo-detail/unified-right-panel/unifiedPanelStore';
 import { repoGroupDockTargets } from '../../repos/repoGroupDockTargets';
 import { useApp } from '../../contexts/AppContext';
 import { ContentSearchOverlayHost } from '../repo-detail/content-search/ContentSearchOverlayHost';
@@ -295,9 +296,11 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount'>): ShellChat['state'] {
+export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount' | 'sandboxStatus'>): ShellChat['state'] {
     if (chat.state === 'preparing') return 'queued';
     if (chat.state === 'failed' || chat.state === 'uncertain') return 'failed';
+    // Nothing runs in a closed or deleted sandbox; an older server lists no chat status for one.
+    if (!chat.chatStatus && (chat.sandboxStatus === 'parked' || chat.sandboxStatus === 'removed')) return 'done';
     return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount);
 }
 
@@ -326,6 +329,7 @@ export function sandboxChildThreads(link: RemoteProjectChat): ThreadItem[] {
             subtitle: threadStatusLine(c),
             state: sandboxChatState(c.status, c.pendingAskUserCount),
             activityAt: c.activityAt ?? link.updatedAt,
+            ...(c.resolvedAt ? { resolution: { resolved: true, at: c.resolvedAt } } : {}),
         };
     });
 }
@@ -390,6 +394,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 state: sandboxThreadState(link),
                 activityAt: link.activityAt ?? link.updatedAt,
                 ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
+                ...(link.resolvedAt ? { resolution: { resolved: true, at: link.resolvedAt } } : {}),
             });
             items.push(...sandboxChildThreads(link));
         }
@@ -397,11 +402,17 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     const marks = options.threads?.threadMarks ?? {};
     const adoptedAt = group ? options.threads?.adoptedAt : undefined;
     return items.map(item => {
-        const resolution = options.resolutions?.[item.id] ?? item.resolution ?? marks[item.id];
+        const resolution = options.resolutions?.[item.id] ?? latestResolution(item.resolution, marks[item.id]);
         const next = resolution ? { ...item, resolution } : item;
         if (!resolution) delete next.resolution;
         return isThreadResolved(next, adoptedAt) ? { ...next, resolved: true } : next;
     });
+}
+
+/** The later of two Resolve / Reopen marks (a chat's own, and the project's), so a Reopen here outlasts an older Resolve there. */
+function latestResolution(a: ThreadResolution | undefined, b: ThreadResolution | undefined): ThreadResolution | undefined {
+    if (!a || !b) return a ?? b;
+    return Date.parse(b.at) > Date.parse(a.at) ? b : a;
 }
 
 /** A project's threads, worked out once for the sidebar and the Threads page. */
@@ -641,6 +652,11 @@ function ResourcePanel({ scope, taskId, panelChatId = taskId, layoutWidth, sideT
         ? repoGroupDockTargets(workspaceId, members).filter(target => target.workspaceId !== workspaceId)
         : undefined), [project?.kind, members, workspaceId]);
     const noFiles = !!targets && !targets.some(target => !target.disabled);
+    // Tabs restored from before the project's own folder left the panel: keep
+    // only its shared files (files/), which chats may link to.
+    useEffect(() => {
+        if (project?.kind === 'group') {closeOwnerFileTabs(workspaceId, workspaceId, path => /^\/?files\//.test(path));}
+    }, [project?.kind, workspaceId]);
     // Dragging it wider stops where the chat on the left would get narrower
     // than its minimum, measured against the real row, not the classic layout.
     const dock = useWorkspaceDock(workspaceId, targets, PROJECT_PANEL_INITIAL_WIDTH, layoutWidth);

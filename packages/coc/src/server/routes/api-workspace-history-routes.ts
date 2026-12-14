@@ -23,7 +23,7 @@ type DeleteOutcome = 'deleted' | 'notFound' | 'conflict';
  * Returns a status string instead of writing to `res`, so the bulk handler
  * can aggregate results without short-circuiting.
  */
-async function tryDeleteHistoryEntry(
+export async function tryDeleteHistoryEntry(
     processId: string,
     store: ProcessStore,
     bridge: MultiRepoQueueRouter,
