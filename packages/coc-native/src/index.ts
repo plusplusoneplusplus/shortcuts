@@ -187,8 +187,23 @@ export type {
     NativeProcessHistoryPage,
     NativeProcessRecord,
     NativeProcessSchemaInfo,
+    NativePromptAutocompleteQuery,
+    NativePromptAutocompleteRows,
+    NativePromptCompletion,
     NativeProcessStoreAddon,
+    NativeRelayProjection,
+    NativeStorageCounts,
 } from './process-store';
+export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
+export type { NativeQueueControlState, NativeQueueStoreAddon } from './queue-store';
+export { loadNativeTaskGroupStore, NativeTaskGroupStore } from './task-group-store';
+export type {
+    NativeTaskGroupChildLink,
+    NativeTaskGroupFilter,
+    NativeTaskGroupList,
+    NativeTaskGroupRows,
+    NativeTaskGroupStoreAddon,
+} from './task-group-store';
 export type {
     NativeNotesContentOptions,
     NativeNotesCreatedEntry,
