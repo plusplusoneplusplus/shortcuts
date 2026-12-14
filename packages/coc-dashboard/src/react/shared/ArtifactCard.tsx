@@ -56,14 +56,14 @@ export function ArtifactCard({ artifact, onOpen }: { artifact: ChatArtifactRef; 
                     {artifactKindLabel(artifact.kind)}{artifact.revision > 1 ? ` · rev ${artifact.revision}` : ''}
                 </span>
             </span>
-            {onOpen && <span className="shrink-0 text-[11px] text-[#0078d4] dark:text-[#3794ff]">Open ↗</span>}
+            {onOpen && <span className="shrink-0 text-[11px] text-[#5b4bdb] dark:text-[#8577f5]">Open ↗</span>}
         </>
     );
     const className = 'flex w-full max-w-sm items-center gap-2 rounded-md border border-[#e0e0e0] bg-white px-2.5 py-1.5 text-left dark:border-[#3c3c3c] dark:bg-[#252526]';
     return onOpen ? (
         <button
             type="button"
-            className={`${className} hover:bg-[#f3f3f3] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#007acc]`}
+            className={`${className} hover:bg-[#f3f3f3] dark:hover:bg-[#2d2d2d] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]`}
             onClick={() => onOpen(artifact)}
             title="Open as a tab in the right panel"
             data-testid="artifact-card"

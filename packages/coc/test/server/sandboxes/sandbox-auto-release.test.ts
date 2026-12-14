@@ -13,6 +13,7 @@ import * as path from 'path';
 import { execFileSync } from 'child_process';
 import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import {
+    backfillSandboxPullRequests,
     recordDetectedSandboxPullRequests,
     recordSandboxPullRequests,
     recordSandboxRepoPullRequest,
@@ -148,6 +149,23 @@ describe('sandbox auto-release', () => {
         expect(await recordDetectedSandboxPullRequests(reader, 'c1', sandbox.workspaceId)).toBe(0);
         expect(recordSandboxPullRequests(store, sandbox.workspaceId, [{ url: PR_APP, number: 12, provider: 'github', owner: 'acme', repo: 'app' }])).toBe(0);
         expect(await recordDetectedSandboxPullRequests(reader, 'c1', 'ws-plain')).toBe(0);
+    });
+
+    it('backfills PRs that chats opened before they were recorded, so the sandbox closes once they merge', async () => {
+        const sandbox = await make([URL_APP]);
+        commitIn(sandbox.repos[0].path, 'a.txt');
+        await chat('c1', sandbox.workspaceId);
+        const turns = [{ role: 'assistant', toolCalls: [
+            { id: 't1', name: 'bash', args: { command: 'gh pr create --fill' }, result: `${PR_APP}\n`, status: 'completed' },
+        ] }];
+        const backfillStore = Object.assign(Object.create(store), { getConversationTurns: async (id: string) => (id === 'c1' ? turns : []) as never });
+        expect(await backfillSandboxPullRequests(service, backfillStore)).toBe(1);
+        expect((await service.get(sandbox.id))!.repos[0].pullRequest).toMatchObject({ url: PR_APP, id: 12 });
+        // Already recorded: nothing to scan again.
+        expect(await backfillSandboxPullRequests(service, backfillStore)).toBe(0);
+        states[PR_APP] = 'merged';
+        await service.refreshPullRequestStates();
+        expect(await service.releaseFinished()).toEqual([sandbox.id]);
     });
 
     it('does not let a restarted failed run hold the sandbox once the thread is resolved', async () => {

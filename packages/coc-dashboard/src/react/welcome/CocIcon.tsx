@@ -28,7 +28,7 @@ export function CocIcon({
     const g2 = `${idPrefix}-g2`;
     const glow = `${idPrefix}-glow`;
     const pulse = `${idPrefix}-pulse`;
-    const color1 = '#58a6ff';
+    const color1 = '#8577f5';
     const color2 = '#a371f7';
     return (
         <svg

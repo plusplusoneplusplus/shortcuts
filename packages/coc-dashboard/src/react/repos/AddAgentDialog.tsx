@@ -24,7 +24,7 @@ export interface EditAgentDialogProps {
     initial?: { name: string; address: string; tunnelId?: string };
 }
 
-const inputClass = 'mt-1 w-full h-8 px-2 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#0078d4]';
+const inputClass = 'mt-1 w-full h-8 px-2 text-xs rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#1e1e1e] text-[#1e1e1e] dark:text-[#cccccc] outline-none focus:border-[#5b4bdb]';
 const monoInputClass = inputClass + ' font-mono';
 const hintClass = 'text-[10px] text-[#6e6e6e] dark:text-[#888888] block mt-0.5';
 

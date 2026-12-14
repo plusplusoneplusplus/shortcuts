@@ -101,7 +101,7 @@ export function ContainerSessionView() {
                     Default — Smart Routing
                 </h2>
                 {session.routingOverride && (
-                    <span className="ml-2 text-[10px] bg-[#0078d4]/10 text-[#0078d4] dark:bg-[#3794ff]/15 dark:text-[#3794ff] px-2 py-0.5 rounded">
+                    <span className="ml-2 text-[10px] bg-[#5b4bdb]/10 text-[#5b4bdb] dark:bg-[#8577f5]/15 dark:text-[#8577f5] px-2 py-0.5 rounded">
                         Pinned: {session.routingOverride.agentId}
                     </span>
                 )}
@@ -122,7 +122,7 @@ export function ContainerSessionView() {
                         {/* Routing badge */}
                         {turn.role === 'user' && (
                             <span className="text-[10px] text-[#848484] mb-0.5 flex items-center gap-1">
-                                <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#0078d4]" />
+                                <span className="inline-block w-1.5 h-1.5 rounded-full bg-[#5b4bdb]" />
                                 → {turn.routing.agentId}/{turn.routing.workspaceId}
                                 {turn.routing.confidence < 0.7 && (
                                     <span className="text-[#d4a200]" title={turn.routing.reason}>⚠</span>
@@ -153,7 +153,7 @@ export function ContainerSessionView() {
                 <div className="flex items-center gap-2">
                     <input
                         type="text"
-                        className="flex-1 rounded-md border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#2d2d2d] px-3 py-2 text-sm text-[#1e1e1e] dark:text-[#cccccc] placeholder-[#a0a0a0] focus:outline-none focus:ring-1 focus:ring-[#0078d4]"
+                        className="flex-1 rounded-md border border-[#d0d0d0] dark:border-[#555] bg-white dark:bg-[#2d2d2d] px-3 py-2 text-sm text-[#1e1e1e] dark:text-[#cccccc] placeholder-[#a0a0a0] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb]"
                         placeholder="Type a message..."
                         value={input}
                         onChange={(e) => setInput(e.target.value)}
@@ -162,7 +162,7 @@ export function ContainerSessionView() {
                         data-testid="container-session-input"
                     />
                     <button
-                        className="px-3 py-2 bg-[#0078d4] hover:bg-[#006cc1] text-white text-sm rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
+                        className="px-3 py-2 bg-[#5b4bdb] hover:bg-[#006cc1] text-white text-sm rounded-md disabled:opacity-50 disabled:cursor-not-allowed"
                         onClick={sendMessage}
                         disabled={sending || !input.trim()}
                         data-testid="container-session-send"

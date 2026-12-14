@@ -136,7 +136,8 @@ function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
 /** The overview's stages, top to bottom. Resolved starts collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
     { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
-    { label: 'Waiting on you', matches: i => !i.resolved && (i.state === 'needs-you' || i.state === 'failed') },
+    { label: 'Failed', matches: i => !i.resolved && i.state === 'failed' },
+    { label: 'Waiting on you', matches: i => !i.resolved && i.state === 'needs-you' },
     { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
     { label: 'Offline', matches: isStalledByOfflineHost },
     { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
@@ -287,7 +288,7 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
         <span className="flex min-w-0 flex-1 flex-col">
             <input ref={ref} value={value} onChange={e => setValue(e.target.value)} aria-label="Thread title" data-testid="projects-thread-rename-input" maxLength={80}
                 onKeyDown={e => { e.stopPropagation(); if (e.key === 'Enter') submit(); if (e.key === 'Escape') onDone(); }} onBlur={submit}
-                className="w-full rounded-md border border-[#0078d4] bg-white px-1.5 py-0.5 text-[13px] outline-none dark:bg-[#252526]" />
+                className="w-full rounded-md border border-[#5b4bdb] bg-white px-1.5 py-0.5 text-[13px] outline-none dark:bg-[#252526]" />
             {error && <span role="alert" className="text-[11.5px] text-[#dc2626]">{error}</span>}
         </span>
     );
@@ -329,7 +330,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
             <div className="flex flex-none items-center gap-1 p-2">
                 <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search threads" aria-label="Search threads"
                     data-testid="projects-panel-search"
-                    className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#0078d4] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                    className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 <ViewOptionsButton view={view} onChange={changeView} />
             </div>
             <div className={'min-h-0 flex-1 overflow-y-auto px-2 pb-2'} data-testid="projects-panel-threads">
@@ -364,7 +365,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                     {item.subtitle && <span data-testid="projects-thread-status" className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">{item.subtitle}</span>}
                                                 </span>
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
-                                                    {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#0078d4]" />}
+                                                    {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
                                                     {item.location && <RunLocationIcon location={item.location} testId="projects-thread-location" />}
                                                     {timeAgo(item.activityAt)}
                                                 </span>

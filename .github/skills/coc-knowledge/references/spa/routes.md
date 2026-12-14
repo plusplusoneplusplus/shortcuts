@@ -20,9 +20,11 @@ default-off `myWork.todayView` flag is on.
 
 ### Data
 
-`useMyWorkTasks(active)` covers `/api/my-work/tasks*` (`getTasks`, `patchTask`, `addTask`,
-`archiveTasks`) plus `repos.syncMyWork` for the empty state's Sync. `Action Items.md` and
-`Follow Ups.md` are the source of truth.
+`useMyWorkTasks(active)` uses `myWorkApi(client)` (`api/myWork.ts`: `getTasks`, `patchTask`,
+`addTask`, `archiveTasks`, `getTimeline`) over `WorkItemService` with repo id `my_work`
+(one work item per checkbox line; `person` marks follow-ups; archive = `UpdateWorkItem`
+`archived` with an empty id). `Action Items.md` and `Follow Ups.md` are the source of truth.
+There is no Sync or Generate Summary action.
 
 Writes are optimistic → PATCH → refetch, because ids are content-derived and any write
 reflows them. A failure rolls back and shows an inline banner over a list that never
@@ -61,11 +63,11 @@ has no send mechanism of its own.
 ### Placeholders and the What-changed strip
 
 `TodayPlaceholders.tsx` renders skeleton rows on the first fetch only, an empty state
-leading with Sync and the two notes links, and a distinct no-matches state when a filter
+leading with the two notes links, and a distinct no-matches state when a filter
 is on.
 
 `WhatChangedStrip.tsx` pins above the buckets with up to five entries from
-`GET /api/my-work/timeline` (the Work Radar note `notes/Work/timeline.md`), each label
+the Work Radar note `notes/Work/timeline.md`, read with `FileService.GetFile` on the My Work notes root and parsed by coc-api `parseTimeline`, each label
 linking to its thread note. It is dismissible for the browser session (`sessionStorage`,
 key `myWork.whatChanged.dismissed`), refetches per activation like the tasks, and renders
 `null` — zero vertical pixels — when the note is absent, empty, junk, dismissed, or the

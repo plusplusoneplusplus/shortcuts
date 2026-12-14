@@ -72,7 +72,7 @@ export function CommitInfoHeader({ commit, fileCount, headerCollapsed, headerId,
                             <button
                                 type="button"
                                 onClick={onCopy}
-                                className="inline-flex items-center gap-2 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f7f8fa] dark:bg-[#2d2d30] px-1.5 py-0.5 min-h-7 font-mono text-[11px] text-[#0078d4] dark:text-[#3794ff] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-[#0078d4]"
+                                className="inline-flex items-center gap-2 rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-[#f7f8fa] dark:bg-[#2d2d30] px-1.5 py-0.5 min-h-7 font-mono text-[11px] text-[#5b4bdb] dark:text-[#8577f5] hover:bg-black/[0.04] dark:hover:bg-white/[0.06] focus-visible:ring-2 focus-visible:ring-[#5b4bdb]"
                                 title={hashCopied ? 'Copied!' : 'Copy commit hash'}
                                 aria-label={hashCopied ? 'Copied!' : 'Copy commit hash'}
                                 data-testid="commit-info-copy-hash"
@@ -85,7 +85,7 @@ export function CommitInfoHeader({ commit, fileCount, headerCollapsed, headerId,
                                 type="button"
                                 data-testid="commit-info-collapse-btn"
                                 onClick={onToggle}
-                                className="inline-flex h-7 w-7 items-center justify-center rounded text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-[#0078d4]"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded text-[#616161] dark:text-[#999] hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus-visible:ring-2 focus-visible:ring-[#5b4bdb]"
                                 title="Hide commit details"
                                 aria-label="Hide commit details"
                                 aria-expanded={true}

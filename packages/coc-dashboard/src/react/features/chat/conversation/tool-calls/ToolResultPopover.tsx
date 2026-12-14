@@ -470,7 +470,7 @@ export function ToolResultPopover({ result: rawResult, toolName, args, anchorRec
     const header = <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
         <div className="text-[10px] uppercase text-[#848484]">{headerLabel}</div>
         {isBash && onShowShellOutput && <button type="button"
-            className="text-xs text-[#0078d4] dark:text-[#3794ff] underline"
+            className="text-xs text-[#5b4bdb] dark:text-[#8577f5] underline"
             onClick={onShowShellOutput}>Show available command output</button>}
     </div>;
 

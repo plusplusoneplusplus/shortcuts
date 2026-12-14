@@ -198,7 +198,7 @@ export function renderDevTunnelConfigHtml(options: DevTunnelModalOptions): strin
     user-select: text;
     -webkit-user-select: text;
   }
-  input:focus { border-color: #58a6ff; }
+  input:focus { border-color: #8577f5; }
   .guidance { font-size: 12px; color: #8b949e; line-height: 1.4; }
   .actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: auto; }
   button {

@@ -67,7 +67,7 @@ function ToolParams({ tool }: { tool: LlmToolMeta }) {
                 aria-expanded={expanded}
                 aria-controls={panelId}
                 aria-label={`${tool.label}: ${count} parameter${count === 1 ? '' : 's'}`}
-                className="inline-flex w-fit items-center gap-1 rounded text-[10px] text-[#0078d4] hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-[#0078d4] dark:text-[#3794ff]"
+                className="inline-flex w-fit items-center gap-1 rounded text-[10px] text-[#5b4bdb] hover:underline focus:outline-none focus-visible:ring-1 focus-visible:ring-[#5b4bdb] dark:text-[#8577f5]"
                 data-testid={`llm-tool-params-toggle-${tool.name}`}
             >
                 <span
@@ -218,7 +218,7 @@ export function LlmToolsPanel({ workspaceId }: LlmToolsPanelProps) {
                                     data-testid={`llm-tool-toggle-${tool.name}`}
                                 />
                                 <div className={`relative flex-shrink-0 w-7 h-4 mt-0.5 rounded-full transition-colors ${
-                                    enabled ? 'bg-[#0078d4]' : 'bg-[#ccc] dark:bg-[#555]'
+                                    enabled ? 'bg-[#5b4bdb]' : 'bg-[#ccc] dark:bg-[#555]'
                                 } ${saving ? 'opacity-50' : ''}`}>
                                     <div className={`absolute top-[2px] w-3 h-3 rounded-full bg-white shadow transition-transform ${
                                         enabled ? 'translate-x-[14px]' : 'translate-x-[2px]'

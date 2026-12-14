@@ -235,7 +235,7 @@ export function ImplementPlanCard({
                     {canOpenPlanFile ? (
                         <button
                             type="button"
-                            className="min-w-0 flex-1 truncate text-left text-[11px] font-mono text-[#0969da] dark:text-[#58a6ff] underline decoration-dotted underline-offset-2 hover:text-[#0550ae] dark:hover:text-[#79c0ff] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0969da]/50"
+                            className="min-w-0 flex-1 truncate text-left text-[11px] font-mono text-[#5b4bdb] dark:text-[#8577f5] underline decoration-dotted underline-offset-2 hover:text-[#4a3bcc] dark:hover:text-[#79c0ff] focus-visible:rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50"
                             data-testid="implement-plan-card-path"
                             onClick={() => onOpenPlanFile?.(activePlanFilePath)}
                             title={`Open this plan in the side panel\n${activePlanFilePath}`}
@@ -293,7 +293,7 @@ export function ImplementPlanCard({
                             target="_blank"
                             rel="noopener noreferrer"
                             data-testid="implement-plan-card-pr-link"
-                            className="shrink-0 text-[11px] font-medium text-[#0969da] dark:text-[#58a6ff] hover:underline"
+                            className="shrink-0 text-[11px] font-medium text-[#5b4bdb] dark:text-[#8577f5] hover:underline"
                         >
                             {latestRun.prNumber !== undefined ? `PR #${latestRun.prNumber}` : 'PR'}
                         </a>

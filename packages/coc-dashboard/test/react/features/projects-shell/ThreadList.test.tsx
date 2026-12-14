@@ -66,6 +66,30 @@ describe('dateGroup', () => {
 });
 
 describe('groupThreads', () => {
+    it('keeps genuine failures separate from waiting and offline live runs', () => {
+        const rows: ThreadItem[] = [
+            { id: 'failed', title: 'Failure', subtitle: '', state: 'failed', hostState: 'offline' },
+            { id: 'question', title: 'Question', subtitle: '', state: 'needs-you', hostState: 'offline' },
+            { id: 'running', title: 'Running', subtitle: '', state: 'working', hostState: 'offline' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting on you', ['question']], ['Offline', ['running']],
+        ]);
+    });
+
+    it('separates failed runs from threads waiting for an answer', () => {
+        const rows: ThreadItem[] = [
+            { id: 'failed', title: 'Unavailable model', state: 'failed', subtitle: '' },
+            { id: 'waiting', title: 'Question', state: 'needs-you', subtitle: '' },
+        ];
+        expect(groupThreads(rows, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Failed', ['failed']], ['Waiting on you', ['waiting']],
+        ]);
+        render(<ThreadList items={rows} taskId={null} actions={{ onOpen: vi.fn() }} />);
+        expect(screen.getByRole('img', { name: 'Failed' })).toHaveAttribute('data-thread-stage', 'failed');
+        expect(screen.getByRole('img', { name: 'Waiting on you' })).toHaveAttribute('data-thread-stage', 'waiting');
+    });
+
     it('groups by date, newest first', () => {
         expect(groupThreads(items, '', { groupBy: 'date', sortBy: 'updated' }, NOW).map(g => [g.label, g.items.map(i => i.id)])).toEqual([
             ['Today', ['a']],

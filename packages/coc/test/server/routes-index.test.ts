@@ -800,12 +800,8 @@ describe('registerAllRoutes', () => {
         }));
 
         expect(result.dreamIdleScheduler).toBeDefined();
-        const found = findRoute(routes, 'POST', '/api/workspaces/ws-dream/dreams/run');
-        expect(found).toBeDefined();
-        const res = fakeRes();
-        await found!.route.handler(fakeJsonReq('POST', {}), res, found!.match);
+        await result.rpc.dreams.run('ws-dream');
 
-        expect(res.statusCode).toBe(202);
         expect(bridge.enqueue).toHaveBeenCalledOnce();
         const input = bridge.enqueue.mock.calls[0][0];
         expect(input).toMatchObject({

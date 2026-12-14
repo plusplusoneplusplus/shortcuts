@@ -16,6 +16,7 @@ import { DREAM_CONVERSION_ARTIFACT_TYPES } from '@plusplusoneplusplus/coc-client
 import { Button, Card, Spinner, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
+import { dreamsApi } from '../../api/dreams';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
 import { isDreamsEnabled } from '../../utils/config';
 import { toQueueProcessId } from '../../utils/queue-process-id';
@@ -706,7 +707,7 @@ function DreamCardView({
                             <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-semibold', STATUS_STYLES[card.status])}>
                                 {statusLabel(card.status)}
                             </span>
-                            <span className="rounded-full bg-[#ddf4ff] px-2 py-0.5 text-[11px] font-semibold text-[#0969da] dark:bg-[#3794ff]/20 dark:text-[#79c0ff]">
+                            <span className="rounded-full bg-[#eeecfc] px-2 py-0.5 text-[11px] font-semibold text-[#5b4bdb] dark:bg-[#8577f5]/20 dark:text-[#79c0ff]">
                                 {formatConfidence(card.confidence)} confidence
                             </span>
                         </div>
@@ -723,10 +724,10 @@ function DreamCardView({
                 </div>
 
                 <section
-                    className="rounded-lg border border-[#bfdbfe] bg-[#eff6ff] p-3 dark:border-[#1d4ed8]/60 dark:bg-[#1e3a8a]/20"
+                    className="rounded-lg border border-[#bfdbfe] bg-[#f2f1fd] p-3 dark:border-[#1d4ed8]/60 dark:bg-[#1e3a8a]/20"
                     data-testid={`dream-recommendation-${card.id}`}
                 >
-                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#0969da] dark:text-[#79c0ff]">Recommended next step</h4>
+                    <h4 className="text-xs font-semibold uppercase tracking-wide text-[#5b4bdb] dark:text-[#79c0ff]">Recommended next step</h4>
                     <p className="mt-1 text-sm font-medium text-[#1e1e1e] dark:text-[#cccccc]">{card.recommendation}</p>
                 </section>
 
@@ -769,13 +770,13 @@ function DreamCardView({
                                 {noteArtifact ? openPanelResource && (
                                     <>
                                         {' '}
-                                        <button type="button" className="text-[#0969da] hover:underline" data-testid={`dream-open-note-${card.id}`}
+                                        <button type="button" className="text-[#5b4bdb] hover:underline" data-testid={`dream-open-note-${card.id}`}
                                             onClick={() => openPanelResource('notes', { notePath: noteArtifact })}>Open note</button>
                                     </>
                                 ) : card.conversion.artifactUrl && (
                                     <>
                                         {' '}
-                                        <a className="text-[#0969da] hover:underline" href={card.conversion.artifactUrl} target="_blank" rel="noreferrer">Open artifact</a>
+                                        <a className="text-[#5b4bdb] hover:underline" href={card.conversion.artifactUrl} target="_blank" rel="noreferrer">Open artifact</a>
                                     </>
                                 )}
                             </p>
@@ -794,7 +795,7 @@ function DreamCardView({
                             card.sourceRanges.map((range, index) => (
                                 <a
                                     key={`${range.processId}:${range.startTurnIndex}:${range.endTurnIndex}`}
-                                    className="rounded border border-[#d0d7de] px-2 py-1 text-xs text-[#0969da] hover:bg-[#ddf4ff] dark:border-[#3c3c3c] dark:text-[#79c0ff] dark:hover:bg-[#3794ff]/20"
+                                    className="rounded border border-[#d0d7de] px-2 py-1 text-xs text-[#5b4bdb] hover:bg-[#eeecfc] dark:border-[#3c3c3c] dark:text-[#79c0ff] dark:hover:bg-[#8577f5]/20"
                                     href={sourceHash(workspaceId, range.processId)}
                                     title={`${range.processId} ${formatTurnRange(range.startTurnIndex, range.endTurnIndex)}`}
                                     data-testid="dream-source-link"
@@ -902,7 +903,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
         setCardsError(null);
         try {
             const nextCards = await runDreamsRequest(
-                () => getCocClientForWorkspace(workspaceId).dreams.listCards(workspaceId, filterOptions(activeFilter)),
+                () => dreamsApi(getCocClientForWorkspace(workspaceId)).listCards(workspaceId, filterOptions(activeFilter)),
                 'Failed to load dream cards',
             );
             setCards(nextCards);
@@ -939,7 +940,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
         setCardsError(null);
         try {
             const result = await runDreamsRequest(
-                () => getCocClientForWorkspace(workspaceId).dreams.runNow(workspaceId),
+                () => dreamsApi(getCocClientForWorkspace(workspaceId)).runNow(workspaceId),
                 'Failed to run dreams',
             );
             setLastRun(result);
@@ -972,7 +973,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
         const rationale = window.prompt('Why should this dream be superseded?');
         if (!rationale?.trim()) return;
         void performCardAction(card, 'supersede', () =>
-            getCocClientForWorkspace(workspaceId).dreams.markSuperseded(workspaceId, card.id, { dedupRationale: rationale.trim() }),
+            dreamsApi(getCocClientForWorkspace(workspaceId)).markSuperseded(workspaceId, card.id, { dedupRationale: rationale.trim() }),
         ).catch(() => undefined);
     }
 
@@ -1057,7 +1058,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                         <div className="rounded-md border border-[#e0e0e0] bg-white px-3 py-2 text-sm dark:border-[#3c3c3c] dark:bg-[#252526]">
                             <div className="text-[11px] uppercase tracking-wide text-[#848484]">Activity</div>
                             <a
-                                className="font-semibold text-[#0969da] hover:underline dark:text-[#3794ff]"
+                                className="font-semibold text-[#5b4bdb] hover:underline dark:text-[#8577f5]"
                                 href={queueTaskActivityHash(lastRun.task)}
                             >
                                 Open task
@@ -1076,7 +1077,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                             className={cn(
                                 'rounded-full px-3 py-1 text-xs font-semibold transition-colors',
                                 active
-                                    ? 'bg-[#0969da] text-white dark:bg-[#3794ff] dark:text-[#1e1e1e]'
+                                    ? 'bg-[#5b4bdb] text-white dark:bg-[#8577f5] dark:text-[#1e1e1e]'
                                     : 'bg-[#f6f8fa] text-[#616161] hover:bg-[#eaeef2] dark:bg-[#1e1e1e] dark:text-[#999] dark:hover:bg-[#2a2a2a]',
                             )}
                             onClick={() => setActiveFilter(filter.id)}
@@ -1112,12 +1113,12 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                                 onApprove={approvedCard => void performCardAction(
                                     approvedCard,
                                     'approve',
-                                    () => getCocClientForWorkspace(workspaceId).dreams.approve(workspaceId, approvedCard.id),
+                                    () => dreamsApi(getCocClientForWorkspace(workspaceId)).approve(workspaceId, approvedCard.id),
                                 ).catch(() => undefined)}
                                  onDismiss={dismissedCard => void performCardAction(
                                      dismissedCard,
                                      'dismiss',
-                                     () => getCocClientForWorkspace(workspaceId).dreams.dismiss(workspaceId, dismissedCard.id, { dedupRationale: 'Dismissed from Dreams review.' }),
+                                     () => dreamsApi(getCocClientForWorkspace(workspaceId)).dismiss(workspaceId, dismissedCard.id, { dedupRationale: 'Dismissed from Dreams review.' }),
                                  ).catch(() => undefined)}
                                  onConvert={setConvertCard}
                                  onTakeNextAction={setNextActionCard}
@@ -1136,7 +1137,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                         await performCardAction(
                             convertCard,
                             'convert',
-                            () => getCocClientForWorkspace(workspaceId).dreams.convert(workspaceId, convertCard.id, request),
+                            () => dreamsApi(getCocClientForWorkspace(workspaceId)).convert(workspaceId, convertCard.id, request),
                         );
                         setConvertCard(null);
                     }}
@@ -1153,7 +1154,7 @@ export function DreamsPanel({ workspaceId, originId }: DreamsPanelProps) {
                         await performCardAction(
                             nextActionCard,
                             'convert',
-                            () => getCocClientForWorkspace(workspaceId).dreams.convert(workspaceId, nextActionCard.id, request),
+                            () => dreamsApi(getCocClientForWorkspace(workspaceId)).convert(workspaceId, nextActionCard.id, request),
                         );
                     }}
                 />

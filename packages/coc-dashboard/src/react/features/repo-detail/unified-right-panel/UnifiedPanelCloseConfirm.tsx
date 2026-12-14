@@ -94,7 +94,7 @@ export function UnifiedPanelCloseConfirm({
                         data-testid="unified-panel-close-confirm-cancel"
                         className={cn(
                             'rounded border border-[#c8c8c8] px-2.5 py-1 text-xs text-[#1f1f1f] hover:bg-[#e8e8e8]',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007acc]/40',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40',
                             'dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:bg-[#37373d]',
                         )}
                     >
@@ -107,7 +107,7 @@ export function UnifiedPanelCloseConfirm({
                         data-testid="unified-panel-close-confirm-confirm"
                         className={cn(
                             'rounded bg-[#a1260d] px-2.5 py-1 text-xs text-white hover:bg-[#8b2109]',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007acc]/40',
+                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/40',
                             'disabled:cursor-not-allowed disabled:opacity-60',
                         )}
                     >

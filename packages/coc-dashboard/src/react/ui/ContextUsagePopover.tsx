@@ -107,7 +107,7 @@ export function useContextUsagePopover() {
 }
 
 /** Unstyled button reset so the trigger keeps the gauge's existing look. */
-export const CONTEXT_TRIGGER_CLASS = 'inline-flex items-center bg-transparent border-0 p-0 m-0 text-inherit font-inherit cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#0078d4] dark:focus-visible:outline-[#3794ff]';
+export const CONTEXT_TRIGGER_CLASS = 'inline-flex items-center bg-transparent border-0 p-0 m-0 text-inherit font-inherit cursor-pointer rounded-sm focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2 focus-visible:outline-[#5b4bdb] dark:focus-visible:outline-[#8577f5]';
 
 export interface ContextBreakdownRow {
     label: string;
@@ -198,7 +198,7 @@ export function ContextThresholdMarker({ autoCompact, tokenLimit, testId }: { au
 const BADGE_TONE: Record<Exclude<ContextAutoCompactStatus, 'off'>, string> = {
     enabled: 'text-[#5a5a5a] dark:text-[#999999]',
     queued: 'text-[#e8912d] dark:text-[#cca700]',
-    running: 'text-[#0078d4] dark:text-[#3794ff] motion-safe:animate-pulse',
+    running: 'text-[#5b4bdb] dark:text-[#8577f5] motion-safe:animate-pulse',
     paused: 'text-[#f14c4c] dark:text-[#f48771]',
 };
 

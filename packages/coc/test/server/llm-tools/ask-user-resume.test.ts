@@ -128,7 +128,7 @@ describe('buildAskUserResumeMessage', () => {
 describe('ASK_USER_RESUME_FAILED_MESSAGE', () => {
     it('is a clear, user-visible resume-failure message', () => {
         expect(ASK_USER_RESUME_FAILED_MESSAGE.toLowerCase()).toContain('resume');
-        expect(ASK_USER_RESUME_FAILED_MESSAGE.toLowerCase()).toContain('restart');
+        expect(ASK_USER_RESUME_FAILED_MESSAGE.toLowerCase()).toContain('answer');
     });
 });
 

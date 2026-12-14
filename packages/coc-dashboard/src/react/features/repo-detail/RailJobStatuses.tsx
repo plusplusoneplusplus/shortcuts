@@ -48,9 +48,9 @@ export function RailJobStatuses({ runningCount, queuedCount, preview, opener, ..
             label: `${count} ${status} ${count === 1 ? 'job' : 'jobs'}`,
             heading: running ? 'Running jobs' : 'Queued jobs',
             className: running
-                ? 'border-[#b9d9f7] bg-[#eaf4ff] text-[#1878c8] hover:bg-[#dceeff] dark:border-[#245c88] dark:bg-[#152d40] dark:text-[#4daaf0] dark:hover:bg-[#19384f]'
+                ? 'border-[#cdc7f8] bg-[#f2f1fd] text-[#5b4bdb] hover:bg-[#e5e2fb] dark:border-[#3d31a6] dark:bg-[#2b2752] dark:text-[#4daaf0] dark:hover:bg-[#2b2752]'
                 : 'border-[#efd99c] bg-[#fff8e7] text-[#a06b00] hover:bg-[#fff1cc] dark:border-[#70551c] dark:bg-[#382d16] dark:text-[#e0aa36] dark:hover:bg-[#44371b]',
-            badgeClassName: running ? 'bg-[#1878c8]' : 'bg-[#b77900]',
+            badgeClassName: running ? 'bg-[#5b4bdb]' : 'bg-[#b77900]',
             icon: running ? (
                 <span className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none rounded-full border-2 border-current border-r-transparent" aria-hidden="true" />
             ) : (

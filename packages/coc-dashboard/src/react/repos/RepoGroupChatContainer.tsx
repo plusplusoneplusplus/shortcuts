@@ -70,8 +70,8 @@ export function RepoGroupChatContainer({ container, prefix, ownerDetails, render
             badge: descriptor?.badge ?? (container.groupType ? 'TG' : 'F'),
             groupNoun: descriptor ? `${descriptor.label} run` : container.groupType ? 'Task group' : 'Folder',
             badgeClassName: 'text-purple-600 dark:text-purple-400 border-purple-500/70 bg-purple-50/60 dark:bg-purple-500/10',
-            selectedRingClassName: 'ring-[#0078d4]/40',
-            statusDotClassName: status === 'running' ? 'bg-[#0078d4] animate-pulse'
+            selectedRingClassName: 'ring-[#5b4bdb]/40',
+            statusDotClassName: status === 'running' ? 'bg-[#5b4bdb] animate-pulse'
                 : status === 'failed' ? 'bg-red-500' : 'bg-[#bbbbbb] dark:bg-[#5c5c5c]',
             statusLabel: status, status,
             title: container.summary?.title ?? container.groupId ?? '',
