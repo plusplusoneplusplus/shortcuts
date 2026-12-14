@@ -1351,7 +1351,7 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                 </div>
                 <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]">
                     {stopped
-                        ? 'You stopped this turn before it finished. Its partial reply is kept below; send a follow-up to continue.'
+                        ? 'You stopped this turn before it finished. Anything it wrote is kept; send a follow-up to continue.'
                         : 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.'}
                 </div>
                 {reason && !stopped && (
@@ -1424,6 +1424,11 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         // eslint-disable-next-line react-hooks/exhaustive-deps
         [isUser, turn.timeline, turn.content, turn.streaming, wsId, htmlEmbedEnabled, excalidrawEmbedEnabled, canvasEmbedEnabled],
     );
+    // A finished reply with no text of its own (only tool calls), like a thread
+    // working between messages from the orchestrator.
+    const toolOnlyReply = !isUser && !turn.streaming && !turn.isError && !!assistantRender
+        && assistantRender.chunks.length > 0
+        && !assistantRender.chunks.some(chunk => chunk.kind === 'content' && !!chunk.html?.replace(/<[^>]*>/g, '').trim());
     const injectedBlocks = useMemo(
         () => isUser ? extractInjectedBlocks(turn.content || '') : { text: '' },
         [isUser, turn.content],
@@ -1872,7 +1877,8 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         )
                         : cn('turn-body flex-1 min-w-0 [container-type:inline-size] [container-name:turn-body]',
                             // Room under the reply for its hover bar, so the bar never covers the reply's first row (a tool-calls bar).
-                            !isScript && 'pb-6')
+                            // A reply that is only tool calls floats its bar on its top edge instead, so runs of them sit close together.
+                            !isScript && !toolOnlyReply && 'pb-6')
                 )}
             >
                 {/* Claude-style hover action bar: Reply, Copy, Edit (user) and a
@@ -1890,7 +1896,9 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                                 // User bubbles float the bar on their top edge; replies keep it on the row under the text, like the Claude app.
                                 isUser
                                     ? '-top-4 right-2 border border-[#e0e0e0] bg-white shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]'
-                                    : 'bottom-0 left-0',
+                                    : toolOnlyReply
+                                        ? '-top-4 right-10 border border-[#e0e0e0] bg-white shadow-sm dark:border-[#3c3c3c] dark:bg-[#252526]'
+                                        : 'bottom-0 left-0',
                                 'transition-opacity',
                                 moreOpen
                                     ? 'opacity-100'

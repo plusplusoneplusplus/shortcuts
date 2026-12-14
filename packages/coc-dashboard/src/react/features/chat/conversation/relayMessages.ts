@@ -13,6 +13,7 @@
 
 import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
 import { bareCocToolName } from '../../../utils/conversationScan';
+import { extractInjectedBlocks } from './injectedBlocks';
 
 export type RelayKind = 'sent' | 'stopped' | 'from' | 'result';
 
@@ -123,6 +124,7 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
     const source = turn.turnSource;
     if (source?.source === 'chat') {
         const href = chatHref(source.workspaceId, source.chatId);
+        const text = messageText(turn.content);
         return {
             key: `turn-${turn.turnIndex ?? ''}`,
             kind: 'from',
@@ -131,7 +133,7 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
                 ...(source.title ? { title: source.title } : {}),
                 ...(href ? { href } : {}),
             },
-            ...(turn.content?.trim() ? { content: turn.content } : {}),
+            ...(text ? { content: text } : {}),
         };
     }
     const delegated = parseDelegatedResultJson(turn.content);
@@ -216,6 +218,33 @@ export function relayVerb(kind: RelayKind, first: boolean): string {
 export function relayTargetText(target: RelayTarget): string {
     if (target.orchestrator) return 'orchestrator';
     return target.title ?? 'a thread';
+}
+
+/** A relayed message without the style/mode/skills blocks the server put ahead of it. */
+function messageText(content: string | undefined): string | undefined {
+    if (!content?.trim()) return undefined;
+    return extractInjectedBlocks(content).text.trim() || undefined;
+}
+
+const PREVIEW_MAX = 160;
+
+/**
+ * One line of a relayed message for its collapsed row: the first line with
+ * text, with headings, list markers, emphasis and link targets stripped.
+ */
+export function relayPreview(content: string | undefined): string | undefined {
+    if (!content) return undefined;
+    for (const raw of content.split(/\r?\n/)) {
+        const line = raw
+            .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
+            .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+            .replace(/[*_`~]+/g, '')
+            .replace(/\s+/g, ' ')
+            .trim();
+        if (!line || /^[-=|:]+$/.test(line)) continue;
+        return line.length > PREVIEW_MAX ? `${line.slice(0, PREVIEW_MAX - 1).trimEnd()}…` : line;
+    }
+    return undefined;
 }
 
 /** "View thread" / "View orchestrator" link text. */

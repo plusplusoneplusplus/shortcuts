@@ -109,7 +109,6 @@ export interface AdminResolvedConfig {
     commitChatLens?: boolean;
     commitChatLensDormantMode?: 'ghost' | 'pill';
     autoAgentProviderRouting?: boolean;
-    nativeCliSessions?: boolean;
     teamsBridgeObservability?: boolean;
     teamsAiAnswerRelay?: boolean;
     teamsMessageReaction?: boolean;
@@ -117,7 +116,6 @@ export interface AdminResolvedConfig {
     queryPullRequestTool?: boolean;
     botManagedConversations?: boolean;
     quickAskSidenotes?: boolean;
-    arxivPaperIngest?: boolean;
     gitWorktreeExecution?: boolean;
     repoGroupExclusiveWriter?: boolean;
     repoGroupAggregatedChats?: boolean;
@@ -201,14 +199,12 @@ export interface AdminConfigUpdate {
   'features.commitChatLens'?: boolean;
   'features.commitChatLensDormantMode'?: 'ghost' | 'pill';
   'features.autoAgentProviderRouting'?: boolean;
-  'features.nativeCliSessions'?: boolean;
   'features.teamsBridgeObservability'?: boolean;
   'features.teamsAiAnswerRelay'?: boolean;
   'features.teamsMessageReaction'?: boolean;
   'features.toolScripting'?: boolean;
   'features.queryPullRequestTool'?: boolean;
   'features.quickAskSidenotes'?: boolean;
-  'features.arxivPaperIngest'?: boolean;
   'features.gitWorktreeExecution'?: boolean;
   'features.chatProviderSwitching'?: boolean;
   'effortLevels.enabled'?: boolean;
@@ -268,7 +264,6 @@ export interface RuntimeDashboardConfig {
     effortLevelsEnabled: boolean;
     /** Ask-mode dangerous shell command approval gate (feature flag, default off). */
     dangerousCommandGuardEnabled: boolean;
-    nativeCliSessionsEnabled: boolean;
     teamsBridgeObservabilityEnabled: boolean;
     teamsAiAnswerRelayEnabled: boolean;
     teamsMessageReactionEnabled: boolean;
@@ -276,7 +271,6 @@ export interface RuntimeDashboardConfig {
     queryPullRequestToolEnabled: boolean;
     botManagedConversationsEnabled: boolean;
     quickAskSidenotesEnabled: boolean;
-    arxivPaperIngestEnabled: boolean;
     singleRowShellEnabled: boolean;
     repoGroupExclusiveWriterEnabled: boolean;
     /** Whether a repo group's Workspace chat list aggregates member chats (feature flag, default off). */

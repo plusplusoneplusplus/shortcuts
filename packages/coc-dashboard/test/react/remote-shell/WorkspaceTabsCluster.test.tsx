@@ -29,7 +29,6 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({ useRepos: () => ({ 
 vi.mock('../../../src/react/hooks/feature-flags/useTerminalEnabled', () => ({ useTerminalEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/usePullRequestsEnabled', () => ({ usePullRequestsEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/useDreamsEnabled', () => ({ useDreamsEnabled: () => mockPageTabsEnabled }));
-vi.mock('../../../src/react/hooks/feature-flags/useNativeCliSessionsEnabled', () => ({ useNativeCliSessionsEnabled: () => true }));
 vi.mock('../../../src/react/hooks/feature-flags/useShowPlanDepTab', () => ({ useShowPlanDepTab: () => mockPageTabsEnabled }));
 vi.mock('../../../src/react/hooks/feature-flags/useSchedulesInScheduledSlideEnabled', () => ({ useSchedulesInScheduledSlideEnabled: () => mockSchedulesInScheduledSlideEnabled }));
 vi.mock('../../../src/react/queue/hooks/useRepoQueueStats', () => ({ isHidden: () => false }));

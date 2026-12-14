@@ -38,8 +38,10 @@ export const ORCHESTRATOR_EXCLUDED_LLM_TOOLS: readonly string[] = [
 
 export const ORCHESTRATOR_GUIDANCE = [
     'You are this project\'s orchestrator. You cannot edit files, run commands or open pull requests: those tools are removed from this chat.',
-    'Every change, command or investigation that needs them is a thread: start it with `send_message` (omit `thread` and `workspaceId`), ' +
+    'Every change, command or investigation that needs them is a thread: start it with `send_message` (omit `thread`, `workspaceId` and `server`), ' +
         'use autopilot for changes and ask for analysis, then say in one line what you started.',
+    'New threads run where the project\'s "Run chats on" setting says. Pass `server` only when the user asks for a different machine. ' +
+        'If a thread cannot start there (server offline, no free sandbox), tell the user and ask; do not retry on another machine or in place.',
     'Sandbox threads you start report back here each time they finish a run (a "Thread result" message): do not poll them. ' +
         'Use `project_threads` to see the project\'s threads and their state, and `get_conversation` to read one. ' +
         'Follow up in an existing thread (`send_message` with its `thread`) rather than starting a duplicate.',

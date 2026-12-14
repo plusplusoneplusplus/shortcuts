@@ -1,0 +1,4065 @@
+{
+ "outputs": {
+  "tableOne": "Found 1 tunnel port.\n\nPort Number  Protocol  Current Upload Rate (total)  Current Download Rate (total)\n4000         http      0 MB/s (0 MB)                0 MB/s (0 MB)\n",
+  "tableTwo": "Found 2 tunnel ports.\r\n\r\nPort Number  Protocol\r\n----------   --------\r\n4000         http\r\n5173         http\r\n",
+  "tableMixed": "Port Number  Protocol\n22  ssh\n443 https\n4000 HTTP\n8080 tcp\n99999 http\n0 http\n3000 auto\n 7000   Http, https\n| 8000 | http |\n",
+  "tableNone": "Found 0 tunnel ports.\n",
+  "tableDuplicates": "4000 http\n4000 http\n4001 http\n",
+  "tableUnicode": " 4000 http \n5000　ＨＴＴＰ\n6000 kHttp\n",
+  "jsonPorts": "{\"ports\":[{\"portNumber\":4000,\"protocol\":\"http\",\"portForwardingUris\":[\"https://k0n84s8w-4000.usw2.devtunnels.ms/\"]},{\"portNumber\":22,\"protocol\":\"ssh\"}]}",
+  "jsonItems": "{\"items\":[{\"port\":\"4000\",\"protocols\":[\"https\",\"http\"]},{\"number\":5000,\"protocol\":\"HTTP\"}]}",
+  "jsonArray": "[{\"portNumber\":4000,\"protocol\":\"http\"},{\"portNumber\":4000,\"protocol\":\"http\"},{\"portNumber\":5000,\"protocol\":\"tcp\"}]",
+  "jsonOdd": "[{\"portNumber\":null,\"port\":4000,\"protocol\":\"http\"},{\"portNumber\":\" 0x1F90 \",\"protocol\":\"http\"},{\"portNumber\":[5001],\"protocol\":[\"http\",null]},{\"portNumber\":true,\"protocol\":\"http\"},{\"portNumber\":4.5,\"protocol\":\"http\"},{\"portNumber\":-1,\"protocol\":\"http\"},{\"portNumber\":1000,\"protocol\":\"\"},{\"portNumber\":\"12px\",\"protocol\":\"http\"},{\"portNumber\":70000,\"protocol\":\"http\"},{\"portNumber\":{},\"protocol\":\"http\"},[4000],\"x\",null,{\"portNumber\":\"\",\"protocol\":\"http\"},{\"portNumber\":6000,\"protocol\":7},{\"portNumber\":6001,\"protocols\":\"http\"}]",
+  "jsonNoRows": "{\"tunnel\":{\"ports\":3}}",
+  "jsonScalar": "4000",
+  "jsonWithStderr": "{\"ports\":[{\"portNumber\":4000,\"protocol\":\"http\"}]}\nwarning: something",
+  "hostOutput": "Hosting port: 4000\nConnect via browser: https://k0n84s8w.usw2.devtunnels.ms:4000, https://k0n84s8w-4000.usw2.devtunnels.ms\nInspect network activity: https://k0n84s8w-4000-inspect.usw2.devtunnels.ms\n\nReady to accept connections for tunnel: box-coc.usw2\n",
+  "hostOutputOtherPort": "Connect via browser: https://abcd1234-5173.euw.devtunnels.ms.\nInspect: https://abcd1234-5173-inspect.euw.devtunnels.ms;",
+  "hostOutputOldShape": "Connect via browser: https://abcd1234.euw.devtunnels.ms:4000).\n",
+  "hostOutputLabelOnly": "url https://box-4000-coc.devtunnels.ms] and https://Other.Devtunnels.ms",
+  "show": "Tunnel ID             : box-coc.usw2\nDescription           :\nAccess control        : {}\nHost connections      : 1\nClient connections    : 0\nTunnel Expiration     : 30 days\n",
+  "showZero": "Host connections: 0\n",
+  "showJson": "{\"tunnel\":{\"tunnelId\":\"box-coc\",\"hostConnectionCount\":3}}",
+  "showJsonPlain": "{\"hostConnections\" : 2}",
+  "showNone": "Tunnel ID : box-coc\n",
+  "empty": "",
+  "notLoggedIn": "Error: Not logged in. Run `devtunnel user login`.",
+  "notFound": "Tunnel not found: box-coc.",
+  "unauthorizedAccess": "Unauthorized tunnel access.",
+  "forbidden": "Request failed: 403 Forbidden",
+  "http401": "status 401",
+  "loginWord": "Please login first",
+  "loginEmbedded": "relogin needed",
+  "alreadyExists": "Tunnel already exists: box-coc",
+  "conflict": "Conflict with existing entity",
+  "created": "Created tunnel: box-coc.usw2",
+  "portCreated": "Created tunnel port: 4000 http"
+ },
+ "httpPorts": [
+  {
+   "name": "tableOne",
+   "ports": [
+    4000
+   ]
+  },
+  {
+   "name": "tableTwo",
+   "ports": [
+    4000,
+    5173
+   ]
+  },
+  {
+   "name": "tableMixed",
+   "ports": [
+    4000,
+    7000
+   ]
+  },
+  {
+   "name": "tableNone",
+   "ports": []
+  },
+  {
+   "name": "tableDuplicates",
+   "ports": [
+    4000,
+    4001
+   ]
+  },
+  {
+   "name": "tableUnicode",
+   "ports": [
+    4000
+   ]
+  },
+  {
+   "name": "jsonPorts",
+   "ports": [
+    4000
+   ]
+  },
+  {
+   "name": "jsonItems",
+   "ports": [
+    4000,
+    5000
+   ]
+  },
+  {
+   "name": "jsonArray",
+   "ports": [
+    4000
+   ]
+  },
+  {
+   "name": "jsonOdd",
+   "ports": [
+    4000,
+    8080,
+    5001,
+    1,
+    70000,
+    6001
+   ]
+  },
+  {
+   "name": "jsonNoRows",
+   "ports": []
+  },
+  {
+   "name": "jsonScalar",
+   "ports": []
+  },
+  {
+   "name": "jsonWithStderr",
+   "ports": []
+  },
+  {
+   "name": "hostOutput",
+   "ports": []
+  },
+  {
+   "name": "hostOutputOtherPort",
+   "ports": []
+  },
+  {
+   "name": "hostOutputOldShape",
+   "ports": []
+  },
+  {
+   "name": "hostOutputLabelOnly",
+   "ports": []
+  },
+  {
+   "name": "show",
+   "ports": []
+  },
+  {
+   "name": "showZero",
+   "ports": []
+  },
+  {
+   "name": "showJson",
+   "ports": []
+  },
+  {
+   "name": "showJsonPlain",
+   "ports": []
+  },
+  {
+   "name": "showNone",
+   "ports": []
+  },
+  {
+   "name": "empty",
+   "ports": []
+  },
+  {
+   "name": "notLoggedIn",
+   "ports": []
+  },
+  {
+   "name": "notFound",
+   "ports": []
+  },
+  {
+   "name": "unauthorizedAccess",
+   "ports": []
+  },
+  {
+   "name": "forbidden",
+   "ports": []
+  },
+  {
+   "name": "http401",
+   "ports": []
+  },
+  {
+   "name": "loginWord",
+   "ports": []
+  },
+  {
+   "name": "loginEmbedded",
+   "ports": []
+  },
+  {
+   "name": "alreadyExists",
+   "ports": []
+  },
+  {
+   "name": "conflict",
+   "ports": []
+  },
+  {
+   "name": "created",
+   "ports": []
+  },
+  {
+   "name": "portCreated",
+   "ports": []
+  }
+ ],
+ "hostConnections": [
+  {
+   "name": "tableOne",
+   "count": null
+  },
+  {
+   "name": "tableTwo",
+   "count": null
+  },
+  {
+   "name": "tableMixed",
+   "count": null
+  },
+  {
+   "name": "tableNone",
+   "count": null
+  },
+  {
+   "name": "tableDuplicates",
+   "count": null
+  },
+  {
+   "name": "tableUnicode",
+   "count": null
+  },
+  {
+   "name": "jsonPorts",
+   "count": null
+  },
+  {
+   "name": "jsonItems",
+   "count": null
+  },
+  {
+   "name": "jsonArray",
+   "count": null
+  },
+  {
+   "name": "jsonOdd",
+   "count": null
+  },
+  {
+   "name": "jsonNoRows",
+   "count": null
+  },
+  {
+   "name": "jsonScalar",
+   "count": null
+  },
+  {
+   "name": "jsonWithStderr",
+   "count": null
+  },
+  {
+   "name": "hostOutput",
+   "count": null
+  },
+  {
+   "name": "hostOutputOtherPort",
+   "count": null
+  },
+  {
+   "name": "hostOutputOldShape",
+   "count": null
+  },
+  {
+   "name": "hostOutputLabelOnly",
+   "count": null
+  },
+  {
+   "name": "show",
+   "count": 1
+  },
+  {
+   "name": "showZero",
+   "count": 0
+  },
+  {
+   "name": "showJson",
+   "count": 3
+  },
+  {
+   "name": "showJsonPlain",
+   "count": 2
+  },
+  {
+   "name": "showNone",
+   "count": null
+  },
+  {
+   "name": "empty",
+   "count": null
+  },
+  {
+   "name": "notLoggedIn",
+   "count": null
+  },
+  {
+   "name": "notFound",
+   "count": null
+  },
+  {
+   "name": "unauthorizedAccess",
+   "count": null
+  },
+  {
+   "name": "forbidden",
+   "count": null
+  },
+  {
+   "name": "http401",
+   "count": null
+  },
+  {
+   "name": "loginWord",
+   "count": null
+  },
+  {
+   "name": "loginEmbedded",
+   "count": null
+  },
+  {
+   "name": "alreadyExists",
+   "count": null
+  },
+  {
+   "name": "conflict",
+   "count": null
+  },
+  {
+   "name": "created",
+   "count": null
+  },
+  {
+   "name": "portCreated",
+   "count": null
+  }
+ ],
+ "selectUrl": [
+  {
+   "name": "tableOne",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableOne",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableOne",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "tableTwo",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableTwo",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableTwo",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "tableMixed",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableMixed",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableMixed",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "tableNone",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableNone",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableNone",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "tableDuplicates",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableDuplicates",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableDuplicates",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "tableUnicode",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableUnicode",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableUnicode",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "jsonPorts",
+   "port": 4000,
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms"
+  },
+  {
+   "name": "jsonPorts",
+   "port": 5173,
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms/\"]}"
+  },
+  {
+   "name": "jsonPorts",
+   "port": 1234,
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms/\"]}"
+  },
+  {
+   "name": "jsonItems",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonItems",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonItems",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "jsonArray",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonArray",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonArray",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "jsonOdd",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonOdd",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonOdd",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "jsonNoRows",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonNoRows",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonNoRows",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "jsonScalar",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonScalar",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonScalar",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "jsonWithStderr",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonWithStderr",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonWithStderr",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "hostOutput",
+   "port": 4000,
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms"
+  },
+  {
+   "name": "hostOutput",
+   "port": 5173,
+   "url": "https://k0n84s8w.usw2.devtunnels.ms:4000"
+  },
+  {
+   "name": "hostOutput",
+   "port": 1234,
+   "url": "https://k0n84s8w.usw2.devtunnels.ms:4000"
+  },
+  {
+   "name": "hostOutputOtherPort",
+   "port": 4000,
+   "url": "https://abcd1234-5173.euw.devtunnels.ms"
+  },
+  {
+   "name": "hostOutputOtherPort",
+   "port": 5173,
+   "url": "https://abcd1234-5173.euw.devtunnels.ms"
+  },
+  {
+   "name": "hostOutputOtherPort",
+   "port": 1234,
+   "url": "https://abcd1234-5173.euw.devtunnels.ms"
+  },
+  {
+   "name": "hostOutputOldShape",
+   "port": 4000,
+   "url": "https://abcd1234-4000.euw.devtunnels.ms"
+  },
+  {
+   "name": "hostOutputOldShape",
+   "port": 5173,
+   "url": "https://abcd1234.euw.devtunnels.ms:4000"
+  },
+  {
+   "name": "hostOutputOldShape",
+   "port": 1234,
+   "url": "https://abcd1234.euw.devtunnels.ms:4000"
+  },
+  {
+   "name": "hostOutputLabelOnly",
+   "port": 4000,
+   "url": "https://box-4000-coc.devtunnels.ms"
+  },
+  {
+   "name": "hostOutputLabelOnly",
+   "port": 5173,
+   "url": "https://box-4000-coc.devtunnels.ms"
+  },
+  {
+   "name": "hostOutputLabelOnly",
+   "port": 1234,
+   "url": "https://box-4000-coc.devtunnels.ms"
+  },
+  {
+   "name": "show",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "show",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "show",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "showZero",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "showZero",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "showZero",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "showJson",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "showJson",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "showJson",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "showJsonPlain",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "showJsonPlain",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "showJsonPlain",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "showNone",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "showNone",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "showNone",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "empty",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "empty",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "empty",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "notLoggedIn",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "notLoggedIn",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "notLoggedIn",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "notFound",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "notFound",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "notFound",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "unauthorizedAccess",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "unauthorizedAccess",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "unauthorizedAccess",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "forbidden",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "forbidden",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "forbidden",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "http401",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "http401",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "http401",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "loginWord",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "loginWord",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "loginWord",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "loginEmbedded",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "loginEmbedded",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "loginEmbedded",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "alreadyExists",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "alreadyExists",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "alreadyExists",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "conflict",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "conflict",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "conflict",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "created",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "created",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "created",
+   "port": 1234,
+   "url": null
+  },
+  {
+   "name": "portCreated",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "portCreated",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "portCreated",
+   "port": 1234,
+   "url": null
+  }
+ ],
+ "messages": [
+  {
+   "category": "cli-missing",
+   "message": "The devtunnel CLI was not found on PATH or in ~/.coc/bin. Install it, then retry."
+  },
+  {
+   "category": "unauthenticated",
+   "message": "The devtunnel CLI is not signed in. Run \"devtunnel user login\", then retry."
+  },
+  {
+   "category": "not-owned",
+   "message": "This tunnel ID is owned by another account or is not accessible. Log in as its owner or choose a different tunnel ID."
+  },
+  {
+   "category": "multiple-http-ports",
+   "message": "This tunnel has multiple HTTP ports. Remove the extra ports or recreate the tunnel, then retry."
+  },
+  {
+   "category": "reconcile-failed",
+   "message": "Configuring the dev tunnel failed. See the desktop log for details, then retry."
+  },
+  {
+   "category": "url-timeout",
+   "message": "Timed out waiting for the tunnel public URL."
+  },
+  {
+   "category": "unexpected-exit",
+   "message": "The dev tunnel host process exited unexpectedly."
+  },
+  {
+   "category": "host-disconnected",
+   "message": "The dev tunnel host lost its connection to the Dev Tunnels service."
+  }
+ ],
+ "reconcile": [
+  {
+   "name": "fresh",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "Created tunnel: box-coc.usw2",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Found 0 tunnel ports.\n",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Created tunnel port: 4000 http",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "4000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": true,
+    "port": 4000
+   }
+  },
+  {
+   "name": "fresh",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "Created tunnel: box-coc.usw2",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Found 0 tunnel ports.\n",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Created tunnel port: 4000 http",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "5000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": true,
+    "port": 5000
+   }
+  },
+  {
+   "name": "reuse",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 1,
+     "stdout": "",
+     "stderr": "Tunnel already exists: box-coc"
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Found 1 tunnel port.\n\nPort Number  Protocol  Current Upload Rate (total)  Current Download Rate (total)\n4000         http      0 MB/s (0 MB)                0 MB/s (0 MB)\n",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": true,
+    "port": 4000
+   }
+  },
+  {
+   "name": "reuse",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 1,
+     "stdout": "",
+     "stderr": "Tunnel already exists: box-coc"
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Found 1 tunnel port.\n\nPort Number  Protocol  Current Upload Rate (total)  Current Download Rate (total)\n4000         http      0 MB/s (0 MB)                0 MB/s (0 MB)\n",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "delete",
+     "box-coc",
+     "-p",
+     "4000"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "5000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": true,
+    "port": 5000
+   }
+  },
+  {
+   "name": "stale",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 1,
+     "stdout": "",
+     "stderr": "Conflict with existing entity"
+    },
+    {
+     "exitCode": 0,
+     "stdout": "5000 http\n",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "delete",
+     "box-coc",
+     "-p",
+     "5000"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "4000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": true,
+    "port": 4000
+   }
+  },
+  {
+   "name": "stale",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 1,
+     "stdout": "",
+     "stderr": "Conflict with existing entity"
+    },
+    {
+     "exitCode": 0,
+     "stdout": "5000 http\n",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": true,
+    "port": 5000
+   }
+  },
+  {
+   "name": "staleDeleteFails",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "5000 http\n",
+     "stderr": ""
+    },
+    {
+     "exitCode": 2,
+     "stdout": "boom",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "delete",
+     "box-coc",
+     "-p",
+     "5000"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to remove stale HTTP port 5000 from \"box-coc\".",
+    "detail": "boom"
+   }
+  },
+  {
+   "name": "staleDeleteFails",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "5000 http\n",
+     "stderr": ""
+    },
+    {
+     "exitCode": 2,
+     "stdout": "boom",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": true,
+    "port": 5000
+   }
+  },
+  {
+   "name": "multiple",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Found 2 tunnel ports.\r\n\r\nPort Number  Protocol\r\n----------   --------\r\n4000         http\r\n5173         http\r\n",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "multiple-http-ports",
+    "message": "Dev tunnel \"box-coc\" has multiple HTTP ports (4000, 5173). Remove the extra ports or recreate the tunnel, then retry.",
+    "detail": "Found 2 tunnel ports.\r\n\r\nPort Number  Protocol\r\n----------   --------\r\n4000         http\r\n5173         http"
+   }
+  },
+  {
+   "name": "multiple",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Found 2 tunnel ports.\r\n\r\nPort Number  Protocol\r\n----------   --------\r\n4000         http\r\n5173         http\r\n",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "multiple-http-ports",
+    "message": "Dev tunnel \"box-coc\" has multiple HTTP ports (4000, 5173). Remove the extra ports or recreate the tunnel, then retry.",
+    "detail": "Found 2 tunnel ports.\r\n\r\nPort Number  Protocol\r\n----------   --------\r\n4000         http\r\n5173         http"
+   }
+  },
+  {
+   "name": "multipleJson",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "{\"items\":[{\"port\":\"4000\",\"protocols\":[\"https\",\"http\"]},{\"number\":5000,\"protocol\":\"HTTP\"}]}",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "multiple-http-ports",
+    "message": "Dev tunnel \"box-coc\" has multiple HTTP ports (4000, 5000). Remove the extra ports or recreate the tunnel, then retry.",
+    "detail": "{\"items\":[{\"port\":\"4000\",\"protocols\":[\"https\",\"http\"]},{\"number\":5000,\"protocol\":\"HTTP\"}]}"
+   }
+  },
+  {
+   "name": "multipleJson",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "{\"items\":[{\"port\":\"4000\",\"protocols\":[\"https\",\"http\"]},{\"number\":5000,\"protocol\":\"HTTP\"}]}",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "multiple-http-ports",
+    "message": "Dev tunnel \"box-coc\" has multiple HTTP ports (4000, 5000). Remove the extra ports or recreate the tunnel, then retry.",
+    "detail": "{\"items\":[{\"port\":\"4000\",\"protocols\":[\"https\",\"http\"]},{\"number\":5000,\"protocol\":\"HTTP\"}]}"
+   }
+  },
+  {
+   "name": "missing",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": -1,
+     "stdout": "",
+     "stderr": "",
+     "spawnError": {
+      "code": "ENOENT"
+     }
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "cli-missing",
+    "message": "The devtunnel CLI was not found on PATH or in ~/.coc/bin. Install it, then retry.",
+    "detail": ""
+   }
+  },
+  {
+   "name": "missing",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": -1,
+     "stdout": "",
+     "stderr": "",
+     "spawnError": {
+      "code": "ENOENT"
+     }
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "cli-missing",
+    "message": "The devtunnel CLI was not found on PATH or in ~/.coc/bin. Install it, then retry.",
+    "detail": ""
+   }
+  },
+  {
+   "name": "eacces",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": -1,
+     "stdout": "",
+     "stderr": "",
+     "spawnError": {
+      "code": "EACCES"
+     }
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Found 1 tunnel port.\n\nPort Number  Protocol  Current Upload Rate (total)  Current Download Rate (total)\n4000         http      0 MB/s (0 MB)                0 MB/s (0 MB)\n",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to create dev tunnel \"box-coc\".",
+    "detail": ""
+   }
+  },
+  {
+   "name": "eacces",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": -1,
+     "stdout": "",
+     "stderr": "",
+     "spawnError": {
+      "code": "EACCES"
+     }
+    },
+    {
+     "exitCode": 0,
+     "stdout": "Found 1 tunnel port.\n\nPort Number  Protocol  Current Upload Rate (total)  Current Download Rate (total)\n4000         http      0 MB/s (0 MB)                0 MB/s (0 MB)\n",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to create dev tunnel \"box-coc\".",
+    "detail": ""
+   }
+  },
+  {
+   "name": "unauth",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 1,
+     "stdout": "Error: Not logged in. Run `devtunnel user login`.",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "unauthenticated",
+    "message": "The devtunnel CLI is not signed in. Run \"devtunnel user login\", then retry.",
+    "detail": "Error: Not logged in. Run `devtunnel user login`."
+   }
+  },
+  {
+   "name": "unauth",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 1,
+     "stdout": "Error: Not logged in. Run `devtunnel user login`.",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "unauthenticated",
+    "message": "The devtunnel CLI is not signed in. Run \"devtunnel user login\", then retry.",
+    "detail": "Error: Not logged in. Run `devtunnel user login`."
+   }
+  },
+  {
+   "name": "notOwned",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 1,
+     "stdout": "",
+     "stderr": "Unauthorized tunnel access."
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "not-owned",
+    "message": "This tunnel ID is owned by another account or is not accessible. Log in as its owner or choose a different tunnel ID.",
+    "detail": "Unauthorized tunnel access."
+   }
+  },
+  {
+   "name": "notOwned",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 1,
+     "stdout": "",
+     "stderr": "Unauthorized tunnel access."
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "not-owned",
+    "message": "This tunnel ID is owned by another account or is not accessible. Log in as its owner or choose a different tunnel ID.",
+    "detail": "Unauthorized tunnel access."
+   }
+  },
+  {
+   "name": "createFails",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 3,
+     "stdout": "weird",
+     "stderr": "failure"
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to create dev tunnel \"box-coc\".",
+    "detail": "weird\nfailure"
+   }
+  },
+  {
+   "name": "createFails",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 3,
+     "stdout": "weird",
+     "stderr": "failure"
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to create dev tunnel \"box-coc\".",
+    "detail": "weird\nfailure"
+   }
+  },
+  {
+   "name": "listFails",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "nope",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to list dev tunnel ports for \"box-coc\".",
+    "detail": "nope"
+   }
+  },
+  {
+   "name": "listFails",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "nope",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to list dev tunnel ports for \"box-coc\".",
+    "detail": "nope"
+   }
+  },
+  {
+   "name": "listUnauth",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "",
+     "stderr": "Request failed: 403 Forbidden"
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "unauthenticated",
+    "message": "The devtunnel CLI is not signed in. Run \"devtunnel user login\", then retry.",
+    "detail": "Request failed: 403 Forbidden"
+   }
+  },
+  {
+   "name": "listUnauth",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "",
+     "stderr": "Request failed: 403 Forbidden"
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "unauthenticated",
+    "message": "The devtunnel CLI is not signed in. Run \"devtunnel user login\", then retry.",
+    "detail": "Request failed: 403 Forbidden"
+   }
+  },
+  {
+   "name": "bindExists",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "Tunnel already exists: box-coc",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "4000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": true,
+    "port": 4000
+   }
+  },
+  {
+   "name": "bindExists",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "Tunnel already exists: box-coc",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "5000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": true,
+    "port": 5000
+   }
+  },
+  {
+   "name": "bindFails",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "4000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to bind HTTP port 4000 on \"box-coc\".",
+    "detail": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+   }
+  },
+  {
+   "name": "bindFails",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx😀",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "5000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to bind HTTP port 5000 on \"box-coc\".",
+    "detail": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+   }
+  },
+  {
+   "name": "bindNotOwned",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "Tunnel not found: box-coc.",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "4000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "not-owned",
+    "message": "This tunnel ID is owned by another account or is not accessible. Log in as its owner or choose a different tunnel ID.",
+    "detail": "Tunnel not found: box-coc."
+   }
+  },
+  {
+   "name": "bindNotOwned",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 0,
+     "stdout": "",
+     "stderr": ""
+    },
+    {
+     "exitCode": 1,
+     "stdout": "Tunnel not found: box-coc.",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ],
+    [
+     "port",
+     "list",
+     "box-coc"
+    ],
+    [
+     "port",
+     "create",
+     "box-coc",
+     "-p",
+     "5000",
+     "--protocol",
+     "http"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "not-owned",
+    "message": "This tunnel ID is owned by another account or is not accessible. Log in as its owner or choose a different tunnel ID.",
+    "detail": "Tunnel not found: box-coc."
+   }
+  },
+  {
+   "name": "detailUnicode",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 9,
+     "stdout": "  éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé😀tail  ",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to create dev tunnel \"box-coc\".",
+    "detail": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé😀…"
+   }
+  },
+  {
+   "name": "detailUnicode",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 9,
+     "stdout": "  éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé😀tail  ",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "reconcile-failed",
+    "message": "Failed to create dev tunnel \"box-coc\".",
+    "detail": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé😀…"
+   }
+  },
+  {
+   "name": "successWithLoginWord",
+   "port": 4000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "Please login first",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "unauthenticated",
+    "message": "The devtunnel CLI is not signed in. Run \"devtunnel user login\", then retry.",
+    "detail": "Please login first"
+   }
+  },
+  {
+   "name": "successWithLoginWord",
+   "port": 5000,
+   "responses": [
+    {
+     "exitCode": 0,
+     "stdout": "Please login first",
+     "stderr": ""
+    }
+   ],
+   "calls": [
+    [
+     "create",
+     "box-coc"
+    ]
+   ],
+   "result": {
+    "ok": false,
+    "category": "unauthenticated",
+    "message": "The devtunnel CLI is not signed in. Run \"devtunnel user login\", then retry.",
+    "detail": "Please login first"
+   }
+  }
+ ],
+ "singlePort": [
+  {
+   "result": {
+    "exitCode": 0,
+    "stdout": "Found 1 tunnel port.\n\nPort Number  Protocol  Current Upload Rate (total)  Current Download Rate (total)\n4000         http      0 MB/s (0 MB)                0 MB/s (0 MB)\n",
+    "stderr": ""
+   },
+   "port": 4000
+  },
+  {
+   "result": {
+    "exitCode": 0,
+    "stdout": "Found 2 tunnel ports.\r\n\r\nPort Number  Protocol\r\n----------   --------\r\n4000         http\r\n5173         http\r\n",
+    "stderr": ""
+   },
+   "port": null
+  },
+  {
+   "result": {
+    "exitCode": 1,
+    "stdout": "Found 1 tunnel port.\n\nPort Number  Protocol  Current Upload Rate (total)  Current Download Rate (total)\n4000         http      0 MB/s (0 MB)                0 MB/s (0 MB)\n",
+    "stderr": ""
+   },
+   "port": null
+  },
+  {
+   "result": {
+    "exitCode": -1,
+    "stdout": "",
+    "stderr": "",
+    "spawnError": {
+     "code": "ENOENT"
+    }
+   },
+   "port": null
+  },
+  {
+   "result": {
+    "exitCode": 0,
+    "stdout": "{\"ports\":[{\"portNumber\":4000,\"protocol\":\"http\",\"portForwardingUris\":[\"https://k0n84s8w-4000.usw2.devtunnels.ms/\"]},{\"portNumber\":22,\"protocol\":\"ssh\"}]}",
+    "stderr": ""
+   },
+   "port": 4000
+  },
+  {
+   "result": {
+    "exitCode": 0,
+    "stdout": "",
+    "stderr": ""
+   },
+   "port": null
+  }
+ ],
+ "portListUrl": [
+  {
+   "name": "tableOne",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableOne",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableTwo",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableTwo",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableMixed",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableMixed",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableNone",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableNone",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableDuplicates",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableDuplicates",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "tableUnicode",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "tableUnicode",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonPorts",
+   "port": 4000,
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms"
+  },
+  {
+   "name": "jsonPorts",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonItems",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonItems",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonArray",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonArray",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonOdd",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonOdd",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonNoRows",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonNoRows",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonScalar",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonScalar",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "jsonWithStderr",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "jsonWithStderr",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "hostOutput",
+   "port": 4000,
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms"
+  },
+  {
+   "name": "hostOutput",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "hostOutputOtherPort",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "hostOutputOtherPort",
+   "port": 5173,
+   "url": "https://abcd1234-5173.euw.devtunnels.ms"
+  },
+  {
+   "name": "hostOutputOldShape",
+   "port": 4000,
+   "url": "https://abcd1234-4000.euw.devtunnels.ms"
+  },
+  {
+   "name": "hostOutputOldShape",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "hostOutputLabelOnly",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "hostOutputLabelOnly",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "show",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "show",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "showZero",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "showZero",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "showJson",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "showJson",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "showJsonPlain",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "showJsonPlain",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "showNone",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "showNone",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "empty",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "empty",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "notLoggedIn",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "notLoggedIn",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "notFound",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "notFound",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "unauthorizedAccess",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "unauthorizedAccess",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "forbidden",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "forbidden",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "http401",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "http401",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "loginWord",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "loginWord",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "loginEmbedded",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "loginEmbedded",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "alreadyExists",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "alreadyExists",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "conflict",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "conflict",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "created",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "created",
+   "port": 5173,
+   "url": null
+  },
+  {
+   "name": "portCreated",
+   "port": 4000,
+   "url": null
+  },
+  {
+   "name": "portCreated",
+   "port": 5173,
+   "url": null
+  }
+ ],
+ "resolve": [
+  {
+   "platform": "linux",
+   "PATH": "/usr/bin:/opt/dt",
+   "home": "/home/u",
+   "exists": [
+    "/opt/dt/devtunnel"
+   ],
+   "resolved": "/opt/dt/devtunnel"
+  },
+  {
+   "platform": "linux",
+   "PATH": " /usr/bin/ : :/opt//dt/./x/..",
+   "home": "/home/u",
+   "exists": [
+    "/opt/dt/devtunnel"
+   ],
+   "resolved": "/opt/dt/devtunnel"
+  },
+  {
+   "platform": "linux",
+   "PATH": "rel/bin:../up",
+   "home": "/home/u/",
+   "exists": [
+    "../up/devtunnel"
+   ],
+   "resolved": "../up/devtunnel"
+  },
+  {
+   "platform": "linux",
+   "PATH": "",
+   "home": "/home/u",
+   "exists": [
+    "/home/u/.coc/bin/devtunnel"
+   ],
+   "resolved": "/home/u/.coc/bin/devtunnel"
+  },
+  {
+   "platform": "linux",
+   "PATH": "/a:/b",
+   "home": "/home/u",
+   "exists": [
+    "/home/u/.coc/bin/devtunnel",
+    "/b/devtunnel"
+   ],
+   "resolved": "/b/devtunnel"
+  },
+  {
+   "platform": "linux",
+   "PATH": "/a",
+   "home": "/home/u",
+   "exists": [],
+   "resolved": null
+  },
+  {
+   "platform": "win32",
+   "PATH": "C:\\Windows;C:\\tools",
+   "home": "C:\\Users\\me",
+   "exists": [
+    "C:\\tools/devtunnel.exe"
+   ],
+   "resolved": "C:\\tools/devtunnel.exe"
+  },
+  {
+   "platform": "win32",
+   "PATH": "C:\\Windows",
+   "home": "C:\\Users\\me",
+   "exists": [
+    "C:\\Users\\me/.coc/bin/devtunnel.exe"
+   ],
+   "resolved": "C:\\Users\\me/.coc/bin/devtunnel.exe"
+  },
+  {
+   "platform": "win32",
+   "PATH": "/x:/y",
+   "home": "/h",
+   "exists": [
+    "/x:/y/devtunnel.exe"
+   ],
+   "resolved": "/x:/y/devtunnel.exe"
+  }
+ ],
+ "publicUrls": [
+  {
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms",
+   "parts": {
+    "code": "k0n84s8w",
+    "port": 4000,
+    "cluster": "usw2"
+   },
+   "canonical": "https://k0n84s8w-4000.usw2.devtunnels.ms",
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-5173.usw2.devtunnels.ms",
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms/",
+   "parts": {
+    "code": "k0n84s8w",
+    "port": 4000,
+    "cluster": "usw2"
+   },
+   "canonical": "https://k0n84s8w-4000.usw2.devtunnels.ms",
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-5173.usw2.devtunnels.ms",
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms/path?q=1",
+   "parts": {
+    "code": "k0n84s8w",
+    "port": 4000,
+    "cluster": "usw2"
+   },
+   "canonical": "https://k0n84s8w-4000.usw2.devtunnels.ms",
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-5173.usw2.devtunnels.ms",
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w.usw2.devtunnels.ms:4000",
+   "parts": {
+    "code": "k0n84s8w",
+    "port": 4000,
+    "cluster": "usw2"
+   },
+   "canonical": "https://k0n84s8w-4000.usw2.devtunnels.ms",
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-5173.usw2.devtunnels.ms",
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": " https://K0N84S8W-4000.USW2.devtunnels.ms ",
+   "parts": {
+    "code": "k0n84s8w",
+    "port": 4000,
+    "cluster": "usw2"
+   },
+   "canonical": "https://k0n84s8w-4000.usw2.devtunnels.ms",
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-4000.usw2.devtunnels.ms",
+    "https://k0n84s8w-5173.usw2.devtunnels.ms",
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w-4000-inspect.usw2.devtunnels.ms",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w-inspect.usw2.devtunnels.ms:4000",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w.devtunnels.ms:4000",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "http://k0n84s8w-4000.usw2.devtunnels.ms",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://a.b.usw2.devtunnels.ms:4000",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w-99999.usw2.devtunnels.ms",
+   "parts": null,
+   "canonical": null,
+   "matches4000": false,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w-0.usw2.devtunnels.ms",
+   "parts": null,
+   "canonical": null,
+   "matches4000": false,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w.usw2.devtunnels.ms",
+   "parts": null,
+   "canonical": null,
+   "matches4000": false,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w.usw2.devtunnels.ms:443",
+   "parts": null,
+   "canonical": null,
+   "matches4000": false,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://-bad-4000.usw2.devtunnels.ms",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w-4000.usw_2.devtunnels.ms",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://k0n84s8w-4000.usw2.devtunnels.ms.evil.com",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://example.com:4000",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "not a url",
+   "parts": null,
+   "canonical": null,
+   "matches4000": false,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "",
+   "parts": null,
+   "canonical": null,
+   "matches4000": false,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://ab-12-4000.euw.devtunnels.ms",
+   "parts": {
+    "code": "ab-12",
+    "port": 4000,
+    "cluster": "euw"
+   },
+   "canonical": "https://ab-12-4000.euw.devtunnels.ms",
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    "https://ab-12-4000.euw.devtunnels.ms",
+    "https://ab-12-4000.euw.devtunnels.ms",
+    "https://ab-12-5173.euw.devtunnels.ms",
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://box-4000-coc.devtunnels.ms",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://[::1]:4000",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://xn--bcher-kva.usw2.devtunnels.ms:4000",
+   "parts": {
+    "code": "xn--bcher-kva",
+    "port": 4000,
+    "cluster": "usw2"
+   },
+   "canonical": "https://xn--bcher-kva-4000.usw2.devtunnels.ms",
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    "https://xn--bcher-kva-4000.usw2.devtunnels.ms",
+    "https://xn--bcher-kva-4000.usw2.devtunnels.ms",
+    "https://xn--bcher-kva-5173.usw2.devtunnels.ms",
+    null,
+    null,
+    null
+   ]
+  },
+  {
+   "url": "https://bücher-4000.usw2.devtunnels.ms",
+   "parts": null,
+   "canonical": null,
+   "matches4000": true,
+   "matches443": false,
+   "derived": [
+    null,
+    null,
+    null,
+    null,
+    null,
+    null
+   ]
+  }
+ ],
+ "durations": [
+  {
+   "raw": null,
+   "cli": 30000,
+   "url": 30000,
+   "restart": 21600000,
+   "liveness": 60000
+  },
+  {
+   "raw": "",
+   "cli": 30000,
+   "url": 30000,
+   "restart": 21600000,
+   "liveness": 60000
+  },
+  {
+   "raw": "5",
+   "cli": 5000,
+   "url": 5000,
+   "restart": 18000000,
+   "liveness": 5000
+  },
+  {
+   "raw": " 12 ",
+   "cli": 12000,
+   "url": 12000,
+   "restart": 43200000,
+   "liveness": 12000
+  },
+  {
+   "raw": "0",
+   "cli": 30000,
+   "url": 30000,
+   "restart": 21600000,
+   "liveness": 60000
+  },
+  {
+   "raw": "-3",
+   "cli": 30000,
+   "url": 30000,
+   "restart": 21600000,
+   "liveness": 60000
+  },
+  {
+   "raw": "abc",
+   "cli": 30000,
+   "url": 30000,
+   "restart": 21600000,
+   "liveness": 60000
+  },
+  {
+   "raw": "1.5",
+   "cli": 30000,
+   "url": 30000,
+   "restart": 21600000,
+   "liveness": 60000
+  },
+  {
+   "raw": "007",
+   "cli": 30000,
+   "url": 30000,
+   "restart": 21600000,
+   "liveness": 60000
+  },
+  {
+   "raw": "1e3",
+   "cli": 30000,
+   "url": 30000,
+   "restart": 21600000,
+   "liveness": 60000
+  },
+  {
+   "raw": " 9 ",
+   "cli": 9000,
+   "url": 9000,
+   "restart": 32400000,
+   "liveness": 9000
+  },
+  {
+   "raw": "99999999999999999999999",
+   "cli": 9.999999999999999e+25,
+   "url": 9.999999999999999e+25,
+   "restart": 3.6000000000000005e+29,
+   "liveness": 9.999999999999999e+25
+  }
+ ],
+ "backoff": [
+  {
+   "index": 0,
+   "random": 0,
+   "ms": 1600
+  },
+  {
+   "index": 0,
+   "random": 0.25,
+   "ms": 1800
+  },
+  {
+   "index": 0,
+   "random": 0.5,
+   "ms": 2000
+  },
+  {
+   "index": 0,
+   "random": 0.75,
+   "ms": 2200
+  },
+  {
+   "index": 0,
+   "random": 0.999999,
+   "ms": 2400
+  },
+  {
+   "index": 0,
+   "random": 1,
+   "ms": 2400
+  },
+  {
+   "index": 0,
+   "random": -5,
+   "ms": 1600
+  },
+  {
+   "index": 0,
+   "random": 7,
+   "ms": 2400
+  },
+  {
+   "index": 1,
+   "random": 0,
+   "ms": 3200
+  },
+  {
+   "index": 1,
+   "random": 0.25,
+   "ms": 3600
+  },
+  {
+   "index": 1,
+   "random": 0.5,
+   "ms": 4000
+  },
+  {
+   "index": 1,
+   "random": 0.75,
+   "ms": 4400
+  },
+  {
+   "index": 1,
+   "random": 0.999999,
+   "ms": 4800
+  },
+  {
+   "index": 1,
+   "random": 1,
+   "ms": 4800
+  },
+  {
+   "index": 1,
+   "random": -5,
+   "ms": 3200
+  },
+  {
+   "index": 1,
+   "random": 7,
+   "ms": 4800
+  },
+  {
+   "index": 2,
+   "random": 0,
+   "ms": 6400
+  },
+  {
+   "index": 2,
+   "random": 0.25,
+   "ms": 7200
+  },
+  {
+   "index": 2,
+   "random": 0.5,
+   "ms": 8000
+  },
+  {
+   "index": 2,
+   "random": 0.75,
+   "ms": 8800
+  },
+  {
+   "index": 2,
+   "random": 0.999999,
+   "ms": 9600
+  },
+  {
+   "index": 2,
+   "random": 1,
+   "ms": 9600
+  },
+  {
+   "index": 2,
+   "random": -5,
+   "ms": 6400
+  },
+  {
+   "index": 2,
+   "random": 7,
+   "ms": 9600
+  },
+  {
+   "index": 3,
+   "random": 0,
+   "ms": 12800
+  },
+  {
+   "index": 3,
+   "random": 0.25,
+   "ms": 14400
+  },
+  {
+   "index": 3,
+   "random": 0.5,
+   "ms": 16000
+  },
+  {
+   "index": 3,
+   "random": 0.75,
+   "ms": 17600
+  },
+  {
+   "index": 3,
+   "random": 0.999999,
+   "ms": 19200
+  },
+  {
+   "index": 3,
+   "random": 1,
+   "ms": 19200
+  },
+  {
+   "index": 3,
+   "random": -5,
+   "ms": 12800
+  },
+  {
+   "index": 3,
+   "random": 7,
+   "ms": 19200
+  },
+  {
+   "index": 5,
+   "random": 0,
+   "ms": 51200
+  },
+  {
+   "index": 5,
+   "random": 0.25,
+   "ms": 57600
+  },
+  {
+   "index": 5,
+   "random": 0.5,
+   "ms": 64000
+  },
+  {
+   "index": 5,
+   "random": 0.75,
+   "ms": 70400
+  },
+  {
+   "index": 5,
+   "random": 0.999999,
+   "ms": 76800
+  },
+  {
+   "index": 5,
+   "random": 1,
+   "ms": 76800
+  },
+  {
+   "index": 5,
+   "random": -5,
+   "ms": 51200
+  },
+  {
+   "index": 5,
+   "random": 7,
+   "ms": 76800
+  },
+  {
+   "index": 6,
+   "random": 0,
+   "ms": 96000
+  },
+  {
+   "index": 6,
+   "random": 0.25,
+   "ms": 108000
+  },
+  {
+   "index": 6,
+   "random": 0.5,
+   "ms": 120000
+  },
+  {
+   "index": 6,
+   "random": 0.75,
+   "ms": 120000
+  },
+  {
+   "index": 6,
+   "random": 0.999999,
+   "ms": 120000
+  },
+  {
+   "index": 6,
+   "random": 1,
+   "ms": 120000
+  },
+  {
+   "index": 6,
+   "random": -5,
+   "ms": 96000
+  },
+  {
+   "index": 6,
+   "random": 7,
+   "ms": 120000
+  },
+  {
+   "index": 7,
+   "random": 0,
+   "ms": 96000
+  },
+  {
+   "index": 7,
+   "random": 0.25,
+   "ms": 108000
+  },
+  {
+   "index": 7,
+   "random": 0.5,
+   "ms": 120000
+  },
+  {
+   "index": 7,
+   "random": 0.75,
+   "ms": 120000
+  },
+  {
+   "index": 7,
+   "random": 0.999999,
+   "ms": 120000
+  },
+  {
+   "index": 7,
+   "random": 1,
+   "ms": 120000
+  },
+  {
+   "index": 7,
+   "random": -5,
+   "ms": 96000
+  },
+  {
+   "index": 7,
+   "random": 7,
+   "ms": 120000
+  },
+  {
+   "index": 30,
+   "random": 0,
+   "ms": 96000
+  },
+  {
+   "index": 30,
+   "random": 0.25,
+   "ms": 108000
+  },
+  {
+   "index": 30,
+   "random": 0.5,
+   "ms": 120000
+  },
+  {
+   "index": 30,
+   "random": 0.75,
+   "ms": 120000
+  },
+  {
+   "index": 30,
+   "random": 0.999999,
+   "ms": 120000
+  },
+  {
+   "index": 30,
+   "random": 1,
+   "ms": 120000
+  },
+  {
+   "index": 30,
+   "random": -5,
+   "ms": 96000
+  },
+  {
+   "index": 30,
+   "random": 7,
+   "ms": 120000
+  },
+  {
+   "index": 31,
+   "random": 0,
+   "ms": 96000
+  },
+  {
+   "index": 31,
+   "random": 0.25,
+   "ms": 108000
+  },
+  {
+   "index": 31,
+   "random": 0.5,
+   "ms": 120000
+  },
+  {
+   "index": 31,
+   "random": 0.75,
+   "ms": 120000
+  },
+  {
+   "index": 31,
+   "random": 0.999999,
+   "ms": 120000
+  },
+  {
+   "index": 31,
+   "random": 1,
+   "ms": 120000
+  },
+  {
+   "index": 31,
+   "random": -5,
+   "ms": 96000
+  },
+  {
+   "index": 31,
+   "random": 7,
+   "ms": 120000
+  },
+  {
+   "index": 1000,
+   "random": 0,
+   "ms": 96000
+  },
+  {
+   "index": 1000,
+   "random": 0.25,
+   "ms": 108000
+  },
+  {
+   "index": 1000,
+   "random": 0.5,
+   "ms": 120000
+  },
+  {
+   "index": 1000,
+   "random": 0.75,
+   "ms": 120000
+  },
+  {
+   "index": 1000,
+   "random": 0.999999,
+   "ms": 120000
+  },
+  {
+   "index": 1000,
+   "random": 1,
+   "ms": 120000
+  },
+  {
+   "index": 1000,
+   "random": -5,
+   "ms": 96000
+  },
+  {
+   "index": 1000,
+   "random": 7,
+   "ms": 120000
+  },
+  {
+   "index": -1,
+   "random": 0,
+   "ms": 1600
+  },
+  {
+   "index": -1,
+   "random": 0.25,
+   "ms": 1800
+  },
+  {
+   "index": -1,
+   "random": 0.5,
+   "ms": 2000
+  },
+  {
+   "index": -1,
+   "random": 0.75,
+   "ms": 2200
+  },
+  {
+   "index": -1,
+   "random": 0.999999,
+   "ms": 2400
+  },
+  {
+   "index": -1,
+   "random": 1,
+   "ms": 2400
+  },
+  {
+   "index": -1,
+   "random": -5,
+   "ms": 1600
+  },
+  {
+   "index": -1,
+   "random": 7,
+   "ms": 2400
+  },
+  {
+   "index": 2.7,
+   "random": 0,
+   "ms": 6400
+  },
+  {
+   "index": 2.7,
+   "random": 0.25,
+   "ms": 7200
+  },
+  {
+   "index": 2.7,
+   "random": 0.5,
+   "ms": 8000
+  },
+  {
+   "index": 2.7,
+   "random": 0.75,
+   "ms": 8800
+  },
+  {
+   "index": 2.7,
+   "random": 0.999999,
+   "ms": 9600
+  },
+  {
+   "index": 2.7,
+   "random": 1,
+   "ms": 9600
+  },
+  {
+   "index": 2.7,
+   "random": -5,
+   "ms": 6400
+  },
+  {
+   "index": 2.7,
+   "random": 7,
+   "ms": 9600
+  }
+ ],
+ "backoffSpecial": [
+  {
+   "index": "NaN",
+   "random": "0.5",
+   "ms": 2000
+  },
+  {
+   "index": "Infinity",
+   "random": "0.5",
+   "ms": 2000
+  },
+  {
+   "index": "3",
+   "random": "NaN",
+   "ms": 16000
+  },
+  {
+   "index": "3",
+   "random": "Infinity",
+   "ms": 16000
+  }
+ ],
+ "tunnelIds": [
+  {
+   "name": "MyBox",
+   "suffix": null,
+   "id": "mybox-coc"
+  },
+  {
+   "name": "MyBox",
+   "suffix": "",
+   "id": "mybox-coc"
+  },
+  {
+   "name": "MyBox",
+   "suffix": "coc",
+   "id": "mybox-coc"
+  },
+  {
+   "name": "MyBox",
+   "suffix": "coccontainer",
+   "id": "mybox-coccontainer"
+  },
+  {
+   "name": "MyBox",
+   "suffix": "Odd Suffix!",
+   "id": "mybox-odd-suffix"
+  },
+  {
+   "name": "MyBox",
+   "suffix": "---",
+   "id": "mybox-coc"
+  },
+  {
+   "name": "my-box.corp.example.com",
+   "suffix": null,
+   "id": "my-box-coc"
+  },
+  {
+   "name": "my-box.corp.example.com",
+   "suffix": "",
+   "id": "my-box-coc"
+  },
+  {
+   "name": "my-box.corp.example.com",
+   "suffix": "coc",
+   "id": "my-box-coc"
+  },
+  {
+   "name": "my-box.corp.example.com",
+   "suffix": "coccontainer",
+   "id": "my-box-coccontainer"
+  },
+  {
+   "name": "my-box.corp.example.com",
+   "suffix": "Odd Suffix!",
+   "id": "my-box-odd-suffix"
+  },
+  {
+   "name": "my-box.corp.example.com",
+   "suffix": "---",
+   "id": "my-box-coc"
+  },
+  {
+   "name": "DESKTOP_ABC 12",
+   "suffix": null,
+   "id": "desktop-abc-12-coc"
+  },
+  {
+   "name": "DESKTOP_ABC 12",
+   "suffix": "",
+   "id": "desktop-abc-12-coc"
+  },
+  {
+   "name": "DESKTOP_ABC 12",
+   "suffix": "coc",
+   "id": "desktop-abc-12-coc"
+  },
+  {
+   "name": "DESKTOP_ABC 12",
+   "suffix": "coccontainer",
+   "id": "desktop-abc-12-coccontainer"
+  },
+  {
+   "name": "DESKTOP_ABC 12",
+   "suffix": "Odd Suffix!",
+   "id": "desktop-abc-12-odd-suffix"
+  },
+  {
+   "name": "DESKTOP_ABC 12",
+   "suffix": "---",
+   "id": "desktop-abc-12-coc"
+  },
+  {
+   "name": "--Weird--",
+   "suffix": null,
+   "id": "weird-coc"
+  },
+  {
+   "name": "--Weird--",
+   "suffix": "",
+   "id": "weird-coc"
+  },
+  {
+   "name": "--Weird--",
+   "suffix": "coc",
+   "id": "weird-coc"
+  },
+  {
+   "name": "--Weird--",
+   "suffix": "coccontainer",
+   "id": "weird-coccontainer"
+  },
+  {
+   "name": "--Weird--",
+   "suffix": "Odd Suffix!",
+   "id": "weird-odd-suffix"
+  },
+  {
+   "name": "--Weird--",
+   "suffix": "---",
+   "id": "weird-coc"
+  },
+  {
+   "name": "",
+   "suffix": null,
+   "id": "desktop-coc"
+  },
+  {
+   "name": "",
+   "suffix": "",
+   "id": "desktop-coc"
+  },
+  {
+   "name": "",
+   "suffix": "coc",
+   "id": "desktop-coc"
+  },
+  {
+   "name": "",
+   "suffix": "coccontainer",
+   "id": "desktop-coccontainer"
+  },
+  {
+   "name": "",
+   "suffix": "Odd Suffix!",
+   "id": "desktop-odd-suffix"
+  },
+  {
+   "name": "",
+   "suffix": "---",
+   "id": "desktop-coc"
+  },
+  {
+   "name": "...",
+   "suffix": null,
+   "id": "desktop-coc"
+  },
+  {
+   "name": "...",
+   "suffix": "",
+   "id": "desktop-coc"
+  },
+  {
+   "name": "...",
+   "suffix": "coc",
+   "id": "desktop-coc"
+  },
+  {
+   "name": "...",
+   "suffix": "coccontainer",
+   "id": "desktop-coccontainer"
+  },
+  {
+   "name": "...",
+   "suffix": "Odd Suffix!",
+   "id": "desktop-odd-suffix"
+  },
+  {
+   "name": "...",
+   "suffix": "---",
+   "id": "desktop-coc"
+  },
+  {
+   "name": "Ünïcødé",
+   "suffix": null,
+   "id": "n-c-d-coc"
+  },
+  {
+   "name": "Ünïcødé",
+   "suffix": "",
+   "id": "n-c-d-coc"
+  },
+  {
+   "name": "Ünïcødé",
+   "suffix": "coc",
+   "id": "n-c-d-coc"
+  },
+  {
+   "name": "Ünïcødé",
+   "suffix": "coccontainer",
+   "id": "n-c-d-coccontainer"
+  },
+  {
+   "name": "Ünïcødé",
+   "suffix": "Odd Suffix!",
+   "id": "n-c-d-odd-suffix"
+  },
+  {
+   "name": "Ünïcødé",
+   "suffix": "---",
+   "id": "n-c-d-coc"
+  },
+  {
+   "name": " spaced ",
+   "suffix": null,
+   "id": "spaced-coc"
+  },
+  {
+   "name": " spaced ",
+   "suffix": "",
+   "id": "spaced-coc"
+  },
+  {
+   "name": " spaced ",
+   "suffix": "coc",
+   "id": "spaced-coc"
+  },
+  {
+   "name": " spaced ",
+   "suffix": "coccontainer",
+   "id": "spaced-coccontainer"
+  },
+  {
+   "name": " spaced ",
+   "suffix": "Odd Suffix!",
+   "id": "spaced-odd-suffix"
+  },
+  {
+   "name": " spaced ",
+   "suffix": "---",
+   "id": "spaced-coc"
+  },
+  {
+   "name": "a.b",
+   "suffix": null,
+   "id": "a-coc"
+  },
+  {
+   "name": "a.b",
+   "suffix": "",
+   "id": "a-coc"
+  },
+  {
+   "name": "a.b",
+   "suffix": "coc",
+   "id": "a-coc"
+  },
+  {
+   "name": "a.b",
+   "suffix": "coccontainer",
+   "id": "a-coccontainer"
+  },
+  {
+   "name": "a.b",
+   "suffix": "Odd Suffix!",
+   "id": "a-odd-suffix"
+  },
+  {
+   "name": "a.b",
+   "suffix": "---",
+   "id": "a-coc"
+  }
+ ],
+ "configs": [
+  {
+   "text": "{\"tunnelId\":\"box-coc\",\"enabled\":true,\"version\":1}",
+   "parsed": {
+    "tunnelId": "box-coc",
+    "enabled": true,
+    "version": 1
+   },
+   "error": null,
+   "written": "{\n  \"tunnelId\": \"box-coc\",\n  \"enabled\": true,\n  \"version\": 1\n}\n",
+   "writeError": null
+  },
+  {
+   "text": "{\"tunnelId\":\"  box-coc  \",\"enabled\":false,\"version\":1.0,\"publicUrl\":\"https://k0n84s8w.usw2.devtunnels.ms:4000\"}",
+   "parsed": {
+    "tunnelId": "box-coc",
+    "enabled": false,
+    "version": 1,
+    "publicUrl": "https://k0n84s8w-4000.usw2.devtunnels.ms"
+   },
+   "error": null,
+   "written": "{\n  \"tunnelId\": \"box-coc\",\n  \"enabled\": false,\n  \"version\": 1,\n  \"publicUrl\": \"https://k0n84s8w-4000.usw2.devtunnels.ms\"\n}\n",
+   "writeError": null
+  },
+  {
+   "text": "{\"tunnelId\":\"box-coc\",\"enabled\":true,\"version\":2,\"publicUrl\":\"https://example.com\",\"cluster\":\"usw2\"}",
+   "parsed": {
+    "tunnelId": "box-coc",
+    "enabled": true,
+    "version": 2
+   },
+   "error": null,
+   "written": "{\n  \"tunnelId\": \"box-coc\",\n  \"enabled\": true,\n  \"version\": 2\n}\n",
+   "writeError": null
+  },
+  {
+   "text": "{\"tunnelId\":\"box-coc\",\"enabled\":true,\"version\":1,\"publicUrl\":5}",
+   "parsed": {
+    "tunnelId": "box-coc",
+    "enabled": true,
+    "version": 1
+   },
+   "error": null,
+   "written": "{\n  \"tunnelId\": \"box-coc\",\n  \"enabled\": true,\n  \"version\": 1\n}\n",
+   "writeError": null
+  },
+  {
+   "text": "{\"tunnelId\":\"\\u00e9\\\"q\\u2028\\u0001\",\"enabled\":true,\"version\":1e21}",
+   "parsed": {
+    "tunnelId": "é\"q \u0001",
+    "enabled": true,
+    "version": 1e+21
+   },
+   "error": null,
+   "written": "{\n  \"tunnelId\": \"é\\\"q \\u0001\",\n  \"enabled\": true,\n  \"version\": 1e+21\n}\n",
+   "writeError": null
+  },
+  {
+   "text": "{\"tunnelId\":\"\",\"enabled\":true,\"version\":1}",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is missing a valid \"tunnelId\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is missing a valid \"tunnelId\""
+  },
+  {
+   "text": "{\"tunnelId\":\"   \",\"enabled\":true,\"version\":1}",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is missing a valid \"tunnelId\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is missing a valid \"tunnelId\""
+  },
+  {
+   "text": "{\"tunnelId\":5,\"enabled\":true,\"version\":1}",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is missing a valid \"tunnelId\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is missing a valid \"tunnelId\""
+  },
+  {
+   "text": "{\"enabled\":true,\"version\":1}",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is missing a valid \"tunnelId\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is missing a valid \"tunnelId\""
+  },
+  {
+   "text": "{\"tunnelId\":\"x\",\"enabled\":\"true\",\"version\":1}",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is missing a valid \"enabled\" flag",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is missing a valid \"enabled\" flag"
+  },
+  {
+   "text": "{\"tunnelId\":\"x\",\"enabled\":true,\"version\":0}",
+   "parsed": null,
+   "error": "desktop-devtunnel.json has an invalid \"version\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json has an invalid \"version\""
+  },
+  {
+   "text": "{\"tunnelId\":\"x\",\"enabled\":true,\"version\":1.5}",
+   "parsed": null,
+   "error": "desktop-devtunnel.json has an invalid \"version\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json has an invalid \"version\""
+  },
+  {
+   "text": "{\"tunnelId\":\"x\",\"enabled\":true,\"version\":\"1\"}",
+   "parsed": null,
+   "error": "desktop-devtunnel.json has an invalid \"version\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json has an invalid \"version\""
+  },
+  {
+   "text": "{\"tunnelId\":\"x\",\"enabled\":true}",
+   "parsed": null,
+   "error": "desktop-devtunnel.json has an invalid \"version\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json has an invalid \"version\""
+  },
+  {
+   "text": "{\"tunnelId\":\"a\",\"tunnelId\":\"b\",\"enabled\":true,\"version\":1}",
+   "parsed": {
+    "tunnelId": "b",
+    "enabled": true,
+    "version": 1
+   },
+   "error": null,
+   "written": "{\n  \"tunnelId\": \"b\",\n  \"enabled\": true,\n  \"version\": 1\n}\n",
+   "writeError": null
+  },
+  {
+   "text": "[]",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is missing a valid \"tunnelId\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is missing a valid \"tunnelId\""
+  },
+  {
+   "text": "[1]",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is missing a valid \"tunnelId\"",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is missing a valid \"tunnelId\""
+  },
+  {
+   "text": "null",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is not a JSON object",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is not a JSON object"
+  },
+  {
+   "text": "5",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is not a JSON object",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is not a JSON object"
+  },
+  {
+   "text": "\"str\"",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is not a JSON object",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is not a JSON object"
+  },
+  {
+   "text": "true",
+   "parsed": null,
+   "error": "desktop-devtunnel.json is not a JSON object",
+   "written": null,
+   "writeError": "desktop-devtunnel.json is not a JSON object"
+  },
+  {
+   "text": "{",
+   "parsed": null,
+   "error": "desktop-devtunnel.json contains invalid JSON",
+   "written": null,
+   "writeError": "Expected property name or '}' in JSON at position 1 (line 1 column 2)"
+  },
+  {
+   "text": "",
+   "parsed": null,
+   "error": "desktop-devtunnel.json contains invalid JSON",
+   "written": null,
+   "writeError": "Unexpected end of JSON input"
+  },
+  {
+   "text": "  {\"tunnelId\":\"x\",\"enabled\":false,\"version\":3}\n\n",
+   "parsed": {
+    "tunnelId": "x",
+    "enabled": false,
+    "version": 3
+   },
+   "error": null,
+   "written": "{\n  \"tunnelId\": \"x\",\n  \"enabled\": false,\n  \"version\": 3\n}\n",
+   "writeError": null
+  }
+ ]
+}

@@ -996,6 +996,29 @@ describe('ProcessLifecycleRunner — parentProcessId from context.spawnedFromPro
             source: 'chat', chatId: 'queue_orch', workspaceId: 'ws-proj', title: 'Project chat', role: 'orchestrator' });
     });
 
+    it('stores only the spawning chat\'s own text, without the mode or style blocks', async () => {
+        await store.addProcess({ id: 'queue_orch', type: 'chat', promptPreview: 'Plan', fullPrompt: 'Plan', status: 'running',
+            startTime: new Date(), metadata: { type: 'chat', workspaceId: 'ws-proj', orchestrator: true } } as any);
+        const task = makeTask({
+            payload: { kind: 'chat', mode: 'ask', prompt: 'Look into it', workspaceId: 'ws-abc', context: { spawnedFromProcessId: 'queue_orch' } } as any,
+        });
+        await runner.run(task, makeOpts());
+        const proc = await store.getProcess(`queue_${task.id}`);
+        expect(proc?.conversationTurns?.[0]?.content).toBe('Look into it');
+    });
+
+    it('takes a display-only sender for a thread in a local sandbox, without a parent link', async () => {
+        const relayFrom = { source: 'chat', chatId: 'queue_orch', workspaceId: 'ws-proj', title: 'Shop', role: 'orchestrator' };
+        const task = makeTask({
+            payload: { kind: 'chat', prompt: 'Fix it', workspaceId: 'ws-abc', context: { relayFrom } } as any,
+        });
+        await runner.run(task, makeOpts());
+        const proc = await store.getProcess(`queue_${task.id}`);
+        expect(proc?.conversationTurns?.[0]?.turnSource).toEqual(relayFrom);
+        expect(proc?.conversationTurns?.[0]?.content).toBe('Fix it');
+        expect(proc?.parentProcessId).toBeUndefined();
+    });
+
     it('leaves the first message unattributed when the spawning chat is not here', async () => {
         const task = makeTask({
             payload: { kind: 'chat', prompt: 'Do the work', workspaceId: 'ws-abc', context: { spawnedFromProcessId: 'queue_missing' } } as any,

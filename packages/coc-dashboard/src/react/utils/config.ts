@@ -98,14 +98,11 @@ interface DashboardConfig {
     /** Whether the Effort Tiers selector (Very Low/Low/Medium/High) is enabled in the composer. Enabled by default. */
     effortLevelsEnabled?: boolean;
     /** Whether the read-only native CLI sessions tab is enabled (feature flag). */
-    nativeCliSessionsEnabled?: boolean;
     /** Whether the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab is shown. Default false (hidden). */
     showPlanDepTab?: boolean;
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
     /** Whether Quick Ask side-notes on assistant chat turns are enabled (admin: Quick Ask side-notes). */
     quickAskSidenotesEnabled?: boolean;
-    /** Whether a lone pasted arXiv link is downloaded and embedded in Notes. */
-    arxivPaperIngestEnabled?: boolean;
     /** Whether the sliding scope switcher (My Work · My Life · active workspace) is enabled (feature flag). */
     scopeSwitcherEnabled?: boolean;
     /** Whether pinned repos / repo groups get their own segments in the scope slide switcher. Default false. */
@@ -478,10 +475,6 @@ export function isDreamsEnabled(): boolean {
     return getConfig().dreamsEnabled === true;
 }
 
-export function isNativeCliSessionsEnabled(): boolean {
-    return getConfig().nativeCliSessionsEnabled === true;
-}
-
 /** Returns true when the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab should be shown. */
 export function isShowPlanDepTab(): boolean {
     return getConfig().showPlanDepTab === true;
@@ -490,11 +483,6 @@ export function isShowPlanDepTab(): boolean {
 /** Live `features.quickAskSidenotes` flag (admin: Quick Ask side-notes). */
 export function isQuickAskSidenotesEnabled(): boolean {
     return getConfig().quickAskSidenotesEnabled === true;
-}
-
-/** Live `features.arxivPaperIngest` flag for Notes paste interception. */
-export function isArxivPaperIngestEnabled(): boolean {
-    return getConfig().arxivPaperIngestEnabled === true;
 }
 
 /** Returns true when the sliding scope switcher (My Work · My Life · active workspace) is enabled. */

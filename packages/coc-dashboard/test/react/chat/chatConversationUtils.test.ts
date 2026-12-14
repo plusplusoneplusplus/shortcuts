@@ -9,6 +9,18 @@ describe('getConversationTurns', () => {
         }, { payload: { prompt: 'must not hydrate' } })).toEqual([]);
         expect(getConversationTurns({ turns: [], historyRevision: 0 }, { payload: { prompt: 'must not hydrate' } })).toEqual([]);
     });
+    it('ends streaming turns once the run is stopped or finished', () => {
+        const turns = [
+            { role: 'user', content: 'go', timeline: [] },
+            { role: 'assistant', content: 'partial', streaming: true, timeline: [] },
+        ];
+        for (const status of ['cancelled', 'cancelling', 'completed', 'failed']) {
+            const result = getConversationTurns({ process: { status, conversationTurns: turns } });
+            expect(result[1]).toMatchObject({ content: 'partial', streaming: false });
+        }
+        expect(getConversationTurns({ process: { status: 'running', conversationTurns: turns } })[1].streaming).toBe(true);
+    });
+
     describe('process.conversationTurns (highest priority)', () => {
         it('returns conversationTurns when present on process', () => {
             const turns = [{ role: 'user', content: 'hello', timeline: [] }];

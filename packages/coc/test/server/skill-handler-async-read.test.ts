@@ -8,13 +8,20 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import {
-    listInstalledSkills,
     readInstalledSkills,
     getCachedWorkspaceSkills,
     skillCache,
     SKILL_CACHE_TTL_MS,
 } from '../../src/server/skills/skill-handler';
+import { readSkillFolder } from '@plusplusoneplusplus/coc-native';
 import { createMockProcessStore } from './helpers/mock-process-store';
+
+// Count native folder scans; the reads themselves stay real.
+vi.mock('@plusplusoneplusplus/coc-native', async importOriginal => {
+    const actual = await importOriginal<typeof import('@plusplusoneplusplus/coc-native')>();
+    return { ...actual, readSkillFolder: vi.fn(actual.readSkillFolder) };
+});
+
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
 
 function writeSkill(root: string, name: string, content: string, extras: { references?: string[]; scripts?: string[] } = {}): void {
@@ -33,7 +40,7 @@ describe('readInstalledSkills', () => {
     beforeEach(() => { tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'skill-async-')); });
     afterEach(() => { fs.rmSync(tmpDir, { recursive: true, force: true }); });
 
-    it('returns the same skills as the synchronous reader', async () => {
+    it('reads each skill folder with its frontmatter and file lists', async () => {
         writeSkill(tmpDir, 'alpha', '---\nname: alpha\ndescription: Alpha skill\nversion: 1.2.0\nvariables: [a, b]\n---\nBody text', {
             references: ['z.md', 'a.md'],
             scripts: ['run.sh'],
@@ -46,8 +53,7 @@ describe('readInstalledSkills', () => {
         fs.mkdirSync(path.join(tmpDir, 'beta', 'references', 'nested'), { recursive: true });
 
         const asyncSkills = await readInstalledSkills(tmpDir);
-        const sortByName = (list: { name: string }[]) => [...list].sort((a, b) => a.name.localeCompare(b.name));
-        expect(sortByName(asyncSkills)).toEqual(sortByName(listInstalledSkills(tmpDir)));
+        expect(asyncSkills.map(s => s.name).sort()).toEqual(['alpha', 'beta']);
         const alpha = asyncSkills.find(s => s.name === 'alpha')!;
         expect(alpha).toMatchObject({ description: 'Alpha skill', version: '1.2.0', variables: ['a', 'b'], references: ['a.md', 'z.md'], scripts: ['run.sh'] });
         expect(asyncSkills.find(s => s.name === 'beta')!.references).toEqual([]);
@@ -84,23 +90,23 @@ describe('getCachedWorkspaceSkills', () => {
     const options = { autoDetectDefaultFolders: false };
 
     it('shares one scan between concurrent cold requests and caches it', async () => {
-        const readdir = vi.spyOn(fs.promises, 'readdir');
+        const scan = vi.mocked(readSkillFolder);
+        scan.mockClear();
         const [a, b] = await Promise.all([
             getCachedWorkspaceSkills(ws, dataDir(), store, options),
             getCachedWorkspaceSkills(ws, dataDir(), store, options),
         ]);
-        const scans = readdir.mock.calls.length;
-        readdir.mockRestore();
+        const scans = scan.mock.calls.length;
+        expect(scans).toBeGreaterThan(0);
         expect(a).toBe(b);
         expect(a.map(s => s.name)).toEqual(['one']);
         expect(skillCache.get(ws.id)?.skills).toBe(a);
 
         // A single cold load scans each folder once; a second load would double the count.
-        const fresh = vi.spyOn(fs.promises, 'readdir');
+        scan.mockClear();
         skillCache.clear();
         await getCachedWorkspaceSkills(ws, dataDir(), store, options);
-        expect(fresh.mock.calls.length).toBe(scans);
-        fresh.mockRestore();
+        expect(scan.mock.calls.length).toBe(scans);
     });
 
     it('serves a stale entry at once and refreshes it in the background', async () => {

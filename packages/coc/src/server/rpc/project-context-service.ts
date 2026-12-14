@@ -77,6 +77,8 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
     const { dataDir, store } = deps;
     const listingDeps = deps.listingDeps ?? {};
     const clones = getProjectRepoClones(dataDir, store);
+    // A clone finishes (or fails) after its RPC answered: tell open dashboards then.
+    clones.subscribe(id => deps.onProjectChanged?.(id, 'updated'));
 
     function checkProject(projectId: string): void {
         if (!projectId || !readRepoGroup(dataDir, projectId)) throw new ConnectError(`project ${projectId} not found`, Code.NotFound);

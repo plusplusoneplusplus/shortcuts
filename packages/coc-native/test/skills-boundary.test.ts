@@ -1,0 +1,89 @@
+/**
+ * N-API boundary tests for skill folder discovery.
+ *
+ * `rust/core/tests/skills.rs` pins the reader to the TypeScript it replaced.
+ * Here the same golden runs through the addon, so the crossing is covered too:
+ * JSON text parsed back into the very objects the TypeScript built (field
+ * order, absent fields, a lone surrogate from a cut description), promises
+ * for folder reads, and a synchronous parse.
+ */
+
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+
+import { nativeSkillsStatus, parseSkillMd, readSkillDirectory, readSkillFolder } from '../src/skills';
+
+interface Content { utf8?: string; base64?: string }
+interface Entry { path: string; kind: 'file' | 'dir' | 'symlink'; content?: Content; target?: string }
+interface Golden {
+    parse: { label: string; content: Content; json: string }[];
+    folders: { label: string; entries: Entry[]; skills: string; details: { name: string; json: string | null }[] }[];
+}
+
+const golden = JSON.parse(
+    fs.readFileSync(path.join(__dirname, '../rust/core/tests/fixtures/skills/golden.json'), 'utf-8'),
+) as Golden;
+
+const bytesOf = (content: Content): Buffer =>
+    content.utf8 !== undefined ? Buffer.from(content.utf8, 'utf-8') : Buffer.from(content.base64 ?? '', 'base64');
+
+let root: string;
+beforeEach(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'skills-boundary-')); });
+afterEach(() => { fs.rmSync(root, { recursive: true, force: true }); });
+
+describe('skills capability', () => {
+    it('reports the capability as loaded', () => {
+        expect(nativeSkillsStatus().loaded).toBe(true);
+    });
+
+    it('parses every golden case synchronously', () => {
+        for (const testCase of golden.parse) {
+            const parsed = parseSkillMd(bytesOf(testCase.content).toString('utf-8'));
+            expect(parsed).not.toBeInstanceOf(Promise);
+            expect(JSON.stringify(parsed), testCase.label).toBe(testCase.json);
+        }
+    });
+
+    it('keeps a lone surrogate from a description cut at 97 code units', () => {
+        const parsed = parseSkillMd(`# T\n${'a'.repeat(96)}😀${'b'.repeat(20)}`);
+        expect(parsed.description).toBe(`${'a'.repeat(96)}\ud83d...`);
+    });
+
+    it.skipIf(process.platform === 'win32')('reads every golden folder tree', async () => {
+        for (const folder of golden.folders) {
+            const dir = fs.mkdtempSync(path.join(root, 'tree-'));
+            for (const entry of folder.entries) {
+                const target = path.join(dir, entry.path);
+                fs.mkdirSync(path.dirname(target), { recursive: true });
+                if (entry.kind === 'dir') fs.mkdirSync(target, { recursive: true });
+                else if (entry.kind === 'file') fs.writeFileSync(target, bytesOf(entry.content!));
+                else fs.symlinkSync(entry.target!, target);
+            }
+            const pending = readSkillFolder(dir);
+            expect(pending).toBeInstanceOf(Promise);
+            expect(JSON.stringify(await pending), folder.label).toBe(folder.skills);
+            for (const detail of folder.details) {
+                const skill = await readSkillDirectory(path.join(dir, detail.name), detail.name);
+                expect(skill === null ? null : JSON.stringify(skill), `${folder.label}: ${detail.name}`).toBe(detail.json);
+            }
+        }
+    });
+
+    it('lists nothing for a missing folder', async () => {
+        expect(await readSkillFolder(path.join(root, 'missing'))).toEqual([]);
+        expect(await readSkillDirectory(path.join(root, 'missing'), 'missing')).toBeNull();
+    });
+
+    it('reads a plain skill tree on every platform', async () => {
+        const skill = path.join(root, 'one');
+        fs.mkdirSync(path.join(skill, 'scripts'), { recursive: true });
+        fs.writeFileSync(path.join(skill, 'SKILL.md'), '---\r\ndescription: |\r\n  block\r\n---\r\nBody');
+        fs.writeFileSync(path.join(skill, 'scripts', 'b.sh'), '');
+        fs.writeFileSync(path.join(skill, 'scripts', 'a.sh'), '');
+        const expected = { name: 'one', description: 'block', promptBody: 'Body', references: [], scripts: ['a.sh', 'b.sh'] };
+        expect(await readSkillFolder(root)).toEqual([expected]);
+        expect(await readSkillDirectory(skill, 'one')).toEqual(expected);
+    });
+});

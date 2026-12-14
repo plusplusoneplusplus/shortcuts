@@ -1,18 +1,17 @@
 /**
- * Paper Ingest REST API Handler (Goal 3, AC-01 + AC-02).
+ * arXiv PDF cache for the notes paper-link viewer.
  *
- * Recognizes a pasted arXiv URL, fetches the PDF **once**, and caches it locally
- * (link-rot proof, offline-capable) alongside a one-time text-extraction sidecar
- * used for whole-paper grounding.
+ * Opening an arXiv link inline or in the popout needs a same-origin PDF so
+ * pdf.js can load it. This fetches the paper's PDF **once** and caches it
+ * locally (link-rot proof, offline-capable).
  *
  * Storage mirrors the notes-image handler: a `.papers/` directory under the
  * resolved notes root (co-located for repo-folder roots, under the managed root
- * for the default). The cached PDF is `<arxiv-id>.pdf` and the extracted text is
- * `<arxiv-id>.txt`. Both are idempotent — a second ingest of the same paper reuses
- * the cache and never re-fetches or re-extracts.
+ * for the default). The cached PDF is `<arxiv-id>.pdf`; a second request for the
+ * same paper reuses the cache and never re-fetches.
  *
- * The network fetch and PDF text extraction are injectable so the handler is fully
- * unit-testable without real network or pdfjs.
+ * The network fetch is injectable so the handler is unit-testable without a
+ * real network.
  */
 
 import * as path from 'path';
@@ -26,7 +25,6 @@ import type { ResolvedNotesRoot } from './notes-root-resolver';
 import { loadNativeNotesFs, isNativeNotesPathError } from '@plusplusoneplusplus/coc-native';
 import { readRepoPreferences } from '../preferences-handler';
 import { recognizeArxivUrl } from '@plusplusoneplusplus/coc-client';
-import { extractPdfText } from './pdf-text-extract';
 
 /** Cache directory (relative to the notes root) for ingested papers. */
 export const PAPERS_DIR = '.papers';
@@ -37,8 +35,6 @@ const MAX_PDF_SIZE_BYTES = 50 * 1024 * 1024; // 50 MB
 export interface PaperIngestDeps {
     /** Fetch a PDF by URL and return its bytes. Throws on network / HTTP error. */
     fetchPdf: (url: string) => Promise<Buffer>;
-    /** Extract the full text of a PDF buffer (defaults to pdfjs extraction). */
-    extractText: (buffer: Buffer) => Promise<string>;
 }
 
 /** Default fetch using the global fetch (Node 18+), with a size guard. */
@@ -84,12 +80,11 @@ async function resolvePapersDir(
 export function registerPaperIngestRoutes(opts: PaperIngestRouteOptions): void {
     const { routes, store, dataDir } = opts;
     const fetchPdf = opts.deps?.fetchPdf ?? defaultFetchPdf;
-    const extractText = opts.deps?.extractText ?? extractPdfText;
 
     // ------------------------------------------------------------------
     // POST /api/workspaces/:id/notes/paper-ingest
     // Body: { url, root? }
-    // → 200 { arxivId, pdfPath, textPath, cached }
+    // → 200 { arxivId, pdfPath, cached }
     // ------------------------------------------------------------------
     routes.push({
         method: 'POST',
@@ -119,16 +114,13 @@ export function registerPaperIngestRoutes(opts: PaperIngestRouteOptions): void {
             }
 
             const pdfFileName = `${arxiv.filename}.pdf`;
-            const textFileName = `${arxiv.filename}.txt`;
             const pdfAbsPath = path.join(papersDir, pdfFileName);
-            const textAbsPath = path.join(papersDir, textFileName);
             const pdfPath = `${PAPERS_DIR}/${pdfFileName}`;
-            const textPath = `${PAPERS_DIR}/${textFileName}`;
 
             try {
                 await fs.promises.mkdir(papersDir, { recursive: true });
 
-                // AC-01: fetch + cache the PDF once. Reuse the cache if present so a
+                // Fetch + cache the PDF once. Reuse the cache if present so a
                 // re-paste is offline-capable and link-rot proof.
                 let cached = true;
                 if (!fs.existsSync(pdfAbsPath)) {
@@ -140,24 +132,11 @@ export function registerPaperIngestRoutes(opts: PaperIngestRouteOptions): void {
                     await fs.promises.writeFile(pdfAbsPath, buffer);
                 }
 
-                // AC-02: extract the paper text once into a sidecar for grounding.
-                if (!fs.existsSync(textAbsPath)) {
-                    try {
-                        const pdfBuffer = await fs.promises.readFile(pdfAbsPath);
-                        const text = await extractText(pdfBuffer);
-                        await fs.promises.writeFile(textAbsPath, text ?? '', 'utf-8');
-                    } catch {
-                        // Text extraction is best-effort — a cached PDF with no text
-                        // sidecar still satisfies AC-01 and can be re-extracted later.
-                    }
-                }
-
                 sendJSON(res, 200, {
                     arxivId: arxiv.arxivId,
                     pdfUrl: arxiv.pdfUrl,
                     absUrl: arxiv.absUrl,
                     pdfPath,
-                    textPath: fs.existsSync(textAbsPath) ? textPath : null,
                     rootId: resolved.rootId,
                     cached,
                 });

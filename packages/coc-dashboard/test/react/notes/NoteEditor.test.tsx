@@ -120,12 +120,10 @@ vi.mock('../../../src/react/features/notes/editor/RichEditorCore', () => ({
 
 // Mock config for isRalphEnabled
 let mockRalphEnabled = true;
-let mockArxivPaperIngestEnabled = false;
 vi.mock('../../../src/react/utils/config', () => ({
     isContainerMode: () => false,
     getApiBase: () => 'http://localhost:4000/api',
     isRalphEnabled: () => mockRalphEnabled,
-    isArxivPaperIngestEnabled: () => mockArxivPaperIngestEnabled,
     // NoteEditor mounts NoteQuickAskLayer, whose feature-flag hook reads these.
     isQuickAskSidenotesEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
@@ -167,7 +165,6 @@ describe('NoteEditor', () => {
         reportEditorReadyImmediately = true;
         reportEditorReady = null;
         mockQueueDispatch.mockReset();
-        mockArxivPaperIngestEnabled = false;
     });
 
     afterEach(() => {
@@ -410,7 +407,7 @@ describe('NoteEditor', () => {
         await waitFor(() => expect(mockSetContent).toHaveBeenCalledTimes(1));
     });
 
-    it('uses normal paste behavior and does not ingest arXiv links when the flag is disabled', async () => {
+    it('pastes a lone arXiv link as plain text (no ingest)', async () => {
         mockLoadContent.mockResolvedValue({ content: '', path: 'paper.md' });
 
         await act(async () => {
@@ -430,51 +427,6 @@ describe('NoteEditor', () => {
         expect(handled).toBe(false);
         expect(preventDefault).not.toHaveBeenCalled();
         expect(mockIngestPaper).not.toHaveBeenCalled();
-    });
-
-    it('auto-ingests and embeds a lone arXiv link when the flag is enabled', async () => {
-        mockArxivPaperIngestEnabled = true;
-        mockLoadContent.mockResolvedValue({ content: '', path: 'paper.md' });
-        mockIngestPaper.mockResolvedValue({
-            arxivId: '1802.05799',
-            pdfPath: '.papers/1802.05799.pdf',
-        });
-
-        await act(async () => {
-            render(<NoteEditor workspaceId="ws1" notePath="paper.md" io={mockIo} root="notes-a" />);
-        });
-        await waitFor(() => expect(capturedHandlePaste).not.toBeNull());
-
-        const preventDefault = vi.fn();
-        const handled = capturedHandlePaste?.({}, {
-            clipboardData: {
-                getData: () => ' https://arxiv.org/abs/1802.05799 ',
-                items: [],
-            },
-            preventDefault,
-        } as unknown as ClipboardEvent);
-
-        expect(handled).toBe(true);
-        expect(preventDefault).toHaveBeenCalledOnce();
-        await waitFor(() => {
-            expect(mockIngestPaper).toHaveBeenCalledWith(
-                'ws1',
-                'https://arxiv.org/abs/1802.05799',
-                'notes-a',
-            );
-            expect(mockImageApiUrl).toHaveBeenCalledWith(
-                'ws1',
-                '.papers/1802.05799.pdf',
-                'notes-a',
-            );
-            expect(mockInsertContent).toHaveBeenCalledWith({
-                type: 'pdfBlock',
-                attrs: {
-                    url: '/api/workspaces/ws1/notes/image?path=.papers%2F1802.05799.pdf',
-                    label: '1802.05799',
-                },
-            });
-        });
     });
 
     // ── Load error ──────────────────────────────────────────────────────

@@ -12,6 +12,19 @@ import type { ChatProviderId } from '@plusplusoneplusplus/coc-client';
  *   5. Fallback from task.payload.prompt
  */
 export function getConversationTurns(data: any, task?: any): ClientConversationTurn[] {
+    const turns = readConversationTurns(data, task);
+    // A stopped or finished run streams nothing more. A turn read while the
+    // server was still settling it can carry `streaming`, which would keep
+    // "Responding…" on screen until the next reload.
+    return STOPPED_STATUSES.has(String(data?.process?.status)) && turns.some(t => t.streaming)
+        ? turns.map(t => (t.streaming ? { ...t, streaming: false } : t))
+        : turns;
+}
+
+/** Process statuses after which no turn is still streaming. */
+const STOPPED_STATUSES = new Set(['completed', 'failed', 'cancelled', 'cancelling']);
+
+function readConversationTurns(data: any, task?: any): ClientConversationTurn[] {
     const process = data?.process;
     if (data?.history || typeof data?.historyRevision === 'number') {
         return process?.conversationTurns ?? data?.turns ?? [];

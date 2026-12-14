@@ -1,6 +1,6 @@
 /**
  * A chat's own automations over AutomationService: its loops (crons the agent
- * started) and its pull request watches (CI auto-fix). Aimed at the same server
+ * started), its one-time wake-ups and its pull request watches (CI auto-fix). Aimed at the same server
  * (and through the same fetch) as the clone-aware `CocClient` the caller holds.
  *
  * `cronsApi(client)` and `triggersApi(client)` keep the shapes of the removed
@@ -20,6 +20,7 @@ import { createRpcClient } from './rpc';
 
 const CRON = 'chat-cron:';
 const WATCH = 'chat-watch:';
+const WAKEUP = 'chat-wakeup:';
 const OUTCOMES: ReadonlySet<string> = new Set<TriggerOutcome>(['fired', 'closed-unmerged', 'skipped', 'error']);
 
 export interface CronsApi {
@@ -28,6 +29,25 @@ export interface CronsApi {
     pause(workspaceId: string, cronId: string, reason?: string): Promise<{ cron: CronEntry }>;
     resume(workspaceId: string, cronId: string): Promise<{ cron: CronEntry }>;
     delete(workspaceId: string, cronId: string): Promise<{ deleted: true }>;
+}
+
+/** A chat's pending one-time wake-up (the agent's scheduleWakeup tool). */
+export interface ChatWakeup {
+    id: string;
+    workspaceId: string;
+    processId: string;
+    /** First line of the prompt. */
+    name: string;
+    prompt: string;
+    firesAt: string | null;
+    createdAt: string | null;
+}
+
+export interface WakeupsApi {
+    /** Pending wake-ups of every chat in the workspace, soonest first. */
+    list(workspaceId: string): Promise<ChatWakeup[]>;
+    /** Cancel a pending wake-up; a no-op once it has fired. */
+    cancel(workspaceId: string, wakeupId: string): Promise<{ cancelled: true }>;
 }
 
 export interface TriggersApi {
@@ -103,6 +123,19 @@ export function toTrigger(a: Automation): Trigger {
     };
 }
 
+export function toChatWakeup(a: Automation): ChatWakeup {
+    const once = a.triggers.find(t => t.kind.case === 'once')?.kind.value as { firesAt?: Timestamp } | undefined;
+    return {
+        id: rawId(a, WAKEUP),
+        workspaceId: workspaceOf(a),
+        processId: a.chatId,
+        name: a.name,
+        prompt: a.action?.prompt ?? '',
+        firesAt: iso(once?.firesAt ?? a.nextRunAt),
+        createdAt: iso(a.createdAt),
+    };
+}
+
 function rpc(client: Pick<CocClient, 'options'>) {
     return createRpcClient(AutomationService, targetOf(client));
 }
@@ -165,6 +198,22 @@ export function triggersApi(client: Pick<CocClient, 'options'>): TriggersApi {
         async delete(workspaceId, triggerId) {
             await rpc(client).deleteAutomation({ id: id(workspaceId, triggerId) });
             return { deleted: true };
+        },
+    };
+}
+
+export function wakeupsApi(client: Pick<CocClient, 'options'>): WakeupsApi {
+    return {
+        async list(workspaceId) {
+            const { automations } = await rpc(client).listAutomations({ ...scope(workspaceId), projectOnly: true, includeChats: true, skipLastRun: true });
+            return automations
+                .filter(a => isKind(a, WAKEUP) && a.state === AutomationState.ACTIVE)
+                .map(toChatWakeup)
+                .sort((x, y) => (x.firesAt ?? '').localeCompare(y.firesAt ?? ''));
+        },
+        async cancel(workspaceId, wakeupId) {
+            await rpc(client).deleteAutomation({ id: encodeAutomationId(workspaceId, WAKEUP + wakeupId) });
+            return { cancelled: true };
         },
     };
 }

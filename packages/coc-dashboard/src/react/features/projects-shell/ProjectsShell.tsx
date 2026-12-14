@@ -174,11 +174,14 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     const recentsState = useProjectChats(GLOBAL_WORKSPACE_ID, GLOBAL_WORKSPACE_ID);
     const projectState = useProjectChats(project?.selectionId ?? null, project?.workspaceId ?? null);
-    const chats = global ? recentsState.chats : projectState.chats;
-    const chatsTruncated = global ? recentsState.truncated : projectState.truncated;
+    const chatsState = global ? recentsState : projectState;
+    const { chats, truncated: chatsTruncated } = chatsState;
+    const chatsLoad = useMemo(() => ({ loaded: chatsState.loaded, error: chatsState.error, retry: chatsState.refresh }),
+        [chatsState.loaded, chatsState.error, chatsState.refresh]);
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
-    const inbox = useInbox();
+    // Local projects' sandbox threads join the Inbox, wherever they run; opening the Inbox reads again at once.
+    const inbox = useInbox(allProjects, route.kind === 'inbox');
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
     const messagesUnread = useMessagesUnread();
 
@@ -213,7 +216,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         );
     } else {
         const projectKey = project ? pinKey({ kind: 'project', selectionId: project.selectionId }) : null;
-        main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
+        main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
             remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
             remoteChatProcessId={route.kind === 'remote-chat' ? route.processId ?? null : null}
             projectMenu={project && projectKey ? {

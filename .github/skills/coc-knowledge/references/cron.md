@@ -165,6 +165,8 @@ Crons are a chat's own automations on `AutomationService` (`rpc/chat-automations
 
 Dashboard: `api/chatAutomations.ts` `cronsApi(client)` keeps the old `CronEntry` shapes.
 
+Wakeups the agent scheduled (`scheduleWakeup`) are chat automations too: id `chat-wakeup:<wakeupId>`, one `once` trigger (`fires_at`), only `pending` ones listed (`ACTIVE`). `DeleteAutomation` cancels (disarms the timer, row becomes `cancelled`); state updates are refused. CoC's own wakeups (`usage-retry_*`, `restart-resume_*`) and rows without a `workspaceId` are left out. Dashboard: `wakeupsApi(client)`; the Projects look's Scheduled page lists them with chat loops under "From chats".
+
 **Workspace ownership boundary:** every item-level route resolves the cron via `resolveCronForWorkspace` (in `cron-handler.ts`, shared logging in `shared/automation-scope.ts`), which returns the record only when its `workspaceId` matches the route workspace — a cron from another workspace is a non-enumerating `404` with a structured server-side warning. Rows without a persisted `workspaceId` derive ownership from their process via the context `resolveWorkspaceId(processId)` resolver and are backfilled on first match.
 
 ## Dashboard Integration

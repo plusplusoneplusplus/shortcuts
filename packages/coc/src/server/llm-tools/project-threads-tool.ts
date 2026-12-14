@@ -19,7 +19,8 @@ export const PROJECT_THREADS_TOOL_NAME = 'project_threads';
 export interface ProjectThreadsCapability {
     /**
      * Start a thread in a fresh project sandbox. Resolves `undefined` when the
-     * project runs its chats in the project folder instead.
+     * project runs its chats in the project folder instead, or when
+     * `mainWorkspaceId` is not one of its repos with a remote URL.
      */
     start(input: {
         projectId: string;
@@ -36,6 +37,11 @@ export interface ProjectThreadsCapability {
         repos?: Array<{ url: string; baseRef?: string; readOnly?: boolean }>;
         /** `local` or a remote server id instead of the project's "Run chats on". */
         serverId?: string;
+        /**
+         * A repo the caller named (workspace id). A project repo with a remote
+         * URL is checked out first; any other folder resolves `undefined`.
+         */
+        mainWorkspaceId?: string;
     }): Promise<RemoteProjectChat | undefined>;
     /** The project's sandbox chats, newest first. */
     list(projectId: string): Promise<RemoteProjectChat[]>;

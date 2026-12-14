@@ -134,13 +134,21 @@ No JavaScript fallback. Root resolution and `localeCompare` sorting stay in Node
 
 ## Agent CLI transcripts
 
-Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. Workspace scoping, filters, dedupe, sorting and paging stay in `packages/coc/src/server/native-copilot-sessions/`.
+Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. No CoC server code calls these since the CLI Sessions browser was removed; the Rust `transcripts::json` helpers are shared by other modules.
 
 - Output is pinned to the TypeScript parsers it replaced: `test/fixtures/transcripts/golden.json`. A deliberate output change updates the golden in the same change; add a corpus file for every new edge case.
 - Values use `transcripts::json::Json`, not `serde_json::Value`: insertion-ordered keys and `Number.prototype.toString` printing keep stringified tool results identical to `JSON.stringify`. `float_roundtrip` keeps number parsing exact.
 - Lines split on `\n`, decode lossily, and trim with the JavaScript whitespace set. A Copilot `null` line makes the whole log `null`, as the old parser's throw did.
 - Walks skip symlinks and visit names in byte order (libuv's sorted `readdir`). Snippet windows count UTF-16 code units of the full-string `to_lowercase`.
 - Conversations cross the boundary as JSON text; list metadata as N-API objects.
+
+## Skills
+
+`readSkillFolder(root)` lists one skills root; `readSkillDirectory(dir, name)` reads one skill; `parseSkillMd(text)` is synchronous. Which roots, precedence, dedup, `source` labels, usage order and the workspace cache stay in `packages/coc/src/server/skills/skill-handler.ts`.
+
+- Pinned to the TypeScript reader it replaced: `rust/core/tests/fixtures/skills/golden.json` (`generate-golden.cjs`) covers edge cases and every `SKILL.md` in the repository. Add a case for every new edge case.
+- No YAML parser, by design: the old regexes run on `regress` over UTF-16, so `\s`, `^`/`$` line terminators (`\u2028`, lone `\r`) and offsets match `RegExp`. A BOM hides the frontmatter, as before. The no-frontmatter fallback cuts at 97 UTF-16 units and may end in a lone surrogate, so results cross as JSON text.
+- Folder listing skips symlinks (on Windows every reparse point, as libuv's `Dirent` did) and follows them for `SKILL.md`, `references/`, `scripts/` and `readSkillDirectory`. Unix names are byte-sorted (libuv); file lists sort by UTF-16 units. A missing `SKILL.md` drops the entry; an unreadable one keeps it without fields.
 
 ## GitHub REST client
 
@@ -196,6 +204,16 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - `kill(signal)` defaults to `SIGHUP` on Unix and is a no-op after the exit. Windows terminates the process and ignores the signal.
 - One referenced TSFN per process, released with the exit event, so a running shell keeps Node alive.
 - Env follows `node-pty`: `TERM` from `name`, `PWD` from `cwd`, and parent-terminal variables dropped when the env is `process.env`. ConPTY sideloads a `conpty.dll` only from the DLL search path; none ships, so Windows uses the inbox ConPTY.
+
+## Dev Tunnels
+
+`rust/core/src/devtunnel/` drives the `devtunnel` CLI for `packages/devtunnel`, which keeps its API and the host state machine (timers, reconnect episodes, notifications) and delegates the rest here.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/devtunnel/golden.json` (from `generate-golden.cjs` over the pre-port build) covers port-list/show/host parsing, failure classification, the reconcile command sequence, CLI resolution, URLs, timing knobs, tunnel IDs and the config file bytes. Patterns run on `regress` so they stay the TypeScript regexes verbatim; ports are `f64`.
+- The reconcile is a sans-IO step machine (`devTunnelReconcileStep`): the caller runs each command, so injected runners keep working.
+- `runDevTunnelCli` never rejects. Missing binary is `spawnError.code: 'ENOENT'`; a timeout kills the tree with `SIGTERM` and appends `timed out after <n>s` to stderr; each stream caps at 1 MiB.
+- Children lead their own process group on Unix, so kills reach grandchildren. Windows hides the window and kills with `taskkill /T /F`. `.cmd` paths run through Rust's `cmd.exe` escaping. Process tests use a fake `devtunnel` script (`core/tests/devtunnel_process.rs`).
+- `NativeDevTunnelHost` holds a referenced TSFN until its exit, which comes last and once.
 
 ## Build / test
 

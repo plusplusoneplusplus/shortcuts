@@ -73,7 +73,7 @@ import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
-import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { registerStatsRoutes } from '../admin/stats-handler';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
@@ -143,15 +143,13 @@ import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
-import { registerNativeCopilotSessionRoutes } from './native-copilot-session-routes';
-import { NativeCopilotSessionService } from '../native-copilot-sessions/native-copilot-session-service';
-import { createNativeCliSessionProviders } from '../native-copilot-sessions/native-cli-provider-registry';
-import { registerNativeCliSessionRoutes } from './native-cli-session-routes';
 import { registerDecisionRoutes } from '../decisions/decision-routes';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
 import type { CronStore } from '../cron/cron-store';
 import type { CronExecutor, CronEventEmit } from '../cron/cron-executor';
+import type { WakeupStore } from '../cron/wakeup-store';
+import type { WakeupExecutor } from '../cron/wakeup-executor';
 import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
@@ -240,6 +238,9 @@ export interface RegisterRoutesOptions {
     getLocalBaseUrl?: () => string | undefined;
     cronStore?: CronStore;
     cronExecutor?: CronExecutor;
+    /** Durable one-shot wakeups, listed and cancelled as chat automations. */
+    wakeupStore?: WakeupStore;
+    wakeupExecutor?: WakeupExecutor;
     /** Durable wakeups for usage-limit auto-retry; undefined when Cron & Wakeups is off. */
     usageLimitRetryWakeups?: UsageLimitRetryWakeups;
     /** Chats the startup sweep failed mid-turn; each gets a "continue" resume. */
@@ -256,10 +257,6 @@ export interface RegisterRoutesOptions {
     /** Late-bound accessor for the turn-performance metric store (TTFT/TPS stats route). */
     getTurnPerformanceStore?: () => TurnPerformanceStore | undefined;
     toolInventoryStore?: import('./api-shared').ApiRouteContext['toolInventoryStore'];
-    /** Native Copilot CLI session store path override (for tests). */
-    nativeCopilotSessionDbPath?: string;
-    /** Native Copilot CLI `session-state` base directory override (for tests). */
-    nativeCopilotSessionStateDir?: string;
     /**
      * Publish the bound in-process enqueue capability back to the server layer so
      * the late-bound getter passed to the queue infrastructure (created before
@@ -715,6 +712,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
         projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
+        projectRunOn: projectId => readRepoGroup(dataDir, projectId)?.runOn?.serverId,
         projectInstructions: {
             read: projectId => {
                 const group = readRepoGroup(dataDir, projectId);
@@ -867,7 +865,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // trigger create verification).
     const resolveProcessWorkspaceId = createProcessWorkspaceResolver(bridge, store);
 
-    // A chat's loops (crons) and pull request watches (triggers) are served by
+    // A chat's loops (crons), wake-ups and pull request watches (triggers) are served by
     // AutomationService; these are the contexts it works with.
     const chatAutomations: ChatAutomationDeps = {
         crons: opts.cronStore && opts.cronExecutor ? {
@@ -883,6 +881,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             resolveWorkspaceId: resolveProcessWorkspaceId,
             validatePrOwner: createPrRepairOwnerValidator(store, resolveProcessWorkspaceId),
         } : undefined,
+        wakeups: opts.wakeupStore && opts.wakeupExecutor ? { store: opts.wakeupStore, executor: opts.wakeupExecutor } : undefined,
     };
 
     // MCP OAuth routes (feature-flagged via mcpOauth.enabled)
@@ -1443,49 +1442,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         registerRemoteProjectChatRoutes(routes, remoteProjectChats);
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
-            // An explicit repos/server list starts a sandbox even when the project runs in its folder.
-            start: async ({ projectId, ...request }) => {
-                const group = readRepoGroup(dataDir, projectId);
-                return group && (group.runOn || request.repos || request.serverId)
-                    ? remoteProjectChats.start(projectId, request)
-                    : undefined;
-            },
+            start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
             list: projectId => remoteProjectChats.list(projectId),
         };
     }
-
-    // Legacy Native Copilot CLI session routes: read-only compatibility aliases
-    // over the server user's native Copilot store. They share the unified
-    // `features.nativeCliSessions` live guard so there is one operational switch
-    // for the CLI Sessions surface.
-    const getNativeCopilotSessionsEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.features?.nativeCliSessions ?? false
-        : () => opts.resolvedConfig?.features?.nativeCliSessions ?? false;
-    const nativeCopilotSessionService = new NativeCopilotSessionService({
-        dbPath: opts.nativeCopilotSessionDbPath,
-        sessionStateDir: opts.nativeCopilotSessionStateDir,
-    });
-    registerNativeCopilotSessionRoutes({
-        routes,
-        store,
-        getEnabled: getNativeCopilotSessionsEnabled,
-        service: nativeCopilotSessionService,
-    });
-
-    const getNativeCliSessionsEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.features?.nativeCliSessions ?? false
-        : () => opts.resolvedConfig?.features?.nativeCliSessions ?? false;
-    // Built from the shared provider descriptor contract, so the dashboard tab
-    // list and this registry can never disagree about which providers exist.
-    const nativeCliSessionProviders = createNativeCliSessionProviders({
-        copilotService: nativeCopilotSessionService,
-    });
-    registerNativeCliSessionRoutes({
-        routes,
-        store,
-        getEnabled: getNativeCliSessionsEnabled,
-        providers: nativeCliSessionProviders,
-    });
 
     // Quick Ask side-notes: per-process AI lookups on assistant chat turns.
     // Guarded by the live `features.quickAskSidenotes` admin flag (default off).
@@ -1503,21 +1463,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerQuickAskAnswerRoutes({
         routes,
         dataDir,
-        store,
         getEnabled: getQuickAskSidenotesEnabled,
     });
-    // Persistent dual-anchor paper annotations sidecar (Goal 2): every Quick Ask
-    // Q&A over a paper can be pinned to its passage and survives note reload /
-    // app restart. Same flag gate as the rest of the Quick Ask loop.
-    registerPaperAnnotationsRoutes({
-        routes,
-        store,
-        dataDir,
-        getEnabled: getQuickAskSidenotesEnabled,
-    });
-    // arXiv URL ingest: fetch + cache the PDF locally and extract its text once
-    // as a sidecar for whole-paper grounding. The route stays available to API
-    // callers; the dedicated live flag gates only Notes paste interception.
+    // arXiv PDF cache for the notes paper-link viewer (Open inline / Popout
+    // need a same-origin copy pdf.js can load).
     registerPaperIngestRoutes({
         routes,
         store,
@@ -1628,9 +1577,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             pullRequestActions,
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
-                onProjectChanged: (workspaceId, action) => getWsServer()?.broadcastProcessEvent({
-                    type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now(),
-                }),
+                onProjectChanged: (workspaceId, action) => {
+                    getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
+                    void reconcileChats();
+                },
             },
             ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
             preferences: {
