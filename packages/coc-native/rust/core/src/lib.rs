@@ -22,6 +22,7 @@ pub mod jsonrpc_stdio;
 pub mod mcp_oauth;
 pub mod notes_fs;
 pub mod notes_index;
+pub mod notes_sync;
 pub mod pty;
 pub mod repo_files;
 pub mod repo_index;

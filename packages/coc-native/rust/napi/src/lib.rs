@@ -25,6 +25,7 @@ mod github;
 mod mcp_oauth;
 mod notes_fs;
 mod notes_index;
+mod notes_sync;
 mod process_store;
 mod pty;
 mod queue_store;

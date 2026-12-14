@@ -13,6 +13,7 @@
  * project before the first send.
  */
 
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
@@ -338,7 +339,7 @@ export function sandboxChildThreads(link: RemoteProjectChat): ThreadItem[] {
 }
 
 function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): string {
-    return (chat.title || chat.promptPreview || '').trim() || 'Untitled chat';
+    return chatDisplayTitle(chat) || 'Untitled chat';
 }
 
 /**

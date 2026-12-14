@@ -101,6 +101,12 @@ describe('processToHistorySummary', () => {
         expect(summary.displayName).toBe('queue_test-123');
     });
 
+    it('never uses an old preview cut inside the hidden style block as displayName', () => {
+        const cut = '<chat-style>\nSelected style: Direct.\nLead with the answer or action, then only...';
+        const summary = processToHistorySummary({ ...baseProcess, status: 'cancelled', promptPreview: cut });
+        expect(summary.displayName).toBe('queue_test-123');
+    });
+
     it('should include error when present', () => {
         const proc = { ...baseProcess, status: 'failed' as const, error: 'Something went wrong' };
         const summary = processToHistorySummary(proc);

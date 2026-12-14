@@ -132,6 +132,14 @@ No JavaScript fallback. Root resolution and `localeCompare` sorting stay in Node
 - Writes are atomic via a containment-checked `.tmp` rename. A successful write updates the live Rust search index in process. Index failure does not fail the save. A directory rename that exceeds the bound falls back to full `refresh()`.
 - The capability guard in `src/notes-fs.ts` lists every export.
 
+## Notes sync planners
+
+`rust/core/src/notes_sync/` holds the notes sync engine's pure planners: `planSyncMirror` (the mirror copy's mkdir, delete and copy-or-compare steps over two tree snapshots) and `planSyncUnionMerge` (the reconcile's per-path outcomes and `.local` variant names). Synchronous. Snapshots, git, locking, ordering and applying the plans stay in `packages/coc/src/server/sync/`.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/sync_mirror/golden.json` (from `generate-golden.cjs`, which runs the pre-port code over an in-memory filesystem with Linux, Windows and macOS name semantics and cross-checks case-sensitive cases on disk). `packages/coc/test/server/sync-mirror-parity.test.ts` replays the disk cases through the new apply path.
+- Name lookups follow each side's `NameFolding`: NFC when normalization-insensitive, then per-code-point single-character uppercase when case-insensitive. Destination paths use the source's spelling, as `path.join(dest, name)` did. The plan updates its destination model as it goes, so later steps see earlier writes.
+- Union-merge paths sort by UTF-16 code units (JavaScript `sort()`). Text is valid UTF-8 without NUL.
+
 ## Agent CLI transcripts
 
 Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl`; `TranscriptStore` (`claude` or `codex`) walks a store, caches list metadata by mtime and size (LRU, default 2,000 files), reads one conversation, and scans `snippets`. No CoC server code calls these since the CLI Sessions browser was removed; the Rust `transcripts::json` helpers are shared by other modules.
