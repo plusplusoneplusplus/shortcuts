@@ -291,6 +291,8 @@ export interface PrewarmOptions {
     workingDirectory?: string;
     /** Pin the warm client (no idle TTL); see `SendMessageOptions.pinWarm`. */
     pinWarm?: boolean;
+    /** The chat's environment variables, so the warm process starts with them (`SendMessageOptions.environmentVariables`). */
+    environmentVariables?: Record<string, string>;
 }
 
 // ============================================================================

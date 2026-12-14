@@ -64,13 +64,6 @@ export const ExportIcon = () => (
     </Glyph>
 );
 
-export const TerminalIcon = () => (
-    <Glyph>
-        <rect x="1.5" y="2.5" width="13" height="11" rx="1.5" />
-        <path d="M4.5 6l2 2-2 2M8.5 10.5h3" />
-    </Glyph>
-);
-
 export const CopyIcon = () => (
     <Glyph>
         <rect x="5.5" y="5.5" width="8" height="8.5" rx="1" />

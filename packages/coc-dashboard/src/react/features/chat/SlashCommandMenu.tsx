@@ -28,6 +28,7 @@ export const META_SKILL_ITEMS: SkillItem[] = [
     { name: 'browser', description: 'Activate browser mode', kind: 'builtin' },
     { name: 'model', description: 'Switch AI model', kind: 'builtin' },
     { name: 'cron', description: 'Run a prompt on a recurring interval', args: '[interval] <prompt>', kind: 'builtin' },
+    { name: 'goal', description: 'Keep working until a condition holds, checked after each round', args: '<condition>', kind: 'builtin' },
     { name: 'compact', description: 'Compact the conversation to free context', args: '[instructions]', kind: 'builtin' },
     { name: 'delegate', description: 'Delegate a task to a new conversation', args: '[provider] <task>', kind: 'builtin' },
     { name: 'artifact', description: 'Create or update a document, code, diagram or image', args: '<what to create>', kind: 'builtin' },

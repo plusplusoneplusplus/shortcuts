@@ -149,7 +149,7 @@ describe('sweepOrphanedRunningProcesses', () => {
         } as any);
 
         const result = await sweepOrphanedRunningProcesses(store);
-        expect(result).toEqual({ finalized: 2, revived: 0 });
+        expect(result).toEqual({ finalized: 2, revived: 0, failedIds: ['p1'] });
 
         expect(store.processes.get('p1')!.status).toBe('failed');
         expect(store.processes.get('p2')!.status).toBe('cancelled');
@@ -165,7 +165,7 @@ describe('sweepOrphanedRunningProcesses', () => {
         } as any);
 
         const result = await sweepOrphanedRunningProcesses(store);
-        expect(result).toEqual({ finalized: 0, revived: 0 });
+        expect(result).toEqual({ finalized: 0, revived: 0, failedIds: [] });
     });
 
     it('preserves accumulated assistant content from streaming turns', async () => {
@@ -206,7 +206,7 @@ describe('sweepOrphanedRunningProcesses', () => {
         const result = await sweepOrphanedRunningProcesses(store, {
             protectedProcessIds: new Set(['p1']),
         });
-        expect(result).toEqual({ finalized: 0, revived: 1 });
+        expect(result).toEqual({ finalized: 0, revived: 1, failedIds: [] });
 
         const proc = store.processes.get('p1')!;
         expect(proc.status).toBe('queued');
@@ -231,7 +231,7 @@ describe('sweepOrphanedRunningProcesses', () => {
         const result = await sweepOrphanedRunningProcesses(store, {
             protectedProcessIds: new Set(['p1']),
         });
-        expect(result).toEqual({ finalized: 1, revived: 0 });
+        expect(result).toEqual({ finalized: 1, revived: 0, failedIds: [] });
         expect(store.processes.get('p1')!.status).toBe('cancelled');
     });
 
@@ -248,7 +248,7 @@ describe('sweepOrphanedRunningProcesses', () => {
         const result = await sweepOrphanedRunningProcesses(store, {
             protectedProcessIds: new Set(['protected']),
         });
-        expect(result).toEqual({ finalized: 1, revived: 1 });
+        expect(result).toEqual({ finalized: 1, revived: 1, failedIds: ['orphaned'] });
         expect(store.processes.get('protected')!.status).toBe('queued');
         expect(store.processes.get('orphaned')!.status).toBe('failed');
     });

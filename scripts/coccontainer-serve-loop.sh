@@ -58,7 +58,7 @@ build_coccontainer() {
     cd "$REPO_ROOT"
     npm install || { echo -e "\033[31mnpm install failed\033[0m"; return 1; }
 
-    echo -e "\n\033[36m=== Building all packages (coc-native → coc-agent-sdk → forge → coc-client → coc-workflow → coc-connector → coc → coccontainer) ===\033[0m"
+    echo -e "\n\033[36m=== Building all packages (coc-native → coc-agent-sdk → forge → coc-client → coc-connector → coc → coccontainer) ===\033[0m"
 
     cd "$REPO_ROOT"
     npm run ensure:native -w packages/coc-native || { echo -e "\033[31mcoc-native build failed\033[0m"; return 1; }
@@ -72,9 +72,6 @@ build_coccontainer() {
 
     cd "$REPO_ROOT/packages/coc-client"
     npm run build || { echo -e "\033[31mcoc-client build failed\033[0m"; return 1; }
-
-    cd "$REPO_ROOT/packages/coc-workflow"
-    npm run build || { echo -e "\033[31mcoc-workflow build failed\033[0m"; return 1; }
 
     cd "$REPO_ROOT/packages/coc-connector"
     npm run build || { echo -e "\033[31mcoc-connector build failed\033[0m"; return 1; }

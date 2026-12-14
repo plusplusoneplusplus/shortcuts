@@ -7,9 +7,6 @@ import {
     type GitInfoBatchResponse,
     type GitInfoResponse,
     type GlobalPreferences,
-    type MyLifeSummaryResponse,
-    type MyLifeSyncRequest,
-    type MyLifeSyncResponse,
     type MyWorkSummaryResponse,
     type MyWorkSyncRequest,
     type MyWorkSyncResponse,
@@ -217,14 +214,6 @@ export function syncMyWork(request: MyWorkSyncRequest = {}): Promise<MyWorkSyncR
 
 export function generateMyWorkSummary(): Promise<MyWorkSummaryResponse> {
     return getSpaCocClient().repos.generateMyWorkSummary();
-}
-
-export function syncMyLife(request: MyLifeSyncRequest = {}): Promise<MyLifeSyncResponse> {
-    return getSpaCocClient().repos.syncMyLife(request);
-}
-
-export function generateMyLifeSummary(): Promise<MyLifeSummaryResponse> {
-    return getSpaCocClient().repos.generateMyLifeSummary();
 }
 
 export function getRepositoryApiErrorMessage(error: unknown, fallback: string, networkFallback = fallback): string {

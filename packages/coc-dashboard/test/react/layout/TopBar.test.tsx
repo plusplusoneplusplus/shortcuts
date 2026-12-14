@@ -67,10 +67,6 @@ vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => mockMyWorkEnabled,
 }));
 
-let mockMyLifeEnabled = false;
-vi.mock('../../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => mockMyLifeEnabled,
-}));
 
 describe('TopBar responsive behavior', () => {
     let viewportCleanup: (() => void) | undefined;
@@ -79,7 +75,6 @@ describe('TopBar responsive behavior', () => {
         mockDispatch.mockClear();
         mockIsMobile = false;
         mockMyWorkEnabled = false;
-        mockMyLifeEnabled = false;
     });
 
     afterEach(() => {
@@ -111,7 +106,7 @@ describe('TopBar responsive behavior', () => {
             wsPath: '/ws',
             hostname: 'very-long-hostname-for-mobile.example',
         };
-        mockMyLifeEnabled = true;
+        mockMyWorkEnabled = true;
         viewportCleanup = mockViewport(375);
         render(<TopBar />);
 
@@ -123,7 +118,7 @@ describe('TopBar responsive behavior', () => {
         expect(mobileTitle.className).toContain('shrink');
         expect(mobileTitle.className).toContain('px-1');
         expect(mobileTitle.className).not.toContain('flex-shrink-0');
-        expect(document.getElementById('my-life-toggle')).toBeTruthy();
+        expect(document.getElementById('my-work-toggle')).toBeTruthy();
     });
 
     it('desktop CoC link shows short label with tooltip', () => {
@@ -304,10 +299,9 @@ describe('TopBar compact header row', () => {
 
     it('icon buttons are a uniform h-7 w-7 without the md: up-size', () => {
         mockMyWorkEnabled = true;
-        mockMyLifeEnabled = true;
         viewportCleanup = mockViewport(1024);
         render(<TopBar />);
-        for (const id of ['hamburger-btn', 'my-work-toggle', 'my-life-toggle']) {
+        for (const id of ['hamburger-btn', 'my-work-toggle']) {
             const btn = document.getElementById(id)!;
             expect(btn.className, `${id} should be h-7 w-7`).toContain('h-7 w-7');
             expect(btn.className, `${id} should drop md:h-8`).not.toContain('md:h-8');

@@ -10,7 +10,6 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 const mockSelectClone = vi.fn();
 const mockDispatch = vi.fn();
 const mockGoToMyWork = vi.fn();
-const mockGoToMyLife = vi.fn();
 let mockQueueState: any = { repoQueueMap: {} };
 let mockUnseen: Record<string, number> = {};
 let mockWorkspaces: any[] = [];
@@ -46,13 +45,10 @@ vi.mock('../../../src/react/features/remote-shell/useShellNavigation', () => ({
     useShellNavigation: () => ({ selectClone: mockSelectClone, switchSubTab: vi.fn() }),
 }));
 vi.mock('../../../src/react/hooks/useScopeNavigation', () => ({
-    useScopeNavigation: () => ({ goToMyWork: mockGoToMyWork, goToMyLife: mockGoToMyLife }),
+    useScopeNavigation: () => ({ goToMyWork: mockGoToMyWork }),
 }));
 vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => true,
-}));
-vi.mock('../../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => true,
 }));
 vi.mock('../../../src/react/hooks/feature-flags/usePinnedScopesEnabled', () => ({
     usePinnedScopesEnabled: () => false,
@@ -90,7 +86,6 @@ beforeEach(() => {
     mockSelectClone.mockReset();
     mockDispatch.mockReset();
     mockGoToMyWork.mockReset();
-    mockGoToMyLife.mockReset();
     mockQueueState = { repoQueueMap: {} };
     mockUnseen = {};
     mockWorkspaces = [];
@@ -142,7 +137,7 @@ describe('ScopePickerSheet', () => {
 
         fireEvent.change(screen.getByTestId('scope-picker-search'), { target: { value: 'forge' } });
 
-        // The group name and the remote both match; My Work / My Life do not.
+        // The group name and the remote both match; My Work does not.
         expect(screen.getAllByTestId('repo-group-item').map(el => el.textContent)).toHaveLength(1);
         expect(screen.getByTestId('repo-group-item').textContent).toContain('Forge team');
         expect(screen.getAllByTestId('remote-dropdown-item')).toHaveLength(1);

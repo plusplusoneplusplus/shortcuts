@@ -57,6 +57,7 @@ export {
     BotControlSource,
     BotControlMetadata,
     ProcessCompactionState,
+    GoalCheckEvent,
     GenericProcessMetadata,
     GenericGroupMetadata,
     TypedProcessOptions,

@@ -44,7 +44,7 @@ interface NotesSettingsSectionProps {
 export function NotesSettingsSection({ workspaceId }: NotesSettingsSectionProps) {
     const { addToast } = useGlobalToast();
     const client = useWorkspaceOwner(workspaceId)?.client;
-    const notesApi = useMemo(() => client ? createNotesApi(() => client.notes) : defaultNotesApi, [client]);
+    const notesApi = useMemo(() => client ? createNotesApi(() => client) : defaultNotesApi, [client]);
 
     const {
         autoCommitEnabled,

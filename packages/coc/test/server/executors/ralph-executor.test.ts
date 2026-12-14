@@ -9,7 +9,7 @@
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
-import { buildRalphSubmitPrompt } from '@plusplusoneplusplus/coc-workflow/ralph';
+import { buildRalphSubmitPrompt } from '../../../src/server/ralph/portable';
 import { RalphExecutor } from '../../../src/server/executors/ralph-executor';
 import type { ChatModeExecutorOptions } from '../../../src/server/executors/chat-base-executor';
 import { createMockProcessStore } from '../helpers/mock-process-store';

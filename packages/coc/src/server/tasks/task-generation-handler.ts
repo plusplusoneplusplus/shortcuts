@@ -28,7 +28,7 @@ import {
     approveAllPermissions,
     denyAllPermissions,
 } from '@plusplusoneplusplus/coc-agent-sdk';
-import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
+import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SelectedContext, AutoFolderContext } from '@plusplusoneplusplus/forge';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import { sendJSON, sendError } from '../core/api-handler';

@@ -29,6 +29,8 @@ import { SkillService } from '../gen/coc/v1/skill_pb';
 import { commandsFor } from '../commands';
 import { PluginService } from '../gen/coc/v1/plugin_pb';
 import { createMockPluginService, defaultMockPlugins } from './mock-plugins';
+import { EnvironmentService } from '../gen/coc/v1/environment_pb';
+import { createMockEnvironmentService, defaultMockEnvironments } from './mock-environments';
 import { createMockSkillService, defaultMockSkills } from './mock-skills';
 import { SandboxService } from '../gen/coc/v1/sandbox_pb';
 import { createMockSandboxService, defaultMockSandboxes } from './mock-sandboxes';
@@ -827,6 +829,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const admin = createMockAdminService(defaultMockLogs());
     const settings = createMockSettingService(defaultMockSettingDefinitions());
     const plugins = createMockPluginService(defaultMockPlugins());
+    const environments = createMockEnvironmentService(defaultMockEnvironments());
 
     const routes = (router: ConnectRouter) => {
         router.service(MessagingService, messaging);
@@ -847,7 +850,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         router.service(AdminService, admin);
         router.service(SettingService, settings);
         router.service(PluginService, plugins);
+        router.service(EnvironmentService, environments);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, MessagingService] };
+    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, RepoService, GitService, PullRequestService, WorkItemService, SkillService, SandboxService, RemoteServerService, AdminService, SettingService, PluginService, EnvironmentService, MessagingService] };
 }

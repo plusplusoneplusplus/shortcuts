@@ -2,7 +2,7 @@
  * useAdminDialogRoute — binds the admin overlay dialog to the hash route.
  *
  * `open` is derived from the hash itself (never stored), so `#admin`,
- * `#admin/settings/appearance`, `#admin/database/processes?page=2` and the
+ * `#admin/settings/appearance`, `#admin/data` and the
  * embedded tool routes all open the dialog, and browser back/forward moves
  * through admin sections without ever closing it.
  *
@@ -18,7 +18,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useApp } from '../contexts/AppContext';
-import { parseAdminDatabaseDeepLink, parseAdminSubTab, tabFromHash } from '../layout/dashboardRoutes';
+import { parseAdminSubTab, tabFromHash } from '../layout/dashboardRoutes';
 import { isAdminShellHash, resolveAdminCloseHash } from './adminDialogRoute';
 
 export interface AdminDialogRoute {
@@ -65,7 +65,7 @@ export function useAdminDialogRoute(): AdminDialogRoute {
         }
     }, [hash, state.activeTab, dispatch]);
 
-    // Keep the Admin sub-tab (and the Database deep link) on the routed one, so
+    // Keep the Admin sub-tab on the routed one, so
     // Back/Forward and `#admin/<section>` links move the dialog between
     // sections. Same rules as the classic Router's `#admin/...` handling.
     useEffect(() => {
@@ -76,18 +76,7 @@ export function useAdminDialogRoute(): AdminDialogRoute {
         if (state.activeAdminSubTab !== subTab) {
             dispatch({ type: 'SET_ADMIN_SUB_TAB', tab: subTab });
         }
-        if (subTab === 'database') {
-            const link = parseAdminDatabaseDeepLink(current);
-            if (
-                state.adminDbTable !== link.table
-                || state.adminDbPage !== link.page
-                || state.adminDbSort !== link.sort
-                || state.adminDbOrder !== link.order
-            ) {
-                dispatch({ type: 'SET_ADMIN_DB_DEEP_LINK', ...link });
-            }
-        }
-    }, [hash, state.activeAdminSubTab, state.adminDbTable, state.adminDbPage, state.adminDbSort, state.adminDbOrder, dispatch]);
+    }, [hash, state.activeAdminSubTab, dispatch]);
 
     const close = useCallback(() => {
         window.location.hash = resolveAdminCloseHash(previousHashRef.current);

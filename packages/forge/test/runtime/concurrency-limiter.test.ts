@@ -1,10 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { ConcurrencyLimiter, CancellationError } from '@plusplusoneplusplus/coc-workflow/runtime/concurrency-limiter';
+import { ConcurrencyLimiter, CancellationError } from '../../src/runtime/concurrency-limiter';
 import {
     CancellationError as RuntimeCancellationError,
     isCancellationError,
 } from '@plusplusoneplusplus/coc-core/runtime/cancellation';
-import { ConcurrencyLimiter as MRLimiter, CancellationError as MRCancellationError } from '@plusplusoneplusplus/coc-workflow';
+import { ConcurrencyLimiter as ForgeLimiter, CancellationError as ForgeCancellationError } from '../../src';
 
 describe('runtime/concurrency-limiter', () => {
     describe('canonical ConcurrencyLimiter', () => {
@@ -27,12 +27,12 @@ describe('runtime/concurrency-limiter', () => {
     });
 
     describe('re-exports are the same classes', () => {
-        it('map-reduce re-exports the same ConcurrencyLimiter class', () => {
-            expect(MRLimiter).toBe(ConcurrencyLimiter);
+        it('forge exports the same ConcurrencyLimiter class', () => {
+            expect(ForgeLimiter).toBe(ConcurrencyLimiter);
         });
 
-        it('map-reduce re-exports the same CancellationError class', () => {
-            expect(MRCancellationError).toBe(CancellationError);
+        it('forge exports the same CancellationError class', () => {
+            expect(ForgeCancellationError).toBe(CancellationError);
         });
     });
 
@@ -47,9 +47,5 @@ describe('runtime/concurrency-limiter', () => {
             expect(isCancellationError(err)).toBe(true);
         });
 
-        it('isCancellationError() recognizes CancellationError from map-reduce re-export', () => {
-            const err = new MRCancellationError();
-            expect(isCancellationError(err)).toBe(true);
-        });
     });
 });

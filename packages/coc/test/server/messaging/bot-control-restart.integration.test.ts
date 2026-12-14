@@ -114,7 +114,7 @@ describe('Bot-controlled request restart recovery', () => {
                 payload: { processId, historyCutoffTurnIndex: 0, workspaceId: 'ws-a' },
             });
             const protectedProcessIds = collectResumableFollowUpProcessIds(queue.createAggregateQueueFacade().getQueued());
-            expect(await sweepOrphanedRunningProcesses(store, { protectedProcessIds })).toEqual({ finalized: 0, revived: 1 });
+            expect(await sweepOrphanedRunningProcesses(store, { protectedProcessIds })).toEqual({ finalized: 0, revived: 1, failedIds: [] });
             expect((await store.getProcess(processId))?.conversationTurns?.at(-1)).toMatchObject({
                 interrupted: true, content: 'unfinished',
             });

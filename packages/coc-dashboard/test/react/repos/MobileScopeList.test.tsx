@@ -14,14 +14,12 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 const mockSelectClone = vi.fn();
 const mockDispatch = vi.fn();
 const mockGoToMyWork = vi.fn();
-const mockGoToMyLife = vi.fn();
 let mockQueueState: any = { repoQueueMap: {} };
 let mockUnseen: Record<string, number> = {};
 let mockWorkspaces: any[] = [];
 let mockSelectedRepoId: string | null = null;
 let mockRemoteGroupWorkspaces: any[] = [];
 let mockMyWorkEnabled = true;
-let mockMyLifeEnabled = true;
 let mockPinnedScopesEnabled = false;
 
 vi.mock('../../../src/react/api/cocClient', () => ({
@@ -53,13 +51,10 @@ vi.mock('../../../src/react/features/remote-shell/useShellNavigation', () => ({
     useShellNavigation: () => ({ selectClone: mockSelectClone, switchSubTab: vi.fn() }),
 }));
 vi.mock('../../../src/react/hooks/useScopeNavigation', () => ({
-    useScopeNavigation: () => ({ goToMyWork: mockGoToMyWork, goToMyLife: mockGoToMyLife }),
+    useScopeNavigation: () => ({ goToMyWork: mockGoToMyWork }),
 }));
 vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => mockMyWorkEnabled,
-}));
-vi.mock('../../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => mockMyLifeEnabled,
 }));
 vi.mock('../../../src/react/hooks/feature-flags/usePinnedScopesEnabled', () => ({
     usePinnedScopesEnabled: () => mockPinnedScopesEnabled,
@@ -102,14 +97,12 @@ beforeEach(() => {
     mockSelectClone.mockReset();
     mockDispatch.mockReset();
     mockGoToMyWork.mockReset();
-    mockGoToMyLife.mockReset();
     mockQueueState = { repoQueueMap: {} };
     mockUnseen = {};
     mockWorkspaces = [];
     mockSelectedRepoId = null;
     mockRemoteGroupWorkspaces = [];
     mockMyWorkEnabled = true;
-    mockMyLifeEnabled = true;
     mockPinnedScopesEnabled = false;
 });
 
@@ -125,7 +118,7 @@ describe('MobileScopeList', () => {
 
         expect(sectionLabels()).toEqual(['Scopes', 'Projects', 'Repositories']);
         expect(screen.getAllByTestId('scope-list-virtual-item').map(el => el.textContent))
-            .toEqual(['💼 My Work', '🏠 My Life']);
+            .toEqual(['💼 My Work']);
     });
 
     it('surfaces a project from AppContext.workspaces even though `repos` holds none', () => {

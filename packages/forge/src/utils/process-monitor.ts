@@ -39,8 +39,8 @@ interface MonitoredSession {
     onTerminated: () => void;
 }
 
-// Import for internal use
-import { DEFAULT_POLL_INTERVAL_MS } from '@plusplusoneplusplus/coc-workflow/config/defaults';
+/** Default poll interval for process monitoring (5 seconds). */
+const DEFAULT_POLL_INTERVAL_MS = 5000;
 
 /**
  * Monitors external terminal processes and notifies when they terminate.

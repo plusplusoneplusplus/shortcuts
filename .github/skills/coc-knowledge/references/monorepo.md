@@ -18,7 +18,6 @@ See [server architecture](server-architecture.md) for CoC internals.
 | `coc-api/` | Protobuf API contract (`proto/coc/v1`), generated TypeScript, and the Connect client transport shared by server and clients |
 | `coc-client/` | Node/browser REST and realtime client, plus browser-safe rules shared by server and dashboard; [clone routing](spa/clone-routing.md) |
 | `coc-mobile/` | Expo iOS/Android app wrapping the dashboard in a WebView via its Dev Tunnel URL; outside root workspaces and CI; [mobile rules](../../../../packages/coc-mobile/AGENTS.md) |
-| `coc-workflow/` | DAG compiler/executor, scheduling and portable Ralph contracts; [workflow engine](workflow-engine.md) |
 | `forge/` | Queue/process stores, Git, policies, connectors and utilities; never re-exports other packages |
 | `coc-core/` | Dependency-free foundation: logger, base errors, runtime cancellation; Node-only `./platform` (exec, WSL routing, path security) and browser-safe `./platform/path-utils` |
 | `coc-agent-sdk/` | Providers, sessions, streaming, MCP and models; [SDK](sdk-wrapper.md) |
@@ -102,7 +101,7 @@ outage, and stderr stays out of the JSON it classifies. Regression tests live in
 Root `build:packages` runs:
 
 ```text
-coc-core -> coc-native -> coc-agent-sdk -> coc-workflow -> forge -> coc-git-providers
+coc-core -> coc-native -> coc-agent-sdk -> forge -> coc-git-providers
 -> coc-api -> coc-client -> coc-sandboxes -> monaco-kit -> coc-connector -> coc-mcp-oauth
 -> coc -> coccontainer -> coc-desktop
 ```

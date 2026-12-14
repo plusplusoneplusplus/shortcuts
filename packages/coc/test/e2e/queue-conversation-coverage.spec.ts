@@ -998,61 +998,6 @@ test.describe('No-session State', () => {
 });
 
 // ---------------------------------------------------------------------------
-// Low Priority: 1 — Resume In CLI button
-// ---------------------------------------------------------------------------
-
-test.describe('Resume In CLI', () => {
-    test('Resume In CLI button appears when process has a session ID and shows feedback', async ({ page, serverUrl, mockAI }) => {
-        const { wsId, cleanup } = await makeWorkspace(serverUrl, 'resumecli-1');
-        try {
-            const task = await seedAndWaitForTask(serverUrl, wsId, {
-                payload: { prompt: 'Resume In CLI test' },
-            });
-
-            const processId = `queue_${task.id as string}`;
-
-            // Intercept the resume-cli POST so clicking doesn't fail.
-            // The executor already stores sdkSessionId from the mock's sessionId field,
-            // so no injection is needed for the process GET.
-            await page.route(`**/api/processes/${encodeURIComponent(processId)}/resume-cli`, async (route) => {
-                await route.fulfill({
-                    status: 200,
-                    contentType: 'application/json',
-                    body: JSON.stringify({ launched: true }),
-                });
-            });
-
-            await page.setViewportSize({ width: 1600, height: 900 });
-
-            await gotoQueueTask(page, serverUrl, wsId, task.id as string);
-            await waitForConversation(page, 2);
-
-            // "Resume In CLI" lives inside the ConversationMetadataPopover.
-            // The popover trigger is now in the overflow menu at all tiers —
-            // open the overflow menu first, then click the "i" trigger button.
-            const overflowBtn = page.locator('[data-testid="chat-header-overflow-btn"]');
-            await expect(overflowBtn).toBeVisible({ timeout: 8_000 });
-            await overflowBtn.click();
-            const metadataTrigger = page.locator('button[aria-label="Show conversation metadata"]');
-            await expect(metadataTrigger).toBeVisible({ timeout: 5_000 });
-            await metadataTrigger.click();
-
-            // The button is now visible inside the open popover.
-            const resumeBtn = page.locator('button', { hasText: 'Resume In CLI' });
-            await expect(resumeBtn).toBeVisible({ timeout: 3_000 });
-
-            // Click it
-            await resumeBtn.click();
-
-            // Feedback text should appear (success or fallback message)
-            await expect(page.locator('text=/Opened Terminal|Auto-launch unavailable/i').first()).toBeVisible({ timeout: 3_000 });
-        } finally {
-            cleanup();
-        }
-    });
-});
-
-// ---------------------------------------------------------------------------
 // Low Priority: 2 — Context window indicator
 // ---------------------------------------------------------------------------
 

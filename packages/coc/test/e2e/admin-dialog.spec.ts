@@ -12,12 +12,12 @@
  *
  *   AC-01  gear (both variants) opens the dialog; the page behind stays mounted;
  *          Escape / × / backdrop close it and restore the view
- *   AC-02  `#admin/database/processes?page=2` cold deep link opens the dialog;
+ *   AC-02  `#admin/prompts` cold deep link opens the dialog;
  *          in-dialog navigation updates the hash and keeps the dialog open;
  *          Back stays inside the dialog; closing a cold deep link lands on `#repos`
  *   AC-03  exactly one status dock is painted while the dialog is open
  *   AC-04  no horizontal overflow and no double scrollbar on any settings
- *          sub-tab or the Database Browser, at desktop and phone widths
+ *          sub-tab or the System Prompts page, at desktop and phone widths
  */
 
 import type { Page } from '@playwright/test';
@@ -135,17 +135,17 @@ test.describe('AC-01 — gear opens the admin dialog over the current page', () 
 test.describe('AC-02 — deep links and in-dialog navigation', () => {
     test.use({ viewport: ADMIN_VIEWPORTS.desktop });
 
-    test('a cold #admin/database deep link opens the dialog on the Database Browser', async ({ page, serverUrl }) => {
-        await page.goto(`${serverUrl}/#admin/database/processes?page=2`);
+    test('a cold #admin/prompts deep link opens the dialog on System Prompts', async ({ page, serverUrl }) => {
+        await page.goto(`${serverUrl}/#admin/prompts`);
         await expectDialogOpen(page);
 
-        // Database Browser is the active sidebar item, and the page behind rendered.
-        await expect(page.locator('[data-testid="admin-tab-database"]')).toHaveClass(/is-active/);
+        // System Prompts is the active sidebar item, and the page behind rendered.
+        await expect(page.locator('[data-testid="admin-tab-prompts"]')).toHaveClass(/is-active/);
         await expect(page.locator('#view-repos')).toHaveCount(1);
     });
 
     test('closing a cold deep link lands on the default route, not a blank screen', async ({ page, serverUrl }) => {
-        await page.goto(`${serverUrl}/#admin/database/processes?page=2`);
+        await page.goto(`${serverUrl}/#admin/prompts`);
         await expectDialogOpen(page);
 
         await page.keyboard.press('Escape');
@@ -251,15 +251,15 @@ for (const [name, viewport] of Object.entries(ADMIN_VIEWPORTS)) {
             expect(mainOverflowY).toBe('auto');
         });
 
-        test('the Database Browser is usable inside the dialog', async ({ page, serverUrl }) => {
-            await page.goto(`${serverUrl}/#admin/database`);
+        test('the System Prompts page is usable inside the dialog', async ({ page, serverUrl }) => {
+            await page.goto(`${serverUrl}/#admin/prompts`);
             await expectDialogOpen(page);
-            await expect(page.locator('[data-testid="admin-tab-database"]')).toHaveClass(/is-active/);
+            await expect(page.locator('[data-testid="admin-tab-prompts"]')).toHaveClass(/is-active/);
 
             const pane = await widths(mainPane(page));
             expect(
                 pane.scroll,
-                `Database Browser overflows .ar-main horizontally at ${name}`,
+                `System Prompts overflows .ar-main horizontally at ${name}`,
             ).toBeLessThanOrEqual(pane.client + 1);
 
             // The dialog panel stays within the viewport.

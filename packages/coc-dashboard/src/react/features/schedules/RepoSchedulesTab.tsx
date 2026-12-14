@@ -5,6 +5,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
+import { notesGit } from '../../api/notesGit';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { useResizablePanel } from '../../hooks/ui/useResizablePanel';
 import { useApp } from '../../contexts/AppContext';
@@ -57,7 +58,7 @@ export function RepoSchedulesTab({ workspaceId }: RepoSchedulesTabProps) {
     useEffect(() => {
         if (notesGitCheckedRef.current === workspaceId) return;
         notesGitCheckedRef.current = workspaceId;
-        client.notes.getGitStatus(workspaceId)
+        notesGit(client).getGitStatus(workspaceId)
             .then((data: any) => {
                 if (data?.initialized) setNotesGitInitialized(true);
                 else setNotesGitInitialized(false);

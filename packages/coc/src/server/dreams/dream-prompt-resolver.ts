@@ -13,7 +13,7 @@
 
 import * as path from 'path';
 import { extractSkillSection } from '@plusplusoneplusplus/forge';
-import { resolveSkillSync } from '@plusplusoneplusplus/coc-workflow';
+import { resolveSkillSync } from '@plusplusoneplusplus/forge';
 import type { DreamInternalProcessPurpose } from './dream-internal-process';
 import { DREAM_CARD_CATEGORIES } from './types';
 

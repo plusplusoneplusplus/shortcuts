@@ -110,10 +110,10 @@ function requiredBuildWorkspaces(pkg) {
     return [...list.groups.body.matchAll(/@plusplusoneplusplus\/([\w-]+)/g)].map((m) => m[1]);
 }
 
-// build-shared has two build steps, but packs six directories: `npm run build`
+// build-shared has three build steps, but packs five directories: `npm run build`
 // in packages/forge runs forge's prebuild first, which builds coc-core,
-// coc-native, coc-agent-sdk and coc-workflow. That is load-bearing and easy to
-// lose -- if forge ever drops its prebuild, the tarball would ship four empty
+// coc-native and coc-agent-sdk. That is load-bearing and easy to
+// lose -- if forge ever drops its prebuild, the tarball would ship three empty
 // slots and every coc-test shard would fail on a runner. Tie the packed list to
 // what the job can actually produce.
 test("every packed path is something a step in the job produces", () => {
@@ -352,17 +352,34 @@ test("macOS coc shards run every assigned file with one worker", () => {
     assert.doesNotMatch(coverage.groups.body, /--maxWorkers/);
 });
 
-// e2e boots the real server, so it needs packages/coc's own dist/ and every
-// workspace dist/ -- but `npm run build` in packages/coc already produces all of
-// them, because npm runs scripts/prebuild.mjs first and that walks
-// REQUIRED_BUILD_WORKSPACES. The seven steps that used to precede it rebuilt
-// exactly what it rebuilds a moment later.
-test("e2e builds only the coc package and lets prebuild do the rest", () => {
-    const builds = [...e2e.matchAll(/^ {6}- name: (Build .*)$/gm)].map((m) => m[1]);
-    assert.deepEqual(builds, ["Build coc package"]);
+// e2e, coc-serve-smoke and coc-desktop-test all boot the real server. They used
+// to build it themselves (nine builds per run, 1-2 minutes each); build-server
+// now builds it once and ships every workspace dist/ as one tarball.
+const buildServer = jobBlock("build-server");
+const SERVER_BUILD_CONSUMERS = ["e2e", "coc-serve-smoke", "coc-desktop-test"];
+
+test("build-server builds the server, coccontainer and coc-desktop once and packs every dist", () => {
+    assert.match(buildServer, /^ {4}runs-on: ubuntu-latest$/m);
+    assert.doesNotMatch(buildServer, /^ {4}strategy:/m);
+    for (const pkg of ["coc", "coccontainer", "coc-desktop"]) {
+        assert.match(buildServer, new RegExp(`npm run build -w packages/${pkg}\n`));
+    }
+    assert.match(buildServer, /tar -czf server-build\.tar\.gz packages\/\*\/dist packages\/coc\/src\/server\/core\/build-info\.ts/);
+    assert.match(buildServer, /name: server-build\n\s+path: server-build\.tar\.gz\n/);
 });
 
-test("prebuild still covers every workspace e2e stopped building explicitly", () => {
+test("server-booting full-tier jobs download the server build instead of rebuilding it", () => {
+    for (const name of SERVER_BUILD_CONSUMERS) {
+        const job = jobBlock(name);
+        assert.match(job, /^ {4}needs: \[native-ready, changes, build-server\]$/m, name);
+        assert.match(job, /name: server-build\n/, name);
+        assert.match(job, /tar -xzf server-build\.tar\.gz/, name);
+        assert.doesNotMatch(job, /^ {6}- name: Build /m, `${name} must not rebuild the server`);
+        assert.doesNotMatch(job, /npm run build(:packages)?\b/, `${name} must not rebuild the server`);
+    }
+});
+
+test("prebuild still covers every workspace build-server relies on it for", () => {
     const prebuild = readFileSync(
         path.join(repoRoot, "packages", "coc", "scripts", "prebuild.mjs"),
         "utf8",

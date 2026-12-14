@@ -1,4 +1,4 @@
-import type { Octokit } from '@octokit/rest';
+import type { GitHubRestApi } from './rest-client';
 import type { IWorkItemsService } from '../providers/interfaces';
 import type {
     Comment,
@@ -61,7 +61,7 @@ export class GitHubIssuesAdapter implements IWorkItemsService {
     private readonly repo: string;
 
     constructor(
-        private readonly octokit: Octokit,
+        private readonly octokit: GitHubRestApi,
         ownerRepo: { owner: string; repo: string },
     ) {
         this.owner = ownerRepo.owner;

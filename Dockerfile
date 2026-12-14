@@ -32,7 +32,6 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/coc-core/package.json        packages/coc-core/
 COPY packages/coc-agent-sdk/package.json   packages/coc-agent-sdk/
-COPY packages/coc-workflow/package.json    packages/coc-workflow/
 COPY packages/forge/package.json           packages/forge/
 COPY packages/coc/package.json             packages/coc/
 COPY packages/coc-api/package.json         packages/coc-api/
@@ -74,7 +73,6 @@ WORKDIR /src
 COPY package.json package-lock.json ./
 COPY packages/coc-core/package.json        packages/coc-core/
 COPY packages/coc-agent-sdk/package.json   packages/coc-agent-sdk/
-COPY packages/coc-workflow/package.json    packages/coc-workflow/
 COPY packages/forge/package.json           packages/forge/
 COPY packages/coc/package.json             packages/coc/
 COPY packages/coc-api/package.json         packages/coc-api/

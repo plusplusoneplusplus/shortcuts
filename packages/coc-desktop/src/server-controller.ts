@@ -78,13 +78,6 @@ export interface AttachOrStartOptions {
      */
     onServerOutput?: (chunk: string | Buffer) => void;
     /**
-     * Version of the running app (`app.getVersion()`), forwarded to the forked
-     * server as `COC_APP_VERSION`. The server needs it to look up the GitHub
-     * Release for the "What's New" modal: its own package version is not the one
-     * releases are tagged with.
-     */
-    appVersion?: string;
-    /**
      * Installation-wide executable search paths (see `executable-search-paths.ts`)
      * appended to the forked server's PATH. Never applied to an attached server.
      */
@@ -291,7 +284,6 @@ export async function attachOrStart(options: AttachOrStartOptions = {}): Promise
         COC_DESKTOP_HOST: host,
         COC_DESKTOP_PORT: String(requestedPort),
         COC_DESKTOP_DATA_DIR: dataDir,
-        ...(options.appVersion ? { COC_APP_VERSION: options.appVersion } : {}),
     });
 
     // Fix 2: tee the forked server's piped stdout/stderr into the caller's sink

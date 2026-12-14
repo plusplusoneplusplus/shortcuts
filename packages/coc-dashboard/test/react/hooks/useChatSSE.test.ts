@@ -670,6 +670,24 @@ describe('useChatSSE', () => {
         });
     });
 
+    it('keeps one live timeline item per goal check, updated in place', () => {
+        let turns: ClientConversationTurn[] = [{ role: 'user', content: '/goal tests pass', turnIndex: 0, timeline: [] }];
+        renderHook(() => useChatSSE(makeOptions({
+            setTurnsAndRef: next => { turns = typeof next === 'function' ? next(turns) : next; },
+        })));
+        act(() => MockEventSource.last._emit('goal-check', { id: 'goal-1', round: 1, phase: 'checking' }));
+        act(() => MockEventSource.last._emit('goal-check', { id: 'goal-1', round: 1, phase: 'not_met', reason: 'lint fails' }));
+        act(() => MockEventSource.last._emit('goal-check', { round: 2, phase: 'met' }));
+
+        const reply = turns.at(-1)!;
+        expect(reply).toMatchObject({ role: 'assistant', streaming: true });
+        expect(reply.timeline).toHaveLength(1);
+        expect(reply.timeline![0]).toMatchObject({
+            type: 'goal-check',
+            goalCheck: { id: 'goal-1', round: 1, phase: 'not_met', reason: 'lint fails' },
+        });
+    });
+
     // ── tool-progress ─────────────────────────────────────────────────────
     //
     // Progress must land on the existing running row: same name, args, parent,
