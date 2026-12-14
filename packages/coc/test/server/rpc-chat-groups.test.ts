@@ -83,7 +83,7 @@ describe('ChatService.ListChatGroups', () => {
 
     const client = () => createCocClient(ChatService, createCocTransport({ baseUrl: baseUrl.replace(/\/+$/, '') }));
 
-    it('lists the project's visible groups with their members', async () => {
+    it('lists the project\'s visible groups with their members', async () => {
         const { groups } = await client().listChatGroups({ projectId: wsA });
         expect(groups).toHaveLength(1);
         expect(groups[0]).toMatchObject({

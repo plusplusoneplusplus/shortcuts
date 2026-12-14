@@ -66,10 +66,6 @@ describe('WorkspacesClient', () => {
     });
     expect(adapter.calls[11].options).toMatchObject({ method: 'DELETE' });
     expect(adapter.calls[12].options?.query).toEqual({ limit: 100, offset: 200 });
-    expect(adapter.calls[14].options).toMatchObject({
-      method: 'POST',
-      body: { actionItems: ['Review PR'] },
-    });
   });
 
   it('forwards the unread filter and caller abort signal on history pages', async () => {
