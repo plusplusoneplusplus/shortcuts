@@ -25,6 +25,17 @@ export type NativeProcessRecord = Bindings.NativeProcessRecord;
 export type NativeProcessHistoryPage = Bindings.NativeProcessHistoryPage;
 export type NativeProcessFilter = Bindings.NativeProcessReadFilter;
 export type NativeProcessSchemaInfo = Bindings.NativeProcessSchemaInfo;
+export type NativePromptCompletion = Bindings.NativePromptCompletion;
+export type NativePromptAutocompleteQuery = Bindings.NativePromptAutocompleteQuery;
+export type NativeRelayProjection = Bindings.NativeRelayProjection;
+export type NativeStorageCounts = Bindings.NativeStorageCounts;
+
+/** Rows of `text`, `source`, `workspaceId`, `processId` and `timestamp`, newest first. */
+export interface NativePromptAutocompleteRows {
+    exactPrefixMatches: NativeSqliteRow[];
+    recentWorkspacePrompts: NativeSqliteRow[];
+    recentProcessTurns: NativeSqliteRow[];
+}
 
 /** The exact addon slice the process store requires. */
 export interface NativeProcessStoreAddon {
@@ -37,6 +48,8 @@ function isProcessStoreAddon(addon: unknown): addon is NativeProcessStoreAddon {
     const candidate = addon as NativeProcessStoreAddon | null;
     return (
         typeof candidate?.NativeProcessStoreHandle === 'function' &&
+        // The last capability added; a binary without it predates the full store.
+        typeof candidate.NativeProcessStoreHandle.prototype?.getRelayRequestProjection === 'function' &&
         typeof candidate.initializeProcessDatabase === 'function' &&
         typeof candidate.processSchemaInfo === 'function'
     );
@@ -239,5 +252,114 @@ export class NativeProcessStore {
 
     public getUnseenCount(workspaceId: string): number {
         return withSqliteError(() => this.handle.getUnseenCount(workspaceId));
+    }
+
+    // ── Conversation appends and truncation ─────────────────────────────
+
+    /**
+     * The index for a turn about to be appended. `filterStreaming` first drops
+     * live streaming placeholders (not a history edit) and reuses the
+     * assistant placeholder's index unless a later turn exists.
+     */
+    public claimTurnIndex(processId: string, filterStreaming: boolean): number {
+        return withSqliteError(() => this.handle.claimTurnIndex(processId, filterStreaming));
+    }
+
+    /** Insert turn rows as given; each carries its own `process_id`. */
+    public insertTurns(turns: Array<Record<string, unknown>>): void {
+        withSqliteError(() => this.handle.insertTurns(turns.map(normalizeRow)));
+    }
+
+    /** Stamp `last_event_at`; `preview` also replaces `last_message_preview`. */
+    public touchProcess(processId: string, lastEventAt: string, preview?: string): number {
+        return withSqliteError(() => this.handle.touchProcess(processId, lastEventAt, preview));
+    }
+
+    /** Assign `last_event_at` and `last_message_preview`, `null` included. */
+    public setLastActivity(processId: string, lastEventAt: string | null, preview: string | null): number {
+        return withSqliteError(() => this.handle.setLastActivity(processId, lastEventAt, preview));
+    }
+
+    /** Hard-delete turns from `fromTurnIndex` on and return them in order. */
+    public truncateTurns(processId: string, fromTurnIndex: number): NativeSqliteRow[] {
+        return withSqliteError(() => this.handle.truncateTurns(processId, fromTurnIndex) as NativeSqliteRow[]);
+    }
+
+    // ── Workspaces ──────────────────────────────────────────────────────
+
+    /** Insert or replace a workspace row. */
+    public registerWorkspace(workspace: Record<string, unknown>): void {
+        withSqliteError(() => this.handle.registerWorkspace(normalizeRow(workspace)));
+    }
+
+    public getWorkspaceRows(): NativeSqliteRow[] {
+        return withSqliteError(() => this.handle.getWorkspaceRows() as NativeSqliteRow[]);
+    }
+
+    public getWorkspaceRow(id: string): NativeSqliteRow | undefined {
+        return withSqliteError(() => (this.handle.getWorkspaceRow(id) as NativeSqliteRow | null) ?? undefined);
+    }
+
+    public removeWorkspace(id: string): number {
+        return withSqliteError(() => this.handle.removeWorkspace(id));
+    }
+
+    public clearWorkspaces(): number {
+        return withSqliteError(() => this.handle.clearWorkspaces());
+    }
+
+    /** Assign workspace columns (`{ column: value }`, insertion order kept); `id` is not assignable. */
+    public updateWorkspace(id: string, assignments: Record<string, unknown>): number {
+        const columns = Object.keys(assignments);
+        const values = columns.map(column => normalizeValue(assignments[column]));
+        return withSqliteError(() => this.handle.updateWorkspace(id, columns, values));
+    }
+
+    /**
+     * Re-key every reference to workspace `oldId` in one transaction. False,
+     * with nothing changed, for empty or equal ids, an unknown `oldId` or a
+     * taken `newId`.
+     */
+    public renameWorkspaceId(oldId: string, newId: string): boolean {
+        return withSqliteError(() => this.handle.renameWorkspaceId(oldId, newId));
+    }
+
+    public storageCounts(): NativeStorageCounts {
+        return withSqliteError(() => this.handle.storageCounts());
+    }
+
+    // ── Prompt history ──────────────────────────────────────────────────
+
+    /** `likePattern` is escaped with `\\`; candidates are longer than `minLength` characters. */
+    public bestPromptCompletion(likePattern: string, minLength: number): NativePromptCompletion | undefined {
+        return withSqliteError(() => this.handle.bestPromptCompletion(likePattern, minLength) ?? undefined);
+    }
+
+    public promptAutocompleteRows(query: NativePromptAutocompleteQuery): NativePromptAutocompleteRows {
+        return withSqliteError(() => this.handle.promptAutocompleteRows(query) as NativePromptAutocompleteRows);
+    }
+
+    /** Up to `limit` (clamped to 1–200) distinct prompts, most recent first. */
+    public recentUserPrompts(workspaceId: string, limit: number): string[] {
+        return withSqliteError(() => this.handle.recentUserPrompts(workspaceId, limit));
+    }
+
+    // ── Relay projections ───────────────────────────────────────────────
+
+    /** `id`, `status`, `error`, and the metadata's `owner` (workspace id) and `mode`. */
+    public getProcessOwnerRow(id: string): NativeSqliteRow | undefined {
+        return withSqliteError(() => (this.handle.getProcessOwnerRow(id) as NativeSqliteRow | null) ?? undefined);
+    }
+
+    public hasRelayRequestAdmission(processId: string, relayRequestId: string): boolean {
+        return withSqliteError(() => this.handle.hasRelayRequestAdmission(processId, relayRequestId));
+    }
+
+    public hasRelayReceiptTurn(processId: string, relayRequestId: string): boolean {
+        return withSqliteError(() => this.handle.hasRelayReceiptTurn(processId, relayRequestId));
+    }
+
+    public getRelayRequestProjection(processId: string, relayRequestId: string): NativeRelayProjection {
+        return withSqliteError(() => this.handle.getRelayRequestProjection(processId, relayRequestId));
     }
 }

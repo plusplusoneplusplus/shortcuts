@@ -8,7 +8,7 @@
 
 import * as fs from 'fs';
 import { createProcessEventBus } from './process-event-bus';
-import { NativeDatabase, NativeProcessStore, type NativeProcessFilter, type NativeStatement } from '@plusplusoneplusplus/coc-native';
+import { NativeDatabase, NativeProcessStore, type NativeProcessFilter } from '@plusplusoneplusplus/coc-native';
 
 import {
     ProcessStore,
@@ -50,27 +50,6 @@ import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview } from './utils/message-preview';
 
 const logger = getLogger();
-
-/**
- * SQLite columns outside `processes`/`workspaces` that may hold a physical
- * workspace id. Some tables are created by CoC feature stores after forge
- * initializes the base schema, so each update is guarded by column existence.
- */
-const WORKSPACE_ID_REFERENCE_COLUMNS = [
-    { table: 'commit_chat_bindings', column: 'workspace_id' },
-    { table: 'note_chat_bindings', column: 'workspace_id' },
-    { table: 'pull_request_chat_bindings', column: 'workspace_id' },
-    { table: 'work_item_chat_bindings', column: 'workspace_id' },
-    { table: 'task_groups', column: 'workspace_id' },
-    { table: 'task_group_members', column: 'workspace_id' },
-    { table: 'crons', column: 'workspace_id' },
-    { table: 'container_sessions', column: 'routing_override_workspace_id' },
-    { table: 'container_session_turns', column: 'routing_workspace_id' },
-    { table: 'queue_tasks', column: 'repo_id' },
-    { table: 'queue_repo_state', column: 'repo_id' },
-    { table: 'queue_repo_paths', column: 'repo_id' },
-    { table: 'schedule_runs', column: 'repo_id' },
-] as const;
 
 // ============================================================================
 // Options
@@ -175,18 +154,6 @@ interface WorkspaceRow {
     disabled_skills: string | null;
     extra_skill_folders: string | null;
     virtual: number;
-}
-
-interface CountRow {
-    cnt: number;
-}
-
-interface MaxTurnIndexRow {
-    next_idx: number;
-}
-
-interface StreamingTurnRow {
-    turn_index: number;
 }
 
 // ============================================================================
@@ -736,10 +703,6 @@ export class SqliteProcessStore implements ProcessStore {
     /** Process row queries, in Rust over {@link db}. */
     private readonly native: NativeProcessStore;
 
-    // Cached prepared statements (conversation appends, not yet in Rust)
-    private readonly insertTurnStmt: NativeStatement;
-    private readonly maxTurnIndexStmt: NativeStatement;
-
     onProcessChange?: ProcessChangeCallback;
 
     /**
@@ -808,25 +771,6 @@ export class SqliteProcessStore implements ProcessStore {
         this.walWatch.unref?.();
 
         this.native = new NativeProcessStore(this.db);
-
-        // Prepare cached statements
-        this.insertTurnStmt = this.db.prepare(`
-            INSERT INTO conversation_turns (
-                process_id, turn_index, role, content, timestamp, streaming,
-                interrupted, interruption_reason, tool_calls, timeline, images, historical, suggestions,
-                token_usage, paste_externalized, model, mode, sdk_event_id, display_only,
-                compaction_summary, repo_group_context, chat_mode_context, provider, segment_id, relay_request_id, turn_source
-            ) VALUES (
-                @process_id, @turn_index, @role, @content, @timestamp, @streaming,
-                @interrupted, @interruption_reason, @tool_calls, @timeline, @images, @historical, @suggestions,
-                @token_usage, @paste_externalized, @model, @mode, @sdk_event_id, @display_only,
-                @compaction_summary, @repo_group_context, @chat_mode_context, @provider, @segment_id, @relay_request_id, @turn_source
-            )
-        `);
-
-        this.maxTurnIndexStmt = this.db.prepare(
-            'SELECT COALESCE(MAX(turn_index), -1) + 1 AS next_idx FROM conversation_turns WHERE process_id = ?'
-        );
     }
 
     /**
@@ -1325,41 +1269,10 @@ export class SqliteProcessStore implements ProcessStore {
             const processRow = this.native.getProcessRow(processId) as ProcessRow | undefined;
             if (!processRow) return;
 
-            let stableTurnIndex: number | undefined;
+            const turnIndex = this.native.claimTurnIndex(processId, options?.filterStreaming === true);
+            const turn = makeTurn(turnIndex);
 
-            if (options?.filterStreaming) {
-                // Find streaming turn index before deleting
-                const streamingRow = this.db.prepare(
-                    "SELECT turn_index FROM conversation_turns WHERE process_id = ? AND streaming = 1 AND role = 'assistant'"
-                ).get(processId) as StreamingTurnRow | undefined;
-
-                if (streamingRow) {
-                    stableTurnIndex = streamingRow.turn_index;
-                }
-
-                const removedStreaming = this.db.prepare(
-                    'DELETE FROM conversation_turns WHERE process_id = ? AND streaming = 1'
-                ).run(processId);
-                // Placeholder replacement is not a destructive history edit.
-                this.db.prepare('UPDATE processes SET history_revision = history_revision - ? WHERE id = ?')
-                    .run(removedStreaming.changes, processId);
-
-                // Guard: discard stale stableTurnIndex if a new turn was appended after it
-                if (stableTurnIndex !== undefined) {
-                    const maxRow = this.db.prepare(
-                        'SELECT COALESCE(MAX(turn_index), -1) AS max_idx FROM conversation_turns WHERE process_id = ?'
-                    ).get(processId) as { max_idx: number };
-                    if (stableTurnIndex <= maxRow.max_idx) {
-                        stableTurnIndex = undefined;
-                    }
-                }
-            }
-
-            // Compute fallback index
-            const { next_idx } = this.maxTurnIndexStmt.get(processId) as MaxTurnIndexRow;
-            const turn = makeTurn(stableTurnIndex ?? next_idx);
-
-            this.insertTurnStmt.run(turnToRow(turn, processId));
+            this.native.insertTurns([turnToRow(turn, processId)]);
 
             // Update last_event_at to current time. Refresh the denormalized
             // last_message_preview snapshot only when the new turn is a USER
@@ -1368,13 +1281,7 @@ export class SqliteProcessStore implements ProcessStore {
             const previewText = turn.role === 'user'
                 ? computeMessagePreview(turn.content)
                 : undefined;
-            if (previewText !== undefined) {
-                this.db.prepare('UPDATE processes SET last_event_at = ?, last_message_preview = ? WHERE id = ?')
-                    .run(new Date().toISOString(), previewText, processId);
-            } else {
-                this.db.prepare('UPDATE processes SET last_event_at = ? WHERE id = ?')
-                    .run(new Date().toISOString(), processId);
-            }
+            this.native.touchProcess(processId, new Date().toISOString(), previewText);
 
             if (options?.additionalUpdates) {
                 const currentProcess = rowToProcess(processRow);
@@ -1496,18 +1403,11 @@ export class SqliteProcessStore implements ProcessStore {
             const processRow = this.native.getProcessRow(processId) as ProcessRow | undefined;
             if (!processRow) return;
 
-            // Snapshot the turns being dropped (turn_index >= fromTurnIndex), in order,
-            // so the caller can repopulate the composer from the removed user message.
-            const removedRows = this.db.prepare(
-                'SELECT * FROM conversation_turns WHERE process_id = ? AND turn_index >= ? ORDER BY turn_index'
-            ).all(processId, fromTurnIndex) as TurnRow[];
-            const removed = removedRows.map(rowToTurn);
-
-            // Hard-delete them — destructive in-place truncation, mirroring the SDK
-            // history events that a rewind permanently drops.
-            this.db.prepare(
-                'DELETE FROM conversation_turns WHERE process_id = ? AND turn_index >= ?'
-            ).run(processId, fromTurnIndex);
+            // Snapshot and hard-delete the turns being dropped (turn_index >=
+            // fromTurnIndex), in order, so the caller can repopulate the composer
+            // from the removed user message — destructive in-place truncation,
+            // mirroring the SDK history events that a rewind permanently drops.
+            const removed = (this.native.truncateTurns(processId, fromTurnIndex) as unknown as TurnRow[]).map(rowToTurn);
 
             // Recompute conversation-derived process metadata from the survivors.
             // Remaining turns keep their original turn_index (no renumbering).
@@ -1517,8 +1417,7 @@ export class SqliteProcessStore implements ProcessStore {
             const lastUserTurn = [...allTurns].reverse().find(t => t.role === 'user');
             const lastEventAt = lastTurn ? lastTurn.timestamp.toISOString() : null;
             const lastMessagePreview = lastUserTurn ? (computeMessagePreview(lastUserTurn.content) ?? null) : null;
-            this.db.prepare('UPDATE processes SET last_event_at = ?, last_message_preview = ? WHERE id = ?')
-                .run(lastEventAt, lastMessagePreview, processId);
+            this.native.setLastActivity(processId, lastEventAt, lastMessagePreview);
 
             result = { removed, allTurns };
         });
@@ -1537,62 +1436,36 @@ export class SqliteProcessStore implements ProcessStore {
     // ========================================================================
 
     async registerWorkspace(workspace: WorkspaceInfo): Promise<void> {
-        const row = workspaceToRow(workspace);
-        this.db.prepare(`
-            INSERT OR REPLACE INTO workspaces (
-                id, name, root_path, color, remote_url, description,
-                enabled_mcp_servers, disabled_skills, extra_skill_folders, virtual
-            ) VALUES (
-                @id, @name, @root_path, @color, @remote_url, @description,
-                @enabled_mcp_servers, @disabled_skills, @extra_skill_folders, @virtual
-            )
-        `).run(row);
+        this.native.registerWorkspace({ ...workspaceToRow(workspace) });
     }
 
     async getWorkspaces(): Promise<WorkspaceInfo[]> {
-        const rows = this.db.prepare('SELECT * FROM workspaces').all() as WorkspaceRow[];
-        return rows.map(rowToWorkspace);
+        return (this.native.getWorkspaceRows() as unknown as WorkspaceRow[]).map(rowToWorkspace);
     }
 
     async removeWorkspace(id: string): Promise<boolean> {
-        const result = this.db.prepare('DELETE FROM workspaces WHERE id = ?').run(id);
-        return result.changes > 0;
+        return this.native.removeWorkspace(id) > 0;
     }
 
     async updateWorkspace(id: string, updates: Partial<Omit<WorkspaceInfo, 'id'>>): Promise<WorkspaceInfo | undefined> {
-        const setClauses: string[] = [];
-        const values: unknown[] = [];
+        const assignments: Record<string, unknown> = {};
 
-        if (updates.name !== undefined) { setClauses.push('name = ?'); values.push(updates.name); }
-        if (updates.rootPath !== undefined) { setClauses.push('root_path = ?'); values.push(updates.rootPath); }
-        if (updates.color !== undefined) { setClauses.push('color = ?'); values.push(updates.color); }
-        if (updates.remoteUrl !== undefined) { setClauses.push('remote_url = ?'); values.push(updates.remoteUrl); }
-        if (updates.description !== undefined) { setClauses.push('description = ?'); values.push(updates.description); }
+        if (updates.name !== undefined) assignments.name = updates.name;
+        if (updates.rootPath !== undefined) assignments.root_path = updates.rootPath;
+        if (updates.color !== undefined) assignments.color = updates.color;
+        if (updates.remoteUrl !== undefined) assignments.remote_url = updates.remoteUrl;
+        if (updates.description !== undefined) assignments.description = updates.description;
         if ('enabledMcpServers' in updates) {
-            setClauses.push('enabled_mcp_servers = ?');
-            values.push(updates.enabledMcpServers === null ? null :
-                updates.enabledMcpServers !== undefined ? JSON.stringify(updates.enabledMcpServers) : null);
+            assignments.enabled_mcp_servers = updates.enabledMcpServers === null ? null :
+                updates.enabledMcpServers !== undefined ? JSON.stringify(updates.enabledMcpServers) : null;
         }
-        if ('disabledSkills' in updates) {
-            setClauses.push('disabled_skills = ?');
-            values.push(jsonStringify(updates.disabledSkills));
-        }
-        if ('extraSkillFolders' in updates) {
-            setClauses.push('extra_skill_folders = ?');
-            values.push(jsonStringify(updates.extraSkillFolders));
-        }
-        if (updates.virtual !== undefined) { setClauses.push('virtual = ?'); values.push(boolToInt(updates.virtual)); }
+        if ('disabledSkills' in updates) assignments.disabled_skills = jsonStringify(updates.disabledSkills);
+        if ('extraSkillFolders' in updates) assignments.extra_skill_folders = jsonStringify(updates.extraSkillFolders);
+        if (updates.virtual !== undefined) assignments.virtual = boolToInt(updates.virtual);
 
-        if (setClauses.length === 0) {
-            // No updates, just return existing
-            const row = this.db.prepare('SELECT * FROM workspaces WHERE id = ?').get(id) as WorkspaceRow | undefined;
-            return row ? rowToWorkspace(row) : undefined;
-        }
-
-        values.push(id);
-        this.db.prepare(`UPDATE workspaces SET ${setClauses.join(', ')} WHERE id = ?`).run(...values);
-
-        const row = this.db.prepare('SELECT * FROM workspaces WHERE id = ?').get(id) as WorkspaceRow | undefined;
+        // No assignments just returns the existing workspace.
+        this.native.updateWorkspace(id, assignments);
+        const row = this.native.getWorkspaceRow(id) as unknown as WorkspaceRow | undefined;
         return row ? rowToWorkspace(row) : undefined;
     }
 
@@ -1607,61 +1480,7 @@ export class SqliteProcessStore implements ProcessStore {
      * a false result as a conflict and never merge two workspaces.
      */
     async renameWorkspaceId(oldId: string, newId: string): Promise<boolean> {
-        if (!oldId || !newId || oldId === newId) {
-            return false;
-        }
-        const run = this.db.transaction((): boolean => {
-            const source = this.db.prepare('SELECT 1 FROM workspaces WHERE id = ?').get(oldId);
-            if (!source) {
-                return false;
-            }
-            const target = this.db.prepare('SELECT 1 FROM workspaces WHERE id = ?').get(newId);
-            if (target) {
-                // A workspace already owns newId — never silently merge into it.
-                return false;
-            }
-            this.rewriteProcessMetadataWorkspaceId(oldId, newId);
-            this.db.prepare('UPDATE workspaces SET id = ? WHERE id = ?').run(newId, oldId);
-            this.db.prepare('UPDATE processes SET workspace_id = ? WHERE workspace_id = ?').run(newId, oldId);
-            for (const { table, column } of WORKSPACE_ID_REFERENCE_COLUMNS) {
-                if (!this.columnExists(table, column)) { continue; }
-                this.db.prepare(`UPDATE ${table} SET ${column} = ? WHERE ${column} = ?`).run(newId, oldId);
-            }
-            return true;
-        });
-        return run();
-    }
-
-    private rewriteProcessMetadataWorkspaceId(oldId: string, newId: string): void {
-        const rows = this.db.prepare(
-            'SELECT id, metadata FROM processes WHERE workspace_id = ?',
-        ).all(oldId) as Array<{ id: string; metadata: string | null }>;
-        if (rows.length === 0) {
-            return;
-        }
-
-        const update = this.db.prepare('UPDATE processes SET metadata = ? WHERE id = ?');
-        for (const row of rows) {
-            const envelope = jsonParse<MetadataEnvelope>(row.metadata) ?? {};
-            update.run(JSON.stringify({ ...envelope, workspaceId: newId }), row.id);
-        }
-    }
-
-    /** True when a table with the given name exists in this database. */
-    private tableExists(name: string): boolean {
-        return (
-            this.db
-                .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?")
-                .get(name) !== undefined
-        );
-    }
-
-    private columnExists(table: string, column: string): boolean {
-        if (!this.tableExists(table)) {
-            return false;
-        }
-        const columns = this.db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
-        return columns.some(info => info.name === column);
+        return this.native.renameWorkspaceId(oldId, newId);
     }
 
     // ========================================================================
@@ -1669,13 +1488,11 @@ export class SqliteProcessStore implements ProcessStore {
     // ========================================================================
 
     async clearAllWorkspaces(): Promise<number> {
-        const result = this.db.prepare('DELETE FROM workspaces').run();
-        return result.changes;
+        return this.native.clearWorkspaces();
     }
 
     async getStorageStats(): Promise<StorageStats> {
-        const procCount = (this.db.prepare('SELECT COUNT(*) AS cnt FROM processes').get() as CountRow).cnt;
-        const wsCount = (this.db.prepare('SELECT COUNT(*) AS cnt FROM workspaces').get() as CountRow).cnt;
+        const counts = this.native.storageCounts();
 
         let storageSize = 0;
         try {
@@ -1685,8 +1502,8 @@ export class SqliteProcessStore implements ProcessStore {
         }
 
         return {
-            totalProcesses: procCount,
-            totalWorkspaces: wsCount,
+            totalProcesses: counts.processes,
+            totalWorkspaces: counts.workspaces,
             storageSize,
         };
     }
@@ -1844,37 +1661,8 @@ export class SqliteProcessStore implements ProcessStore {
         const likePattern = escaped + '%';
         const prefLen = trimmed.length;
 
-        const sql = `
-            WITH candidates AS (
-                SELECT p.full_prompt AS text, p.start_time AS ts, 'initial' AS src
-                FROM processes p
-                WHERE p.archived = 0
-                  AND p.full_prompt IS NOT NULL
-                  AND p.full_prompt LIKE ? ESCAPE '\\'
-                  AND length(p.full_prompt) > ?
-                UNION ALL
-                SELECT ct.content AS text, ct.timestamp AS ts, 'follow-up' AS src
-                FROM conversation_turns ct
-                WHERE ct.role = 'user'
-                  AND ct.deleted_at IS NULL
-                  AND COALESCE(ct.archived, 0) = 0
-                  AND ct.content IS NOT NULL
-                  AND ct.content LIKE ? ESCAPE '\\'
-                  AND length(ct.content) > ?
-            )
-            SELECT text, COUNT(*) AS cnt, MAX(ts) AS max_ts, MIN(src) AS src
-            FROM candidates
-            GROUP BY text COLLATE NOCASE
-            ORDER BY cnt DESC, max_ts DESC, length(text) ASC
-            LIMIT 1
-        `;
-
         try {
-            const row = this.db
-                .prepare(sql)
-                .get(likePattern, prefLen, likePattern, prefLen) as
-                | { text: string; cnt: number; max_ts: string; src: string }
-                | undefined;
+            const row = this.native.bestPromptCompletion(likePattern, prefLen);
             if (!row) return null;
             // Strip exactly the prefix length from the historical text.
             // We matched LIKE which is case-insensitive in SQLite for ASCII,
@@ -1883,7 +1671,7 @@ export class SqliteProcessStore implements ProcessStore {
             // historical text's suffix verbatim.
             const completion = row.text.slice(prefLen);
             if (!completion) return null;
-            return { completion, source: row.src as 'initial' | 'follow-up' };
+            return { completion, source: row.source as 'initial' | 'follow-up' };
         } catch (err) {
             logger.warn(
                 'getBestPromptCompletion',
@@ -1920,75 +1708,25 @@ export class SqliteProcessStore implements ProcessStore {
 
         const escaped = trimmed.replace(/[\\%_]/g, c => '\\' + c);
         const likePattern = escaped + '%';
-        const params = { workspaceId: workspaceId ?? '', processId: processId ?? '', likePattern, limit };
-        const processScope = includeGlobalHistory ? '' : 'AND p.workspace_id = @workspaceId';
-        const turnProcessScope = includeGlobalHistory ? '' : 'AND p.workspace_id = @workspaceId';
-
+        const rows = this.native.promptAutocompleteRows({
+            likePattern,
+            workspaceId,
+            processId,
+            limit,
+            includeGlobalHistory,
+        });
         const exactPrefixMatches = this.mapPromptAutocompleteRows(
-            this.db.prepare(`
-                SELECT p.full_prompt AS text, 'initial' AS source, p.workspace_id AS workspaceId,
-                       p.id AS processId, p.start_time AS timestamp
-                FROM processes p
-                WHERE p.archived = 0
-                  AND p.full_prompt IS NOT NULL
-                  AND length(trim(p.full_prompt)) > 0
-                  AND p.full_prompt LIKE @likePattern ESCAPE '\\'
-                  ${processScope}
-                UNION ALL
-                SELECT ct.content AS text, 'follow-up' AS source, p.workspace_id AS workspaceId,
-                       ct.process_id AS processId, ct.timestamp AS timestamp
-                FROM conversation_turns ct
-                JOIN processes p ON p.id = ct.process_id
-                WHERE p.archived = 0
-                  AND ct.role = 'user'
-                  AND ct.deleted_at IS NULL
-                  AND COALESCE(ct.archived, 0) = 0
-                  AND ct.content IS NOT NULL
-                  AND length(trim(ct.content)) > 0
-                  AND ct.content LIKE @likePattern ESCAPE '\\'
-                  ${turnProcessScope}
-                ORDER BY timestamp DESC
-                LIMIT @limit
-            `).all(params) as PromptAutocompleteHistoryRow[],
+            rows.exactPrefixMatches as unknown as PromptAutocompleteHistoryRow[],
             trimmed,
         );
-
         const recentWorkspacePrompts = this.mapPromptAutocompleteRows(
-            this.db.prepare(`
-                SELECT p.full_prompt AS text, 'initial' AS source, p.workspace_id AS workspaceId,
-                       p.id AS processId, p.start_time AS timestamp
-                FROM processes p
-                WHERE p.archived = 0
-                  AND p.full_prompt IS NOT NULL
-                  AND length(trim(p.full_prompt)) > 0
-                  ${processScope}
-                ORDER BY p.start_time DESC
-                LIMIT @limit
-            `).all(params) as PromptAutocompleteHistoryRow[],
+            rows.recentWorkspacePrompts as unknown as PromptAutocompleteHistoryRow[],
             trimmed,
         );
-
-        const recentProcessTurns = processId
-            ? this.mapPromptAutocompleteRows(
-                this.db.prepare(`
-                    SELECT ct.content AS text, 'follow-up' AS source, p.workspace_id AS workspaceId,
-                           ct.process_id AS processId, ct.timestamp AS timestamp
-                    FROM conversation_turns ct
-                    JOIN processes p ON p.id = ct.process_id
-                    WHERE p.archived = 0
-                      AND ct.process_id = @processId
-                      AND ct.role = 'user'
-                      AND ct.deleted_at IS NULL
-                      AND COALESCE(ct.archived, 0) = 0
-                      AND ct.content IS NOT NULL
-                      AND length(trim(ct.content)) > 0
-                      ${turnProcessScope}
-                    ORDER BY ct.timestamp DESC
-                    LIMIT @limit
-                `).all(params) as PromptAutocompleteHistoryRow[],
-                trimmed,
-            )
-            : [];
+        const recentProcessTurns = this.mapPromptAutocompleteRows(
+            rows.recentProcessTurns as unknown as PromptAutocompleteHistoryRow[],
+            trimmed,
+        );
 
         const allItems = [
             ...exactPrefixMatches,
@@ -2047,49 +1785,7 @@ export class SqliteProcessStore implements ProcessStore {
         const requested = opts?.limit ?? 50;
         const limit = Math.max(1, Math.min(200, Math.floor(requested)));
 
-        // Pull more than `limit` so we still have enough after dedup. Use a
-        // generous floor (200) so that even with heavy duplication the next
-        // distinct prompt is reachable for typical workspaces.
-        const fetchLimit = Math.min(Math.max(limit * 5, 200), 1000);
-
-        // Union initial prompts + user follow-up turns, ordered by timestamp DESC.
-        const rows = this.db.prepare(`
-            SELECT text, ts FROM (
-                SELECT
-                    full_prompt AS text,
-                    start_time  AS ts
-                FROM processes
-                WHERE workspace_id = @workspaceId
-                  AND archived = 0
-                  AND full_prompt IS NOT NULL
-                  AND length(trim(full_prompt)) > 0
-                UNION ALL
-                SELECT
-                    ct.content   AS text,
-                    ct.timestamp AS ts
-                FROM conversation_turns ct
-                JOIN processes p ON p.id = ct.process_id
-                WHERE p.workspace_id = @workspaceId
-                  AND p.archived = 0
-                  AND ct.role = 'user'
-                  AND ct.deleted_at IS NULL
-                  AND COALESCE(ct.archived, 0) = 0
-                  AND ct.content IS NOT NULL
-                  AND length(trim(ct.content)) > 0
-            )
-            ORDER BY ts DESC
-            LIMIT @fetchLimit
-        `).all({ workspaceId, fetchLimit }) as Array<{ text: string }>;
-
-        const seen = new Set<string>();
-        const result: string[] = [];
-        for (const row of rows) {
-            if (seen.has(row.text)) continue;
-            seen.add(row.text);
-            result.push(row.text);
-            if (result.length >= limit) break;
-        }
-        return result;
+        return this.native.recentUserPrompts(workspaceId, limit);
     }
 
     // ========================================================================
@@ -2106,12 +1802,8 @@ export class SqliteProcessStore implements ProcessStore {
     // ========================================================================
 
     async getProcessOwnerProjection(id: string, _workspaceId?: string): Promise<ProcessOwnerProjection | undefined> {
-        const row = this.db.prepare(`
-            SELECT id, status, error,
-                   CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.workspaceId') END AS owner,
-                   CASE WHEN json_valid(metadata) THEN json_extract(metadata, '$.mode') END AS mode
-            FROM processes WHERE id = ?
-        `).get(id) as { id: string; status: string; error: string | null; owner: unknown; mode: unknown } | undefined;
+        const row = this.native.getProcessOwnerRow(id) as
+            { id: string; status: string; error: string | null; owner: unknown; mode: unknown } | undefined;
         if (!row) return undefined;
         return {
             id: row.id,
@@ -2123,75 +1815,31 @@ export class SqliteProcessStore implements ProcessStore {
     }
 
     async hasRelayRequestAdmission(processId: string, relayRequestId: string, _workspaceId?: string): Promise<boolean> {
-        return this.hasRelayUserTurn(processId, relayRequestId) || this.hasRelayPendingMessage(processId, relayRequestId);
-    }
-
-    private hasRelayUserTurn(processId: string, relayRequestId: string): boolean {
-        return !!this.db.prepare(`
-            SELECT 1 FROM conversation_turns
-            WHERE process_id = ? AND relay_request_id = ? AND role = 'user' LIMIT 1
-        `).get(processId, relayRequestId);
-    }
-
-    private hasRelayPendingMessage(processId: string, relayRequestId: string): boolean {
-        return !!this.db.prepare(`
-            SELECT 1 FROM processes p,
-                json_each(CASE WHEN json_valid(p.metadata) THEN p.metadata ELSE '{}' END, '$.__pendingMessages') pending
-            WHERE p.id = ? AND json_extract(pending.value, '$.relayRequestId') = ? LIMIT 1
-        `).get(processId, relayRequestId);
+        return this.native.hasRelayRequestAdmission(processId, relayRequestId);
     }
 
     async hasRelayReceiptTurn(processId: string, relayRequestId: string, _workspaceId?: string): Promise<boolean> {
-        return !!this.db.prepare(
-            'SELECT 1 FROM conversation_turns WHERE process_id = ? AND relay_request_id = ? LIMIT 1',
-        ).get(processId, relayRequestId);
+        return this.native.hasRelayReceiptTurn(processId, relayRequestId);
     }
 
     async getRelayRequestProjection(processId: string, relayRequestId: string, _workspaceId?: string): Promise<RelayRequestProjection> {
         // One read transaction keeps the boundary and answer decisions on a coherent snapshot.
-        return this.db.transaction((): RelayRequestProjection => {
-            const pending = this.hasRelayPendingMessage(processId, relayRequestId);
-            const start = this.db.prepare(`
-                SELECT turn_index FROM conversation_turns
-                WHERE process_id = ? AND relay_request_id = ? AND role = 'user'
-                ORDER BY turn_index LIMIT 1
-            `).get(processId, relayRequestId) as { turn_index: number } | undefined;
-            if (!start) return { found: false, pending, closed: false };
-            const next = this.db.prepare(`
-                SELECT turn_index FROM conversation_turns
-                WHERE process_id = ? AND role = 'user' AND turn_index > ?
-                ORDER BY turn_index LIMIT 1
-            `).get(processId, start.turn_index) as { turn_index: number } | undefined;
-            const end = next?.turn_index ?? Number.MAX_SAFE_INTEGER;
-            const settled = `process_id = ? AND turn_index > ? AND turn_index < ? AND role = 'assistant'
-                AND COALESCE(streaming, 0) = 0 AND COALESCE(display_only, 0) = 0`;
-            const answer = this.db.prepare(`
-                SELECT content FROM conversation_turns
-                WHERE ${settled} AND COALESCE(interrupted, 0) = 0
-                ORDER BY turn_index DESC LIMIT 1
-            `).get(processId, start.turn_index, end) as { content: string | null } | undefined;
-            const last = this.db.prepare(`
-                SELECT interrupted, interruption_reason, content FROM conversation_turns
-                WHERE ${settled}
-                ORDER BY turn_index DESC LIMIT 1
-            `).get(processId, start.turn_index, end) as
-                { interrupted: number | null; interruption_reason: string | null; content: string | null } | undefined;
-            const failed = last && (!!last.interrupted || last.interruption_reason !== null
-                || (last.content ?? '').startsWith('Error: '));
-            return {
-                found: true,
-                pending,
-                closed: !!next,
-                ...(answer ? { answer: answer.content ?? '' } : {}),
-                ...(failed ? {
-                    failure: {
-                        interrupted: !!last.interrupted,
-                        ...(last.interruption_reason !== null ? { interruptionReason: last.interruption_reason } : {}),
-                        content: last.content ?? '',
-                    },
-                } : {}),
-            };
-        })();
+        const projection = this.native.getRelayRequestProjection(processId, relayRequestId);
+        if (!projection.found) return { found: false, pending: projection.pending, closed: false };
+        const failure = projection.failure;
+        return {
+            found: true,
+            pending: projection.pending,
+            closed: projection.closed,
+            ...(projection.answer != null ? { answer: projection.answer } : {}),
+            ...(failure ? {
+                failure: {
+                    interrupted: failure.interrupted,
+                    ...(failure.interruptionReason != null ? { interruptionReason: failure.interruptionReason } : {}),
+                    content: failure.content,
+                },
+            } : {}),
+        };
     }
 
     // ========================================================================
