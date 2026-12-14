@@ -1,0 +1,1 @@
+[{"id":300,"user":{"login":"octocat","id":100,"avatar_url":"https://avatars.githubusercontent.com/u/100?v=4"},"body":"Looks good!","created_at":"2024-01-03T00:00:00Z","updated_at":"2024-01-03T00:00:00Z","html_url":"https://github.com/octo-org/hello/pull/42#discussion_r300","path":"src/foo.ts","line":12,"start_line":10,"side":"RIGHT"}]

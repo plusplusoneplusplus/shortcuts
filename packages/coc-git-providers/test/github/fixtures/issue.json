@@ -1,0 +1,1 @@
+{"id":2002,"number":7,"title":"Crash on start","body":"Stack trace attached","state":"open","user":{"login":"octocat","id":100},"assignees":[{"login":"hubot","id":101}],"labels":[{"id":2,"name":"crash"}],"created_at":"2024-02-01T00:00:00Z","updated_at":"2024-02-02T00:00:00Z","closed_at":null,"html_url":"https://github.com/octo-org/hello/issues/7"}

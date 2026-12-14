@@ -40,6 +40,22 @@ export declare class CodexMcpOAuthStore {
   clear(serverUrl: string, serverName?: string | undefined | null): boolean
 }
 
+/**
+ * A GitHub REST client with Octokit's request and error semantics. Tokens
+ * are the caller's; nothing is cached or persisted.
+ */
+export declare class GitHubRestClient {
+  constructor(options: GitHubRestClientOptions)
+  /**
+   * The request Octokit would send for `route` (an Octokit method name such
+   * as `pulls.list`, or `"METHOD /path/{var}"`) and `params` (JSON object
+   * text), with the token redacted. Sends nothing.
+   */
+  prepare(route: string, params?: string | undefined | null): GitHubRestRequest
+  /** Send one request. HTTP and network failures resolve with `ok: false`. */
+  request(route: string, params?: string | undefined | null): Promise<GitHubRestResult>
+}
+
 /** A single-use, handle-bound patch request for host execution or external transport. */
 export declare class GitPatchRequest {
   /** Execute a host patch with cancellation retained after worker submission. */
@@ -658,6 +674,86 @@ export declare function gitGlobalConfigAdd(key: string, value: string, options?:
 export declare function gitGlobalConfigGetAll(key: string, options?: GitExecOptions | undefined | null): Promise<string[]>
 
 export declare function gitHistory(repoRoot: string, args: Array<string>): Promise<GitLogCommit[]>
+
+/** How a `GitHubRestClient` talks to GitHub. */
+export interface GitHubRestClientOptions {
+  /**
+   * The access token, from the caller's account resolution. Omit for
+   * unauthenticated requests.
+   */
+  token?: string
+  /**
+   * Defaults to `https://api.github.com`; `https://<host>/api/v3` for
+   * GitHub Enterprise Server.
+   */
+  baseUrl?: string
+  /** Defaults to `coc-native/<version>`. */
+  userAgent?: string
+  /** Whole-request deadline in milliseconds. Default: none, as Octokit. */
+  timeoutMs?: number
+}
+
+/** Why a request failed, alongside Octokit's `status` and `message`. */
+export interface GitHubRestError {
+  /** Octokit's `RequestError.message`. */
+  message: string
+  /**
+   * `unauthorized`, `forbidden`, `not-found`, `rate-limited`,
+   * `not-modified`, `http` or `network` (no response; status 500).
+   */
+  kind: string
+  /** The request with its token redacted. */
+  request: GitHubRestRequest
+  rateLimit?: GitHubRestRateLimit
+}
+
+/** GitHub's rate-limit headers on a failed response. */
+export interface GitHubRestRateLimit {
+  limit?: number
+  remaining?: number
+  /** Epoch seconds when the window resets. */
+  reset?: number
+  used?: number
+  resource?: string
+  retryAfterSeconds?: number
+}
+
+/**
+ * The request as sent (`prepare`), or as a failed request carries it, with
+ * the token redacted.
+ */
+export interface GitHubRestRequest {
+  method: string
+  url: string
+  /** Lowercase header names. */
+  headers: Record<string, string>
+  body?: string
+}
+
+/** One response, or one failure. */
+export interface GitHubRestResult {
+  /**
+   * `false` for every status Octokit throws on (304, 400 and up) and for
+   * network failures.
+   */
+  ok: boolean
+  /** HTTP status; 500 for a network failure, as Octokit reports it. */
+  status: number
+  /** Whether a response arrived (`false` only for network failures). */
+  hasResponse: boolean
+  /** The final URL after redirects. */
+  url: string
+  /** Lowercase names; repeated headers joined with `", "`. */
+  headers: Record<string, string>
+  /**
+   * `empty`, `json` (in `text`, valid JSON), `text`, or `binary` (in
+   * `bytes`).
+   */
+  dataKind: string
+  text?: string
+  bytes?: Buffer
+  error?: GitHubRestError
+}
 
 /**
  * Read a page of the branch list, in git's own `refname` order.
