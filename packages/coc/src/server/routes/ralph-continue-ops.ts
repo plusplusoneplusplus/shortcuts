@@ -1,5 +1,5 @@
 /**
- * POST /api/workspaces/:workspaceId/ralph-sessions/:sessionId/continue
+ * Ralph `continue` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/continue)
  *
  * Extends a completed Ralph session by N additional iterations. Covers:
  *   - `CAP_REACHED` — agent wanted to continue but hit the iteration cap
@@ -10,8 +10,7 @@
  * continuation banner and enqueues iteration `currentIteration + 1`.
  */
 
-import { sendJSON, sendError, parseBody } from '../core/api-handler';
-import type { Route } from '../types';
+import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -49,42 +48,27 @@ export function isResumableTerminalState(record: RalphSessionRecord): boolean {
     return false;
 }
 
-export function registerRalphContinueRoutes(routes: Route[], ctx: RalphContinueRouteContext): void {
+export function createRalphContinueOps(ctx: RalphContinueRouteContext) {
     const { bridge, store, dataDir } = ctx;
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/ralph-sessions\/([^/]+)\/continue$/,
-        handler: async (req, res, match) => {
-            const workspaceId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
-            const sessionId = match?.[2] ? decodeURIComponent(match[2]) : undefined;
-            if (!workspaceId || !sessionId) {
-                return sendError(res, 400, 'Missing workspaceId or sessionId');
-            }
+    const continueSession = async (workspaceId: string, sessionId: string, body: any = {}): Promise<any> => {
 
-            let body: any = {};
-            try {
-                body = await parseBody(req);
-            } catch {
-                // Empty body is allowed — `additionalIterations` is optional.
-                body = {};
-            }
 
             const additionalIterationsResult = parseAdditionalIterations(body, RALPH_RESUME_ADDITIONAL_LIMIT);
             if ('error' in additionalIterationsResult) {
-                return sendError(res, 400, additionalIterationsResult.error);
+                throw new RalphOpError(400, additionalIterationsResult.error);
             }
             const additionalIterations = additionalIterationsResult.value;
 
             const aiSelection = parseRalphAiSelection(body);
             if ('error' in aiSelection) {
-                return sendError(res, 400, aiSelection.error);
+                throw new RalphOpError(400, aiSelection.error);
             }
 
             const journal = new RalphSessionStore({ dataDir });
             const record = await journal.readSessionRecord(workspaceId, sessionId);
             if (!record) {
-                return sendError(res, 404, 'Ralph session not found');
+                throw new RalphOpError(404, 'Ralph session not found');
             }
 
             if (!isResumableTerminalState(record)) {
@@ -98,23 +82,21 @@ export function registerRalphContinueRoutes(routes: Route[], ctx: RalphContinueR
                 } else if (record.terminalReason === 'CANCELLED') {
                     detail = 'Session was cancelled; start a new loop instead';
                 }
-                return sendError(res, 409, detail);
+                throw new RalphOpError(409, detail);
             }
 
             // Defensive guard: refuse if any task with this sessionId is still
             // queued or running (race protection).
             const inFlight = findInFlightRalphTask(bridge, sessionId);
             if (inFlight) {
-                return sendError(res, 409, `A Ralph task for this session is still ${inFlight.status}`);
+                throw new RalphOpError(409, `A Ralph task for this session is still ${inFlight.status}`);
             }
 
             const resolvedAdd = resolveRalphAdditionalIterations(additionalIterations, dataDir, workspaceId);
 
             const newMax = record.maxIterations + resolvedAdd;
             if (newMax > RALPH_RESUME_HARD_CAP) {
-                return sendError(
-                    res,
-                    400,
+                throw new RalphOpError(400,
                     `Resulting maxIterations (${newMax}) exceeds hard cap of ${RALPH_RESUME_HARD_CAP}`,
                 );
             }
@@ -136,7 +118,7 @@ export function registerRalphContinueRoutes(routes: Route[], ctx: RalphContinueR
                     LogCategory.AI,
                     `[Ralph] extendSession failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
                 );
-                return sendError(res, 500, 'Failed to extend Ralph session');
+                throw new RalphOpError(500, 'Failed to extend Ralph session');
             }
 
             try {
@@ -177,10 +159,10 @@ export function registerRalphContinueRoutes(routes: Route[], ctx: RalphContinueR
                     LogCategory.AI,
                     `[Ralph] continue enqueue failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
                 );
-                return sendError(res, 500, 'Failed to enqueue next iteration');
+                throw new RalphOpError(500, 'Failed to enqueue next iteration');
             }
 
-            sendJSON(res, 200, {
+            return ({
                 resumed: true,
                 sessionId,
                 workspaceId,
@@ -188,6 +170,6 @@ export function registerRalphContinueRoutes(routes: Route[], ctx: RalphContinueR
                 nextIteration,
                 newMaxIterations: updated.maxIterations,
             });
-        },
-    });
+    };
+    return { continueSession };
 }

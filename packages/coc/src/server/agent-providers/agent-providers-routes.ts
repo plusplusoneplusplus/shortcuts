@@ -1,7 +1,7 @@
 /**
  * Agent provider status, model settings, effort tiers and model queries.
- * ProviderService (rpc/provider-service.ts) serves these; the only REST route
- * left here is GET /api/agent-providers/quota.
+ * ProviderService (rpc/provider-service.ts) serves these, and account quota
+ * (ListProviders `quota`, from quota-cache.ts); there are no REST routes.
  *
  * Provider status covers Copilot, Codex, Claude, OpenCode and Freehand.
  *
@@ -14,9 +14,7 @@
  *   - `@anthropic-ai/claude-agent-sdk` SDK availability check (available flag)
  */
 
-import type { Route } from '../types';
 import { Code, ConnectError } from '@connectrpc/connect';
-import { sendJson } from '../shared/router';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import type { AgentProviderStatus, AgentProvidersResponse } from '@plusplusoneplusplus/coc-client';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
@@ -31,7 +29,7 @@ import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { getAllModels, modelMetadataStore, sdkServiceRegistry, SDK_PROVIDER_COPILOT, SDK_PROVIDER_CODEX, SDK_PROVIDER_CLAUDE, SDK_PROVIDER_OPENCODE, SDK_PROVIDER_FREEHAND, mergeEffortTiersWithDefaults, getDefaultEffortTiers, type MergedEffortTiersMap, type EffortTierDefaultsMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getResolvedInstallState } from '../providers/provider-install';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
-import { AgentProvidersQuotaCache, type AgentProvidersQuotaContext } from './quota-cache';
+import type { AgentProvidersQuotaCache, AgentProvidersQuotaContext } from './quota-cache';
 
 export interface AgentProvidersRouteContext extends AgentProvidersQuotaContext {
     runtimeConfigService: RuntimeConfigService;
@@ -328,22 +326,6 @@ async function getProviderCatalog(ctx: AgentProvidersRouteContext, provider: str
     } catch {
         return [];
     }
-}
-
-export function registerAgentProvidersRoutes(routes: Route[], ctx: AgentProvidersRouteContext): void {
-    const quotaCache = ctx.quotaCache ?? new AgentProvidersQuotaCache(ctx);
-
-    routes.push({
-        method: 'GET',
-        pattern: '/api/agent-providers/quota',
-        handler: async (req, res) => {
-            const url = new URL(req.url ?? '/api/agent-providers/quota', 'http://localhost');
-            const force = url.searchParams.get('force') === '1';
-            const body = await quotaCache.get({ force });
-            sendJson(res, body);
-        },
-    });
-
 }
 
 // ── Provider model settings (ProviderService) ───────────────────────────────

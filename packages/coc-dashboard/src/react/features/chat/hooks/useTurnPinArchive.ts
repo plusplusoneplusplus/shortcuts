@@ -5,6 +5,7 @@
 
 import { useCallback, type MutableRefObject } from 'react';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import { turnActions } from '../../../api/turnActions';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 
 type TurnsUpdate = ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[]);
@@ -28,7 +29,7 @@ export function useTurnPinArchive({ client, processId, turnsRef, historyRef, set
                 ? { ...t, pinnedAt: pinned ? optimisticPinnedAt : undefined, archived: pinned ? false : t.archived }
                 : t
         ));
-        client.processes.pinTurn(processId, turnIndex, pinned).then((result: any) => {
+        turnActions(client).pinTurn(processId, turnIndex, pinned).then((result: any) => {
             setTurnsAndRef(prev => prev.map(t =>
                 t.turnIndex === turnIndex
                     ? {
@@ -56,7 +57,7 @@ export function useTurnPinArchive({ client, processId, turnsRef, historyRef, set
         setTurnsAndRef(prev => prev.map(t =>
             t.turnIndex === turnIndex ? { ...t, archived } : t
         ));
-        client.processes.archiveTurn(processId, turnIndex, archived).then((result: any) => {
+        turnActions(client).archiveTurn(processId, turnIndex, archived).then((result: any) => {
             if (typeof result?.archived !== 'boolean') return;
             setTurnsAndRef(prev => prev.map(t =>
                 t.turnIndex === turnIndex ? { ...t, archived: result.archived } : t

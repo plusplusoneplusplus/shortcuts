@@ -3,6 +3,7 @@
  * `createExecutionServer` only deals with infrastructure setup.
  */
 
+import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
 import { EnvironmentStore } from '../environments/environment-store';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
@@ -24,6 +25,7 @@ import type { ScheduleManager } from '../schedule/schedule-manager';
 import type { RepoEventPoller } from '../schedule/repo-events/repo-event-poller';
 import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
+import type { QueueOps } from '../queue/queue-ops';
 import { claimProjectOrchestrator, decodeChatPayloadAttachments, prepareTaskForEnqueue } from './queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
@@ -88,6 +90,7 @@ import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-s
 import { GroupFolderStore } from '../processes/group-folder-store';
 import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
+import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
@@ -113,19 +116,13 @@ import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { SshConnector } from '../servers/ssh-connector';
 import { registerRalphRoutes } from './queue-ralph-routes';
-import { registerRalphSessionRoutes } from './ralph-session-routes';
-import { registerRalphContinueRoutes } from './ralph-continue-routes';
-import { registerRalphMaxIterationsRoutes } from './ralph-max-iterations-routes';
-import { registerRalphNewLoopRoutes } from './ralph-new-loop-routes';
 import { registerRalphPromoteRoutes } from './ralph-promote-routes';
 import { registerRalphLaunchRoutes } from './ralph-launch-routes';
 import { registerRalphGrillingApprovalRoutes } from './ralph-grilling-approval-routes';
+import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-state';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
-import { registerRalphResumeRoutes } from './ralph-resume-routes';
-import { registerRalphInputRoutes } from './ralph-input-routes';
-import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
 import type { GitServiceDeps } from '../rpc/git-service';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
@@ -150,12 +147,12 @@ import type { TriggerStore } from '../triggers/trigger-store';
 import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manager';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, registerMcpOauthRoutes } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
-import { registerAgentProvidersRoutes } from '../agent-providers/agent-providers-routes';
 import type { ProjectServiceDeps } from '../rpc/project-service';
 import type { ProviderServiceDeps } from '../rpc/provider-service';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
 import type { SettingServiceDeps } from '../rpc/setting-service';
 import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
+import type { AgentProvidersRouteContext } from '../agent-providers/agent-providers-routes';
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
@@ -287,7 +284,9 @@ export interface RpcRouteDeps {
     providers?: ProviderServiceDeps;
     chatUpdates: ChatUpdates;
     chatActions: ChatActions;
+    ralphSessions: RalphSessionOps;
     chatSettings: ChatSettingsOps;
+    turnActions: TurnActions;
     repoChatHistory: RepoChatHistoryOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     chatAutomations: ChatAutomationDeps;
@@ -295,6 +294,8 @@ export interface RpcRouteDeps {
     pullRequestActions: PullRequestActions;
     chatGroups: TaskGroupService;
     extensions: ExtensionServiceDeps;
+    chatReads: ChatReadOps;
+    queue: QueueOps;
     admin: AdminDataOps;
     dreams: DreamOps;
     stats: StatsOps;
@@ -718,7 +719,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerTerminalRoutes(routes, store, opts.getTerminalSessionManager ?? (() => undefined), opts.resolvedConfig, opts.runtimeConfigService);
 
     // Queue routes receive the bridge directly for per-repo routing
-    registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
+    const queueOps = registerQueueRoutes(routes, bridge, store, globalWorkspaceRootPath, {
         getDefaultProvider: concreteDefaultProvider,
         resolveDefaultProvider,
         isAutoProviderRoutingActive,
@@ -779,7 +780,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         cancelQueuedTask: taskId => (bridge as { cancelQueuedTask?: (id: string) => unknown }).cancelQueuedTask?.(taskId),
         getUsageLimitRetry: () => usageLimitRetryForActions,
     });
-    registerTurnActionRoutes(routes, store as any, getWsServer);
+    registerTurnActionRoutes(routes, store as any);
+    const turnActions = createTurnActions({
+        store, getWsServer,
+        answerAskUserQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
+    });
     const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     const commentOps = createCommentOps([
         createTaskCommentKind(dataDir, bridge, store),
@@ -865,9 +870,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     }
 
     // Agent providers route — always registered, reads live config + SDK state.
-    let agentProvidersContext: Parameters<typeof registerAgentProvidersRoutes>[1] | undefined;
+    let agentProvidersContext: AgentProvidersRouteContext | undefined;
     if (opts.runtimeConfigService) {
-        const agentProvidersCtx: Parameters<typeof registerAgentProvidersRoutes>[1] = {
+        const agentProvidersCtx: AgentProvidersRouteContext = {
             runtimeConfigService: opts.runtimeConfigService,
             getCodexAvailability: async () => {
                 const svc = sdkServiceRegistry.get(SDK_PROVIDER_CODEX);
@@ -952,7 +957,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         restartResumeForActions = restartResume;
         void restartResume.scheduleInterrupted(opts.restartInterruptedProcessIds ?? []);
         agentProvidersContext = { ...agentProvidersCtx, quotaCache: agentProvidersQuotaCache };
-        registerAgentProvidersRoutes(routes, agentProvidersContext);
     }
 
     registerMemoryRoutes(routes, dataDir);
@@ -1292,15 +1296,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     });
     registerRalphRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getGitWorktreeExecutionEnabled, getRalphEnabled });
-    registerRalphSessionRoutes(routes, { dataDir, store, bridge: bridgeWithResolvedDefaults });
-    registerRalphContinueRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphMaxIterationsRoutes(routes, { dataDir });
-    registerRalphNewLoopRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
     registerRalphPromoteRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
+    const ralphSessions = createRalphSessionOps({ bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
     registerRalphLaunchRoutes(routes, { bridge: bridgeWithResolvedDefaults, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
-    registerRalphResumeRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphInputRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
-    registerRalphSubmitRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
 
     // Git worktree management routes (AC-06 cleanup): list + non-destructive
     // cleanup of CoC-created worktrees, scoped per workspace.
@@ -1522,6 +1520,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
+            chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             dreams: dreamOps,
@@ -1529,11 +1528,14 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             promptSuggestions,
             chatUpdates,
             chatActions,
+            ralphSessions,
             chatSettings,
+            turnActions,
             repoChatHistory,
             chatAutomations,
             comments: commentOps,
             pullRequestActions,
+            queue: queueOps,
             chatGroups: taskGroupService,
             extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },
             projects: {

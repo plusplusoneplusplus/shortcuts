@@ -22,6 +22,7 @@ import type { MockProcessStore } from './helpers/mock-process-store';
 import { gitCache } from '../../src/server/git/git-cache';
 import { gitInfoCache } from '../../src/server/git/git-info-cache';
 import { hostRepoPath } from '../helpers/host-repo-path';
+import { registerGitInfoRpcRoutes } from './helpers/git-info-rpc';
 
 // ============================================================================
 // Mock forge git exec and child_process
@@ -169,6 +170,7 @@ describe('Git API endpoints', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store, undefined, tmpDir, () => ({ broadcastGitChanged: mockBroadcastGitChanged }) as any);
+        registerGitInfoRpcRoutes(routes, { store, dataDir: tmpDir });
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

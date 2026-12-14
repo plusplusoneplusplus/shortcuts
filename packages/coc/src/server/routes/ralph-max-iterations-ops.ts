@@ -1,5 +1,5 @@
 /**
- * POST /api/workspaces/:workspaceId/ralph-sessions/:sessionId/max-iterations
+ * Ralph `max-iterations` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/max-iterations)
  *
  * Sets a live Ralph session's total iteration cap to an absolute value.
  *
@@ -13,8 +13,7 @@
  * the existing `/continue` semantics.
  */
 
-import { sendJSON, sendError, parseBody } from '../core/api-handler';
-import type { Route } from '../types';
+import { RalphOpError } from '../ralph/ralph-op-error';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
 import type { RalphSessionRecord } from '../ralph/types';
@@ -44,45 +43,26 @@ export function parseMaxIterations(body: unknown, hardCap: number): ParseMaxIter
     return { value: raw };
 }
 
-export function registerRalphMaxIterationsRoutes(
-    routes: Route[],
-    ctx: RalphMaxIterationsRouteContext,
-): void {
+export function createRalphMaxIterationsOps(ctx: RalphMaxIterationsRouteContext) {
     const { dataDir } = ctx;
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/ralph-sessions\/([^/]+)\/max-iterations$/,
-        handler: async (req, res, match) => {
-            const workspaceId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
-            const sessionId = match?.[2] ? decodeURIComponent(match[2]) : undefined;
-            if (!workspaceId || !sessionId) {
-                return sendError(res, 400, 'Missing workspaceId or sessionId');
-            }
+    const setMaxIterations = async (workspaceId: string, sessionId: string, body: any = {}): Promise<any> => {
 
-            let body: any = {};
-            try {
-                body = await parseBody(req);
-            } catch {
-                body = {};
-            }
 
             const parsed = parseMaxIterations(body, RALPH_RESUME_HARD_CAP);
             if ('error' in parsed) {
-                return sendError(res, 400, parsed.error);
+                throw new RalphOpError(400, parsed.error);
             }
             const maxIterations = parsed.value;
 
             const journal = new RalphSessionStore({ dataDir });
             const record = await journal.readSessionRecord(workspaceId, sessionId);
             if (!record) {
-                return sendError(res, 404, 'Ralph session not found');
+                throw new RalphOpError(404, 'Ralph session not found');
             }
 
             if (record.phase === 'complete') {
-                return sendError(
-                    res,
-                    409,
+                throw new RalphOpError(409,
                     'Session is already complete; use the continue action to add iterations',
                 );
             }
@@ -97,7 +77,7 @@ export function registerRalphMaxIterationsRoutes(
                     LogCategory.AI,
                     `[Ralph] setMaxIterations failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
                 );
-                return sendError(res, 500, 'Failed to update Ralph session iteration cap');
+                throw new RalphOpError(500, 'Failed to update Ralph session iteration cap');
             }
 
             try {
@@ -115,7 +95,7 @@ export function registerRalphMaxIterationsRoutes(
                 );
             }
 
-            sendJSON(res, 200, {
+            return ({
                 updated: true,
                 sessionId,
                 workspaceId,
@@ -124,6 +104,6 @@ export function registerRalphMaxIterationsRoutes(
                 currentIteration: updated.currentIteration,
                 phase: updated.phase,
             });
-        },
-    });
+    };
+    return { setMaxIterations };
 }

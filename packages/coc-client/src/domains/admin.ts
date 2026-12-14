@@ -3,8 +3,6 @@ import type {
   AdminImportPreviewResponse,
   AdminImportResponse,
   AdminTokenResponse,
-  AgentProvidersQuotaOptions,
-  AgentProvidersQuotaResponse,
 } from '../contracts';
 import type { CocRequestOptions, NormalizedCocClientOptions, QueryPrimitive, RequestAdapter } from '../types';
 import { buildApiUrl } from '../url';
@@ -37,13 +35,6 @@ export class AdminClient {
       query: { confirm: options.token, mode: options.mode },
       body: payload,
     });
-  }
-
-  getAgentProvidersQuota(options: AgentProvidersQuotaOptions = {}): Promise<AgentProvidersQuotaResponse> {
-    const requestOptions: CocRequestOptions | undefined = options.force
-      ? { query: { force: '1' } }
-      : undefined;
-    return this.transport.request<AgentProvidersQuotaResponse>('/agent-providers/quota', requestOptions);
   }
 
   private fetchRaw(path: string, options: {

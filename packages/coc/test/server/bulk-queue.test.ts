@@ -14,6 +14,7 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -24,6 +25,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // The queue read/control routes are gone: run the old wire over ChatService.
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options).then(r => Object.assign({ headers: {} }, r));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -212,7 +215,8 @@ describe('POST /api/queue/bulk', () => {
             const listRes = await request(`${srv.url}/api/queue`);
             expect(listRes.status).toBe(200);
             const listBody = JSON.parse(listRes.body);
-            expect(listBody.queued.length).toBeGreaterThanOrEqual(2);
+            // The queue isn't paused, so a task may already have started by the time the list is read.
+            expect(listBody.queued.length + listBody.running.length).toBeGreaterThanOrEqual(2);
         });
     });
 

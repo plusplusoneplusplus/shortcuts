@@ -26,6 +26,7 @@ import {
     type PrChipState,
     type PrLinkRef,
 } from './linkChipModel';
+import { chatReads } from '../../api/chatReads';
 import { prReads } from '../../api/pullRequests';
 
 export const LINK_CHIP_TTL_MS = 60_000;
@@ -118,7 +119,7 @@ function chatClient(ref: ChatLinkRef): { client: CocClient; workspace?: string }
 
 export async function loadChatChip(ref: ChatLinkRef): Promise<ChatChipData> {
     const { client, workspace } = chatClient(ref);
-    const result = await client.processes.get(ref.processId, {
+    const result = await chatReads(client).get(ref.processId, {
         ...(workspace ? { workspace } : {}),
         exclude: ['conversation', 'toolCalls'],
     }, { priority: 'low' });

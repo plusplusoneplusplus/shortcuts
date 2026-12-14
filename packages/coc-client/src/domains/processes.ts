@@ -20,8 +20,6 @@ import type {
   PinnedTurnsResponse,
   ProcessMessageRequest,
   ProcessMessageResponse,
-  ProcessOutputQuery,
-  ProcessOutputResponse,
   ProcessGroupFolderResponse,
   ProcessGroupFolderType,
   ProcessGroupFoldersResponse,
@@ -54,15 +52,6 @@ function serializeListQuery(query?: ProcessListQuery): CocRequestOptions['query'
 
 function serializeArrayQuery<T>(value: T[]): string | undefined {
   return value.length > 0 ? value.join(',') : undefined;
-}
-
-function serializeOutputQuery(query?: ProcessOutputQuery): CocRequestOptions['query'] {
-  if (!query) return undefined;
-  return {
-    workspace: query.workspace,
-    range: query.range,
-    offset: query.offset,
-  };
 }
 
 export class ProcessesClient {
@@ -125,35 +114,6 @@ export class ProcessesClient {
     });
   }
 
-  pinTurn(processId: string, turnIndex: number, pinned: boolean): Promise<TurnPinResponse> {
-    return this.transport.request<TurnPinResponse>(`/processes/${encodePathSegment(processId)}/turns/${turnIndex}/pin`, {
-      method: 'PATCH',
-      body: { pinned },
-    });
-  }
-
-  archiveTurn(processId: string, turnIndex: number, archived: boolean): Promise<TurnArchiveResponse> {
-    return this.transport.request<TurnArchiveResponse>(`/processes/${encodePathSegment(processId)}/turns/${turnIndex}/archive`, {
-      method: 'PATCH',
-      body: { archived },
-    });
-  }
-
-  /**
-   * Rewind a copilot conversation to an earlier user turn: destructively
-   * truncate the SDK session history and hard-delete the CoC turns at and after
-   * `turnIndex`. Returns the removed user message's text + images so the caller
-   * can repopulate the composer. Rejects (typed error) for non-copilot
-   * conversations, non-idle conversations, or turns with no captured anchor.
-   */
-  rewindTurn(processId: string, turnIndex: number, query?: Pick<ProcessListQuery, 'workspace'>): Promise<TurnRewindResponse> {
-    return this.transport.request<TurnRewindResponse>(`/processes/${encodePathSegment(processId)}/turns/${turnIndex}/rewind`, {
-      method: 'POST',
-      query,
-      body: {},
-    });
-  }
-
   pinnedTurns(processId: string, query?: Pick<ProcessListQuery, 'workspace'>, options?: Pick<CocRequestOptions, 'signal'>): Promise<PinnedTurnsResponse> {
     return this.transport.request<PinnedTurnsResponse>(`/processes/${encodePathSegment(processId)}/turns/pinned`, {
       query,
@@ -180,19 +140,6 @@ export class ProcessesClient {
       `/processes/${encodePathSegment(processId)}/promote-to-ralph`,
       { method: 'POST', query, body },
     );
-  }
-
-  output(processId: string, query?: ProcessOutputQuery): Promise<ProcessOutputResponse | string> {
-    return this.transport.request<ProcessOutputResponse | string>(`/processes/${encodePathSegment(processId)}/output`, {
-      query: serializeOutputQuery(query),
-    });
-  }
-
-  askUserResponse(processId: string, request: AskUserResponseRequest): Promise<AskUserResponseResponse> {
-    return this.transport.request<AskUserResponseResponse>(`/processes/${encodePathSegment(processId)}/ask-user-response`, {
-      method: 'POST',
-      body: { ...request },
-    });
   }
 
   streamUrl(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): string {

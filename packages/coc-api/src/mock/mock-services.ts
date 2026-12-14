@@ -1,16 +1,16 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { limitPartToolOutput, limitToolOutputs } from '../tool-output';
 import { findAttachment, withAttachmentRefs } from '../attachments';
-import { timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
+import { timestampDate, timestampFromDate, type FieldMask } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     AttachmentSchema, AutoCompactSchema, ChatPadSchema, CompactState, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
     type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
-import { ProjectSchema, ProjectService, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
+import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
-import { EffortTierSchema, ModelSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
+import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
@@ -48,6 +48,24 @@ import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 import { createMockChatList } from './mock-chat-list';
+import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
+import type { Timestamp } from '@bufbuild/protobuf/wkt';
+
+/** One mock queue's controls (the mock keeps no waiting chats). */
+class MockQueueControls {
+    paused = false;
+    pausedUntil?: Timestamp;
+    autopilotPaused = false;
+    autopilotPausedUntil?: Timestamp;
+    taskDelayMinutes = 0;
+    autopilotTaskDelayMinutes = 0;
+    stats() {
+        return create(QueueStatsSchema, {
+            paused: this.paused, pausedUntil: this.pausedUntil, autopilotPaused: this.autopilotPaused, autopilotPausedUntil: this.autopilotPausedUntil,
+            taskDelayMinutes: this.taskDelayMinutes, autopilotTaskDelayMinutes: this.autopilotTaskDelayMinutes,
+        });
+    }
+}
 
 
 export interface MockServiceOptions {
@@ -304,6 +322,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const heartbeatMs = options.heartbeatMs ?? 15_000;
     const changedProject = (p: Project) => { store.emit({ project: p }); return p; };
     const startedAt = timestampFromDate(new Date());
+    const queues = new Map<string, MockQueueControls>();
+    const mockQueue = (repoId: string) => { let q = queues.get(repoId); if (!q) {q = new MockQueueControls(); queues.set(repoId, q);} return q; };
     /** Replies, then sends the next queued message, as the server drains its queue. */
     const startReply = (chat: Chat, text: string) => {
         // A new turn ends any usage-limit wait, as UsageLimitRetryService does.
@@ -390,7 +410,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
                     return visible(e.project) ? send(e.project) : removed(e.project.id);
                 });
         },
-        listRepos: () => ({ repos: [...store.data.repos].sort((a, b) => a.name.localeCompare(b.name)) }),
+        listRepos: (req) => {
+            const all = [...store.data.repos].sort((a, b) => a.name.localeCompare(b.name));
+            const picked = req.ids.length ? req.ids.flatMap(id => all.filter(r => r.id === id)) : all;
+            // Mock git summary: every repo is a clean checkout of main.
+            const git = (r: Repo) => create(RepoGitSchema, { isGitRepo: true, branch: 'main', upstream: 'origin/main', remoteUrl: r.remoteUrl });
+            return { repos: req.git ? picked.map(r => ({ ...clone(RepoSchema, r), git: git(r) })) : picked };
+        },
         createRepo: (req) => {
             const rootPath = req.rootPath.trim().replace(/[\\/]+$/, '');
             if (!rootPath) {throw new ConnectError('root_path is required', Code.InvalidArgument);}
@@ -438,8 +464,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
         listProviders: (req) => ({
             providers: store.data.providers.map(p => create(ProviderSchema, {
                 ...clone(ProviderSchema, p), enabled: true, ...(req.statusOnly ? { models: [] } : {}),
+                // The mock's account quota: Copilot only, like a server with Codex and Claude off.
+                ...(req.quota && p.id === 'copilot' ? { quota: create(ProviderQuotaSchema, { snapshots: [
+                    { type: 'premium_interactions', usedRequests: 120, entitlementRequests: 300, remainingPercentage: 0.6 },
+                ] }) } : {}),
             })),
             defaultProvider: store.data.defaultProvider,
+            ...(req.quota ? { quotaUpdatedAt: timestampDate(startedAt).toISOString() } : {}),
         }),
         listModels: (req) => {
             const off = disabledModels.get(req.provider) ?? new Set<string>();
@@ -613,8 +644,15 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         answerQuestion: (req) => {
             const target = store.chat(req.chatId);
+            const answerText = (a: (typeof req.answers)[number]) => {
+                if (a.skipped) {return '(skipped)';}
+                if (a.deferred) {return a.note || '(needs more context)';}
+                if (a.receipt) {return a.receipt.ok ? '(stored)' : '(not stored)';}
+                if (a.yes !== undefined) {return a.yes ? 'Yes' : 'No';}
+                return [...a.options, a.text].filter(Boolean).join(', ');
+            };
             const answers = req.answers.length > 0
-                ? req.answers.map(a => ({ id: a.questionId, text: [...a.options, a.text].filter(Boolean).join(', ') }))
+                ? req.answers.map(a => ({ id: a.questionId, text: answerText(a) }))
                 : [{ id: req.questionId, text: req.answer }];
             const waiting = target.pendingQuestions.length > 0 ? target.pendingQuestions : target.pendingQuestion ? [target.pendingQuestion] : [];
             for (const a of answers) {
@@ -622,7 +660,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 if (!a.text) {throw new ConnectError(`question ${a.id} needs an answer`, Code.InvalidArgument);}
             }
             const unanswered = waiting.filter(q => !answers.some(a => a.id === q.id));
-            if (unanswered.length > 0) {
+            // A batch_id answer goes to its batch as given, like the real server.
+            if (unanswered.length > 0 && !req.batchId) {
                 throw new ConnectError(`answer every question asked together; missing ${unanswered.map(q => q.id).join(', ')}`, Code.InvalidArgument);
             }
             for (const m of store.data.messages.filter(x => x.chatId === target.id)) {
@@ -634,6 +673,35 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const answered = store.touch(target, { pendingQuestion: undefined, pendingQuestions: [], unread: false });
             startReply(answered, answers.map(a => a.text).join('; '));
             return { chat: answered };
+        },
+        updateMessage: (req) => {
+            const target = store.chat(req.message?.chatId ?? '');
+            const message = store.data.messages.find(m => m.chatId === target.id && m.id === req.message?.id);
+            if (!message || !req.message) {throw new ConnectError(`message ${req.message?.id ?? ''} not found`, Code.NotFound);}
+            const paths = req.updateMask?.paths ?? [];
+            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            for (const path of paths) {
+                if (path === 'pinned') {
+                    message.pinned = req.message.pinned;
+                    message.pinnedAt = req.message.pinned ? timestampFromDate(new Date()) : undefined;
+                } else if (path === 'archived') {
+                    message.archived = req.message.archived;
+                } else {
+                    throw new ConnectError(`can't update ${path}`, Code.InvalidArgument);
+                }
+            }
+            store.emit({ message });
+            return { message };
+        },
+        deleteMessage: (req) => {
+            const target = store.chat(req.chatId);
+            idleOrThrow(target);
+            const original = store.data.messages.find(m => m.chatId === target.id && m.id === req.messageId);
+            if (!original) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
+            if (original.role !== Role.USER) {throw new ConnectError('only your own messages can be deleted', Code.InvalidArgument);}
+            const before = store.data.messages.length;
+            rewindFrom(target, original);
+            return { text: textOf(original), images: [], messagesRemoved: before - store.data.messages.length, chat: store.touch(target) };
         },
         deleteQueuedMessage: (req) => {
             const target = store.chat(req.chatId);
@@ -734,6 +802,28 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (!req.name) {throw new ConnectError('name is required', Code.InvalidArgument);}
             return { handled: false };
         },
+        getQueue: (req) => {
+            // The mock runs every chat at once: its queues hold nothing, only their controls.
+            const queue = mockQueue(req.repoId);
+            return { queue: create(QueueSchema, { repoId: req.repoId, stats: queue.stats(), }) };
+        },
+        updateQueue: (req) => {
+            const queue = mockQueue(req.repoId);
+            const paths = req.updateMask?.paths ?? [];
+            const c = req.controls;
+            if (paths.includes('paused')) {queue.paused = !!c?.paused; queue.pausedUntil = c?.paused ? c.pausedUntil : undefined;}
+            if (paths.includes('autopilot_paused')) {queue.autopilotPaused = !!c?.autopilotPaused; queue.autopilotPausedUntil = c?.autopilotPaused ? c.autopilotPausedUntil : undefined;}
+            if (paths.includes('task_delay_minutes')) {queue.taskDelayMinutes = c?.taskDelayMinutes ?? 0;}
+            if (paths.includes('autopilot_task_delay_minutes')) {queue.autopilotTaskDelayMinutes = c?.autopilotTaskDelayMinutes ?? 0;}
+            if (req.releaseRepoGate) {throw new ConnectError(`No active repo gate for repoId: ${req.repoId}`, Code.FailedPrecondition);}
+            if (req.removePauseMarkerId) {throw new ConnectError('Pause marker not found', Code.NotFound);}
+            const pauseMarkerId = req.addPauseMarker ? store.id('marker') : '';
+            return { queue: create(QueueSchema, { repoId: req.repoId, stats: queue.stats() }), pauseMarkerId, cleared: 0, failed: 0 };
+        },
+        // The mock keeps no Ralph sessions: every repo lists none.
+        getRalphSession: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
+        listRalphSessions: () => ({ sessions: [] }),
+        runRalphAction: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
         watchChats(req, context) {
             const sent = new Set<string>();
             const send = (c: Chat): WatchChatsResponse => { sent.add(c.id); return { event: { case: 'chat', value: c } } as WatchChatsResponse; };

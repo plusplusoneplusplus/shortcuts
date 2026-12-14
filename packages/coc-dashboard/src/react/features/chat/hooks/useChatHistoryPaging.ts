@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react
 import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared/history-paging';
 import type { CocClient, ConversationTurn, ProcessDetailResponse } from '@plusplusoneplusplus/coc-client';
 import type { ClientConversationTurn } from '../../../types/dashboard';
+import { chatReads } from '../../../api/chatReads';
 
 export interface ChatHistoryPage {
     oldestTurnIndex: number | null;
@@ -162,8 +163,8 @@ export function useChatHistoryPaging({
         try {
             const options = { ...(workspaceId ? { workspace: workspaceId } : {}), ...(enabled ? { turnsLimit: PAGE_TURNS } : {}) };
             data = enabled
-                ? await client.processes.get(id, options, { signal: controller.signal, priority: 'high' })
-                : workspaceId ? await client.processes.get(id, options, { priority: 'high' }) : await client.processes.get(id, undefined, { priority: 'high' });
+                ? await chatReads(client).get(id, options, { signal: controller.signal, priority: 'high' })
+                : workspaceId ? await chatReads(client).get(id, options, { priority: 'high' }) : await chatReads(client).get(id, undefined, { priority: 'high' });
         } catch (error) {
             if (controller.signal.aborted || epoch !== generation.current || !accept()) throw new ObsoleteChatReadError();
             throw error;
@@ -216,7 +217,7 @@ export function useChatHistoryPaging({
         let promise: Promise<boolean>;
         promise = Promise.resolve().then(async () => {
             try {
-                const page = await client.processes.listTurns(processId, { workspace: workspaceId, beforeTurnIndex: current.oldestTurnIndex!, limit: PAGE_TURNS }, { signal: controller.signal });
+                const page = await chatReads(client).listTurns(processId, { workspace: workspaceId, beforeTurnIndex: current.oldestTurnIndex!, limit: PAGE_TURNS }, { signal: controller.signal });
                 if (controller.signal.aborted || epoch !== generation.current) return false;
                 if (page.historyRevision !== historyRef.current?.historyRevision) {
                     inflight.current = null;

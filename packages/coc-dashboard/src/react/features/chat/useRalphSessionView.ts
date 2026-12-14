@@ -20,6 +20,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import type { RalphSessionView } from './RalphWorkflowPane';
+import { ralphSessions } from '../../api/ralphSessions';
 
 const DEFAULT_POLL_MS = 5000;
 
@@ -53,8 +54,8 @@ export function useRalphSessionView(
         // Ralph session lives on its own server, so the bare local singleton
         // would 404 ("Ralph session not found"). Local/unregistered ids resolve
         // to the same default origin, so local behaviour is unchanged.
-        getCocClientForWorkspace(workspaceId)
-            .workspaces.ralphSession(workspaceId, sessionId)
+        ralphSessions(getCocClientForWorkspace(workspaceId))
+            .ralphSession(workspaceId, sessionId)
             .then((res) => {
                 if (cancelled) return;
                 setView({

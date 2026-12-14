@@ -1,21 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import type { IncomingMessage, ServerResponse } from 'http';
-import { registerQueueStatsRoutes } from '../../../src/server/routes/queue-stats';
-import type { Route } from '../../../src/server/types';
-
-function createResponseCapture() {
-    let statusCode: number | undefined;
-    let responseData: any;
-    const res = {
-        writeHead: vi.fn((code: number) => { statusCode = code; }),
-        end: vi.fn((data: string) => { responseData = JSON.parse(data); }),
-    } as unknown as ServerResponse;
-    return {
-        res,
-        get statusCode() { return statusCode; },
-        get data() { return responseData; },
-    };
-}
+import { createQueueOps } from '../../../src/server/queue/queue-ops';
 
 function createQueueManager({
     queued = [],
@@ -61,8 +45,8 @@ function createTask(overrides: Partial<any>) {
     };
 }
 
-describe('registerQueueStatsRoutes', () => {
-    it('aggregates repo-specific queued and running tasks for global GET /api/queue', async () => {
+describe('queue ops list (GetQueue)', () => {
+    it('aggregates repo-specific queued and running tasks for the every-repo list', async () => {
         const globalManager = createQueueManager({});
         const repoOneManager = createQueueManager({
             queued: [
@@ -98,8 +82,7 @@ describe('registerQueueStatsRoutes', () => {
             ['repo-one', repoOneManager],
             ['repo-two', repoTwoManager],
         ]);
-        const routes: Route[] = [];
-        registerQueueStatsRoutes(routes, {
+        const ops = createQueueOps({
             bridge: {
                 registry: {
                     getQueueForRepo: vi.fn(() => globalManager),
@@ -111,17 +94,9 @@ describe('registerQueueStatsRoutes', () => {
             state: { globalPaused: false, globalAutopilotPaused: false, resumeInProgress: new Set() },
         });
 
-        const route = routes.find(r => r.method === 'GET' && r.pattern === '/api/queue');
-        expect(route).toBeDefined();
+        const data = await ops.list();
 
-        const capture = createResponseCapture();
-        await route!.handler(
-            { url: '/api/queue', headers: { host: 'localhost:4000' } } as IncomingMessage,
-            capture.res,
-        );
-
-        expect(capture.statusCode).toBe(200);
-        expect(capture.data.queued).toEqual([
+        expect(data.queued).toEqual([
             expect.objectContaining({
                 id: 'classification-queued',
                 repoId: 'repo-1',
@@ -129,7 +104,7 @@ describe('registerQueueStatsRoutes', () => {
                 displayName: 'Classify PR #42 [abc1234]',
             }),
         ]);
-        expect(capture.data.running).toEqual([
+        expect(data.running).toEqual([
             expect.objectContaining({
                 id: 'chat-running',
                 repoId: 'repo-2',
@@ -137,14 +112,14 @@ describe('registerQueueStatsRoutes', () => {
                 status: 'running',
             }),
         ]);
-        expect(capture.data.stats).toEqual(expect.objectContaining({
+        expect(data.stats).toEqual(expect.objectContaining({
             queued: 1,
             running: 1,
             total: 2,
         }));
     });
 
-    it('keeps repo-scoped GET /api/queue?repoId=... limited to the requested repo', async () => {
+    it('keeps a repo-scoped list limited to the requested repo', async () => {
         const repoOneManager = createQueueManager({
             queued: [
                 createTask({
@@ -161,8 +136,7 @@ describe('registerQueueStatsRoutes', () => {
                 }),
             ],
         });
-        const routes: Route[] = [];
-        registerQueueStatsRoutes(routes, {
+        const ops = createQueueOps({
             bridge: {
                 getManagerByRepoId: vi.fn((repoId: string) => repoId === 'repo-1' ? repoOneManager : repoTwoManager),
                 registry: {
@@ -175,20 +149,12 @@ describe('registerQueueStatsRoutes', () => {
             state: { globalPaused: false, globalAutopilotPaused: false, resumeInProgress: new Set() },
         });
 
-        const route = routes.find(r => r.method === 'GET' && r.pattern === '/api/queue');
-        expect(route).toBeDefined();
+        const data = await ops.list({ repoId: 'repo-1' });
 
-        const capture = createResponseCapture();
-        await route!.handler(
-            { url: '/api/queue?repoId=repo-1', headers: { host: 'localhost:4000' } } as IncomingMessage,
-            capture.res,
-        );
-
-        expect(capture.statusCode).toBe(200);
-        expect(capture.data.queued).toEqual([
+        expect(data.queued).toEqual([
             expect.objectContaining({ id: 'repo-one-task', repoId: 'repo-1' }),
         ]);
-        expect(capture.data.queued).not.toEqual(
+        expect(data.queued).not.toEqual(
             expect.arrayContaining([expect.objectContaining({ id: 'repo-two-task' })]),
         );
     });

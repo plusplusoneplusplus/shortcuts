@@ -1,5 +1,5 @@
 /**
- * POST /api/workspaces/:workspaceId/ralph-sessions/:sessionId/new-loop
+ * Ralph `new-loop` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/new-loop)
  *
  * Starts a new goal-loop inside an existing Ralph session that reached
  * `RALPH_COMPLETE`. The session's `progress.md` (and therefore the full
@@ -10,8 +10,7 @@
  * when the session hit its iteration cap.
  */
 
-import { sendJSON, sendError, parseBody } from '../core/api-handler';
-import type { Route } from '../types';
+import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -34,41 +33,27 @@ export interface RalphNewLoopRouteContext {
     dataDir: string;
 }
 
-export function registerRalphNewLoopRoutes(routes: Route[], ctx: RalphNewLoopRouteContext): void {
+export function createRalphNewLoopOps(ctx: RalphNewLoopRouteContext) {
     const { bridge, store, dataDir } = ctx;
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/ralph-sessions\/([^/]+)\/new-loop$/,
-        handler: async (req, res, match) => {
-            const workspaceId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
-            const sessionId = match?.[2] ? decodeURIComponent(match[2]) : undefined;
-            if (!workspaceId || !sessionId) {
-                return sendError(res, 400, 'Missing workspaceId or sessionId');
-            }
+    const startNewLoop = async (workspaceId: string, sessionId: string, body: any = {}): Promise<any> => {
 
-            let body: any = {};
-            try {
-                body = await parseBody(req);
-            } catch {
-                body = {};
-            }
 
             if (!body || typeof body.newGoal !== 'string' || body.newGoal.trim() === '') {
-                return sendError(res, 400, 'Missing or empty field: newGoal');
+                throw new RalphOpError(400, 'Missing or empty field: newGoal');
             }
             const newGoal: string = body.newGoal;
 
             const additionalIterationsResult = parseAdditionalIterations(body, RALPH_RESUME_ADDITIONAL_LIMIT);
             if ('error' in additionalIterationsResult) {
-                return sendError(res, 400, additionalIterationsResult.error);
+                throw new RalphOpError(400, additionalIterationsResult.error);
             }
             const additionalIterations = additionalIterationsResult.value;
 
             const journal = new RalphSessionStore({ dataDir });
             const record = await journal.readSessionRecord(workspaceId, sessionId);
             if (!record) {
-                return sendError(res, 404, 'Ralph session not found');
+                throw new RalphOpError(404, 'Ralph session not found');
             }
 
             // Validate: only RALPH_COMPLETE sessions are eligible for a new loop.
@@ -81,22 +66,20 @@ export function registerRalphNewLoopRoutes(routes: Route[], ctx: RalphNewLoopRou
                 } else {
                     detail = 'Session was not marked RALPH_COMPLETE; use /continue or start a new session';
                 }
-                return sendError(res, 409, detail);
+                throw new RalphOpError(409, detail);
             }
 
             // Defensive guard: refuse if a task with this sessionId is still queued/running.
             const inFlight = findInFlightRalphTask(bridge, sessionId);
             if (inFlight) {
-                return sendError(res, 409, `A Ralph task for this session is still ${inFlight.status}`);
+                throw new RalphOpError(409, `A Ralph task for this session is still ${inFlight.status}`);
             }
 
             const resolvedAdd = resolveRalphAdditionalIterations(additionalIterations, dataDir, workspaceId);
 
             const prospectiveMax = record.maxIterations + resolvedAdd;
             if (prospectiveMax > RALPH_RESUME_HARD_CAP) {
-                return sendError(
-                    res,
-                    400,
+                throw new RalphOpError(400,
                     `Resulting maxIterations (${prospectiveMax}) exceeds hard cap of ${RALPH_RESUME_HARD_CAP}`,
                 );
             }
@@ -112,16 +95,16 @@ export function registerRalphNewLoopRoutes(routes: Route[], ctx: RalphNewLoopRou
                 const code: number = err?.statusCode ?? 500;
                 const msg: string = err instanceof Error ? err.message : String(err);
                 if (code === 404) {
-                    return sendError(res, 404, msg);
+                    throw new RalphOpError(404, msg);
                 }
                 if (code === 409) {
-                    return sendError(res, 409, msg);
+                    throw new RalphOpError(409, msg);
                 }
                 getLogger().warn(
                     LogCategory.AI,
                     `[Ralph] startNewLoop failed for ${sessionId}: ${msg}`,
                 );
-                return sendError(res, 500, 'Failed to start new loop');
+                throw new RalphOpError(500, 'Failed to start new loop');
             }
 
             // Determine the new loop index (last entry in loops[]).
@@ -158,10 +141,10 @@ export function registerRalphNewLoopRoutes(routes: Route[], ctx: RalphNewLoopRou
                     LogCategory.AI,
                     `[Ralph] new-loop enqueue failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
                 );
-                return sendError(res, 500, 'Failed to enqueue next iteration');
+                throw new RalphOpError(500, 'Failed to enqueue next iteration');
             }
 
-            sendJSON(res, 200, {
+            return ({
                 resumed: true,
                 sessionId,
                 workspaceId,
@@ -170,6 +153,6 @@ export function registerRalphNewLoopRoutes(routes: Route[], ctx: RalphNewLoopRou
                 nextIteration,
                 newMaxIterations: updated.maxIterations,
             });
-        },
-    });
+    };
+    return { startNewLoop };
 }

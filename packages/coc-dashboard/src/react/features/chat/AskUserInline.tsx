@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import type { AskUserResponseRequest } from '@plusplusoneplusplus/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
+import { turnActions } from '../../api/turnActions';
 import type { AskUserBatch, AskUserQuestion } from './hooks/useChatSSE';
 import { CocApiError, textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
 import { AskUserMarkdown } from './AskUserMarkdown';
@@ -187,7 +188,7 @@ export function AskUserInline({ batch, processId, onAnswered, workspaceId }: Ask
                 }
             }
             setSecrets({});
-            await cloneClient.processes.askUserResponse(processId, {
+            await turnActions(cloneClient).askUserResponse(processId, {
                 batchId: batch.batchId,
                 answers: responses,
             });
