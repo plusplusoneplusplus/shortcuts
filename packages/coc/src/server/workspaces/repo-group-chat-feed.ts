@@ -16,7 +16,7 @@
 import { createHash } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
-import { toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { getProcessInfo, toQueueProcessId, type ProcessHead } from '@plusplusoneplusplus/forge';
 import type {
     RepoGroupChatArchivedFilter,
     RepoGroupChatCounts,
@@ -170,24 +170,84 @@ function activeActivityMs(task: OwnedTask): number {
     return Number.isFinite(ms) ? ms : 0;
 }
 
+/**
+ * One chat as the feed sorts, counts and filters it: a few columns read in
+ * SQL. The whole process (`proc`) is read only for rows that make it onto
+ * the page; reading and parsing every chat of a big project cost 0.3-0.9 s
+ * of blocked event loop per request.
+ */
+interface FeedRow {
+    id: string;
+    type: string;
+    status: string;
+    archived: boolean;
+    pinnedAt?: string;
+    endTime?: Date;
+    ms: number;
+    /** Visible task type and no `dreamStep` in metadata. */
+    eligible: boolean;
+    proc?: AIProcess;
+}
+
+function headMs(head: { lastEventAt?: Date; endTime?: Date; startTime: Date }): number {
+    const ms = (head.lastEventAt ?? head.endTime ?? head.startTime)?.getTime();
+    return typeof ms === 'number' && Number.isFinite(ms) ? ms : 0;
+}
+
+function feedRowOfHead(head: ProcessHead): FeedRow {
+    return {
+        id: head.id, type: head.type, status: head.status, archived: head.archived,
+        ...(head.pinnedAt ? { pinnedAt: head.pinnedAt } : {}),
+        ...(head.endTime ? { endTime: head.endTime } : {}),
+        ms: headMs(head),
+        eligible: !head.hasDreamStep && eligibleProcess(head.type, undefined),
+    };
+}
+
+function feedRowOfProcess(proc: AIProcess): FeedRow {
+    return {
+        id: proc.id, type: proc.type, status: proc.status, archived: proc.archived === true,
+        ...(proc.pinnedAt ? { pinnedAt: proc.pinnedAt } : {}),
+        ...(proc.endTime ? { endTime: new Date(proc.endTime) } : {}),
+        ms: activityMs(proc),
+        eligible: eligibleProcess(proc.type, proc.metadata),
+        proc,
+    };
+}
+
+/** One source's chats in the given statuses, as slim rows when the store can. */
+async function readFeedRows(store: FeedStore, workspaceId: string, statuses: string[]): Promise<FeedRow[]> {
+    if (typeof store.listProcessHeads === 'function') {
+        return (await store.listProcessHeads({ workspaceId, status: statuses as AIProcess['status'][] })).map(feedRowOfHead);
+    }
+    const processes = await store.getAllProcesses({ workspaceId, status: statuses as AIProcess['status'][], exclude: ['conversation'] });
+    return processes.map(feedRowOfProcess);
+}
+
+/** The row's process (no turns), read once; undefined when it was deleted meanwhile. */
+async function processOf(store: FeedStore, row: FeedRow): Promise<AIProcess | undefined> {
+    if (!row.proc) {row.proc = await getProcessInfo(store, row.id);}
+    return row.proc;
+}
+
 interface SourceState {
     source: RepoGroupChatSource;
     activeIds: Set<string>;
     running: OwnedTask[];
     queued: OwnedTask[];
-    history?: AIProcess[];
-    /** Every process the history read returned, reused for the unread badge. */
-    rows?: AIProcess[];
+    history?: FeedRow[];
+    /** Every row the history read returned, reused for the unread badge. */
+    rows?: FeedRow[];
     hits?: Map<string, string>;
 }
 
 /** Walks one eligible, deterministically ordered source snapshot. */
 class SourceHistoryStream {
-    constructor(private readonly rows: AIProcess[], private nextRaw: number) {}
+    constructor(private readonly rows: FeedRow[], private nextRaw: number) {}
 
-    async peek(): Promise<{ proc: AIProcess; rawIndex: number } | undefined> {
-        const proc = this.rows[this.nextRaw];
-        return proc ? { proc, rawIndex: this.nextRaw } : undefined;
+    async peek(): Promise<{ row: FeedRow; rawIndex: number } | undefined> {
+        const row = this.rows[this.nextRaw];
+        return row ? { row, rawIndex: this.nextRaw } : undefined;
     }
 
     take(): void {
@@ -307,49 +367,50 @@ export async function buildRepoGroupChatFeed(
     for (const state of selected) {
         if (!state.source.available) continue;
         try {
-            const processes = await deps.store.getAllProcesses({
-                workspaceId: state.source.workspaceId,
-                status: ['running', 'queued', ...TERMINAL_STATUSES], exclude: ['conversation'],
-            });
-            state.rows = processes;
+            const rows = await readFeedRows(deps.store, state.source.workspaceId, ['running', 'queued', ...TERMINAL_STATUSES]);
+            state.rows = rows;
             const queueRows = new Map([...state.running, ...state.queued].map(task => [activeProcessId(task), task]));
-            for (const proc of processes) {
-                if (!eligibleProcess(proc.type, proc.metadata)) continue;
-                if (queueRows.has(proc.id) || proc.status === 'running' || proc.status === 'queued') {
-                    parentOwners.set(proc.id, state.source.workspaceId);
+            for (const row of rows) {
+                if (!row.eligible) continue;
+                if (queueRows.has(row.id) || row.status === 'running' || row.status === 'queued') {
+                    parentOwners.set(row.id, state.source.workspaceId);
                 }
-                const represented = queueRows.get(proc.id);
+                const represented = queueRows.get(row.id);
                 if (represented) {
                     // Follow-ups can still have terminal durable status; queue identity/status stay authoritative.
-                    represented.lastActivityAt = activityMs(proc);
+                    represented.lastActivityAt = row.ms;
+                    const proc = await processOf(deps.store, row);
+                    if (!proc) continue;
                     const presentation = toProcessHistoryItem(proc, undefined, deps.botControlEnabled);
                     for (const field of ['parentProcessId', 'ralph', 'taskGroup'] as const) {
                         if (presentation[field] !== undefined) represented[field] = presentation[field];
                     }
                     continue;
                 }
-                if (proc.status !== 'running' && proc.status !== 'queued') continue;
+                if (row.status !== 'running' && row.status !== 'queued') continue;
+                const proc = await processOf(deps.store, row);
+                if (!proc) continue;
                 const task: OwnedTask = {
                     ...toProcessHistoryItem(proc, undefined, deps.botControlEnabled),
-                    processId: proc.id, ownerWorkspaceId: state.source.workspaceId,
+                    processId: row.id, ownerWorkspaceId: state.source.workspaceId,
                 };
-                if (proc.status === 'running') state.running.push(task);
+                if (row.status === 'running') state.running.push(task);
                 else state.queued.push(task);
-                state.activeIds.add(proc.id);
-                parentOwners.set(proc.id, state.source.workspaceId);
+                state.activeIds.add(row.id);
+                parentOwners.set(row.id, state.source.workspaceId);
             }
             if (query.q) {
                 state.hits = searchFeedBodies(deps.store, state.source.workspaceId, query.q);
             }
-            state.history = processes.filter(proc => terminal.some(status => status === proc.status)
-                && (!query.type || proc.type === query.type));
-            for (const proc of state.history) if (eligibleProcess(proc.type, proc.metadata)) {
-                parentOwners.set(proc.id, state.source.workspaceId);
+            state.history = rows.filter(row => terminal.some(status => status === row.status)
+                && (!query.type || row.type === query.type));
+            for (const row of state.history) if (row.eligible) {
+                parentOwners.set(row.id, state.source.workspaceId);
             }
             state.history = state.history
-                .filter(proc => eligibleProcess(proc.type, proc.metadata) && matchesArchived(proc.archived, query.archived)
-                    && !state.activeIds.has(proc.id) && (!state.hits || state.hits.has(proc.id)))
-                .sort((a, b) => activityMs(b) - activityMs(a) || a.id.localeCompare(b.id));
+                .filter(row => row.eligible && matchesArchived(row.archived, query.archived)
+                    && !state.activeIds.has(row.id) && (!state.hits || state.hits.has(row.id)))
+                .sort((a, b) => b.ms - a.ms || a.id.localeCompare(b.id));
             if (query.q) {
                 const matches = (task: OwnedTask) => {
                     const id = activeProcessId(task);
@@ -370,7 +431,7 @@ export async function buildRepoGroupChatFeed(
     }
     const snapshot = shortHash(selected.map(state => [
         state.source.workspaceId, state.source.available,
-        state.history?.map(proc => [proc.id, activityMs(proc), proc.pinnedAt, proc.archived]),
+        state.history?.map(row => [row.id, row.ms, row.pinnedAt, row.archived]),
         state.running.map(task => [activeProcessId(task), activeActivityMs(task)]),
         state.queued.map(task => [activeProcessId(task), activeActivityMs(task)]),
     ]));
@@ -404,8 +465,8 @@ export async function buildRepoGroupChatFeed(
             ...queued.map(task => ({ section: 'queued' as const, task, ms: activeActivityMs(task),
                 workspaceId: task.ownerWorkspaceId, id: activeProcessId(task)! })),
             ...selected.filter(state => state.source.available).flatMap(state =>
-                (state.history ?? []).map(proc => ({ section: 'history' as const, proc, ms: activityMs(proc),
-                    workspaceId: state.source.workspaceId, id: proc.id }))),
+                (state.history ?? []).map(row => ({ section: 'history' as const, row, ms: row.ms,
+                    workspaceId: state.source.workspaceId, id: row.id }))),
         ].sort(compareHeads);
         const offset = Math.max(0, Math.floor(offsets.search ?? 0));
         const page = matches.slice(offset, offset + query.limit);
@@ -413,10 +474,12 @@ export async function buildRepoGroupChatFeed(
         queued = [];
         for (const match of page) {
             if (match.section === 'history') {
+                const proc = await processOf(deps.store, match.row);
+                if (!proc) continue;
                 history.push({
-                    ...toProcessHistoryItem(match.proc, seenMapFor(match.workspaceId)[match.id], deps.botControlEnabled),
+                    ...toProcessHistoryItem(proc, seenMapFor(match.workspaceId)[match.id], deps.botControlEnabled),
                     ownerWorkspaceId: match.workspaceId,
-                    ...parentContext(match.proc.parentProcessId),
+                    ...parentContext(proc.parentProcessId),
                 });
             } else if (match.section === 'running') running.push(match.task);
             else queued.push(match.task);
@@ -429,7 +492,7 @@ export async function buildRepoGroupChatFeed(
             .map(state => ({
                 state,
                 stream: new SourceHistoryStream(
-                    (state.history ?? []).filter(proc => !proc.pinnedAt || proc.archived || !!query.q),
+                    (state.history ?? []).filter(row => !row.pinnedAt || row.archived || !!query.q),
                     Math.max(0, Math.floor(offsets[state.source.workspaceId] ?? 0)),
                 ),
             }));
@@ -446,14 +509,14 @@ export async function buildRepoGroupChatFeed(
             }
         };
         while (history.length < query.limit) {
-            let best: { entry: typeof streams[number]; head: { proc: AIProcess; rawIndex: number }; ms: number } | undefined;
+            let best: { entry: typeof streams[number]; head: { row: FeedRow; rawIndex: number }; ms: number } | undefined;
             for (const entry of streams) {
                 const head = await peek(entry);
                 if (!head) continue;
-                const ms = activityMs(head.proc);
+                const ms = head.row.ms;
                 if (!best || compareHeads(
-                    { ms, workspaceId: entry.state.source.workspaceId, id: head.proc.id },
-                    { ms: best.ms, workspaceId: best.entry.state.source.workspaceId, id: best.head.proc.id },
+                    { ms, workspaceId: entry.state.source.workspaceId, id: head.row.id },
+                    { ms: best.ms, workspaceId: best.entry.state.source.workspaceId, id: best.head.row.id },
                 ) < 0) {
                     best = { entry, head, ms };
                 }
@@ -462,10 +525,12 @@ export async function buildRepoGroupChatFeed(
             best.entry.stream.take();
             const workspaceId = best.entry.state.source.workspaceId;
             nextOffsets[workspaceId] = best.head.rawIndex + 1;
+            const proc = await processOf(deps.store, best.head.row);
+            if (!proc) continue;
             history.push({
-                ...toProcessHistoryItem(best.head.proc, seenMapFor(workspaceId)[best.head.proc.id], deps.botControlEnabled),
+                ...toProcessHistoryItem(proc, seenMapFor(workspaceId)[proc.id], deps.botControlEnabled),
                 ownerWorkspaceId: workspaceId,
-                ...parentContext(best.head.proc.parentProcessId),
+                ...parentContext(proc.parentProcessId),
             });
         }
         for (const entry of streams) {
@@ -474,12 +539,20 @@ export async function buildRepoGroupChatFeed(
     }
 
     if (firstPage && !query.q) {
-        const pinned = selected.filter(state => state.source.available).flatMap(state =>
-            (state.history ?? []).filter(proc => proc.pinnedAt && !proc.archived).map(proc => ({
-                ...toProcessHistoryItem(proc, seenMapFor(state.source.workspaceId)[proc.id], deps.botControlEnabled),
-                ownerWorkspaceId: state.source.workspaceId,
-                ...parentContext(proc.parentProcessId),
-            })));
+        const pinned: Array<ProcessHistoryItem & { ownerWorkspaceId: string }> = [];
+        for (const state of selected) {
+            if (!state.source.available) continue;
+            for (const row of state.history ?? []) {
+                if (!row.pinnedAt || row.archived) continue;
+                const proc = await processOf(deps.store, row);
+                if (!proc) continue;
+                pinned.push({
+                    ...toProcessHistoryItem(proc, seenMapFor(state.source.workspaceId)[proc.id], deps.botControlEnabled),
+                    ownerWorkspaceId: state.source.workspaceId,
+                    ...parentContext(proc.parentProcessId),
+                });
+            }
+        }
         pinned.sort((a, b) => new Date(b.pinnedAt!).getTime() - new Date(a.pinnedAt!).getTime()
             || a.ownerWorkspaceId.localeCompare(b.ownerWorkspaceId) || a.id.localeCompare(b.id));
         history.unshift(...pinned);
@@ -569,13 +642,10 @@ async function countFeed(
             const seen = store.getSeenMap!(state.source.workspaceId);
             // Reuse the history read: a second full read of a project with
             // thousands of chats doubled this request's cost.
-            const rows = state.rows
-                ? state.rows.filter(proc => proc.status === 'completed' || proc.status === 'failed')
-                : await store.getAllProcesses({
-                    workspaceId: state.source.workspaceId, status: ['completed', 'failed'], exclude: ['conversation'],
-                });
-            unread += new Set(rows.filter(proc => !proc.archived && eligibleProcess(proc.type, proc.metadata)
-                && proc.endTime && seen[proc.id] !== new Date(proc.endTime).toISOString()).map(proc => proc.id)).size;
+            const rows = (state.rows ?? await readFeedRows(store, state.source.workspaceId, ['completed', 'failed']))
+                .filter(row => row.status === 'completed' || row.status === 'failed');
+            unread += new Set(rows.filter(row => !row.archived && row.eligible
+                && row.endTime && seen[row.id] !== row.endTime.toISOString()).map(row => row.id)).size;
         } catch (err) {
             state.source.available = false;
             state.source.error = errorMessage(err);

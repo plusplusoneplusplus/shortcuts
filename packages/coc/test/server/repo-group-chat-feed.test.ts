@@ -434,6 +434,19 @@ describe('buildRepoGroupChatFeed', () => {
         expect(all.counts.history).toBe(4);
     });
 
+    it('reads whole processes only for the rows on the page, never every chat', async () => {
+        for (let i = 0; i < 30; i++) await addChat(`many-${i}`, A, i + 1);
+        const getAll = vi.spyOn(store, 'getAllProcesses');
+        const info = vi.spyOn(store, 'getProcessInfo');
+        const feed = await buildRepoGroupChatFeed(deps, GROUP, members, query({ limit: '5' }));
+        expect(feed.history.map(row => row.id)).toEqual(['many-29', 'many-28', 'many-27', 'many-26', 'many-25']);
+        expect(feed.counts).toMatchObject({ history: 30, total: 30 });
+        expect(getAll).not.toHaveBeenCalled();
+        expect(info).toHaveBeenCalledTimes(5);
+        const next = await buildRepoGroupChatFeed(deps, GROUP, members, query({ limit: '5', cursor: feed.nextCursor! }));
+        expect(next.history.map(row => row.id)).toEqual(['many-24', 'many-23', 'many-22', 'many-21', 'many-20']);
+    });
+
     it('counts unique unread chats across the group and members from each owner\'s read state', async () => {
         await addChat('g1', GROUP, 1);
         await addChat('a1', A, 2);
