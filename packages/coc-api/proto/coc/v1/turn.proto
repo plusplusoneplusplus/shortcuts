@@ -1,0 +1,202 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/struct.proto";
+import "google/protobuf/timestamp.proto";
+
+// The whole of one conversation turn, as the dashboard's chat view renders it:
+// every timeline entry, full tool calls, images and per-turn settings. Sent on
+// Message.turn only when a client asks for the full view
+// (ListMessagesRequest.view / WatchChatRequest.view = MESSAGE_VIEW_FULL);
+// Message.parts stays the light view for small clients.
+message Turn {
+  int32 turn_index = 1;
+  TurnRole role = 2;
+  // The turn's text as stored (user turns keep their injected blocks; clients
+  // strip them for display).
+  string content = 3;
+  google.protobuf.Timestamp timestamp = 4;
+  // Content chunks and tool lifecycle in the order they happened.
+  repeated TimelineEntry timeline = 5;
+  // Tool calls of the turn, by first appearance.
+  repeated TurnToolCall tool_calls = 6;
+  // User turns: images sent with it, as data URLs.
+  repeated string images = 7;
+  repeated string suggestions = 8;
+  TurnTokenUsage token_usage = 9;
+  bool streaming = 10;
+  bool interrupted = 11;
+  string interruption_reason = 12;
+  // Prepended from a prior session on cold resume.
+  bool historical = 13;
+  bool paste_externalized = 14;
+  // Shown in the transcript but never sent to the model (the /compact notice).
+  bool display_only = 15;
+  string compaction_summary = 16;
+  string repo_group_context = 17;
+  string chat_mode_context = 18;
+  // User turns: the /model override and chat mode the turn ran with.
+  string model = 19;
+  string mode = 20;
+  // Provider that ran the turn ("copilot", "claude", "codex", ...).
+  string provider = 21;
+  string segment_id = 22;
+  google.protobuf.Timestamp pinned_at = 23;
+  bool archived = 24;
+  TurnSource turn_source = 25;
+  string optimistic_id = 26;
+  bool steered = 27;
+  string relay_request_id = 28;
+  // Rewind anchor (copilot user turns only).
+  string sdk_event_id = 29;
+  google.protobuf.Timestamp deleted_at = 30;
+}
+
+enum TurnRole {
+  TURN_ROLE_UNSPECIFIED = 0;
+  TURN_ROLE_USER = 1;
+  TURN_ROLE_ASSISTANT = 2;
+}
+
+message TimelineEntry {
+  google.protobuf.Timestamp timestamp = 1;
+  oneof kind {
+    // A content chunk.
+    string content = 2;
+    // A tool started, finished or failed; the call as it was at that moment.
+    ToolEvent tool = 3;
+    // A message steered into the running turn.
+    SteeringMarker steering = 4;
+    // A compaction the provider ran on its own during the turn.
+    ProviderCompaction compaction = 5;
+    // One /goal check between rounds.
+    GoalCheck goal_check = 6;
+  }
+}
+
+message ToolEvent {
+  ToolEventKind kind = 1;
+  TurnToolCall call = 2;
+}
+
+enum ToolEventKind {
+  TOOL_EVENT_KIND_UNSPECIFIED = 0;
+  TOOL_EVENT_KIND_START = 1;
+  TOOL_EVENT_KIND_COMPLETE = 2;
+  TOOL_EVENT_KIND_FAILED = 3;
+}
+
+message SteeringMarker {
+  string steering_id = 1;
+  // Cumulative assistant text length at dispatch, in UTF-16 code units.
+  int32 content_offset = 2;
+  optional int32 timeline_index = 3;
+  optional int32 event_offset = 4;
+}
+
+message ProviderCompaction {
+  string id = 1;
+  // "started", "completed" or "failed".
+  string phase = 2;
+  // "threshold", "overflow" or "other".
+  string trigger = 3;
+  // "background" or "blocking"; empty when unknown.
+  string execution = 4;
+  optional double tokens_before = 5;
+  optional double tokens_after = 6;
+  string error = 7;
+}
+
+message GoalCheck {
+  string id = 1;
+  int32 round = 2;
+  // "checking", "met", "not_met", "impossible" or "error".
+  string phase = 3;
+  string reason = 4;
+}
+
+message TurnToolCall {
+  string id = 1;
+  string name = 2;
+  // "pending", "running", "completed" or "failed".
+  string status = 3;
+  google.protobuf.Timestamp start_time = 4;
+  google.protobuf.Timestamp end_time = 5;
+  google.protobuf.Struct args = 6;
+  optional string result = 7;
+  optional string error = 8;
+  string parent_tool_call_id = 9;
+  string progress_message = 10;
+  // "approve-once", "approve-session", "deny" or "auto-allowed".
+  string approval_outcome = 11;
+  ToolPermissionRequest permission_request = 12;
+  ToolPermissionResult permission_result = 13;
+}
+
+message ToolPermissionRequest {
+  string kind = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  string resource = 3;
+  string operation = 4;
+}
+
+message ToolPermissionResult {
+  bool approved = 1;
+  google.protobuf.Timestamp timestamp = 2;
+  string reason = 3;
+}
+
+// Token usage of a turn, or a chat's running total.
+message TurnTokenUsage {
+  double input_tokens = 1;
+  double output_tokens = 2;
+  double cache_read_tokens = 3;
+  double cache_write_tokens = 4;
+  double total_tokens = 5;
+  optional double cost = 6;
+  optional double actual_usd_cost = 7;
+  optional double estimated_usd_cost = 8;
+  optional double displayed_usd_cost = 9;
+  // "native", "estimated" or "mixed".
+  string displayed_usd_cost_source = 10;
+  UsdCostBreakdown cost_breakdown = 11;
+  string pricing_source = 12;
+  bool pricing_unavailable = 13;
+  optional double duration_ms = 14;
+  double turn_count = 15;
+  optional double token_limit = 16;
+  optional double current_tokens = 17;
+  optional double system_tokens = 18;
+  optional double tool_definitions_tokens = 19;
+  optional double conversation_tokens = 20;
+}
+
+message UsdCostBreakdown {
+  double input_usd = 1;
+  double cached_input_usd = 2;
+  double cache_write_usd = 3;
+  double output_usd = 4;
+}
+
+// What posted a turn that no person typed.
+message TurnSource {
+  // "cron", "wakeup", "trigger" or "chat".
+  string source = 1;
+  string cron_id = 2;
+  string wakeup_id = 3;
+  string trigger_id = 4;
+  string delivery_id = 5;
+  string chat_id = 6;
+  string workspace_id = 7;
+  string title = 8;
+  // "orchestrator" or "thread".
+  string role = 9;
+}
+
+enum MessageView {
+  // Message.parts only.
+  MESSAGE_VIEW_UNSPECIFIED = 0;
+  // Message.parts and Message.turn.
+  MESSAGE_VIEW_FULL = 1;
+}

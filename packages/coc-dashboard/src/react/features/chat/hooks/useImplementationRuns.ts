@@ -10,6 +10,7 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import type { QueueContextState } from '../../../contexts/QueueContext';
 import type { ImplementationRecord, ExistingRun, RunLiveStatus } from '../ImplementPlanCard';
 import { mergeImplementationPrAnnotations, parseImplementationPrAnnotation } from '../implementation-pr-sync';
+import { chatReads } from '../../../api/chatReads';
 
 export interface UseImplementationRunsOptions {
     client: CocClient;
@@ -47,7 +48,7 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
                         ? getCocClientForWorkspace(run.targetWorkspaceId)
                         : client;
                     try {
-                        const data = await runClient.processes.get(run.processId, { exclude: 'conversation' });
+                        const data = await chatReads(runClient).get(run.processId, { exclude: 'conversation' });
                         return parseImplementationPrAnnotation(data?.process?.metadata?.implementationPr);
                     } catch (error) {
                         console.warn(`Failed to read implementation PR state for ${run.processId}:`, error);
@@ -62,7 +63,7 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
                 }));
                 if (Object.keys(byProcessId).length === 0) return;
 
-                const source = await client.processes.get(processId, { exclude: 'conversation' });
+                const source = await chatReads(client).get(processId, { exclude: 'conversation' });
                 const current = Array.isArray(source?.process?.metadata?.implementations)
                     ? source.process.metadata.implementations as ImplementationRecord[]
                     : rawImplementations;
@@ -129,7 +130,7 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
                     ? getCocClientForWorkspace(run.targetWorkspaceId)
                     : client;
                 try {
-                    const data = await runClient.processes.get(run.processId, { exclude: 'conversation' });
+                    const data = await chatReads(runClient).get(run.processId, { exclude: 'conversation' });
                     return { processId: run.processId, status: data?.process?.status as RunLiveStatus ?? 'unknown' };
                 } catch {
                     return { processId: run.processId, status: 'unknown' as RunLiveStatus };

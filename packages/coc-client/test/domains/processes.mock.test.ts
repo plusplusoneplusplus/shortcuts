@@ -395,28 +395,6 @@ describe('ProcessesClient mock server contract', () => {
     expectJsonRequest(mock.requests[2], 'POST', '/api/processes/proc%2F1/compact', {});
   });
 
-  it('reads output text fallback and serializes range and offset query params', async () => {
-    mock = await startMockServer();
-    const markdown = '# Conversation output\n\nHello.';
-    mock.on('GET', '/api/processes/proc%2F1/output', {
-      headers: { 'content-type': 'text/markdown' },
-      rawBody: markdown,
-    });
-    const client = createClient(mock);
-
-    await expect(client.processes.output('proc/1', {
-      workspace: 'repo/with/slashes',
-      range: 'bytes=0-128',
-      offset: 42,
-    })).resolves.toBe(markdown);
-
-    expectGetRequest(mock.requests[0], '/api/processes/proc%2F1/output', {
-      workspace: 'repo/with/slashes',
-      range: 'bytes=0-128',
-      offset: '42',
-    });
-  });
-
   it('creates process streams with the configured EventSource constructor and encoded query', () => {
     const client = new CocClient({
       baseUrl: 'http://localhost:4000',

@@ -33,6 +33,10 @@ const mockClient = vi.hoisted(() => ({
         updateInstruction: vi.fn(),
         gitInfo: vi.fn(),
     },
+    // Chat reads (the Info section's recent processes) go through chatReads(client).
+    processes: {
+        list: vi.fn(async () => ({ processes: [], total: 0, limit: 10, offset: 0 })),
+    },
 }));
 
 vi.mock('../../../src/react/hooks/useApi', () => ({
@@ -409,12 +413,13 @@ describe('RepoSettingsTab redesigned sidebar', () => {
         await waitFor(() => expect(screen.getByTestId('settings-header-refresh')).toBeTruthy());
         expect(screen.getByTestId('settings-header-copy')).toBeTruthy();
 
-        // Refresh re-issues the processes fetch.
+        // Refresh re-issues the processes read.
         mockFetchApi.mockClear();
+        mockClient.processes.list.mockClear();
         await act(async () => {
             fireEvent.click(screen.getByTestId('settings-header-refresh'));
         });
-        expect(mockFetchApi.mock.calls.some(([url]) => typeof url === 'string' && url.includes('/processes?workspace=ws-1'))).toBe(true);
+        expect(mockClient.processes.list).toHaveBeenCalledWith({ workspace: 'ws-1', limit: 10 });
 
         // Switching off Info hides the header actions.
         await act(async () => {

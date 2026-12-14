@@ -119,12 +119,12 @@ describe('ChatDetail implement-plan handoff', () => {
 
     it('reads run and source process headers without downloading conversations', () => {
         // Status and PR sync need only status/metadata; a long chat can be tens of MB.
-        const runReads = runsSource.match(/runClient\.processes\.get\([^)]*\)/g) ?? [];
+        const runReads = runsSource.match(/chatReads\(runClient\)\.get\([^)]*\)/g) ?? [];
         expect(runReads).toHaveLength(2);
-        for (const call of [...runReads, ...(runsSource.match(/client\.processes\.get\(processId[^)]*\)/g) ?? [])]) {
+        for (const call of [...runReads, ...(runsSource.match(/chatReads\(client\)\.get\(processId[^)]*\)/g) ?? [])]) {
             expect(call).toContain("{ exclude: 'conversation' }");
         }
-        expect(runsSource).toContain("await client.processes.get(processId, { exclude: 'conversation' })");
+        expect(runsSource).toContain("await chatReads(client).get(processId, { exclude: 'conversation' })");
     });
 
     it('passes sourceProcessId and sourceMetadata for persistence', () => {

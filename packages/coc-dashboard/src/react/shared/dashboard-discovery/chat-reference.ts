@@ -3,6 +3,7 @@ import type { DashboardChatReference } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
 import { encodeSegment, repoHashBase } from '../../layout/routePath';
 import { getDashboardTopology } from './topology';
+import { chatReads } from '../../api/chatReads';
 
 export { parseDashboardChatReference };
 export type { DashboardChatReference };
@@ -45,7 +46,7 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
     };
     try {
         await verify();
-        const result = await client.processes.get(processId, {
+        const result = await chatReads(client).get(processId, {
             workspace: workspaceId, exclude: ['conversation', 'toolCalls'],
         }, { signal });
         current();

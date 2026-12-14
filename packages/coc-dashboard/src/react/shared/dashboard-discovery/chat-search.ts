@@ -3,6 +3,7 @@ import type { DashboardChatQuery, DashboardChatSearchResult } from '@plusplusone
 import { getCocClientFor } from '../../api/cocClient';
 import { getDashboardTopology } from './topology';
 import { loadDashboardChatCache, saveDashboardChatCache } from './chat-cache';
+import { chatReads } from '../../api/chatReads';
 
 const pageSize = 200;
 const unavailable = () => new Error('Dashboard chat discovery unavailable');
@@ -52,7 +53,7 @@ export async function searchDashboardChats(query: DashboardChatQuery, signal: Ab
     let inventoryTotal: number | undefined;
     for (let scanOffset = 0; ; scanOffset += pageSize) {
         await verify();
-        const page = await client.processes.summaries({
+        const page = await chatReads(client).summaries({
             workspace: target.workspaceId, type: 'chat', archived: false, limit: pageSize, offset: scanOffset,
         }, { signal });
         current();

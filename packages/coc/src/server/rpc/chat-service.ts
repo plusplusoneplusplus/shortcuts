@@ -4,7 +4,7 @@ import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-p
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    commandsFor,
+    commandsFor, MessageView,
     AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput,
@@ -19,6 +19,8 @@ import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
+import type { ChatReadOps } from '../processes/chat-read-ops';
+import { createChatReadRpc } from './chat-reads';
 
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
@@ -39,6 +41,8 @@ export interface ChatServiceDeps {
     chatActions?: ChatActions;
     /** Skills for ListCommands; it lists only the built-in commands without it. */
     skills?: Pick<SkillOps, 'list'>;
+    /** Full-record reads (CHAT_VIEW_FULL, MESSAGE_VIEW_FULL, all_workspaces, messages_only); those requests are Unimplemented without it. */
+    reads?: ChatReadOps;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -339,6 +343,21 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return isRepoGroupWorkspaceId(workspaceId) ? readRepoGroup(dataDir, workspaceId) : undefined;
     }
 
+    const fullReads = deps.reads ? createChatReadRpc({
+        reads: deps.reads,
+        entryOf,
+        toChat: (entry, process) => {
+            const chat = toChat(entry, groupOf(entry.workspaceId), process);
+            chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, entry.id) ?? '';
+            return chat;
+        },
+        toMessage: (chatId, turn, process) => turnToMessage(chatId, turn, process.pendingAskUser ?? []),
+    }) : undefined;
+    function needFullReads() {
+        if (!fullReads) {throw new ConnectError('full chat reads are not available on this server', Code.Unimplemented);}
+        return fullReads;
+    }
+
     function matches(chat: Chat, filter: Filter): boolean {
         return (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
             && (!filter.states?.length || filter.states.includes(chat.state))
@@ -462,6 +481,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
     const impl: ServiceImpl<typeof ChatService> = {
         async listChats(req) {
+            if (req.allWorkspaces) {return needFullReads().listIndex(req);}
             const chats = await listFiltered(req);
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;
             const end = start + (req.pageSize > 0 ? req.pageSize : chats.length);
@@ -469,6 +489,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async searchChats(req) {
+            if (req.messagesOnly) {return needFullReads().searchMessages(req);}
             const query = req.query.trim();
             if (!query) {return { results: [] };}
             const limit = Math.min(req.limit > 0 ? req.limit : 20, 100);
@@ -501,6 +522,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async getChat(req) {
+            if (fullReads?.wantsDetail(req)) {return fullReads.getChat(req);}
             return { chat: (await load(req.id)).chat };
         },
 
@@ -598,6 +620,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async listMessages(req) {
+            if (req.view === MessageView.FULL) {return needFullReads().listMessages(req, async () => ({ messages: [], nextPageToken: '' }));}
             const { process } = await load(req.chatId);
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
             const { messages, next } = await messagesPage(process, req.pageSize > 0 ? req.pageSize : PAGE_SIZE, Number.isFinite(before) ? before : undefined);

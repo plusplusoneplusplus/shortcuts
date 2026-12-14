@@ -21,6 +21,7 @@ import {
     type ChatAutomationSummary,
 } from './chatAutomationModel';
 import { cronsApi, triggersApi } from '../../../api/chatAutomations';
+import { chatReads } from '../../../api/chatReads';
 
 /** Polling backstop for missed socket events, while the window is visible. */
 const POLL_MS = 30_000;
@@ -84,7 +85,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
             read(triggersApi(client).list(ownerWorkspaceId), null as Trigger[] | null, 'PR watches'),
             // A usage-limit auto-retry lives on the chat's metadata (and needs wakeups).
             isCronEnabled()
-                ? Promise.resolve().then(() => client.processes.get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
+                ? Promise.resolve().then(() => chatReads(client).get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
                 : Promise.resolve(null),
         ]);
         if (seq !== sequence.current) return;
