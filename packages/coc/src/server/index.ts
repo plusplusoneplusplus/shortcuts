@@ -88,6 +88,7 @@ import { createChatPullRequests } from './rpc/chat-pull-requests';
 import { registerAutomationService } from './rpc/automation-service';
 import { createChatAutomations } from './rpc/chat-automations';
 import { registerFileService } from './rpc/file-service';
+import { createNotesFileOps } from './notes/notes-file-ops';
 import { registerGitService } from './rpc/git-service';
 import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
 import { registerWorkItemService } from './rpc/work-item-service';
@@ -920,7 +921,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         setLaunchRalph: (fn) => { launchRalphCapability = fn; },
         setAskUserQuestionRelay: (relay) => { askUserQuestionRelay = relay; },
         setSendToConversationRuntime: (runtime) => { sendToConversationRuntime = runtime; },
-        notesSearchService,
     });
     const unsubscribeCanvasRunsConfig = runtimeConfigService.onChange(() => canvasMutations.syncConfig());
     await startupReady;
@@ -1024,6 +1024,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             ? request => sendToConversationRuntime!.projectThreads!.start({ ...request, mode: request.mode === 'ask' ? 'ask' : 'autopilot' }) : undefined,
     });
     const teamsChats = new TeamsChatsRuntime({ teams: teamsMessagingManager, dataDir });
+    const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
     const handleRpc = createRpcHandler(router => {
         registerServerService(router, {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
@@ -1036,13 +1037,13 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         });
         const projectRpc = registerProjectService(router, rpcDeps.projects);
         const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, skills: rpcDeps.extensions.skills });
-        registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl });
+        registerDocumentService(router, { store, getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
         registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations) });
         const messagingRpc = registerMessagingService(router, teamsChats);
         router.service(EventService, createEventService({
             watchChats: chatRpc.watchChats, watchChat: chatRpc.watchChat, watchProjects: projectRpc.watchProjects, watchMessages: messagingRpc.watchMessages,
         }));
-        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
         registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,
