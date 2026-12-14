@@ -21,6 +21,7 @@ import type { GitCommitItem } from '../commits/CommitList';
 import { useGitOperationPoller, type UseGitOperationPollerReturn } from '../hooks/useGitOperationPoller';
 import type { GitRepoStateInfo, RefreshSelectionOptions } from './types';
 import { gitRun } from '../../../api/gitRun';
+import { gitApi } from '../../../api/git';
 
 /** A failed pull recovered on mount is only worth surfacing this recently. */
 export const PULL_FAILURE_TTL_MS = 5 * 60 * 1000;
@@ -140,7 +141,7 @@ export function useGitOperationActions({
 
     // Recover pull status on mount (page refresh recovery)
     useEffect(() => {
-        cloneClient.git.getLatestOperation(workspaceId, { op: 'pull' })
+        gitApi(cloneClient).getLatestOperation(workspaceId, { op: 'pull' })
             .then((job: any) => {
                 if (!job) return;
                 if (job.status === 'running') {

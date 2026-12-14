@@ -1,6 +1,4 @@
 export { AdminClient } from './admin';
-export { AgentProvidersClient } from './agent-providers';
-export type { ProviderInstallStatusResponse, ProviderInstallResponse } from './agent-providers';
 export { ArtifactsClient } from './artifacts';
 export { CanvasesClient } from './canvases';
 export type { CommentsApi } from './comments';
@@ -16,7 +14,6 @@ export { ProcessesClient } from './processes';
 export { PullRequestsClient } from './pull-requests';
 export { QueueClient, type QueueRetryOptions } from './queue';
 export { SchedulesClient } from './schedules';
-export { SeenStateClient } from './seen-state';
 export { ServersClient } from './servers';
 export { TasksClient } from './tasks';
 export { WorkItemsClient } from './work-items';

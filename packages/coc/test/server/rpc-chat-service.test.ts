@@ -177,6 +177,7 @@ describe('Connect RPC: ChatService', () => {
         const chatUpdates: ChatUpdates = {
             setPinned: async (id, pinned) => { updates.push(['pinned', id, pinned]); },
             setArchived: async (id, archived) => { updates.push(['archived', id, archived]); },
+            setUnread: async (id, unread) => { updates.push(['unread', id, unread]); },
             setResolved: async (id, resolved) => { updates.push(['resolved', id, resolved]); },
             setFolder: async (id, folderId) => {
                 if (folderId === 'folder-elsewhere') {throw new ChatUpdateError(400, 'the folder belongs to a different workspace');}
@@ -531,6 +532,12 @@ describe('Connect RPC: ChatService', () => {
             expect(updates).toEqual([['folder', 'g2', 'folder-2'], ['folder', 'g2', null], ['resolved', 'g2', true]]);
             await expect(chats().updateChat({ chat: { id: 'g2', folderId: 'folder-elsewhere' }, updateMask: { paths: ['folder_id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
             await expect(chats().updateChat({ chat: { id: 'g2', state: ChatState.WORKING }, updateMask: { paths: ['state'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        });
+
+        it('marks a chat unread and read', async () => {
+            await chats().updateChat({ chat: { id: 'g1', unread: true }, updateMask: { paths: ['unread'] } });
+            await chats().updateChat({ chat: { id: 'g1', unread: false }, updateMask: { paths: ['unread'] } });
+            expect(updates).toEqual([['unread', 'g1', true], ['unread', 'g1', false]]);
         });
 
         it('lists archived chats only when asked', async () => {

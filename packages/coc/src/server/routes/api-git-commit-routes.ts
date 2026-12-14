@@ -1,50 +1,18 @@
 /**
  * Endpoints for listing commits, viewing commit details, files changed,
- * diffs, per-file diffs, and file content at a given commit.
+ * diffs, per-file diffs, and file content at a given commit. The reads live
+ * in `git/git-read-ops.ts`, shared with GitService.
  */
 
-import * as path from 'path';
-import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { BranchService, loadCommitShowPatch, loadCommitFiles, loadGitHistory } from '@plusplusoneplusplus/forge';
-import type { NativeGitLogCommit } from '@plusplusoneplusplus/coc-native';
-import { readGitFileAtCommit } from '../core/api-handler';
-import { handleAPIError, notFound, badRequest, internalError } from '../errors';
-import type { APIError } from '../errors';
-import { gitCache } from '../git/git-cache';
-import { loadCommitFileDiffContent } from '../git/ref-file-content';
-import { loadFileHistory, loadRenamedCommitFilePatch } from '../git/file-history';
-import { loadFileBlame } from '../git/file-blame';
-import { gitStatusToChar, patchContentResponse } from '../git/git-response';
+import { gitReadOps } from '../git/git-read-ops';
 import { resolveWorkspaceOrFail } from '../shared/handler-utils';
 import type { ApiRouteContext } from './api-shared';
-import { createLocalPatchRoute, DIFF_LINE_LIMIT } from './api-shared';
+import { createLocalPatchRoute } from './api-shared';
 import { createRoute, asString, asInt, asBool } from './route-utils';
-
-/** Missing capabilities must surface their rebuild instruction, not empty history. */
-function asLoadFailure(err: unknown): APIError | undefined {
-    return err instanceof NativeAddonLoadError ? internalError(err.message) : undefined;
-}
-
-/** The 5 s budget the two `diff-tree` spawns this route used to make carried. */
-const COMMIT_FILES_TIMEOUT_MS = 5_000;
-
-function commitResponse(commit: NativeGitLogCommit) {
-    return {
-        hash: commit.hash, shortHash: commit.shortHash, subject: commit.subject,
-        author: commit.authorName, authorEmail: commit.authorEmail, date: commit.date,
-        parentHashes: commit.parentHashes.split(' ').filter(Boolean), body: commit.body,
-    };
-}
 
 export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
     const { routes, store } = ctx;
-
-    // Lazy singleton for getBranchStatus
-    let _branchService: BranchService | undefined;
-    function getBranchService(): BranchService {
-        if (!_branchService) { _branchService = new BranchService(); }
-        return _branchService;
-    }
+    const ops = gitReadOps();
 
     // GET /api/workspaces/:id/git/commits — List commits with pagination
     routes.push(createRoute({
@@ -59,41 +27,7 @@ export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match, query }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            const id = ws.id;
-
-            const { limit, skip, refresh, search } = query;
-
-            if (refresh) {
-                gitCache.invalidateMutable(id);
-            }
-
-            const cacheKey = `${id}:commits:${limit}:${skip}${search ? `:search:${search}` : ''}`;
-            const cached = gitCache.get<{ commits: ReturnType<typeof commitResponse>[]; unpushedCount: number; upstream?: string }>(cacheKey);
-            if (cached) {
-                return cached;
-            }
-
-            try {
-                const commits = (await loadGitHistory(ws.rootPath, {
-                    maxCount: limit, skip, search: search || undefined,
-                })).map(commitResponse);
-
-                let unpushedCount = 0;
-                const branchStatus = await getBranchService().getBranchStatus(ws.rootPath, false);
-                if (branchStatus) {
-                    unpushedCount = branchStatus.ahead;
-                }
-                // Only a resolved upstream makes `unpushedCount: 0` mean "all pushed".
-                const upstream = branchStatus && !branchStatus.isDetached ? branchStatus.trackingBranch : undefined;
-
-                const result = { commits, unpushedCount, ...(upstream ? { upstream } : {}) };
-                gitCache.set(cacheKey, result);
-                return result;
-            } catch (err) {
-                const loadFailure = asLoadFailure(err);
-                if (loadFailure) { throw loadFailure; }
-                return { commits: [], unpushedCount: 0 };
-            }
+            return ops.listCommits(ws, query);
         },
     }));
 
@@ -110,8 +44,7 @@ export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match, query }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            if (!query.path) return void handleAPIError(res, badRequest('Missing path'));
-            return loadFileHistory(ws.rootPath, query.path, query);
+            return ops.fileHistory(ws, query.path, query);
         },
     }));
 
@@ -123,8 +56,7 @@ export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match, query }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            if (!query.path) return void handleAPIError(res, badRequest('Missing path'));
-            return loadFileBlame(ws.rootPath, query.path);
+            return ops.blame(ws, query.path);
         },
     }));
 
@@ -135,28 +67,7 @@ export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            const id = ws.id;
-            const hash = match[2];
-
-            const cacheKey = `${id}:commit:${hash}`;
-            const cached = gitCache.get<ReturnType<typeof commitResponse>>(cacheKey);
-            if (cached) {
-                return cached;
-            }
-
-            try {
-                const [commit] = await loadGitHistory(ws.rootPath, { maxCount: 1, skip: 0 }, hash);
-                if (!commit) {
-                    return void handleAPIError(res, notFound('Commit'));
-                }
-                const result = commitResponse(commit);
-                gitCache.set(cacheKey, result);
-                return result;
-            } catch (err) {
-                const loadFailure = asLoadFailure(err);
-                if (loadFailure) { throw loadFailure; }
-                return void handleAPIError(res, notFound('Commit'));
-            }
+            return ops.getCommit(ws, match[2]);
         },
     }));
 
@@ -167,16 +78,7 @@ export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            const hash = match[2];
-            try {
-                const files = await loadCommitFiles(ws.rootPath, hash, COMMIT_FILES_TIMEOUT_MS);
-                return { files: files.map(({ status, originalPath, ...file }) => ({
-                    ...file, status: gitStatusToChar(status),
-                    ...(originalPath !== undefined && { oldPath: originalPath }),
-                })) };
-            } catch (err: any) {
-                return void handleAPIError(res, asLoadFailure(err) ?? badRequest('Failed to get commit files: ' + (err.message || 'unknown error')));
-            }
+            return ops.commitFiles(ws, match[2]);
         },
     }));
 
@@ -187,15 +89,7 @@ export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match, signal }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            const hash = match[2];
-
-            try {
-                const { content } = await loadCommitShowPatch(ws.rootPath, hash, undefined, { signal });
-                return { diff: content.raw };
-            } catch (err: any) {
-                signal.throwIfAborted();
-                return void handleAPIError(res, asLoadFailure(err) ?? badRequest('Failed to get commit diff: ' + (err.message || 'unknown error')));
-            }
+            return ops.commitDiff(ws, match[2], signal);
         },
     }));
 
@@ -207,23 +101,7 @@ export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match, query, signal }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            const hash = match[2];
-            const filePath = decodeURIComponent(match[3]);
-
-            const { full, oldPath } = query;
-
-            try {
-                if (oldPath && oldPath !== filePath) {
-                    return await loadRenamedCommitFilePatch(ws.rootPath, hash, oldPath, filePath);
-                }
-                const { content } = await loadCommitShowPatch(ws.rootPath, hash, filePath, {
-                    contextLines: 99999, maxLines: full ? undefined : DIFF_LINE_LIMIT, signal,
-                });
-                return patchContentResponse(content);
-            } catch (err: any) {
-                signal.throwIfAborted();
-                return void handleAPIError(res, asLoadFailure(err) ?? badRequest('Failed to get commit file diff: ' + (err.message || 'unknown error')));
-            }
+            return ops.commitFileDiff(ws, match[2], decodeURIComponent(match[3]), query, signal);
         },
     }));
 
@@ -233,9 +111,7 @@ export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            return loadCommitFileDiffContent(
-                ws.rootPath, ws.id, decodeURIComponent(match[2]), decodeURIComponent(match[3]), gitCache,
-            );
+            return ops.commitFileDiffContent(ws, decodeURIComponent(match[2]), decodeURIComponent(match[3]));
         },
     }));
 
@@ -246,50 +122,7 @@ export function registerGitCommitRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            const id = ws.id;
-            const hash = match[2];
-            const filePath = decodeURIComponent(match[3]);
-
-            const cacheKey = `${id}:commit-file-content:${hash}:${filePath}`;
-            const cached = gitCache.get<{
-                path: string;
-                fileName: string;
-                lines: string[];
-                totalLines: number;
-                truncated: boolean;
-                language: string;
-                resolvedRef: string;
-            }>(cacheKey);
-            if (cached) {
-                return cached;
-            }
-
-            try {
-                const { content, resolvedRef } = await readGitFileAtCommit(hash, filePath, ws.rootPath);
-                if (Buffer.byteLength(content, 'utf-8') > 10 * 1024 * 1024) {
-                    return void handleAPIError(res, badRequest('Commit file is too large (max 10MB)'));
-                }
-
-                const allLines = content.split('\n');
-                if (allLines.length > 0 && allLines[allLines.length - 1] === '') {
-                    allLines.pop();
-                }
-
-                const ext = path.extname(filePath).toLowerCase();
-                const result = {
-                    path: filePath,
-                    fileName: path.basename(filePath),
-                    lines: allLines,
-                    totalLines: allLines.length,
-                    truncated: false,
-                    language: ext.startsWith('.') ? ext.slice(1) : ext,
-                    resolvedRef,
-                };
-                gitCache.set(cacheKey, result);
-                return result;
-            } catch (err: any) {
-                return void handleAPIError(res, badRequest('Failed to get commit file content: ' + (err.message || 'unknown error')));
-            }
+            return ops.commitFileContent(ws, match[2], decodeURIComponent(match[3]));
         },
     }));
 }

@@ -20,6 +20,7 @@ import { useFilesViewMode } from '../hooks/useFilesViewMode';
 import { UnifiedDiffViewer } from '../diff/UnifiedDiffViewer';
 import { createGitRangeContextDragPayload, writePointerContextDragData } from '../../chat/sessionContextDrag';
 import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import { gitApi } from '../../../api/git';
 
 export interface BranchRangeInfo {
     baseSha?: string;
@@ -123,7 +124,7 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
 
         setFilesLoading(true);
         setFilesError(null);
-        getCocClientForWorkspace(workspaceId).git.listBranchRangeFiles(workspaceId, { base: baseMode })
+        gitApi(getCocClientForWorkspace(workspaceId)).listBranchRangeFiles(workspaceId, { base: baseMode })
             .then(data => {
                 setFiles(data.files || []);
             })
@@ -145,7 +146,7 @@ export function BranchChanges({ workspaceId, branchRangeData, initialFiles, onDe
         setFileDiffError(null);
         setFileDiffLoading(true);
 
-        getCocClientForWorkspace(workspaceId).git.getBranchRangeFileDiff(workspaceId, filePath, { base: baseMode })
+        gitApi(getCocClientForWorkspace(workspaceId)).getBranchRangeFileDiff(workspaceId, filePath, { base: baseMode })
             .then(data => setFileDiff(data.diff ?? ''))
             .catch(err => setFileDiffError(err.message || 'Failed to load diff'))
             .finally(() => setFileDiffLoading(false));

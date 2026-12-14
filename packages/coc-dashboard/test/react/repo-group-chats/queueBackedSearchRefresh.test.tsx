@@ -89,7 +89,10 @@ describe('queue serializer -> feed -> hook search refresh', () => {
         { statuses: ['running', 'queued', 'completed', 'failed', 'cancelled'] as RepoGroupChatStatus[], baseUrl: 'https://owner.example' },
     ])('retains three loaded $statuses pages on live and committed read-state refresh at $baseUrl', async ({ statuses, baseUrl }) => {
         await seed(statuses);
-        const seen = vi.spyOn(getCocClientFor(baseUrl).seenState, 'updateMany').mockImplementation(async (owner, entries) => {
+        // Seen state goes over ProjectService; the chat-list shim routes to a seenState fake on the client.
+        const owner = getCocClientFor(baseUrl) as unknown as { seenState: { updateMany: (...args: any[]) => Promise<Record<string, string>> } };
+        owner.seenState = { updateMany: async () => ({}) };
+        const seen = vi.spyOn(owner.seenState, 'updateMany').mockImplementation(async (owner, entries) => {
             for (const entry of entries) store.markSeen(entry.processId, entry.seenAt);
             return store.getSeenMap(owner);
         });

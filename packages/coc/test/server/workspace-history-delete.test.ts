@@ -1,5 +1,6 @@
 /**
- * Covers the unified DELETE endpoints:
+ * Covers ChatService.DeleteChat (one chat, and many through the dashboard
+ * facade's deleteHistoryBulk), written against the old wire:
  *   DELETE /api/workspaces/:id/history/:processId — single delete
  *   DELETE /api/workspaces/:id/history            — bulk delete
  *
@@ -16,6 +17,7 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
+import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -25,6 +27,7 @@ function requestHttp(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    if (isRepoChatListUrl(url)) {return repoChatListRequest(url, options).then(r => ({ headers: {}, ...r })) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const reqHeaders: Record<string, string> = { 'Content-Type': 'application/json', ...options.headers };
