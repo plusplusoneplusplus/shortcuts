@@ -371,7 +371,7 @@ test.describe('Git advanced — Branch large diff', () => {
             }),
         );
         await page.route(
-            (url: string) => new URL(url).pathname.endsWith('/comments') && new URL(url).searchParams.get('kind') === 'diff',
+            (url: string) => new URL(url).pathname.endsWith('/rpc/coc.v1.CommentService/ListComments'),
             (route) => route.fulfill({
                 status: 200,
                 contentType: 'application/json',

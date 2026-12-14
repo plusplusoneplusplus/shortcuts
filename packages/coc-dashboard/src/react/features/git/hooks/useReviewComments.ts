@@ -23,6 +23,7 @@ import { formatReviewCommentsPrompt, unresolvedReviewComments, type ReviewCommen
 import type { UpdateDiffCommentRequest } from './useDiffComments';
 import { GIT_REVIEW_POPOUT_CHANNEL } from '../../../contexts/GitReviewPopOutContext';
 import type { GitReviewPopOutMessage } from '../../../contexts/GitReviewPopOutContext';
+import { commentsApi } from '../../../api/comments';
 
 export type { ReviewCommentScope };
 
@@ -82,7 +83,7 @@ export function useReviewComments(wsId: string, scope: ReviewCommentScope | null
         if (!reviewKey || !refs) return;
         setLoading(true);
         try {
-            const comments = await client.comments.listAll(wsId, 'diff', refs);
+            const comments = await commentsApi(client).listAll(wsId, 'diff', refs);
             if (mountedRef.current && generation === generationRef.current) {
                 setComments(comments as DiffComment[]);
                 setError(null);

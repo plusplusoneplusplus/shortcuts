@@ -28,3 +28,4 @@ export * from './gen/coc/v1/work_item_pb';
 export * from './tool-output';
 export * from './automation-compat';
 export * from './comment-ids';
+export * from './comments-compat';
