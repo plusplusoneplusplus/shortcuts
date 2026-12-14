@@ -51,6 +51,7 @@ import { queueJobHash } from '../../queue/queueJobRoute';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import { mergeCompactingConversations, isCompactingProcess } from './compacting-conversations';
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
+import { chatReads } from '../../api/chatReads';
 import { queueApi } from '../../api/queue';
 import { repoChatList } from '../../api/repoChatList';
 
@@ -612,7 +613,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
         let cancelled = false;
         // selectedTaskId is always a processId; probe /processes/ first, fall back to /queue/
-        const probeProcess = cloneClient.processes.get(selectedTaskId, { exclude: 'conversation' })
+        const probeProcess = chatReads(cloneClient).get(selectedTaskId, { exclude: 'conversation' })
             .then((data: any) => {
                 if (cancelled) return;
                 if (data?.process) return; // found

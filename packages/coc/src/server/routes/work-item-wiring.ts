@@ -3,15 +3,20 @@
  * family, the GitHub / Azure Boards pull pollers, and the queue hook that
  * records task results on their work items.
  *
- * Extracted from `routes/index.ts`; registration order is unchanged (the
- * AI-draft and hierarchy routes still register before the generic
- * `/:workItemId` routes).
+ * Work items are served only by the Connect `WorkItemService`
+ * (`rpc/work-item-service.ts`). Their route handlers register into a private
+ * table that is never added to the HTTP router; the RPC service calls them in
+ * process through `ops`. Registration order still matters there (the AI-draft
+ * and hierarchy routes register before the generic `/:workItemId` routes).
  */
 
 import { execGitAsync } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { CreateTaskInput, ProcessStore } from '@plusplusoneplusplus/forge';
 import type { Route } from '../types';
+import { createInProcessRoutes, type InProcessRoutes } from '../rpc/in-process-routes';
+import { registerWorkItemChatRoutes } from './api-work-item-chat-routes';
+import type { ApiRouteContext } from './api-shared';
 import type { RegisterRoutesOptions } from './index';
 import { registerWorkItemRoutes } from './work-item-routes';
 import { registerWorkItemHierarchyRoutes } from './work-item-hierarchy-routes';
@@ -31,6 +36,9 @@ import { upsertWorkItemTaskFile, toTaskFileStatus } from '../work-items/work-ite
 import { clearWorkItemResponseCacheForWorkspace } from '../work-items/work-item-response-cache';
 import type { WorkItemChangeCommit, WorkItemStore } from '../work-items/types';
 
+/** The work item route handlers, run in process by WorkItemService. */
+export type WorkItemOps = InProcessRoutes;
+
 /** Live config readers; work item flags follow the runtime config when present. */
 export interface WorkItemConfigSource {
     runtimeConfigService?: RegisterRoutesOptions['runtimeConfigService'];
@@ -38,7 +46,6 @@ export interface WorkItemConfigSource {
 }
 
 export interface WorkItemAreaDeps {
-    routes: Route[];
     config: WorkItemConfigSource;
     store: ProcessStore;
     bridge: RegisterRoutesOptions['bridge'];
@@ -50,7 +57,9 @@ export interface WorkItemAreaDeps {
     getGitWorktreeExecutionEnabled: () => boolean;
 }
 
-export function registerWorkItemArea({ routes, config, store, bridge, dataDir, workItemStore, getWsServer, aiService, prepareEnqueueTask, getGitWorktreeExecutionEnabled }: WorkItemAreaDeps) {
+export function registerWorkItemArea({ config, store, bridge, dataDir, workItemStore, getWsServer, aiService, prepareEnqueueTask, getGitWorktreeExecutionEnabled }: WorkItemAreaDeps) {
+    // Private: never served over HTTP; WorkItemService calls these in process.
+    const routes: Route[] = [];
     const enqueueForWorkItems = (async (input: Parameters<EnqueueFunction>[0]) => {
         await prepareEnqueueTask(input as CreateTaskInput);
         return bridge.enqueue(input as CreateTaskInput);
@@ -138,8 +147,10 @@ export function registerWorkItemArea({ routes, config, store, bridge, dataDir, w
     registerWorkItemPlanRoutes({ routes, workItemStore, processStore: store, getWsServer, getWorkflowEnabled: getWorkItemsWorkflowEnabled });
     registerWorkItemExecutionRoutes({ routes, workItemStore, processStore: store, enqueue: enqueueForWorkItems, getWsServer, dataDir, getWorkflowEnabled: getWorkItemsWorkflowEnabled, getGitWorktreeExecutionEnabled });
     registerWorkItemChangesRoutes({ routes, workItemStore, processStore: store, getWsServer });
+    registerWorkItemChatRoutes({ routes, store, db: store.getDatabase() } as ApiRouteContext);
 
     return {
+        ops: createInProcessRoutes(routes) as WorkItemOps,
         gitHubPullPoller: workItemGitHubPullPoller,
         azureBoardsPullPoller: workItemAzureBoardsPullPoller,
         getHierarchyEnabled: getWorkItemsHierarchyEnabled,

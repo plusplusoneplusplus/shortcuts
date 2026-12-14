@@ -30,6 +30,7 @@ import { TasksMillerLayout } from './TasksMillerLayout';
 import { TasksFileDialogs } from './TasksFileDialogs';
 import { TasksFolderDialogs } from './TasksFolderDialogs';
 import { TasksAiDialogs } from './TasksAiDialogs';
+import { tasksFiles } from '../api/tasksFiles';
 
 interface TasksPanelProps {
     wsId: string;
@@ -73,7 +74,7 @@ function TasksPanelInner({ wsId, repos, onOpenGenerateDialog, initialNavState, o
     // workspace resolves on its owning host rather than 404ing the local one.
     const client = useCocClient(wsId);
     useEffect(() => {
-        client.tasks.getSettings(wsId)
+        tasksFiles(client).getSettings(wsId)
             .then((data: any) => {
                 if (data?.folderPath) setTasksFolder(data.folderPath);
                 setFolderPaths(data?.folderPaths ?? []);

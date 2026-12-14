@@ -1,7 +1,8 @@
 /**
  * Project files: the shared `files/` folder of a project and its pins.
  * - path guard (`resolveProjectFilePath`): no `..`, absolute paths or symlinks out
- * - REST: list, upload, read/download, folder, move (pins follow), pin, delete (pins drop)
+ * - FileService PROJECT_FILES root: list, upload, folder, move (pins follow), pin, delete (pins drop)
+ * - REST: read/download raw bytes
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
@@ -15,6 +16,7 @@ import { createRequestHandler } from '../../src/server/router';
 import type { Route } from '../../src/server/types';
 import { createRepoGroup, readRepoGroup, projectFilesRoot } from '../../src/server/workspaces/repo-group-workspace';
 import { ProjectFilePathError, projectFilesStorage, resolveProjectFilePath } from '../../src/server/workspaces/project-files';
+import { projectFilesRpc, wire } from './helpers/file-rpc';
 
 function request(url: string, options: { method?: string; body?: unknown } = {}): Promise<{ status: number; body: string; headers: http.IncomingHttpHeaders }> {
     return new Promise((resolve, reject) => {
@@ -43,6 +45,7 @@ describe('project files', () => {
     let groupId: string;
     let root: string;
     let events: Array<{ workspaceId: string; action: string }>;
+    let files: ReturnType<typeof projectFilesRpc>;
 
     beforeEach(async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'project-files-test-'));
@@ -58,6 +61,7 @@ describe('project files', () => {
         server = http.createServer(createRequestHandler({ routes, spaHtml: () => '<html></html>' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         api = `http://127.0.0.1:${(server.address() as { port: number }).port}/api/repo-groups/${groupId}/files`;
+        files = projectFilesRpc({ dataDir, onPinsChanged: id => events.push({ workspaceId: id, action: 'updated' }) });
     });
 
     afterEach(async () => {
@@ -65,8 +69,7 @@ describe('project files', () => {
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    const upload = (filePath: string, text: string) =>
-        request(`${api}/content`, { method: 'PUT', body: { path: filePath, contentBase64: Buffer.from(text).toString('base64') } });
+    const upload = (filePath: string, text: string) => wire(files.write(groupId, filePath, Buffer.from(text).toString('base64')));
 
     describe('resolveProjectFilePath', () => {
         it('keeps plain relative paths and normalizes separators', () => {
@@ -94,18 +97,16 @@ describe('project files', () => {
     });
 
     it('lists an empty, not yet created folder', async () => {
-        const res = await request(api);
-        expect(res.status).toBe(200);
-        expect(JSON.parse(res.body)).toMatchObject({ path: '', entries: [], pinnedFiles: [], storage: { usedBytes: 0 } });
+        expect(await files.list(groupId, '')).toMatchObject({ path: '', root, entries: [], pinnedFiles: [], storage: { usedBytes: 0 } });
     });
 
     it('uploads, lists folders first, reads and downloads a file', async () => {
         expect((await upload('notes/plan.md', '# Plan')).status).toBe(200);
         expect((await upload('b.txt', 'bee')).status).toBe(200);
-        const top = JSON.parse((await request(api)).body);
+        const top = await files.list(groupId, '');
         expect(top.entries.map((e: { path: string; type: string }) => [e.path, e.type])).toEqual([['notes', 'folder'], ['b.txt', 'file']]);
         expect(top.storage.usedBytes).toBe('# Plan'.length + 'bee'.length);
-        const inner = JSON.parse((await request(`${api}?path=notes`)).body);
+        const inner = await files.list(groupId, 'notes');
         expect(inner.entries).toMatchObject([{ path: 'notes/plan.md', name: 'plan.md', type: 'file', size: 6 }]);
 
         const read = await request(`${api}/content?path=notes%2Fplan.md`);
@@ -123,34 +124,34 @@ describe('project files', () => {
         expect(fs.existsSync(path.join(dataDir, 'repos', groupId, 'escape.txt'))).toBe(false);
         expect((await request(`${api}/content?path=..%2Fgroup.json`)).status).toBe(400);
         expect((await request(`${api}/content?path=nope.txt`)).status).toBe(404);
-        expect((await request(`${api.replace(groupId, 'group-missing')}`)).status).toBe(404);
+        expect((await wire(files.list('group-missing', ''))).status).toBe(404);
+        expect((await request(`${api.replace(groupId, 'group-missing')}/content?path=a.txt`)).status).toBe(404);
     });
 
     it('pins a file, follows it through a folder move, and drops it on delete', async () => {
         await upload('specs/api.md', 'spec');
-        expect((await request(`${api}/pin`, { method: 'POST', body: { path: 'nope.md', pinned: true } })).status).toBe(404);
-        const pinned = await request(`${api}/pin`, { method: 'POST', body: { path: 'specs/api.md', pinned: true } });
-        expect(JSON.parse(pinned.body).pinnedFiles).toEqual(['specs/api.md']);
+        expect((await wire(files.pin(groupId, 'nope.md', true))).status).toBe(404);
+        const pinned = await files.pin(groupId, 'specs/api.md', true);
+        expect(pinned.pinnedFiles).toEqual(['specs/api.md']);
         expect(readRepoGroup(dataDir, groupId)?.pinnedFiles).toEqual(['specs/api.md']);
         expect(events.at(-1)).toMatchObject({ workspaceId: groupId, action: 'updated' });
 
-        const moved = await request(`${api}/move`, { method: 'POST', body: { from: 'specs', to: 'docs/specs' } });
-        expect(JSON.parse(moved.body)).toMatchObject({ from: 'specs', to: 'docs/specs', pinnedFiles: ['docs/specs/api.md'] });
+        const moved = await files.move(groupId, 'specs', 'docs/specs');
+        expect(moved).toMatchObject({ from: 'specs', to: 'docs/specs', pinnedFiles: ['docs/specs/api.md'] });
         expect(fs.readFileSync(path.join(root, 'docs', 'specs', 'api.md'), 'utf-8')).toBe('spec');
-        expect((await request(`${api}/move`, { method: 'POST', body: { from: 'docs', to: 'docs/inner' } })).status).toBe(400);
+        expect((await wire(files.move(groupId, 'docs', 'docs/inner'))).status).toBe(400);
 
-        const removed = await request(`${api}?path=docs`, { method: 'DELETE' });
-        expect(JSON.parse(removed.body)).toEqual({ removed: 'docs', pinnedFiles: [] });
+        expect(await files.remove(groupId, 'docs')).toEqual({ removed: 'docs', pinnedFiles: [] });
         expect(fs.existsSync(path.join(root, 'docs'))).toBe(false);
         expect(readRepoGroup(dataDir, groupId)?.pinnedFiles).toBeUndefined();
     });
 
     it('creates folders and refuses to overwrite on move', async () => {
-        expect((await request(`${api}/folder`, { method: 'POST', body: { path: 'out' } })).status).toBe(200);
+        expect((await files.createFolder(groupId, 'out')).entry).toMatchObject({ path: 'out', type: 'folder' });
         await upload('a.txt', 'a');
         await upload('b.txt', 'b');
-        expect((await request(`${api}/move`, { method: 'POST', body: { from: 'a.txt', to: 'b.txt' } })).status).toBe(400);
-        expect((await request(`${api}/move`, { method: 'POST', body: { from: 'a.txt', to: 'out/a.txt' } })).status).toBe(200);
+        expect((await wire(files.move(groupId, 'a.txt', 'b.txt'))).status).toBe(409);
+        expect((await wire(files.move(groupId, 'a.txt', 'out/a.txt'))).status).toBe(200);
         expect(fs.readFileSync(path.join(root, 'out', 'a.txt'), 'utf-8')).toBe('a');
     });
 

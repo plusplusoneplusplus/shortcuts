@@ -12,7 +12,6 @@ import {
     type RegisterWorkspaceRequest,
     type RemoteServer,
     type WorkspaceInfo,
-    type WorkspaceSummaryResponse,
     type WorkspacesResponse,
 } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from './cloneRegistry';
@@ -20,6 +19,7 @@ import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { isContainerMode, getRawApiBase } from '../utils/config';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getUserPreferences, patchUserPreferences } from '../api/settings';
+import { chatReads } from '../api/chatReads';
 import { queueApi } from '../api/queue';
 import { repoGitApi } from '../api/repoGit';
 
@@ -125,10 +125,6 @@ export async function cloneRepository(
     }
 }
 
-export function getWorkspaceSummary(workspaceId: string): Promise<WorkspaceSummaryResponse> {
-    return getSpaCocClient().workspaces.summary(workspaceId);
-}
-
 export function getWorkspaceGitInfo(workspaceId: string): Promise<GitInfoResponse> {
     return repoGitApi(getCocClientForWorkspace(workspaceId)).gitInfo(workspaceId);
 }
@@ -192,7 +188,7 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
 }
 
 export function listProcessSummaries(limit = 5000): Promise<ProcessSummariesResponse> {
-    return getSpaCocClient().processes.summaries({ limit });
+    return chatReads(getSpaCocClient()).summaries({ limit });
 }
 
 export function listQueueRepos(): Promise<QueueReposResponse> {

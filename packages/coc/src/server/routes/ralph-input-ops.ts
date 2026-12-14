@@ -2,14 +2,14 @@
  * Routes for Ralph sessions parked in `phase=awaiting-input` after an
  * iteration ended with RALPH_NEEDS_INPUT.
  *
- * POST /api/workspaces/:workspaceId/ralph-sessions/:sessionId/input
+ * Ralph `input` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/input)
  *   Body: { answers: Array<string | string[]>, note?: string, provider?, config? }
  *   `answers` is index-aligned with `pendingInput.request.questions`. Saves the
  *   answers, appends `## Human input — <ts>` to progress.md, sets phase back
  *   to `executing`, and enqueues iteration `currentIteration + 1` with a
  *   "Human answers" prompt block. AI selection falls back like `/resume`.
  *
- * POST /api/workspaces/:workspaceId/ralph-sessions/:sessionId/stop
+ * Ralph `stop` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/stop)
  *   Ends the waiting session with terminal reason USER_STOPPED and broadcasts
  *   `ralph-session-complete` with reason `user-stopped`.
  *
@@ -17,8 +17,7 @@
  * duplicate submit, since the first one moves the session out of that phase).
  */
 
-import { sendJSON, sendError, parseBody } from '../core/api-handler';
-import type { Route } from '../types';
+import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -43,57 +42,43 @@ type ParsedInputBody =
     | { value: { answers: Array<string | string[]>; note: string | undefined } }
     | { error: string };
 
-export function registerRalphInputRoutes(routes: Route[], ctx: RalphInputRouteContext): void {
+export function createRalphInputOps(ctx: RalphInputRouteContext) {
     const { bridge, store, dataDir } = ctx;
     // Serializes submit/stop per session so two concurrent requests cannot
     // both observe `awaiting-input` and enqueue twice.
     const busySessions = new Set<string>();
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/ralph-sessions\/([^/]+)\/input$/,
-        handler: async (req, res, match) => {
-            const workspaceId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
-            const sessionId = match?.[2] ? decodeURIComponent(match[2]) : undefined;
-            if (!workspaceId || !sessionId) {
-                return sendError(res, 400, 'Missing workspaceId or sessionId');
-            }
+    const submitInput = async (workspaceId: string, sessionId: string, body: any = {}): Promise<any> => {
 
-            let body: unknown;
-            try {
-                body = await parseBody(req);
-            } catch {
-                return sendError(res, 400, 'Invalid JSON');
-            }
 
             const aiSelection = parseRalphAiSelection(body);
             if ('error' in aiSelection) {
-                return sendError(res, 400, aiSelection.error);
+                throw new RalphOpError(400, aiSelection.error);
             }
             const parsed = parseInputBody(body);
             if ('error' in parsed) {
-                return sendError(res, 400, parsed.error);
+                throw new RalphOpError(400, parsed.error);
             }
 
             const busyKey = `${workspaceId}\u0000${sessionId}`;
             if (busySessions.has(busyKey)) {
-                return sendError(res, 409, 'An answer for this session is already being submitted');
+                throw new RalphOpError(409, 'An answer for this session is already being submitted');
             }
             busySessions.add(busyKey);
             try {
                 const journal = new RalphSessionStore({ dataDir });
                 const record = await journal.readSessionRecord(workspaceId, sessionId);
                 if (!record) {
-                    return sendError(res, 404, 'Ralph session not found');
+                    throw new RalphOpError(404, 'Ralph session not found');
                 }
                 const pending = record.pendingInput;
                 if (record.phase !== 'awaiting-input' || !pending) {
-                    return sendError(res, 409, `Session phase is "${record.phase}"; input is only accepted while awaiting input`);
+                    throw new RalphOpError(409, `Session phase is "${record.phase}"; input is only accepted while awaiting input`);
                 }
 
                 const questions = pending.request.questions;
                 if (parsed.value.answers.length !== questions.length) {
-                    return sendError(res, 400, `answers must have exactly ${questions.length} entr${questions.length === 1 ? 'y' : 'ies'}`);
+                    throw new RalphOpError(400, `answers must have exactly ${questions.length} entr${questions.length === 1 ? 'y' : 'ies'}`);
                 }
                 const answers: RalphHumanAnswer[] = questions.map((q, index) => ({
                     question: q.question,
@@ -114,11 +99,11 @@ export function registerRalphInputRoutes(routes: Route[], ctx: RalphInputRouteCo
                         LogCategory.AI,
                         `[Ralph] appendHumanInputSection failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
                     );
-                    return sendError(res, 500, 'Failed to save the answer in the progress journal; retry the submission');
+                    throw new RalphOpError(500, 'Failed to save the answer in the progress journal; retry the submission');
                 }
                 const updated = await journal.resolvePendingInput(workspaceId, sessionId, humanInput);
                 if (!updated) {
-                    return sendError(res, 409, 'Session is no longer awaiting input');
+                    throw new RalphOpError(409, 'Session is no longer awaiting input');
                 }
 
                 await clearAwaitingProcessPhase(store, pending.processId, 'executing');
@@ -154,10 +139,10 @@ export function registerRalphInputRoutes(routes: Route[], ctx: RalphInputRouteCo
                         `[Ralph] input enqueue failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
                     );
                     // The answer is saved and the phase is executing, so /resume can retry.
-                    return sendError(res, 500, 'Answer saved, but failed to enqueue the next iteration; use resume to retry');
+                    throw new RalphOpError(500, 'Answer saved, but failed to enqueue the next iteration; use resume to retry');
                 }
 
-                sendJSON(res, 200, {
+                return ({
                     resumed: true,
                     sessionId,
                     workspaceId,
@@ -168,34 +153,25 @@ export function registerRalphInputRoutes(routes: Route[], ctx: RalphInputRouteCo
             } finally {
                 busySessions.delete(busyKey);
             }
-        },
-    });
+    };
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/ralph-sessions\/([^/]+)\/stop$/,
-        handler: async (_req, res, match) => {
-            const workspaceId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
-            const sessionId = match?.[2] ? decodeURIComponent(match[2]) : undefined;
-            if (!workspaceId || !sessionId) {
-                return sendError(res, 400, 'Missing workspaceId or sessionId');
-            }
+    const stopSession = async (workspaceId: string, sessionId: string, body: any = {}): Promise<any> => {
 
             const busyKey = `${workspaceId}\u0000${sessionId}`;
             if (busySessions.has(busyKey)) {
-                return sendError(res, 409, 'An answer for this session is already being submitted');
+                throw new RalphOpError(409, 'An answer for this session is already being submitted');
             }
             busySessions.add(busyKey);
             try {
                 const journal = new RalphSessionStore({ dataDir });
                 const record = await journal.readSessionRecord(workspaceId, sessionId);
                 if (!record) {
-                    return sendError(res, 404, 'Ralph session not found');
+                    throw new RalphOpError(404, 'Ralph session not found');
                 }
                 const pending = record.pendingInput;
                 const updated = await journal.stopAwaitingSession(workspaceId, sessionId);
                 if (!updated) {
-                    return sendError(res, 409, `Session phase is "${record.phase}"; stop is only for sessions awaiting input`);
+                    throw new RalphOpError(409, `Session phase is "${record.phase}"; stop is only for sessions awaiting input`);
                 }
 
                 const processId = pending?.processId
@@ -228,7 +204,7 @@ export function registerRalphInputRoutes(routes: Route[], ctx: RalphInputRouteCo
                     getLogger().debug(LogCategory.AI, `[Ralph] Failed to broadcast ralph-session-complete: ${err instanceof Error ? err.message : String(err)}`);
                 }
 
-                sendJSON(res, 200, {
+                return ({
                     stopped: true,
                     sessionId,
                     workspaceId,
@@ -238,8 +214,8 @@ export function registerRalphInputRoutes(routes: Route[], ctx: RalphInputRouteCo
             } finally {
                 busySessions.delete(busyKey);
             }
-        },
-    });
+    };
+    return { submitInput, stopSession };
 }
 
 /** Take the asking process out of `awaiting-input` so the chat-list marker clears. */

@@ -27,6 +27,7 @@
  *   - Shift+Tab cycles through Ask/Autopilot modes
  */
 
+import { patchChatProcess, routeChatTurns } from './fixtures/chat-rpc';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -847,30 +848,15 @@ test.describe('Cancelled Task', () => {
                 payload: { prompt: 'Cancelled task test' },
             });
 
-            // The SPA loads task status from /api/processes/{processId} (not the queue
-            // endpoint). Intercept the process API to override status to 'cancelled'.
-            // The trailing `**` is required to also match URLs that include a query
-            // string (e.g. `?workspace=ws-1`). Inside the handler we filter out
-            // sub-paths like `/stream` so we only modify the GET on the bare process
-            // resource itself.
+            // The SPA loads task status from ChatService.GetChat (not the queue
+            // endpoint). Override the chat's status to 'cancelled'.
             const processId = `queue_${task.id as string}`;
-            const exactProcessPath = `/api/processes/${processId}`;
-            await page.route(`**/api/processes/${processId}**`, async (route) => {
-                const url = new URL(route.request().url());
-                if (route.request().method() === 'GET' && url.pathname === exactProcessPath) {
-                    const res = await route.fetch();
-                    const json = await res.json();
-                    if (json.process) {
-                        json.process.status = 'cancelled';
-                        // Cancelled chats are resumable when a saved SDK session
-                        // exists; pin it explicitly so the composer-enabled path is
-                        // deterministic regardless of completion-flow persistence.
-                        json.process.sdkSessionId = 'sess-cancel-test';
-                    }
-                    await route.fulfill({ json });
-                } else {
-                    await route.continue();
-                }
+            await patchChatProcess(page, processId, process => {
+                process.status = 'cancelled';
+                // Cancelled chats are resumable when a saved SDK session
+                // exists; pin it explicitly so the composer-enabled path is
+                // deterministic regardless of completion-flow persistence.
+                process.sdkSessionId = 'sess-cancel-test';
             });
 
             await gotoQueueTask(page, serverUrl, wsId, task.id as string);
@@ -957,32 +943,14 @@ test.describe('No-session State', () => {
             // The route handler can race with browser cleanup at the end of the test
             // when polling is still in flight, so we tolerate any errors that
             // surface from `route.fetch`/`route.fulfill` after the page has closed.
-            await page.route(`**/api/processes/**`, async (route) => {
-                try {
-                    const originalResponse = await route.fetch();
-                    const body = await originalResponse.json().catch(() => ({}));
-
-                    // Strip session IDs from the process data
-                    if (body?.process) {
-                        delete body.process.sdkSessionId;
-                        delete body.process.sessionId;
-                        if (body.process.metadata) {
-                            delete body.process.metadata.sessionId;
-                        }
-                        // Clear result to prevent parseSessionIdFromResult from finding one
-                        delete body.process.result;
-                    }
-
-                    await route.fulfill({
-                        status: originalResponse.status(),
-                        contentType: 'application/json',
-                        body: JSON.stringify(body),
-                    });
-                } catch {
-                    // Page/context may be torn down while a poll is mid-flight.
-                    // Swallow these — Playwright will mark the route as completed
-                    // once the page closes.
+            await patchChatProcess(page, () => true, process => {
+                delete process.sdkSessionId;
+                delete process.sessionId;
+                if (process.metadata) {
+                    delete process.metadata.sessionId;
                 }
+                // Clear result to prevent parseSessionIdFromResult from finding one
+                delete process.result;
             });
 
             await gotoQueueTask(page, serverUrl, wsId, task.id as string);
@@ -1065,19 +1033,25 @@ test.describe('Loading Spinner', () => {
             const task = await seedAndWaitForTask(serverUrl, wsId, {
                 payload: { prompt: 'Loading spinner test' },
             });
-            const processPath = `/api/processes/${encodeURIComponent(`queue_${task.id}`)}`;
-            const isProcessRequest = (url: URL) =>
-                url.origin === serverUrl && url.pathname === processPath;
+            const processId = `queue_${task.id}`;
+            // The conversation read is ChatService.GetChat (full view) on the owning server.
+            const isProcessRequest = (request: { url(): string; postData(): string | null }) => {
+                const url = new URL(request.url());
+                if (url.origin !== serverUrl || url.pathname !== '/rpc/coc.v1.ChatService/GetChat') {return false;}
+                try {
+                    const body = JSON.parse(request.postData() || '{}');
+                    return body.id === processId && body.view === 'CHAT_VIEW_FULL';
+                } catch { return false; }
+            };
 
-            // Match the owning server's process read, including workspace query parameters.
-            await page.route(isProcessRequest, async (route) => {
+            await page.route('**/rpc/coc.v1.ChatService/GetChat', async (route) => {
+                if (!isProcessRequest(route.request())) {return route.fallback();}
                 await delayPromise;
-                await route.continue();
+                await route.fallback();
             });
 
             await Promise.all([
-                page.waitForRequest(request =>
-                    request.method() === 'GET' && isProcessRequest(new URL(request.url())), { timeout: 15_000 }),
+                page.waitForRequest(request => isProcessRequest(request), { timeout: 15_000 }),
                 gotoQueueTask(page, serverUrl, wsId, task.id as string),
             ]);
 
@@ -1086,8 +1060,7 @@ test.describe('Loading Spinner', () => {
             await expect(loading).toBeVisible();
             await expect(chatDetail.locator('.chat-message')).toHaveCount(0);
 
-            const processResponse = page.waitForResponse(response =>
-                response.request().method() === 'GET' && isProcessRequest(new URL(response.url())), { timeout: 8_000 });
+            const processResponse = page.waitForResponse(response => isProcessRequest(response.request()), { timeout: 8_000 });
             delayResolve();
             expect((await processResponse).ok()).toBe(true);
             await expect(loading).toBeHidden();
@@ -1117,33 +1090,15 @@ test.describe('Empty Conversation Fallback', () => {
                 payload: { prompt: 'Empty conversation test' },
             });
 
-            // Intercept process API to return empty conversation (clear all paths getConversationTurns checks)
-            const routePattern = `**/api/processes/**`;
-            await page.route(routePattern, async (route) => {
-                let originalResponse;
-                try {
-                    originalResponse = await route.fetch();
-                } catch {
-                    // Browser/server may close during cleanup; abort silently
-                    return route.abort().catch(() => {});
-                }
-                const body = await originalResponse.json().catch(() => ({}));
-
-                if (body?.process) {
-                    body.process.conversationTurns = [];
-                    // Also clear synthetic fallback fields
-                    delete body.process.fullPrompt;
-                    delete body.process.promptPreview;
-                    delete body.process.result;
-                }
-                body.conversation = [];
-                body.turns = [];
-
-                await route.fulfill({
-                    status: originalResponse.status(),
-                    contentType: 'application/json',
-                    body: JSON.stringify(body),
-                }).catch(() => {});
+            // Return an empty conversation (clear all paths getConversationTurns checks)
+            const processId = `queue_${task.id as string}`;
+            await routeChatTurns(page, processId, []);
+            await patchChatProcess(page, processId, process => {
+                process.conversationTurns = [];
+                // Also clear synthetic fallback fields
+                delete process.fullPrompt;
+                delete process.promptPreview;
+                delete process.result;
             });
 
             await gotoQueueTask(page, serverUrl, wsId, task.id as string);
@@ -1152,7 +1107,7 @@ test.describe('Empty Conversation Fallback', () => {
             await expect(page.locator('text=No conversation data available.')).toBeVisible({ timeout: 5_000 });
 
             // Unroute before cleanup to avoid stale route handlers
-            await page.unroute(routePattern);
+            await page.unrouteAll({ behavior: 'ignoreErrors' });
         } finally {
             cleanup();
         }

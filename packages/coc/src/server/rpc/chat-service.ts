@@ -4,7 +4,7 @@ import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-p
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    commandsFor,
+    commandsFor, MessageView,
     AttachmentSchema, AutoCompactSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment,
@@ -24,6 +24,10 @@ import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
+import type { RalphSessionOps } from '../ralph/ralph-session-ops';
+import { createRalphRpc } from './ralph-rpc';
+import type { ChatReadOps } from '../processes/chat-read-ops';
+import { createChatReadRpc } from './chat-reads';
 import type { QueueOps } from '../queue/queue-ops';
 import { chatQueueOf, getQueue, isChatQueuePath, queueCall, queueTaskIdOf, updateChatQueue, updateQueue } from './queue-rpc';
 import { queueTaskFromRow } from '@plusplusoneplusplus/coc-api';
@@ -54,6 +58,10 @@ export interface ChatServiceDeps {
     chatSettings?: ChatSettingsOps;
     /** Skills for ListCommands; it lists only the built-in commands without it. */
     skills?: Pick<SkillOps, 'list'>;
+    /** Ralph session reads and actions; the Ralph RPCs are Unimplemented without it. */
+    ralphSessions?: RalphSessionOps;
+    /** Full-record reads (CHAT_VIEW_FULL, MESSAGE_VIEW_FULL, all_workspaces, messages_only); those requests are Unimplemented without it. */
+    reads?: ChatReadOps;
     /** Queue reads and controls for GetQueue, UpdateQueue and UpdateChat's queue.* paths; those are Unimplemented without it. */
     queue?: QueueOps;
     /** One repo's chat list (ListChats repo_id) and full chat deletes; ListChats repo_id is Unimplemented without it. */
@@ -423,6 +431,21 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return isRepoGroupWorkspaceId(workspaceId) ? readRepoGroup(dataDir, workspaceId) : undefined;
     }
 
+    const fullReads = deps.reads ? createChatReadRpc({
+        reads: deps.reads,
+        entryOf,
+        toChat: (entry, process) => {
+            const chat = toChat(entry, groupOf(entry.workspaceId), process);
+            chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, entry.id) ?? '';
+            return chat;
+        },
+        toMessage: (chatId, turn, process) => turnToMessage(chatId, turn, process.pendingAskUser ?? []),
+    }) : undefined;
+    function needFullReads() {
+        if (!fullReads) {throw new ConnectError('full chat reads are not available on this server', Code.Unimplemented);}
+        return fullReads;
+    }
+
     function matches(chat: Chat, filter: Filter): boolean {
         return (filter.kinds.length === 0 || filter.kinds.includes(chat.kind))
             && (!filter.states?.length || filter.states.includes(chat.state))
@@ -656,7 +679,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     }
 
     const impl: ServiceImpl<typeof ChatService> = {
+        ...createRalphRpc({ ops: deps.ralphSessions, dataDir }),
         async listChats(req) {
+            if (req.allWorkspaces) {return needFullReads().listIndex(req);}
             if (req.repoId) {return listRepoChats(req);}
             const chats = await listFiltered(req);
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;
@@ -665,6 +690,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async searchChats(req) {
+            if (req.messagesOnly) {return needFullReads().searchMessages(req);}
             const query = req.query.trim();
             if (!query) {return { results: [] };}
             const limit = Math.min(req.limit > 0 ? req.limit : 20, 100);
@@ -697,11 +723,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async getChat(req) {
-            const chat = await loadOrQueued(req.id);
+            const res: { chat: Chat; children?: Chat[] } = fullReads?.wantsDetail(req) ? await fullReads.getChat(req) : { chat: await loadOrQueued(req.id) };
+            const chat = res.chat;
             const taskId = queueTaskIdOf(req.id);
             if (taskId && deps.queue && (req.includeQueueTask || req.includeQueueImages || req.includeResolvedPrompt)) {
-                // A finished chat the queue no longer tracks: rebuild its task from the stored record.
-                // The list row is a summary; the detail read carries payload and config.
+                // The list row is a summary; the detail read carries payload and config (and
+                // rebuilds a finished task from its stored record).
                 if (req.includeQueueTask) {
                     const detail = await queueCall(() => queueOps().detail(taskId)).catch(() => undefined);
                     if (detail) {chat.queue = queueTaskFromRow(detail.task, chat.queue?.position ?? -1);}
@@ -709,7 +736,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 if (chat.queue && req.includeQueueImages) {chat.queue.images = (await queueCall(() => queueOps().images(taskId))).images;}
                 if (chat.queue && req.includeResolvedPrompt) {chat.queue.resolvedPrompt = await queueCall(() => queueOps().resolvedPrompt(taskId)) as JsonObject;}
             }
-            return { chat };
+            return res;
         },
 
         async createChat(req) {
@@ -867,6 +894,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async listMessages(req) {
+            if (req.view === MessageView.FULL) {return needFullReads().listMessages(req, async () => ({ messages: [], nextPageToken: '' }));}
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
             // Read only the page: load() reads every turn, which made a long chat's
             // first page cost as much as its whole history.

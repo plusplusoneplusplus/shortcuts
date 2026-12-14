@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
 import { commentsApi } from '../../api/comments';
+import { tasksFiles } from '../../api/tasksFiles';
 
 // ── Types ──────────────────────────────────────────────────────────────
 
@@ -340,7 +341,7 @@ export function useTaskTree(wsId: string): UseTaskTreeResult {
         }
         setError(null);
 
-        const tasksClient = client.tasks;
+        const tasksClient = tasksFiles(client);
         Promise.all([
             tasksClient.getTree(wsId, { showArchived: true }),
             commentsApi(client).counts(wsId, 'file').catch(() => null),

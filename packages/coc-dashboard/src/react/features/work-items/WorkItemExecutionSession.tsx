@@ -21,6 +21,7 @@ import { getConversationTurns } from '../chat/conversation/chatConversationUtils
 import { MetaRow, FilePathValue } from '../../queue/PendingTaskPayload';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import type { ChatProvider } from '../chat/ProviderBadge';
+import { chatReads } from '../../api/chatReads';
 import { queueApi } from '../../api/queue';
 
 export interface WorkItemExecutionSessionProps {
@@ -59,7 +60,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
 
     const refreshConversation = useCallback(async (pid: string) => {
         try {
-            const data = await cloneClient.processes.get(pid);
+            const data = await chatReads(cloneClient).get(pid);
             setProcessDetails(data?.process ?? null);
             const refreshedTurns = getConversationTurns(data);
             // Preserve client-only costTimeMs across server refresh
@@ -108,7 +109,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
                 }
 
                 const pid = loadedTask.processId ?? `queue_${taskId}`;
-                const procData = await cloneClient.processes.get(pid);
+                const procData = await chatReads(cloneClient).get(pid);
                 if (cancelled) return;
 
                 setProcessDetails(procData?.process ?? null);

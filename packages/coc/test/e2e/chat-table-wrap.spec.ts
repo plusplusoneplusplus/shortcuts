@@ -20,6 +20,7 @@
  * The server runs from `dist/`, so run `npm run build:client && npm run
  * build:copy-client` before this spec after changing client code.
  */
+import { routeChatTurns } from './fixtures/chat-rpc';
 import { test, expect } from './fixtures/server-fixture';
 import { request } from './fixtures/seed';
 import type { Locator, Page } from '@playwright/test';
@@ -78,17 +79,10 @@ async function seedChat(page: Page, serverUrl: string): Promise<string> {
     });
     if (res.status >= 400) throw new Error(`seed process failed: ${res.status} ${res.body}`);
 
-    await page.route(new RegExp(`/api/processes/${processId}(\\?[^/]*)?$`), async (route) => {
-        const response = await route.fetch();
-        const parsed = JSON.parse(await response.text());
-        if (parsed?.process?.id === processId) {
-            parsed.process.conversationTurns = [
-                { role: 'user', content: 'Show tables', timestamp: new Date().toISOString(), turnIndex: 0, timeline: [] },
-                { role: 'assistant', content: ANSWER, timestamp: new Date().toISOString(), turnIndex: 1, timeline: [] },
-            ];
-        }
-        return route.fulfill({ response, body: JSON.stringify(parsed) });
-    });
+    await routeChatTurns(page, processId, [
+        { role: 'user', content: 'Show tables', timestamp: new Date().toISOString(), turnIndex: 0, timeline: [] },
+        { role: 'assistant', content: ANSWER, timestamp: new Date().toISOString(), turnIndex: 1, timeline: [] },
+    ]);
     return processId;
 }
 
