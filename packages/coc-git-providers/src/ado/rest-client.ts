@@ -1,0 +1,174 @@
+import { Readable } from 'stream';
+import { NativeAdoRestClient } from '@plusplusoneplusplus/coc-native';
+import type { IGitApi } from 'azure-devops-node-api/GitApi';
+import type { IWorkItemTrackingApi } from 'azure-devops-node-api/WorkItemTrackingApi';
+import { formatResponse, type ContractType } from './contract-serializer';
+import { TypeInfo } from './contracts';
+
+/** `GitApi.RESOURCE_AREA_ID` and `WorkItemTrackingApi.RESOURCE_AREA_ID`. */
+const GIT_AREA_ID = '4e080c62-fa21-4fbc-8fef-2a10a2b38049';
+const WIT_AREA_ID = '5264459e-e5e0-4bd8-b118-0985e68a4ec5';
+
+/** The slice of `IGitApi` CoC calls, with the SDK's signatures and results. */
+export type AdoGitApi = Pick<IGitApi,
+    | 'getPullRequests' | 'getPullRequestById' | 'createPullRequest' | 'updatePullRequest'
+    | 'createThread' | 'getThreads' | 'createPullRequestReviewers' | 'getPullRequestReviewers'
+    | 'getPullRequestIterations' | 'getPullRequestIterationChanges' | 'getRefs' | 'getPullRequestCommits'
+    | 'getPullRequestStatuses' | 'getStatuses' | 'getItemText' | 'getItemContent'>;
+
+/** The slice of `IWorkItemTrackingApi` CoC calls. */
+export type AdoWorkItemTrackingApi = Pick<IWorkItemTrackingApi,
+    'getWorkItem' | 'getWorkItems' | 'createWorkItem' | 'updateWorkItem' | 'queryByWiql' | 'getComments' | 'addComment'>;
+
+/**
+ * The slice of the SDK's `WebApi` CoC uses. Production uses
+ * {@link createAdoConnection} (the Rust client in `coc-native`); tests pass a
+ * stub, or a real `WebApi`, with the same shape.
+ */
+export interface AdoConnection {
+    getGitApi(): Promise<AdoGitApi>;
+    getWorkItemTrackingApi(): Promise<AdoWorkItemTrackingApi>;
+}
+
+type Params = Record<string, unknown>;
+
+/**
+ * An `IGitApi`/`IWorkItemTrackingApi` method on the native client: route and
+ * query parameters by name, the SDK's response contract and collection flag.
+ */
+function json<T>(client: NativeAdoRestClient, method: string, type: ContractType | null, isCollection: boolean) {
+    return async (params: Params, body?: unknown): Promise<T> => {
+        const { result } = await client.request(method, params, body);
+        return formatResponse<T>(result, type, isCollection);
+    };
+}
+
+async function stream(client: NativeAdoRestClient, method: string, params: Params): Promise<NodeJS.ReadableStream> {
+    const { body } = await client.requestRaw(method, params);
+    return Readable.from(body.byteLength ? [body] : []);
+}
+
+function itemParams(
+    repositoryId: string, path: string, project: string | undefined, rest: unknown[],
+): Params {
+    if (path == null) throw new TypeError('path can not be null or undefined');
+    const [scopePath, recursionLevel, includeContentMetadata, latestProcessedChange, download,
+        versionDescriptor, includeContent, resolveLfs, sanitize] = rest;
+    return {
+        project, repositoryId, path, scopePath, recursionLevel, includeContentMetadata, latestProcessedChange,
+        download, versionDescriptor, includeContent, resolveLfs, sanitize,
+    };
+}
+
+function gitApi(client: NativeAdoRestClient): AdoGitApi {
+    const call = <T>(method: string, type: ContractType | null, isCollection: boolean) =>
+        json<T>(client, `git.${method}`, type, isCollection);
+    const getPullRequests = call<any>('getPullRequests', TypeInfo.GitPullRequest, true);
+    const getPullRequestById = call<any>('getPullRequestById', TypeInfo.GitPullRequest, false);
+    const createPullRequest = call<any>('createPullRequest', TypeInfo.GitPullRequest, false);
+    const updatePullRequest = call<any>('updatePullRequest', TypeInfo.GitPullRequest, false);
+    const createThread = call<any>('createThread', TypeInfo.GitPullRequestCommentThread, false);
+    const getThreads = call<any>('getThreads', TypeInfo.GitPullRequestCommentThread, true);
+    const createPullRequestReviewers = call<any>('createPullRequestReviewers', null, true);
+    const getPullRequestReviewers = call<any>('getPullRequestReviewers', null, true);
+    const getPullRequestIterations = call<any>('getPullRequestIterations', TypeInfo.GitPullRequestIteration, true);
+    const getPullRequestIterationChanges = call<any>('getPullRequestIterationChanges', TypeInfo.GitPullRequestIterationChanges, false);
+    const getRefs = call<any>('getRefs', TypeInfo.GitRef, true);
+    const getPullRequestCommits = call<any>('getPullRequestCommits', TypeInfo.GitCommitRef, true);
+    const getPullRequestStatuses = call<any>('getPullRequestStatuses', TypeInfo.GitPullRequestStatus, true);
+    const getStatuses = call<any>('getStatuses', TypeInfo.GitStatus, true);
+    return {
+        async getPullRequests(repositoryId, searchCriteria, project, maxCommentLength, skip, top) {
+            if (searchCriteria == null) throw new TypeError('searchCriteria can not be null or undefined');
+            return getPullRequests({ project, repositoryId, searchCriteria, maxCommentLength, $skip: skip, $top: top });
+        },
+        getPullRequestById: (pullRequestId, project) => getPullRequestById({ project, pullRequestId }),
+        createPullRequest: (pr, repositoryId, project, supportsIterations) =>
+            createPullRequest({ project, repositoryId, supportsIterations }, pr),
+        updatePullRequest: (pr, repositoryId, pullRequestId, project) =>
+            updatePullRequest({ project, repositoryId, pullRequestId }, pr),
+        createThread: (thread, repositoryId, pullRequestId, project) =>
+            createThread({ project, repositoryId, pullRequestId }, thread),
+        getThreads: (repositoryId, pullRequestId, project, iteration, baseIteration) =>
+            getThreads({ project, repositoryId, pullRequestId, $iteration: iteration, $baseIteration: baseIteration }),
+        createPullRequestReviewers: (reviewers, repositoryId, pullRequestId, project) =>
+            createPullRequestReviewers({ project, repositoryId, pullRequestId }, reviewers),
+        getPullRequestReviewers: (repositoryId, pullRequestId, project) =>
+            getPullRequestReviewers({ project, repositoryId, pullRequestId }),
+        getPullRequestIterations: (repositoryId, pullRequestId, project, includeCommits) =>
+            getPullRequestIterations({ project, repositoryId, pullRequestId, includeCommits }),
+        getPullRequestIterationChanges: (repositoryId, pullRequestId, iterationId, project, top, skip, compareTo) =>
+            getPullRequestIterationChanges({
+                project, repositoryId, pullRequestId, iterationId, $top: top, $skip: skip, $compareTo: compareTo,
+            }),
+        getRefs: (repositoryId, project, filter, includeLinks, includeStatuses, includeMyBranches, latestStatusesOnly, peelTags, filterContains) =>
+            getRefs({
+                project, repositoryId, filter, includeLinks, includeStatuses, includeMyBranches, latestStatusesOnly,
+                peelTags, filterContains,
+            }),
+        getPullRequestCommits: (repositoryId, pullRequestId, project) =>
+            getPullRequestCommits({ project, repositoryId, pullRequestId }),
+        getPullRequestStatuses: (repositoryId, pullRequestId, project) =>
+            getPullRequestStatuses({ project, repositoryId, pullRequestId }),
+        getStatuses: (commitId, repositoryId, project, top, skip, latestOnly) =>
+            getStatuses({ project, commitId, repositoryId, top, skip, latestOnly }),
+        getItemText: async (repositoryId, path, project, ...rest) =>
+            stream(client, 'git.getItemText', itemParams(repositoryId, path, project, rest)),
+        getItemContent: async (repositoryId, path, project, ...rest) =>
+            stream(client, 'git.getItemContent', itemParams(repositoryId, path, project, rest)),
+    };
+}
+
+/** `fields && fields.join(",")`, as the SDK writes list parameters. */
+const joined = (values: Array<string | number> | undefined) => values && values.join(',');
+
+function workItemTrackingApi(client: NativeAdoRestClient): AdoWorkItemTrackingApi {
+    const call = <T>(method: string, type: ContractType | null, isCollection: boolean) =>
+        json<T>(client, `wit.${method}`, type, isCollection);
+    const getWorkItem = call<any>('getWorkItem', null, false);
+    const getWorkItems = call<any>('getWorkItems', null, true);
+    const createWorkItem = call<any>('createWorkItem', null, false);
+    const updateWorkItem = call<any>('updateWorkItem', null, false);
+    const queryByWiql = call<any>('queryByWiql', TypeInfo.WorkItemTrackingWorkItemQueryResult, false);
+    const getComments = call<any>('getComments', TypeInfo.WorkItemTrackingCommentList, false);
+    const addComment = call<any>('addComment', TypeInfo.WorkItemTrackingComment, false);
+    // `customHeaders` is accepted for the SDK's signature; the JSON Patch
+    // content type it would set is part of the native method.
+    return {
+        getWorkItem: (id, fields, asOf, expand, project) =>
+            getWorkItem({ project, id, fields: joined(fields), asOf, $expand: expand }),
+        async getWorkItems(ids, fields, asOf, expand, errorPolicy, project) {
+            if (ids == null) throw new TypeError('ids can not be null or undefined');
+            return getWorkItems({ project, ids: joined(ids), fields: joined(fields), asOf, $expand: expand, errorPolicy });
+        },
+        createWorkItem: (_customHeaders, document, project, type, validateOnly, bypassRules, suppressNotifications, expand) =>
+            createWorkItem({ project, type, validateOnly, bypassRules, suppressNotifications, $expand: expand }, document),
+        updateWorkItem: (_customHeaders, document, id, project, validateOnly, bypassRules, suppressNotifications, expand) =>
+            updateWorkItem({ project, id, validateOnly, bypassRules, suppressNotifications, $expand: expand }, document),
+        queryByWiql(wiql, teamContext, timePrecision, top) {
+            const project = teamContext ? teamContext.projectId || teamContext.project : null;
+            const team = teamContext ? teamContext.teamId || teamContext.team : null;
+            return queryByWiql({ project, team, timePrecision, $top: top }, wiql);
+        },
+        getComments: (project, workItemId, top, continuationToken, includeDeleted, expand, order) =>
+            getComments({ project, workItemId, $top: top, continuationToken, includeDeleted, $expand: expand, order }),
+        addComment: (request, project, workItemId) => addComment({ project, workItemId }, request),
+    };
+}
+
+/**
+ * An {@link AdoConnection} on the native Azure DevOps client for an
+ * organization URL and a bearer token (from `MicrosoftTokenProvider`). Like the
+ * SDK's `WebApi`, it reads the organization's resource areas once, and each
+ * `getGitApi()` / `getWorkItemTrackingApi()` returns a new area client that
+ * reads that area's locations on first use.
+ */
+export function createAdoConnection(options: { orgUrl: string; token: string }): AdoConnection {
+    const web = new NativeAdoRestClient({ baseUrl: options.orgUrl, token: options.token });
+    const areaClient = async (areaId: string) =>
+        new NativeAdoRestClient({ baseUrl: await web.resourceAreaUrl(areaId), token: options.token });
+    return {
+        getGitApi: async () => gitApi(await areaClient(GIT_AREA_ID)),
+        getWorkItemTrackingApi: async () => workItemTrackingApi(await areaClient(WIT_AREA_ID)),
+    };
+}

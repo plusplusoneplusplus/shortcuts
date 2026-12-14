@@ -30,6 +30,15 @@ export type { NativeAddon, NativeAddonStatus } from './types';
 
 // Auth (Microsoft, Claude, GitHub), Teams and WhatsApp: from the SDK repos.
 export * from './sdks';
+export { AdoRequestError, loadNativeAdo, NativeAdoRestClient } from './ado';
+export type {
+    AdoRawResponse,
+    AdoRequestErrorKind,
+    AdoRestResponse,
+    NativeAdoAddon,
+    NativeAdoRateLimit,
+    NativeAdoRestClientOptions,
+} from './ado';
 export { GitHubRequestError, loadNativeGitHub, NativeGitHubRestClient } from './github';
 export type {
     GitHubRequestErrorKind,

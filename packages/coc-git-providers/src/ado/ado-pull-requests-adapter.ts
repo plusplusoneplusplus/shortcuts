@@ -11,7 +11,7 @@ import {
     GitPullRequestMergeStrategy,
     PullRequestAsyncStatus,
     PullRequestStatus as AdoPrStatus,
-} from 'azure-devops-node-api/interfaces/GitInterfaces';
+} from './contracts';
 import type { IPullRequestsService } from '../providers/interfaces';
 import type {
     CheckStatus,

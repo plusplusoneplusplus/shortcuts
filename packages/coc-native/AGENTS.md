@@ -150,6 +150,15 @@ Read-only. `readCopilotSessionState(dir, id)` reconstructs Copilot `events.jsonl
 - HTTP failures resolve `ok: false`; the wrapper throws `GitHubRequestError` (`name: 'HttpError'`, Octokit's `status` and `message`, `response`, redacted `request`) plus `kind` (`unauthorized`, `forbidden`, `not-found`, `rate-limited`, `not-modified`, `http`, `network`) and `rateLimit`. A network failure is status 500 with no response. Only a bad route or non-object parameters rejects.
 - Paging and cancellation stay with the caller. Parity: `packages/coc-git-providers/test/github/native-rest-client.test.ts` against real Octokit; unit and fixture-server tests in `core/tests/github.rs`.
 
+## Azure DevOps REST client
+
+`AdoRestClient` (one per bearer token and base URL, standing for one SDK client object: `WebApi`, `GitApi`, `WorkItemTrackingApi`) replaces `azure-devops-node-api` for `coc-git-providers`. Tokens come from the caller (`MicrosoftTokenProvider`). Same tokio runtime and `reqwest`/rustls stack as the GitHub client.
+
+- `request(method, paramsJson, bodyJson)` takes an SDK method name (`git.getPullRequests`, table in `core/src/ado/endpoints.rs`) and named route/query parameters. `request.rs` ports `VsoClient`: `OPTIONS <base>/_apis/<area>` location lookup (cached per client after a described answer), `autoNegotiateApiVersion`, `replaceRouteValues`, `queryParamsToString` (`a.b=` nesting, `,`-joined arrays, `encodeURIComponent` keys such as `%24top`, query order fixed by the SDK method), `path.join` + legacy `url.resolve`, and `JSON.stringify(body, null, 2)`. `resourceAreaUrl(areaId)` is `WebApi._getResourceAreaUrl`.
+- Headers: `Accept: <type>;api-version=<negotiated>`, `Authorization: Bearer`, `X-TFS-FedAuthRedirect: Suppress`, JSON Patch content type for work-item writes. Redirects are followed manually (50, same verb and body, auth kept, no HTTPS downgrade); nothing is retried.
+- typed-rest-client rules: 404, empty and non-JSON bodies (a 203 sign-in page) resolve with a `null` result; above 299 the error message is the body's `message` (`TF400813: ...`), else the body, else `Failed request: (<status>)`, with `statusCode`, `result`, `responseHeaders` and `rateLimit`. Stream methods (`git.getItemText`/`getItemContent`) return the body of any status. Failures resolve `ok: false`; the wrapper throws `AdoRequestError` with `kind` (`unauthorized`, `forbidden`, `rate-limited`, `http`, `network`, `location`). Only an unknown method or bad JSON rejects.
+- Contract deserialization (dates, enum names) stays in TypeScript (`coc-git-providers`). Parity: `packages/coc-git-providers/test/ado/native-rest-client.test.ts` against the real SDK; unit and fixture-server tests in `core/tests/ado.rs`.
+
 ## MCP OAuth token storage
 
 `rust/core/src/mcp_oauth/` reads the Claude Code, Codex and Copilot SDK MCP OAuth stores for `coc-mcp-oauth`; flows and refresh stay there. Synchronous: the store interface is.
