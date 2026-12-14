@@ -91,6 +91,7 @@ import {
     serializeTaskGroupMetadata,
 } from '../tasks/task-types';
 import { deriveScriptTitle } from './title-generator';
+import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { BaseExecutor } from './base-executor';
 import { EMPTY_EXECUTOR_RUNTIME } from './executor-runtime-contracts';
 import type { LifecycleRuntime } from './executor-runtime-contracts';
@@ -757,10 +758,13 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             ? task.payload.context?.spawnedFromProcessId
             : undefined;
 
+        // The preview feeds title fallbacks, so it holds only the user's own
+        // text; `fullPrompt` keeps the style block for the transcript chips.
+        const previewText = visiblePromptText(displayPrompt);
         const process: AIProcess = {
             id: processId,
             type: task.type,
-            promptPreview: displayPrompt.length > 80 ? displayPrompt.substring(0, 77) + '...' : displayPrompt,
+            promptPreview: previewText.length > 80 ? previewText.substring(0, 77) + '...' : previewText,
             fullPrompt: displayPrompt,
             status: 'running',
             startTime: new Date(),
@@ -1145,7 +1149,10 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                             logger.warn(LogCategory.AI, `Script title persistence failed for ${processId}: ${errMsg}`);
                         }
                     })();
-                } else {
+                } else if (isChatPayload(task.payload) || String(responseText).trim()) {
+                    // A chat with no reply (stopped early) is titled from the
+                    // user's text; other tasks still need a reply, since their
+                    // stored prompt is a placeholder.
                     setTimeout(() => this.onGenerateTitle(processId, combinedTurns), 0);
                 }
             } catch (err) {
@@ -1228,6 +1235,20 @@ export class ProcessLifecycleRunner extends BaseExecutor {
                 }
             } catch (err) {
                 logger.warn(LogCategory.AI, `[QueueExecutor] Failed to update failed process status for ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+            }
+
+            // A stopped or failed chat still needs a title. The stop route may
+            // already have marked the process cancelled, so this runs whatever
+            // the status is; the title service skips titled and in-flight
+            // processes. Only real chats: other tasks store a placeholder
+            // prompt, not text the user typed.
+            if (isChatPayload(task.payload)) {
+                try {
+                    const turns = (await this.store.getProcess(processId))?.conversationTurns ?? [];
+                    setTimeout(() => this.onGenerateTitle(processId, turns), 0);
+                } catch (err) {
+                    logger.debug(LogCategory.AI, `[QueueExecutor] Failed to read turns for title of ${processId}: ${err instanceof Error ? err.message : String(err)}`);
+                }
             }
 
             return {

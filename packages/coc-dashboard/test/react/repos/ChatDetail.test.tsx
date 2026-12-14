@@ -13,7 +13,7 @@
 /* @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act, within } from '@testing-library/react';
 import React, { useEffect, type ReactNode, createRef } from 'react';
 import { AppProvider, useApp } from '../../../src/react/contexts/AppContext';
 import { QueueProvider, useQueue } from '../../../src/react/contexts/QueueContext';
@@ -3601,6 +3601,42 @@ describe('ChatDetail', () => {
 
             await waitFor(() => {
                 expect(screen.getByText('AI Generated Title')).toBeTruthy();
+            });
+        });
+
+        it('shows the visible prompt for a stopped untitled chat, then the generated title', async () => {
+            const styled = '<chat-style>\nSelected style: Direct.\nLead with the answer.\n</chat-style>\n\nWhy is the build red';
+            const proc = makeProcess({
+                title: undefined,
+                status: 'cancelled',
+                promptPreview: 'Why is the build red',
+                fullPrompt: styled,
+                conversationTurns: [{ role: 'user', content: styled, turnIndex: 0, timeline: [] }],
+            });
+            setupFetch({
+                '/skills/all': { body: { merged: [] } },
+                '/processes/queue_proc-1': { body: { process: proc } },
+                '/models': { body: [] },
+            });
+            const appRef: { current: ((process: any) => void) | null } = { current: null };
+
+            render(
+                <Wrap>
+                    <ChatDetail taskId="queue_proc-1" />
+                    <AppDispatcher dispatchRef={appRef} />
+                </Wrap>,
+            );
+
+            await waitFor(() => {
+                expect(within(screen.getByTestId('chat-header')).getByText('Why is the build red')).toBeTruthy();
+            });
+            expect(within(screen.getByTestId('chat-header')).queryByText(/Selected style|chat-style/)).toBeNull();
+
+            await act(async () => {
+                appRef.current?.({ id: 'queue_proc-1', title: 'Red build cause' });
+            });
+            await waitFor(() => {
+                expect(within(screen.getByTestId('chat-header')).getByText('Red build cause')).toBeTruthy();
             });
         });
 

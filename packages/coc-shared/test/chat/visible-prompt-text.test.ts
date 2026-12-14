@@ -1,0 +1,54 @@
+import { describe, expect, it } from 'vitest';
+import { chatDisplayTitle, visiblePromptText } from '../../src/chat/visible-prompt-text';
+
+const STYLE_BLOCK = '<chat-style>\nSelected style: Direct.\nLead with the answer or action.\n</chat-style>';
+
+describe('visiblePromptText', () => {
+    it('keeps plain user text', () => {
+        expect(visiblePromptText('Fix the build')).toBe('Fix the build');
+    });
+
+    it('drops leading injected blocks in any order', () => {
+        const text = [
+            STYLE_BLOCK,
+            '<selected_skills>\nThe user explicitly selected these skills: impl.\n</selected_skills>',
+            '<coc-chat-mode>\nread-only\n</coc-chat-mode>',
+            'Fix the build',
+        ].join('\n\n');
+        expect(visiblePromptText(text)).toBe('Fix the build');
+    });
+
+    it('returns empty for a preview cut inside a block', () => {
+        // promptPreview is cut at 80 characters, before the closing tag.
+        const cut = `${STYLE_BLOCK}\n\nFix the build`.substring(0, 77) + '...';
+        expect(visiblePromptText(cut)).toBe('');
+    });
+
+    it('returns empty when only injected blocks remain, or for nullish input', () => {
+        expect(visiblePromptText(STYLE_BLOCK)).toBe('');
+        expect(visiblePromptText('')).toBe('');
+        expect(visiblePromptText(undefined)).toBe('');
+        expect(visiblePromptText(null)).toBe('');
+    });
+
+    it('keeps a block the user quoted after their own text', () => {
+        expect(visiblePromptText('Why does <chat-style>x</chat-style> show?')).toBe('Why does <chat-style>x</chat-style> show?');
+    });
+});
+
+describe('chatDisplayTitle', () => {
+    it('prefers custom title, then generated title', () => {
+        expect(chatDisplayTitle({ customTitle: 'Mine', title: 'Generated', promptPreview: 'Prompt' })).toBe('Mine');
+        expect(chatDisplayTitle({ title: 'Generated', promptPreview: 'Prompt' })).toBe('Generated');
+    });
+
+    it('falls back to the visible prompt text, never the style block', () => {
+        expect(chatDisplayTitle({ promptPreview: `${STYLE_BLOCK}\n\nFix the build` })).toBe('Fix the build');
+        expect(chatDisplayTitle({ promptPreview: `${STYLE_BLOCK.substring(0, 77)}...` })).toBe('');
+    });
+
+    it('ignores blank titles', () => {
+        expect(chatDisplayTitle({ customTitle: '  ', title: '', promptPreview: 'Prompt' })).toBe('Prompt');
+        expect(chatDisplayTitle(undefined)).toBe('');
+    });
+});

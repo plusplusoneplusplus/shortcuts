@@ -10,6 +10,7 @@
  * processes it spawned (`parentProcessId`), at any depth.
  */
 
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { isPullRequestSettled, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-client';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
@@ -275,8 +276,7 @@ export function threadState(summary: ProcessSummaryLike): ThreadState {
 }
 
 export function chatTitle(summary: ProcessSummaryLike): string {
-    const text = summary.customTitle || summary.title || summary.promptPreview || '';
-    return text.trim() || 'Untitled chat';
+    return chatDisplayTitle(summary) || 'Untitled chat';
 }
 
 export interface ShellThread {

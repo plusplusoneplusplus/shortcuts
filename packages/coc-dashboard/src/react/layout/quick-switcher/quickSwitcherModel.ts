@@ -5,6 +5,7 @@
  * server), and gets back ranked items with the hash each one opens.
  */
 
+import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { repoHashBase } from '../routePath';
 import { resolveLastUsed, type QuickSwitcherRecentEntry } from './quickSwitcherRecents';
 
@@ -126,7 +127,7 @@ export function buildQuickSwitcherItems(
     }
     for (const chat of chats) {
         if (!chat || !chat.id || !chat.workspaceId || chat.archived || chat.parentProcessId) continue;
-        const label = (chat.customTitle || chat.title || chat.promptPreview || '').trim() || 'Untitled chat';
+        const label = chatDisplayTitle(chat) || 'Untitled chat';
         add({
             key: `chat:${chat.id}`,
             kind: 'chat',

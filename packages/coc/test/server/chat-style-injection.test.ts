@@ -102,6 +102,14 @@ describe('chat style on the first turn of a conversation', () => {
         expect(process?.metadata?.chatStyleContext).toMatchObject({ style: 'human', block: HUMAN_BLOCK, turnIndex: 0 });
     });
 
+    it('keeps the style block out of the prompt preview used for titles', async () => {
+        const { process } = await runTask(chatTask('t-preview', 'direct'));
+
+        expect(process?.promptPreview).toBe('What broke the build?');
+        // The transcript still opens with the block, so its chip still shows.
+        expect(process?.fullPrompt?.startsWith(DIRECT_BLOCK)).toBe(true);
+    });
+
     it('does not establish context when initial execution fails', async () => {
         const { result, process } = await runTask(chatTask('t-failed', 'human'), true, undefined, new Error('Delivery failed'));
         expect(result.success).toBe(false);
