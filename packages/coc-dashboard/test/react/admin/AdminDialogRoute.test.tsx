@@ -101,7 +101,7 @@ describe('adminDialogRoute (pure)', () => {
     it('isAdminShellHash recognises admin deep links', () => {
         expect(isAdminShellHash('#admin')).toBe(true);
         expect(isAdminShellHash('#admin/settings/appearance')).toBe(true);
-        expect(isAdminShellHash('#admin/database/processes?page=2')).toBe(true);
+        expect(isAdminShellHash('#admin/data')).toBe(true);
         expect(isAdminShellHash('#logs')).toBe(true);
         expect(isAdminShellHash('#repos/my-repo/chats')).toBe(false);
         expect(isAdminShellHash('')).toBe(false);
@@ -151,7 +151,7 @@ describe('admin dialog routing', () => {
     });
 
     it('closing a cold deep link falls back to the default route', () => {
-        setHash('#admin/database/processes?page=2');
+        setHash('#admin/data');
         const { getByTestId, unmount } = renderWithProviders(<Harness />);
 
         expect(document.getElementById('admin-dialog')).not.toBeNull();
@@ -304,12 +304,7 @@ describe('admin dialog keeps activeTab in step with the hash', () => {
 describe('admin dialog keeps the admin section in step with the hash (no Router)', () => {
     function SubTabProbe() {
         const { state } = useApp();
-        return (
-            <>
-                <div data-testid="admin-sub-tab">{state.activeAdminSubTab}</div>
-                <div data-testid="admin-db-link">{`${state.adminDbTable}|${state.adminDbPage}|${state.adminDbSort}|${state.adminDbOrder}`}</div>
-            </>
-        );
+        return <div data-testid="admin-sub-tab">{state.activeAdminSubTab}</div>;
     }
 
     it('follows section changes and Back/Forward-style hash moves', () => {
@@ -333,14 +328,4 @@ describe('admin dialog keeps the admin section in step with the hash (no Router)
         unmount();
     });
 
-    it('opens a #admin/database/<table> link on the Database section with its deep link', () => {
-        setHash('#repos/my-repo/chats');
-        const { getByTestId, unmount } = renderWithProviders(<><ShellHarness classic={false} /><SubTabProbe /></>);
-
-        setHash('#admin/database/processes?page=3&sort=id&order=desc');
-        expect(getByTestId('admin-sub-tab').textContent).toBe('database');
-        expect(getByTestId('admin-db-link').textContent).toBe('processes|3|id|desc');
-
-        unmount();
-    });
 });

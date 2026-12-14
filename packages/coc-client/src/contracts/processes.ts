@@ -4,45 +4,6 @@ import type { ChatFolderColor } from '../chat-folder-validation';
 /** Concrete AI providers a conversation turn can run on. */
 export type ChatProviderId = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 
-export type ConversationToolSource = 'builtin' | 'coc' | 'mcp';
-
-/** Advertised callable descriptors, not permission grants or invocation records. */
-export interface ConversationToolDescriptor {
-  name: string;
-  source: ConversationToolSource;
-  serverName?: string;
-  description?: string;
-  inputSchema?: JsonObject | boolean;
-}
-
-export interface ConversationToolCategory {
-  source: ConversationToolSource;
-  status: 'complete' | 'partial' | 'unavailable';
-  reason?: string;
-}
-
-export interface ConversationToolInventorySnapshot {
-  version: 1;
-  provider: string;
-  capturedAt: string;
-  tools: ConversationToolDescriptor[];
-  categories: ConversationToolCategory[];
-  truncated: boolean;
-}
-
-export interface ConversationToolInventoryTurn {
-  turnId: string;
-  turnIndex: number;
-  provider: string;
-  startedAt: string;
-}
-
-/** Latest started turn only; pending never carries the preceding turn's tools. */
-export type ConversationToolInventoryResponse =
-  | { state: 'unavailable' }
-  | { state: 'pending'; turn: ConversationToolInventoryTurn }
-  | { state: 'captured'; turn: ConversationToolInventoryTurn; snapshot: ConversationToolInventorySnapshot };
-
 export type AIProcessStatus = 'queued' | 'running' | 'cancelling' | 'completed' | 'failed' | 'cancelled';
 
 /** Server-validated presentation of external control, without private controller identity. */
@@ -568,23 +529,6 @@ export interface ChatPadUpdatedEvent extends ChatPad {
   changedRowIds: string[];
 }
 
-/**
- * Response from `POST /processes/:id/prewarm`.
- *
- * `warming` is `true` when the provider client was warmed (or was already
- * warm/warming); `false` when prewarm was a no-op — e.g. the provider cannot
- * stay warm (Claude) or a warm-start failed. `reason` is populated only when
- * `warming` is `false`. Prewarm is best-effort, so a `false` result is never an
- * error the caller must handle.
- */
-export interface ProcessPrewarmResponse {
-  warming: boolean;
-  /** Conversation provider that was (or would have been) warmed. */
-  provider: string;
-  /** Why warming was skipped, when `warming` is `false`. */
-  reason?: 'unsupported' | 'error';
-}
-
 export interface PromoteToRalphResult {
   promoted: true;
   /** Queue-prefixed ID of the promoted process (now grilling-phase). */
@@ -593,18 +537,6 @@ export interface PromoteToRalphResult {
   sessionId: string;
   /** Queue-prefixed ID of the enqueued synthesis follow-up turn. */
   synthesisTaskId: string;
-}
-
-export interface ProcessResumeCliResponse extends JsonObject {
-  processId?: string;
-  sessionId?: string;
-  workingDirectory?: string;
-  /** CLI tool the resume command targets: copilot | codex | claude. */
-  provider?: string;
-  launched?: boolean;
-  terminal?: string;
-  reason?: string;
-  command?: string;
 }
 
 export interface ProcessOutputResponse {

@@ -163,7 +163,9 @@ export interface CompleteGroupOptions {
  */
 export interface TimelineItem {
     /** Event type */
-    type: 'content' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'steering' | 'compaction';
+    type: 'content' | 'tool-start' | 'tool-complete' | 'tool-failed' | 'steering' | 'compaction' | 'goal-check';
+    /** One `/goal` check between rounds of this turn (for 'goal-check' items), updated in place by id. */
+    goalCheck?: GoalCheckEvent;
     /**
      * A compaction the provider ran on its own during this turn (for
      * 'compaction' items). One item per compaction, updated in place as it
@@ -187,6 +189,20 @@ export interface TimelineItem {
 }
 
 /**
+ * One check of a `/goal` condition after a round of a goal turn. The chat's own
+ * model judges whether the condition holds; `checking` while it runs.
+ */
+export interface GoalCheckEvent {
+    /** Stable id within the turn (`goal-<round>`). */
+    id: string;
+    /** 1-based round the check follows. */
+    round: number;
+    phase: 'checking' | 'met' | 'not_met' | 'impossible' | 'error';
+    /** The checker's one-line reason (or the error). */
+    reason?: string;
+}
+
+/**
  * Serialized format of TimelineItem for persistence (Date → ISO string)
  */
 export interface SerializedTimelineItem {
@@ -194,6 +210,7 @@ export interface SerializedTimelineItem {
     timestamp: string;  // ISO string
     content?: string;
     compaction?: ProviderCompactionEvent;
+    goalCheck?: GoalCheckEvent;
     toolCall?: SerializedToolCall;
     steeringId?: string;
     contentOffset?: number;

@@ -379,12 +379,45 @@ describe('remote project chats', () => {
         ]);
     });
 
-    it('forgets a link without touching the remote sandbox', async () => {
+    it('forgets a link without touching a live remote sandbox', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);
+        hostStore.processes.set('queue_task-1', { id: 'queue_task-1', type: 'chat', status: 'completed', startTime: new Date(), metadata: { workspaceId: (await host.get(created.sandboxId))!.workspaceId } } as any);
         expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats/${created.id}`, 'DELETE')).status).toBe(200);
         expect(await chats.list(groupId)).toEqual([]);
         expect((await host.get(created.sandboxId))?.status).toBe('ready');
+        expect(hostStore.processes.has('queue_task-1')).toBe(true);
+        await expect(host.remove(created.sandboxId, { purge: true })).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('purges a deleted sandbox\'s chats and data on its host when the link is forgotten', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
+        hostStore.processes.set('queue_task-1', { id: 'queue_task-1', type: 'chat', status: 'completed', startTime: new Date(), metadata: { workspaceId } } as any);
+        const outputs = path.join(tmp, 'remote', 'repos', workspaceId, 'outputs');
+        fs.mkdirSync(outputs, { recursive: true });
+        fs.writeFileSync(path.join(outputs, 'queue_task-1.md'), 'reply');
+        await host.remove(created.sandboxId, { force: true });
+        expect(hostStore.processes.has('queue_task-1')).toBe(true);
+
+        expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats/${created.id}`, 'DELETE')).status).toBe(200);
+        expect(hostStore.processes.has('queue_task-1')).toBe(false);
+        expect(fs.existsSync(path.join(tmp, 'remote', 'repos', workspaceId))).toBe(false);
+        expect((await host.get(created.sandboxId))?.status).toBe('removed');
+    });
+
+    it('lists a closed sandbox\'s chat as finished and resolved, not running', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
+        hostStore.processes.set('queue_task-1', { id: 'queue_task-1', type: 'chat', status: 'completed', title: 'Go',
+            startTime: new Date('2026-12-12T10:00:00Z'), lastEventAt: new Date('2026-12-12T10:05:00Z'), metadata: { workspaceId } } as any);
+        await host.park(created.sandboxId);
+
+        const [chat] = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
+        expect(chat).toMatchObject({ sandboxStatus: 'parked', chatStatus: 'completed' });
+        expect(Date.parse(chat.resolvedAt)).toBeGreaterThan(Date.parse('2026-12-12T10:05:00Z'));
     });
 
     it('reports nothing pending once the database is closed instead of throwing', async () => {

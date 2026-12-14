@@ -1,4 +1,4 @@
-import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, CommentsClient, DbBrowserClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkItemsClient, WorkspacesClient } from './domains';
+import { AdminClient, AgentProvidersClient, ArtifactsClient, CanvasesClient, CommentsClient, DecisionsClient, DreamsClient, ExplorerClient, GitClient, HealthClient, CronsClient, LanguageServersClient, MemoryClient, MyWorkClient, NativeCliSessionsClient, NativeCopilotSessionsClient, NotesClient, PreferencesClient, ProcessesClient, PromptHistoryClient, PullRequestsClient, QueueClient, SchedulesClient, SeenStateClient, ServersClient, SkillsClient, StatsClient, SuggestionsClient, SyncClient, TaskGroupsClient, TasksClient, TemplatesClient, TriggersClient, WorkItemsClient, WorkspacesClient } from './domains';
 import { HttpTransport, normalizeOptions } from './http';
 import { EventsClient } from './realtime';
 import type { CocClientOptions, CocRequestOptions, NormalizedCocClientOptions } from './types';
@@ -9,7 +9,6 @@ export class CocClient {
   readonly agentProviders: AgentProvidersClient;
   readonly artifacts: ArtifactsClient;
   readonly canvases: CanvasesClient;
-  readonly dbBrowser: DbBrowserClient;
   readonly decisions: DecisionsClient;
   readonly dreams: DreamsClient;
   readonly explorer: ExplorerClient;
@@ -53,7 +52,6 @@ export class CocClient {
     this.agentProviders = new AgentProvidersClient(this.transport);
     this.artifacts = new ArtifactsClient(this.transport);
     this.canvases = new CanvasesClient(this.transport);
-    this.dbBrowser = new DbBrowserClient(this.transport);
     this.decisions = new DecisionsClient(this.transport);
     this.dreams = new DreamsClient(this.transport);
     this.explorer = new ExplorerClient(this.transport);

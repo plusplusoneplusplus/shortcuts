@@ -1,5 +1,5 @@
 /**
- * useScopeNavigation — virtual-scope (My Work / My Life) navigation.
+ * useScopeNavigation — virtual-scope (My Work) navigation.
  *
  * Each virtual scope is its own navigation owner: switching to it restores its
  * remembered full route / top-level tab and only falls back to its first-visit
@@ -30,7 +30,6 @@ vi.mock('../../../src/react/hooks/feature-flags/useMyWorkTodayViewEnabled', () =
 }));
 // Keep the hook test lightweight — only the ids are needed from the views.
 vi.mock('../../../src/react/repos/MyWorkView', () => ({ MY_WORK_WORKSPACE_ID: 'my_work' }));
-vi.mock('../../../src/react/repos/MyLifeView', () => ({ MY_LIFE_WORKSPACE_ID: 'my_life' }));
 
 import { useScopeNavigation } from '../../../src/react/hooks/useScopeNavigation';
 import { useShellNavigation } from '../../../src/react/features/remote-shell/useShellNavigation';
@@ -49,16 +48,6 @@ beforeEach(() => {
 });
 
 describe('useScopeNavigation — first-visit landing tabs', () => {
-    it('My Life lands on Notes on first visit', () => {
-        const { result } = renderHook(() => useScopeNavigation());
-
-        act(() => result.current.goToMyLife());
-
-        expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_ACTIVE_TAB', tab: 'repos' });
-        expect(mockDispatch).toHaveBeenCalledWith({ type: 'SET_SELECTED_REPO', id: 'my_life' });
-        expect(location.hash).toBe('#repos/my_life/notes');
-    });
-
     it('My Work lands on Notes on first visit when the Today view is off', () => {
         const { result } = renderHook(() => useScopeNavigation());
 
@@ -78,51 +67,48 @@ describe('useScopeNavigation — first-visit landing tabs', () => {
 });
 
 describe('useScopeNavigation — remembered state per scope', () => {
-    it('My Work and My Life each restore their own remembered top-level tab', () => {
-        mockState = { ...mockState, repoTabState: { my_work: 'git', my_life: 'activity' } };
+    it('My Work restores its own remembered top-level tab', () => {
+        mockState = { ...mockState, repoTabState: { my_work: 'git', a: 'activity' } };
         const { result } = renderHook(() => useScopeNavigation());
 
         act(() => result.current.goToMyWork());
         expect(location.hash).toBe('#repos/my_work/git');
-
-        act(() => result.current.goToMyLife());
-        expect(location.hash).toBe('#repos/my_life/activity');
     });
 
     it('restores a remembered virtual deep-note route verbatim (over the Notes default)', () => {
-        mockState = { ...mockState, repoRouteState: { my_life: '/notes/Journal/2026-07-24.md' } };
+        mockState = { ...mockState, repoRouteState: { my_work: '/notes/Journal/2026-07-24.md' } };
         const { result } = renderHook(() => useScopeNavigation());
 
-        act(() => result.current.goToMyLife());
+        act(() => result.current.goToMyWork());
 
-        expect(location.hash).toBe('#repos/my_life/notes/Journal/2026-07-24.md');
+        expect(location.hash).toBe('#repos/my_work/notes/Journal/2026-07-24.md');
     });
 
     it('rebuilds the Notes suffix from the scope\'s own saved note path on first visit', () => {
-        mockState = { ...mockState, notePathState: { my_life: 'Plans/today.md' } };
+        mockState = { ...mockState, notePathState: { my_work: 'Plans/today.md' } };
         const { result } = renderHook(() => useScopeNavigation());
 
-        act(() => result.current.goToMyLife());
+        act(() => result.current.goToMyWork());
 
-        expect(location.hash).toBe('#repos/my_life/notes/Plans/today.md');
+        expect(location.hash).toBe('#repos/my_work/notes/Plans/today.md');
     });
 
     it('never carries the departing real workspace\'s active tab into the virtual target', () => {
-        // Departing scope 'a' is on Git; My Life has no memory → its own Notes default.
+        // Departing scope 'a' is on Git; My Work has no memory → its own Notes default.
         mockState = { ...mockState, selectedRepoId: 'a', activeRepoSubTab: 'git' };
         const { result } = renderHook(() => useScopeNavigation());
 
-        act(() => result.current.goToMyLife());
+        act(() => result.current.goToMyWork());
 
-        expect(location.hash).toBe('#repos/my_life/notes');
+        expect(location.hash).toBe('#repos/my_work/notes');
     });
 });
 
 describe('scope isolation — navigation-level regression sequence', () => {
     it('each scope restores its own remembered route across repeated switches, and the maps stay owned by their scope', () => {
-        // Repo A last on Chats, My Work on Activity, My Life on Notes — each entry
-        // owned by its own scope (as Router would have recorded them).
-        const repoRouteState = { A: '/chats', my_work: '/activity', my_life: '/notes' };
+        // Repo A last on Chats, My Work on Activity — each entry owned by its
+        // own scope (as Router would have recorded them).
+        const repoRouteState = { A: '/chats', my_work: '/activity' };
         mockState = { ...mockState, selectedRepoId: 'A', activeRepoSubTab: 'git', repoRouteState };
         const scope = renderHook(() => useScopeNavigation());
         const shell = renderHook(() => useShellNavigation());
@@ -131,24 +117,20 @@ describe('scope isolation — navigation-level regression sequence', () => {
         act(() => shell.result.current.selectClone('A'));
         expect(location.hash).toBe('#repos/A/chats');
 
-        // 2. My Life restores Notes.
-        act(() => scope.result.current.goToMyLife());
-        expect(location.hash).toBe('#repos/my_life/notes');
-
-        // 3. Returning to Repo A restores Workspace/Chats again.
+        // 2. Returning to Repo A restores Workspace/Chats again.
         act(() => shell.result.current.selectClone('A'));
         expect(location.hash).toBe('#repos/A/chats');
 
-        // 4. My Work restores Activity.
+        // 3. My Work restores Activity.
         act(() => scope.result.current.goToMyWork());
         expect(location.hash).toBe('#repos/my_work/activity');
 
-        // 5. My Life still restores Notes.
-        act(() => scope.result.current.goToMyLife());
-        expect(location.hash).toBe('#repos/my_life/notes');
+        // 4. Repo A still restores Workspace/Chats.
+        act(() => shell.result.current.selectClone('A'));
+        expect(location.hash).toBe('#repos/A/chats');
 
-        // 6. No navigation mutated another scope's remembered route.
-        expect(repoRouteState).toEqual({ A: '/chats', my_work: '/activity', my_life: '/notes' });
+        // 5. No navigation mutated another scope's remembered route.
+        expect(repoRouteState).toEqual({ A: '/chats', my_work: '/activity' });
     });
 });
 
@@ -158,7 +140,7 @@ describe('useScopeNavigation — unsaved Explorer guard (AC-03)', () => {
         const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
         const { result } = renderHook(() => useScopeNavigation());
 
-        act(() => result.current.goToMyLife());
+        act(() => result.current.goToMyWork());
 
         expect(confirmSpy).toHaveBeenCalledTimes(1);
         expect(mockDispatch).not.toHaveBeenCalled();

@@ -8,6 +8,12 @@ import "google/protobuf/timestamp.proto";
 // every write (stage, commit, push, pull, branch, stash, ...) through one Run
 // call. Every call names the repo by the id ProjectService and ListRepos
 // return. Paths are repo-relative with `/`.
+//
+// `notes = true` on a request means the repo's notes folder instead of its
+// checkout: a separate git repo that may not exist yet (GetStatus answers
+// uninitialized; Run{init} creates it). Notes support GetStatus, Diff,
+// ListCommits, ReadRevision and the Run ops commit, init, deinit, sync,
+// reset_from_origin and restore_file; others answer InvalidArgument.
 service GitService {
   // GetStatus is the current branch and the working tree's changes.
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
@@ -17,6 +23,8 @@ service GitService {
   // GetCommit is one commit with the files it changed.
   rpc GetCommit(GetCommitRequest) returns (GetCommitResponse);
   rpc ListBranches(ListBranchesRequest) returns (ListBranchesResponse);
+  // ReadRevision is one file's text at a commit.
+  rpc ReadRevision(ReadRevisionRequest) returns (ReadRevisionResponse);
   // Run does one git write. A failed git command answers success=false with
   // its message; a bad request is InvalidArgument; conflicts and a dirty tree
   // are FailedPrecondition unless the op reports them in its answer.
@@ -55,6 +63,7 @@ message FileChange {
 
 message GetStatusRequest {
   string repo_id = 1;
+  bool notes = 2;
 }
 
 message GetStatusResponse {
@@ -71,10 +80,13 @@ message GetStatusResponse {
   bool untracked_truncated = 7;
   // "merge", "rebase" or "cherry-pick" while one is stopped; empty otherwise.
   string operation = 8;
+  // Notes only: the notes folder is not a git repo yet.
+  bool uninitialized = 9;
 }
 
 message DiffRequest {
   string repo_id = 1;
+  // Notes: empty = every changed file, answered in `files`.
   string path = 2;
   oneof source {
     // An uncommitted change: STAGED or UNSTAGED.
@@ -84,6 +96,7 @@ message DiffRequest {
   }
   // For a renamed file in a commit.
   string old_path = 5;
+  bool notes = 6;
 }
 
 message DiffResponse {
@@ -91,6 +104,14 @@ message DiffResponse {
   string diff = 1;
   // Long diffs are cut.
   bool truncated = 2;
+  // Notes with no path: each changed file (uncommitted, or in commit_sha).
+  repeated FileDiff files = 3;
+}
+
+message FileDiff {
+  string path = 1;
+  FileStatus status = 2;
+  string diff = 3;
 }
 
 message Commit {
@@ -101,6 +122,10 @@ message Commit {
   string author = 5;
   google.protobuf.Timestamp committed_at = 6;
   repeated string parent_shas = 7;
+  // Notes: files the commit touched.
+  int32 files_changed = 8;
+  // Notes: a named checkpoint (its subject starts with "[v] ").
+  bool checkpoint = 9;
 }
 
 message ListCommitsRequest {
@@ -110,6 +135,9 @@ message ListCommitsRequest {
   string page_token = 3;
   // Only commits whose message matches.
   string query = 4;
+  // Only commits that touched this file.
+  string path = 5;
+  bool notes = 6;
 }
 
 message ListCommitsResponse {
@@ -145,6 +173,17 @@ message ListBranchesRequest {
 
 message ListBranchesResponse {
   repeated Branch branches = 1;
+}
+
+message ReadRevisionRequest {
+  string repo_id = 1;
+  string sha = 2;
+  string path = 3;
+  bool notes = 4;
+}
+
+message ReadRevisionResponse {
+  string content = 1;
 }
 
 message RunRequest {
@@ -190,7 +229,23 @@ message RunRequest {
     // Continue or abort the stopped merge or rebase (GetStatus.operation).
     Empty continue_operation = 25;
     Empty abort_operation = 26;
+    // Notes: make the notes folder a git repo.
+    Empty init = 27;
+    // Notes: stop tracking (removes .git and auto-commit; files stay).
+    Empty deinit = 28;
+    // Notes: commit pending changes, rebase in the configured origin, push.
+    Empty sync = 29;
+    // Notes: replace the notes with a fresh clone of the configured origin.
+    Empty reset_from_origin = 30;
+    // Notes: write a file's content at a commit back into the notes folder.
+    RestoreFileOp restore_file = 31;
   }
+  bool notes = 40;
+}
+
+message RestoreFileOp {
+  string path = 1;
+  string sha = 2;
 }
 
 message Empty {}
@@ -216,6 +271,8 @@ message RevertChange {
 
 message CommitOp {
   string message = 1;
+  // Commit only these paths (notes); fails when none of them changed.
+  repeated string paths = 2;
 }
 
 message AmendOp {
@@ -306,4 +363,12 @@ message RunResponse {
   repeated string errors = 11;
   // The conflicted files, when git names them (merge, stash_pop).
   repeated string conflict_paths = 12;
+  // sync, reset_from_origin: the branch used.
+  string branch = 13;
+  // sync: what it did.
+  bool committed = 14;
+  bool pulled = 15;
+  bool pushed = 16;
+  // restore_file: the file's new modification time, ms since the epoch.
+  double mtime_ms = 17;
 }

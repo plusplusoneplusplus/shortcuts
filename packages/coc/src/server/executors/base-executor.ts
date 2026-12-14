@@ -14,7 +14,7 @@
  * No execution-mode logic (chat, autopilot, workflows, scripts) lives here.
  */
 
-import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineItem } from '@plusplusoneplusplus/forge';
+import type { ConversationTurn, GenericProcessMetadata, ProcessStore, TimelineItem, GoalCheckEvent } from '@plusplusoneplusplus/forge';
 import type { ToolEvent, BackgroundTasksInfo, ProviderCompactionEvent } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { MidTurnTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
@@ -705,6 +705,34 @@ export abstract class BaseExecutor {
                 getLogger().debug(
                     LogCategory.AI,
                     `[BaseExecutor] Failed to record provider compaction for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
+                );
+                return;
+            }
+            this.checkThrottleAndFlush(processId);
+        };
+    }
+
+    /**
+     * Records `/goal` checks between rounds of a goal turn: one 'goal-check'
+     * timeline item per check id, updated in place as it settles, streamed as a
+     * 'goal-check' process event.
+     */
+    protected buildGoalCheckHandler(processId: string): (event: GoalCheckEvent) => void {
+        return (event: GoalCheckEvent) => {
+            try {
+                const streaming = this.sessions.getStreaming(processId);
+                const existing = streaming.timelineBuffer.find(item =>
+                    item.type === 'goal-check' && item.goalCheck?.id === event.id);
+                if (existing) {
+                    existing.goalCheck = event;
+                } else {
+                    this.appendTimelineItem(processId, { type: 'goal-check', timestamp: new Date(), goalCheck: event });
+                }
+                this.store.emitProcessEvent(processId, { type: 'goal-check', goalCheck: event });
+            } catch (err) {
+                getLogger().debug(
+                    LogCategory.AI,
+                    `[BaseExecutor] Failed to record goal check for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
                 );
                 return;
             }

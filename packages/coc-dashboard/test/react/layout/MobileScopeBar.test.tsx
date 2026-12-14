@@ -61,13 +61,10 @@ vi.mock('../../../src/react/features/remote-shell/useShellNavigation', () => ({
     useShellNavigation: () => ({ selectClone: vi.fn(), switchSubTab: vi.fn() }),
 }));
 vi.mock('../../../src/react/hooks/useScopeNavigation', () => ({
-    useScopeNavigation: () => ({ goToMyWork: vi.fn(), goToMyLife: vi.fn() }),
+    useScopeNavigation: () => ({ goToMyWork: vi.fn() }),
 }));
 vi.mock('../../../src/react/hooks/feature-flags/useMyWorkEnabled', () => ({
     useMyWorkEnabled: () => true,
-}));
-vi.mock('../../../src/react/hooks/feature-flags/useMyLifeEnabled', () => ({
-    useMyLifeEnabled: () => true,
 }));
 vi.mock('../../../src/react/hooks/feature-flags/usePinnedScopesEnabled', () => ({
     usePinnedScopesEnabled: () => false,

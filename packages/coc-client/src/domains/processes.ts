@@ -16,7 +16,6 @@ import type {
   ProcessGetOptions,
   ProcessTurnsQuery,
   ConversationTurnsPage,
-  ConversationToolInventoryResponse,
   CreatePendingProcessMessageResponse,
   ProcessListQuery,
   ProcessListResponse,
@@ -27,7 +26,6 @@ import type {
   ProcessMessageResponse,
   ProcessOutputQuery,
   ProcessOutputResponse,
-  ProcessPrewarmResponse,
   ProcessGroupFolderResponse,
   ProcessGroupFolderType,
   ProcessGroupFoldersResponse,
@@ -36,7 +34,6 @@ import type {
   PinOrderResponse,
   ProcessGroupPinsResponse,
   ProcessGroupPinType,
-  ProcessResumeCliResponse,
   ProcessSearchQuery,
   ProcessSearchResponse,
   ProcessSummariesResponse,
@@ -115,13 +112,6 @@ export class ProcessesClient {
       query: query ? { ...query } : undefined,
       ...(options?.signal ? { signal: options.signal } : {}),
       ...(options?.priority ? { priority: options.priority } : {}),
-    });
-  }
-
-  getToolInventory(processId: string, query: { workspace: string }, options?: Pick<CocRequestOptions, 'signal'>): Promise<ConversationToolInventoryResponse> {
-    return this.transport.request<ConversationToolInventoryResponse>(`/processes/${encodePathSegment(processId)}/tool-inventory`, {
-      query,
-      ...(options?.signal ? { signal: options.signal } : {}),
     });
   }
 
@@ -281,20 +271,6 @@ export class ProcessesClient {
   }
 
   /**
-   * Resume a process in the CLI. By default (`launch: true`) the server spawns a
-   * terminal and returns the full launched command. With `launch: false` the
-   * server resolves the provider + working directory but does NOT spawn — it
-   * returns the bare, paste-ready resume invocation (no `cd`) for clipboard use.
-   */
-  resumeCli(processId: string, opts?: { launch?: boolean }): Promise<ProcessResumeCliResponse> {
-    const body = typeof opts?.launch === 'boolean' ? { launch: opts.launch } : undefined;
-    return this.transport.request<ProcessResumeCliResponse>(`/processes/${encodePathSegment(processId)}/resume-cli`, {
-      method: 'POST',
-      ...(body ? { body } : {}),
-    });
-  }
-
-  /**
    * Compact (summarize) a conversation's live SDK session history to free model
    * context for the next turn. Optional `customInstructions` steer the summary;
    * an empty/omitted value sends a bare `{}` body. CoC's displayed transcript is
@@ -322,6 +298,16 @@ export class ProcessesClient {
   /** Cancel a chat's pending usage-limit auto-retry. Rejects with 404 when none is pending. */
   cancelUsageLimitRetry(processId: string): Promise<{ ok: true }> {
     return this.transport.request(`/processes/${encodePathSegment(processId)}/usage-limit-retry`, { method: 'DELETE' });
+  }
+
+  /** Send a chat's pending restart resume now. Rejects with 404 when none is pending. */
+  resumeAfterRestartNow(processId: string): Promise<{ ok: true }> {
+    return this.transport.request(`/processes/${encodePathSegment(processId)}/restart-resume/now`, { method: 'POST', body: {} });
+  }
+
+  /** Cancel a chat's pending restart resume. Rejects with 404 when none is pending. */
+  cancelRestartResume(processId: string): Promise<{ ok: true }> {
+    return this.transport.request(`/processes/${encodePathSegment(processId)}/restart-resume`, { method: 'DELETE' });
   }
 
   /**
@@ -367,24 +353,6 @@ export class ProcessesClient {
       method: 'POST',
       query,
       body: {},
-    });
-  }
-
-  /**
-   * Pre-warm the provider client for a conversation's next turn — without
-   * creating a session. Fire when the user starts typing a follow-up so the
-   * next send reuses a live process. Best-effort: a `warming: false` result is
-   * normal (e.g. the provider can't stay warm) and not an error.
-   */
-  prewarm(
-    processId: string,
-    options?: Pick<ProcessListQuery, 'workspace'> & { provider?: ChatProviderId },
-  ): Promise<ProcessPrewarmResponse> {
-    const query = options?.workspace ? { workspace: options.workspace } : undefined;
-    return this.transport.request<ProcessPrewarmResponse>(`/processes/${encodePathSegment(processId)}/prewarm`, {
-      method: 'POST',
-      query,
-      body: options?.provider ? { provider: options.provider } : {},
     });
   }
 

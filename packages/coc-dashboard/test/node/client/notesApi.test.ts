@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+vi.unmock('../../../src/react/api/rpc');
+vi.unmock('../../../src/react/api/notesGit');
 import { notesApi } from '../../../src/react/features/notes/notesApi';
 import { resetSpaCocClientForTests } from '../../../src/react/api/cocClient';
 
@@ -9,7 +11,6 @@ vi.mock('../../../src/react/utils/config', () => ({
     isCommitChatLensEnabled: vi.fn(() => false),
 }));
 
-import { isCommitChatLensEnabled } from '../../../src/react/utils/config';
 
 function jsonResponse(body: unknown, init?: ResponseInit): Response {
     return new Response(JSON.stringify(body), {
@@ -63,43 +64,18 @@ describe('notesApi', () => {
         });
     });
 
-    it('uses typed notes git and AI helper routes', async () => {
+    it('sends notes git over GitService and auto-commit over REST', async () => {
         mockFetch
-            .mockResolvedValueOnce(jsonResponse({ initialized: true, branch: 'main', clean: true, staged: [], unstaged: [], untracked: [], totalChanges: 0 }))
-            .mockResolvedValueOnce(jsonResponse({ taskId: 'task-1' }))
+            .mockResolvedValueOnce(jsonResponse({ branch: 'main', changes: [] }))
             .mockResolvedValueOnce(jsonResponse({ enabled: true, intervalMs: 900_000 }));
 
-        await notesApi.getGitStatus('repo/a');
-        await notesApi.createWithAI('repo/a', 'Create note');
+        await expect(notesApi.getGitStatus('repo/a')).resolves.toMatchObject({ initialized: true, branch: 'main', clean: true });
         await notesApi.enableAutoCommit('repo/a', 900_000);
 
         expect(mockFetch.mock.calls.map(call => call[0])).toEqual([
-            '/api/workspaces/repo%2Fa/notes/git/status',
-            '/api/workspaces/repo%2Fa/notes/ai-create',
+            '/rpc/coc.v1.GitService/GetStatus',
             '/api/workspaces/repo%2Fa/notes/git/auto-commit',
         ]);
-        expect(mockFetch.mock.calls[1][1]).toMatchObject({ method: 'POST' });
-        expect(mockFetch.mock.calls[2][1]?.body).toBe(JSON.stringify({ intervalMs: 900_000 }));
-    });
-
-    it('includes inherited Lens Chat mode when creating notes with Lens enabled', async () => {
-        vi.mocked(isCommitChatLensEnabled).mockReturnValue(true);
-        mockFetch.mockResolvedValueOnce(jsonResponse({ taskId: 'task-1' }));
-
-        await notesApi.createWithAI('repo/a', 'Create note');
-
-        expect(mockFetch.mock.calls[0][1]?.body).toBe(JSON.stringify({
-            prompt: 'Create note',
-            lensChat: { inherited: true, source: 'features.commitChatLens' },
-        }));
-    });
-
-    it('omits inherited Lens Chat mode when creating notes with Lens disabled', async () => {
-        vi.mocked(isCommitChatLensEnabled).mockReturnValue(false);
-        mockFetch.mockResolvedValueOnce(jsonResponse({ taskId: 'task-1' }));
-
-        await notesApi.createWithAI('repo/a', 'Create note');
-
-        expect(mockFetch.mock.calls[0][1]?.body).toBe(JSON.stringify({ prompt: 'Create note' }));
+        expect(mockFetch.mock.calls[1][1]?.body).toBe(JSON.stringify({ intervalMs: 900_000 }));
     });
 });

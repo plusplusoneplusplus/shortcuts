@@ -328,7 +328,6 @@ function Host({ overrides = {} }: { overrides?: Partial<FollowUpInputAreaProps> 
                 isActiveGeneration: false,
                 isCancelling: false,
                 error: null,
-                resumeFeedback: null,
                 suggestions: [],
                 followUpInput: value,
                 setFollowUpInput: setValue,

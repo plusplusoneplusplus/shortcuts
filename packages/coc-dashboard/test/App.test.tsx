@@ -31,15 +31,6 @@ vi.mock('../src/react/api/settings', () => ({
     getUserPreferences: (...args: any[]) => mockGetUserPreferences(...args),
 }));
 
-// Other mounted hooks also read user preferences, so tests set a persistent
-// `mockResolvedValue` rather than queueing one-shot answers.
-// The What's New modal issues its own GET /api/whats-new on mount. Left real, it
-// would consume one-shot mock answers,
-// so it is stubbed with a marker that the mount test below asserts on instead.
-vi.mock('../src/react/whats-new/WhatsNewModal', () => ({
-    WhatsNewModal: () => <div data-testid="whats-new-modal-stub" />,
-}));
-
 const mockQueueList = vi.fn();
 const mockModelsList = vi.fn();
 const mockAgentProviderModelsList = vi.fn();
@@ -228,12 +219,6 @@ describe('App bootstrap', () => {
         mockAgentProviderModelsList.mockResolvedValue({ models: [] });
         mockReportActiveWorkspace.mockReset();
         mockReportActiveWorkspace.mockResolvedValue({ activeWorkspaceIds: [], clients: [] });
-    });
-
-    it('mounts the What\u2019s New modal at the app root', async () => {
-        render(<App />);
-
-        await waitFor(() => expect(screen.getByTestId('whats-new-modal-stub')).toBeTruthy());
     });
 
     it('fetches /preferences on mount and dispatches SET_WELCOME_PREFERENCES', async () => {

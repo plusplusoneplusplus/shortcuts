@@ -10,11 +10,19 @@ import type {
     ExplorerFilesResponse,
     ExplorerSearchOptions,
     ExplorerSearchResponse,
+    ExplorerTreeEntry,
     ExplorerTreeOptions,
     ExplorerTreeResponse,
 } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../../../api/cocClient';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
+
+/** Drops `.git` folders at any depth of a tree listing. */
+export function withoutGitFolders(entries: ExplorerTreeEntry[]): ExplorerTreeEntry[] {
+    return entries
+        .filter(entry => !(entry.type === 'dir' && entry.name.toLowerCase() === '.git'))
+        .map(entry => (entry.children ? { ...entry, children: withoutGitFolders(entry.children) } : entry));
+}
 
 export const explorerApi = {
     deleteEntry(workspaceId: string, path: string, routingRef?: string | null): Promise<{ success: true }> {
@@ -24,9 +32,11 @@ export const explorerApi = {
         }
         return getCocClientForWorkspace(ref).explorer.deleteEntry(workspaceId, path);
     },
+    /** A folder listing, without Git metadata folders (as VS Code hides `.git`). */
     tree(workspaceId: string, options?: ExplorerTreeOptions, routingRef?: string | null): Promise<ExplorerTreeResponse> {
         return getCocClientForWorkspace(routingRef === undefined ? workspaceId : routingRef)
-            .explorer.tree(workspaceId, options);
+            .explorer.tree(workspaceId, options)
+            .then(response => ({ ...response, entries: withoutGitFolders(response.entries) }));
     },
 
     listFiles(

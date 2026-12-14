@@ -220,6 +220,15 @@ describe('SandboxManager', () => {
         expect(fs.existsSync(sandbox.repos[0].path)).toBe(true);
     });
 
+    it('reports no checkout size once parked or removed, and measures it again on restore', async () => {
+        const sandbox = await ready();
+        expect(sandbox.sizeBytes).toBeGreaterThan(0);
+        expect((await manager.release(sandbox.id, { park: 'always' })).sizeBytes).toBeUndefined();
+        expect(manager.get(sandbox.id)?.sizeBytes).toBeUndefined();
+        expect((await manager.restore(sandbox.id)).sizeBytes).toBe(sandbox.sizeBytes);
+        expect((await manager.release(sandbox.id, { force: true })).sizeBytes).toBeUndefined();
+    });
+
     it('brings a removed sandbox back from its pushed branch, and refuses when the branch is gone', async () => {
         const pushed = await ready('pushed');
         const repo = pushed.repos[0];

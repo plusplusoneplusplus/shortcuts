@@ -50,9 +50,6 @@ vi.mock('../../../../src/react/admin/PromptsPanel', () => ({
     PromptsPanel: () => null,
 }));
 
-vi.mock('../../../../src/react/admin/DbBrowserSection', () => ({
-    DbBrowserSection: () => null,
-}));
 
 vi.mock('../../../../src/react/admin/StorageSection', () => ({
     default: () => null,

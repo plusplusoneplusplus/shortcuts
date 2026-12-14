@@ -64,12 +64,3 @@ export interface DeleteTemplateResponse {
   deleted: string;
 }
 
-export interface ReplicateTemplateRequest {
-  instruction: string;
-  model?: string;
-}
-
-export interface ReplicateTemplateResponse {
-  taskId?: string;
-  [key: string]: unknown;
-}

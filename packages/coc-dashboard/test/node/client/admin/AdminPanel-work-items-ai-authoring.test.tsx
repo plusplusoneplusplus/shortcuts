@@ -41,9 +41,6 @@ vi.mock('../../../../src/react/admin/PromptsPanel', () => ({
     PromptsPanel: () => null,
 }));
 
-vi.mock('../../../../src/react/admin/DbBrowserSection', () => ({
-    DbBrowserSection: () => null,
-}));
 
 vi.mock('../../../../src/react/admin/StorageSection', () => ({
     default: () => null,
@@ -93,7 +90,6 @@ function mockConfigResponse(overrides: Record<string, any> = {}) {
                 terminal: { enabled: false },
                 notes: { enabled: false },
                 myWork: { enabled: false },
-                myLife: { enabled: false },
                 workItems: { hierarchy: { enabled: false }, aiAuthoring: { enabled: false }, workflow: { enabled: false } },
                 ...overrides,
             },

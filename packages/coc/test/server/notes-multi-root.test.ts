@@ -30,6 +30,9 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { writeRepoPreferences } from '../../src/server/preferences-handler';
 import { safeRm } from '../helpers/safe-rm';
+import { GitService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+
+const notesGit = (srv: ExecutionServer) => createCocClient(GitService, createCocTransport({ baseUrl: srv.url }));
 
 // ============================================================================
 // HTTP helpers
@@ -929,7 +932,7 @@ describe('Notes Multi-Root — write endpoints', { timeout: 30_000 }, () => {
     });
 
     // ========================================================================
-    // Git scoping — git endpoints always operate on default managed root
+    // Git scoping — notes GitService calls always operate on default managed root
     // ========================================================================
 
     describe('git scoping', () => {
@@ -940,8 +943,7 @@ describe('Notes Multi-Root — write endpoints', { timeout: 30_000 }, () => {
             configureRoots(['docs/notes']);
 
             // Initialize git on the default root
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/git/init`, {});
-            expect(res.status).toBe(200);
+            expect((await notesGit(srv).run({ repoId: wsId, notes: true, op: { case: 'init', value: {} } })).success).toBe(true);
 
             // .git should exist in the default managed root, NOT in the repo-folder root
             const defaultRoot = getRepoDataPath(dataDir, wsId, 'notes');
@@ -955,17 +957,11 @@ describe('Notes Multi-Root — write endpoints', { timeout: 30_000 }, () => {
             configureRoots(['docs/notes']);
 
             // Status with no git init — returns uninitialized
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/git/status`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.initialized).toBe(false);
+            expect((await notesGit(srv).getStatus({ repoId: wsId, notes: true })).uninitialized).toBe(true);
 
             // Init and check again
-            await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/git/init`, {});
-            const res2 = await request(`${srv.url}/api/workspaces/${wsId}/notes/git/status`);
-            expect(res2.status).toBe(200);
-            const body2 = JSON.parse(res2.body);
-            expect(body2.initialized).toBe(true);
+            await notesGit(srv).run({ repoId: wsId, notes: true, op: { case: 'init', value: {} } });
+            expect((await notesGit(srv).getStatus({ repoId: wsId, notes: true })).uninitialized).toBe(false);
         });
 
         it('git commit applies only to files in the default managed root', async () => {
@@ -977,27 +973,21 @@ describe('Notes Multi-Root — write endpoints', { timeout: 30_000 }, () => {
             configureRoots(['docs/notes']);
 
             // Init git on the default managed root first
-            await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/git/init`, {});
+            await notesGit(srv).run({ repoId: wsId, notes: true, op: { case: 'init', value: {} } });
 
             // Write a note in the default managed root AFTER init so there's a change to commit
             const defaultRoot = getRepoDataPath(dataDir, wsId, 'notes');
             fs.writeFileSync(path.join(defaultRoot, 'managed-note.md'), '# Managed Note', 'utf-8');
 
             // Commit
-            const commitRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/git/commit`, {
-                message: 'test commit',
-            });
-            expect(commitRes.status).toBe(200);
-            const commitBody = JSON.parse(commitRes.body);
-            expect(commitBody.committed).toBe(true);
+            const commitRes = await notesGit(srv).run({ repoId: wsId, notes: true, op: { case: 'commit', value: { message: 'test commit' } } });
+            expect(commitRes.committed).toBe(true);
 
             // Verify the log shows the commit
-            const logRes = await request(`${srv.url}/api/workspaces/${wsId}/notes/git/log`);
-            expect(logRes.status).toBe(200);
-            const logBody = JSON.parse(logRes.body);
-            expect(logBody.entries.length).toBeGreaterThanOrEqual(2);
+            const { commits } = await notesGit(srv).listCommits({ repoId: wsId, notes: true });
+            expect(commits.length).toBeGreaterThanOrEqual(2);
             // Most recent commit is our test commit
-            expect(logBody.entries[0].message).toBe('test commit');
+            expect(commits[0].subject).toBe('test commit');
         });
 
         it('git log returns only the initial commit when no additional commits made', async () => {
@@ -1006,13 +996,11 @@ describe('Notes Multi-Root — write endpoints', { timeout: 30_000 }, () => {
             configureRoots(['docs/notes']);
 
             // Init but don't commit anything new
-            await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/git/init`, {});
-            const logRes = await request(`${srv.url}/api/workspaces/${wsId}/notes/git/log`);
-            expect(logRes.status).toBe(200);
-            const logBody = JSON.parse(logRes.body);
+            await notesGit(srv).run({ repoId: wsId, notes: true, op: { case: 'init', value: {} } });
+            const { commits } = await notesGit(srv).listCommits({ repoId: wsId, notes: true });
             // Only the initial commit from git init
-            expect(logBody.entries.length).toBe(1);
-            expect(logBody.entries[0].message).toContain('Initial');
+            expect(commits.length).toBe(1);
+            expect(commits[0].subject).toContain('Initial');
         });
     });
 });

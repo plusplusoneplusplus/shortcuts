@@ -88,7 +88,7 @@ launch before any state changes. Default base is current `HEAD`; a supplied `bas
 resolve locally. Uncommitted source changes are excluded and surfaced as a warning.
 
 The resolved `WorktreeMetadata` persists as `RalphSessionRecord.worktree`, mirrored in
-`coc-workflow` as the dependency-free `RalphWorktreeMetadata`. The first iteration is
+`ralph/portable` as the dependency-free `RalphWorktreeMetadata`. The first iteration is
 enqueued with `payload.workingDirectory` set to the worktree path; the queue-executor bridge
 threads that directory into later iterations and the final check. Resume/continue/new-loop
 recover it via `recoverIterationPaths` in `ralph-route-utils.ts`, which **prefers**

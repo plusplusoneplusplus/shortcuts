@@ -133,8 +133,7 @@ In an existing clone, run `git submodule update --init --recursive` before `npm 
 | Package | Description |
 |---------|-------------|
 | [`coc`](packages/coc/) | CLI, server, and dashboard ([npm](https://www.npmjs.com/package/@plusplusoneplusplus/coc)) |
-| [`forge`](packages/forge/) | Core engine: map-reduce, Git CLI, diff providers, process store, review helpers ([npm](https://www.npmjs.com/package/@plusplusoneplusplus/forge)) |
-| [`coc-workflow`](packages/coc-workflow/) | DAG workflow compiler and executor |
+| [`forge`](packages/forge/) | Core engine: Git CLI, diff providers, process store, review helpers ([npm](https://www.npmjs.com/package/@plusplusoneplusplus/forge)) |
 | [`coc-agent-sdk`](packages/coc-agent-sdk/) | Provider-neutral agent SDK wrapper (Copilot, Codex, Claude) |
 | [`coc-client`](packages/coc-client/) | TypeScript client for the CoC server API |
 | [`coc-connector`](packages/coc-connector/) | Teams and WhatsApp connectors |
