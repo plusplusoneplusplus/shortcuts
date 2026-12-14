@@ -13,6 +13,7 @@
 import { isValidTaskDelayMinutes, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import type { AIProcessStatus, PauseDurationHours, PauseScope, ProcessFilter, QueueStats, QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { finalizeOrphanedProcess } from '../processes/finalize-orphaned-turn';
+import { countRunningWork, readRunningProcessIds } from '../processes/running-work';
 import { collectDescendantProcessIds } from '../routes/process-subtree';
 import {
     getAggregateStats,
@@ -127,6 +128,19 @@ export function createQueueOps(ctx: QueueRouteContext) {
         return gate ? { ...mgr.getStats(), repoGate: gate } : mgr.getStats();
     }
 
+    /**
+     * `running` counts running work, not just running tasks: processes the
+     * store has running (sandbox chats between tasks, dreams, git operations)
+     * join the queue's running tasks, each chat once. Busy, drain and update
+     * checks read this.
+     */
+    async function withRunningWork(stats: QueueStats, runningTasks: QueuedTask[], workspaceId?: string): Promise<QueueStats> {
+        const running = countRunningWork(runningTasks, await readRunningProcessIds(store, workspaceId));
+        if (running <= stats.running) {return stats;}
+        return { ...stats, running, total: stats.total + running - stats.running };
+    }
+    const allRunningTasks = () => managers().flatMap(mgr => mgr.getRunning());
+
     const ops = {
         async list(q: QueueRepoScope & { type?: string } = {}): Promise<{ queued: Row[]; running: Row[]; stats: QueueStats }> {
             const type = checkType(q.type);
@@ -135,6 +149,8 @@ export function createQueueOps(ctx: QueueRouteContext) {
             let stats: QueueStats;
             if (q.repoId) {
                 ({ queued, running, stats } = await readRepoQueueSnapshot(ctx, q.repoId));
+                const mgr = await managerFor(q.repoId, false).catch(() => undefined);
+                stats = await withRunningWork(stats, mgr?.getRunning() ?? [], q.repoId);
             } else {
                 queued = [];
                 running = [];
@@ -143,7 +159,7 @@ export function createQueueOps(ctx: QueueRouteContext) {
                     queued.push(...await Promise.all(mgr.getQueueItems().map(item => serializeReadItem(ctx, item, enabled))));
                     running.push(...await Promise.all(mgr.getRunning().map(task => serializeReadTask(ctx, task, enabled))));
                 }
-                stats = getAggregateStats(bridge, state);
+                stats = await withRunningWork(getAggregateStats(bridge, state), allRunningTasks());
                 await enrichPendingAskUserCounts(store, running);
             }
             if (type) {
@@ -154,8 +170,9 @@ export function createQueueOps(ctx: QueueRouteContext) {
         },
 
         async stats(q: QueueRepoScope = {}): Promise<{ stats: QueueStats }> {
-            if (!q.repoId) {return { stats: getAggregateStats(bridge, state) };}
-            return { stats: repoStats(await managerFor(q.repoId, false), q.repoId) };
+            if (!q.repoId) {return { stats: await withRunningWork(getAggregateStats(bridge, state), allRunningTasks()) };}
+            const mgr = await managerFor(q.repoId, false);
+            return { stats: await withRunningWork(repoStats(mgr, q.repoId), mgr.getRunning(), q.repoId) };
         },
 
         async history(q: QueueHistoryInput = {}): Promise<{ history: Row[] }> {

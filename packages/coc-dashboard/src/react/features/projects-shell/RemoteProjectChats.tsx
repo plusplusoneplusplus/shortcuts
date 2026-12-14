@@ -14,7 +14,7 @@
 import { fetchRemoteServers } from '../../utils/serverRegistry';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxPullRequestResult, type SandboxPullRequestsResponse, type SandboxRepo } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult, type SandboxPullRequestsResponse, type SandboxRepo } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
@@ -32,6 +32,7 @@ import { projectHash, remoteChatHash, type ShellProject } from './projectsModel'
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { RunLocationIcon, sandboxRunLocation } from './RunLocationIcon';
 import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
+import { SandboxCloseConfirmDialog, asCloseCheck, closeCheckFromListing, closeCheckNeedsConfirm } from './SandboxCloseConfirm';
 import { useRef, type ReactNode } from 'react';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
@@ -523,13 +524,29 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
     };
     // Closing resolves the thread and parks the sandbox: worktrees go, the
     // branch (with a snapshot of uncommitted work) stays, and the next message
-    // in the chat brings the sandbox back.
-    const close = async () => {
+    // in the chat brings the sandbox back. With chats still running or waiting,
+    // or work outside a PR, the user confirms first and running chats are stopped.
+    const [confirmClose, setConfirmClose] = useState<SandboxCloseCheck | null>(null);
+    const requestClose = async () => {
+        setBusy('close');
+        setError(null);
+        setSummary(null);
+        // Hosts without the check: judge from the listing (chats only).
+        const check = asCloseCheck(await remote.request<unknown>(`${sandboxPath}/close-check`).catch(() => null)) ?? closeCheckFromListing(chat);
+        if (closeCheckNeedsConfirm(check)) {
+            setBusy(null);
+            setConfirmClose(check);
+            return;
+        }
+        await close(false);
+    };
+    const close = async (stopChats: boolean) => {
+        setConfirmClose(null);
         setBusy('close');
         setError(null);
         setSummary(null);
         try {
-            await remote.request(`${sandboxPath}/park`, { method: 'POST' });
+            await remote.request(`${sandboxPath}/park`, { method: 'POST', body: stopChats ? { stopChats: true } : {} });
             await updateProjectThreads(project.workspaceId, { threadId: `sandbox:${chat.id}`, resolved: true }).catch(() => undefined);
             onChanged();
         } catch (err) {
@@ -541,7 +558,7 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
     const menu = [
         ...(chat.availableRepos ?? []).map(name => ({ label: `Add ${name}`, testId: `projects-sandbox-add-${name}`, title: `Check out ${name} in this sandbox, on the same branch`, onSelect: () => void addRepo(name) })),
         ...(isLocalSandboxChat(chat) ? [{ label: 'Apply to my folders', testId: 'projects-sandbox-apply', title: "Squash this chat's commits into your own folders' current branches", onSelect: () => void apply() }] : []),
-        { label: 'Resolve and close sandbox', testId: 'projects-sandbox-close', title: 'Resolve this chat and remove the worktrees; the branch is kept and sending a message brings the sandbox back', onSelect: () => void close() },
+        { label: 'Resolve and close sandbox', testId: 'projects-sandbox-close', title: 'Resolve this chat and remove the worktrees; the branch is kept and sending a message brings the sandbox back', onSelect: () => void requestClose() },
     ];
     const status = busy === 'apply' ? 'Applying…' : busy === 'close' ? 'Closing…' : busy === 'add' ? 'Adding repo…' : null;
     return (
@@ -580,6 +597,7 @@ function SandboxActions({ project, chat, onChanged, header }: { project: ShellPr
                     <span>{error}</span>
                 </div>
             )}
+            <SandboxCloseConfirmDialog check={confirmClose} onConfirm={() => void close(true)} onCancel={() => setConfirmClose(null)} />
         </div>
     );
 }

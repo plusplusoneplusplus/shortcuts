@@ -456,12 +456,20 @@ describe('Connect RPC: ChatService', () => {
                 status: 'running',
                 metadata: { mode: 'ask', usageLimitRetry: { provider: 'claude', failedAt: '2026-12-12T20:00:00Z', firesAt: '2026-12-12T23:00:00Z', resetsAt: '2026-12-12T22:59:00Z', resetSource: 'error', attempt: 2, wakeupId: 'w1' } } as unknown as AIProcess['metadata'],
                 error: 'Limit hit',
-                pendingMessages: [{ id: 'pm-1', content: 'Then this', createdAt: '2026-12-12T21:00:00Z', mode: 'autopilot' }] as AIProcess['pendingMessages'],
+                pendingMessages: [{
+                    id: 'pm-1', content: 'Then this', createdAt: '2026-12-12T21:00:00Z', mode: 'autopilot',
+                    images: [`data:image/png;base64,${Buffer.from([1, 2, 3]).toString('base64')}`],
+                    fileAttachmentMeta: [{ name: 'shot.png', mimeType: 'image/png', size: 3, category: 'image' }, { name: 'notes.txt', mimeType: 'text/plain', size: 12, category: 'text' }],
+                }] as AIProcess['pendingMessages'],
                 cumulativeTokenUsage: { currentTokens: 50_000, tokenLimit: 200_000 } as AIProcess['cumulativeTokenUsage'],
             });
             const { chat } = await chats().getChat({ id: 'g5' });
             expect(chat?.mode).toBe(ChatMode.ASK);
             expect(chat?.queued.map(q => [q.id, q.text, q.mode])).toEqual([['pm-1', 'Then this', ChatMode.AUTOPILOT]]);
+            // Queued attachments show without bytes; images are not listed twice.
+            expect(chat?.queued[0].attachments.map(a => [a.name, a.mimeType, Number(a.sizeBytes), a.data.length])).toEqual([
+                ['image-1.png', 'image/png', 3, 0], ['notes.txt', 'text/plain', 12, 0],
+            ]);
             expect(chat?.usageLimit).toMatchObject({ attempt: 2, message: 'Limit hit' });
             expect(chat?.usageLimit?.retryAt?.seconds).toBe(BigInt(Date.parse('2026-12-12T23:00:00Z') / 1000));
             expect(chat?.contextPercent).toBe(25);

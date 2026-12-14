@@ -576,7 +576,7 @@ describe('AC-05: ralph.enabled live enablement end-to-end', () => {
         // Browser 304 with old ETag will not match new ETag → fresh HTML served
     });
 
-    it('ralph backend routes are always registered (not gated by startup config)', async () => {
+    it('ralph backend ops are always created (not gated by startup config)', async () => {
         // Verify route registration files import ralph routes unconditionally
         const routesSrc = await import('fs').then(fs =>
             fs.readFileSync(
@@ -584,9 +584,9 @@ describe('AC-05: ralph.enabled live enablement end-to-end', () => {
                 'utf-8',
             ),
         );
-        // Ralph route registration should not be inside an if block checking config
-        expect(routesSrc).toContain('registerRalphRoutes(routes');
-        expect(routesSrc).not.toMatch(/if\s*\(.*ralph.*\)\s*\{?\s*registerRalphRoutes/);
+        // Ralph ops (behind ChatService's Ralph RPCs) should not be inside an if block checking config
+        expect(routesSrc).toContain('const ralphSessions = createRalphSessionOps(');
+        expect(routesSrc).not.toMatch(/if\s*\(.*ralph.*\)\s*\{?\s*const ralphSessions/);
     });
 });
 

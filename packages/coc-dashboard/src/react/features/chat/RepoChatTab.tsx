@@ -650,6 +650,11 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         leaveMissingChat();
     }, [selectedTaskId, routeId, leaveMissingChat]);
 
+    // The header's Delete removed the open chat: go back to the list.
+    const handleChatDeleted = useCallback((taskId: string) => {
+        if (taskId === selectedTaskId) leaveMissingChat();
+    }, [selectedTaskId, leaveMissingChat]);
+
     // Update selectedTask when lists change
     useEffect(() => {
         if (!selectedTaskId) {
@@ -1309,6 +1314,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
             searchHighlightQuery={searchQuery}
             targetTurnIndex={searchResults?.find(result => result.id === selectedTaskId)?._searchTurnIndex}
             onNotFound={handleChatNotFound}
+            onChatDeleted={handleChatDeleted}
         />
     );
 

@@ -143,3 +143,114 @@ message RunRalphActionResponse {
   // The session after the action (summary fields only).
   RalphSession session = 6;
 }
+
+// ---------------------------------------------------------------------------
+// StartRalph: create, start, approve or promote a Ralph session.
+// ---------------------------------------------------------------------------
+
+// A new Ralph session (was POST /api/ralph-launch). entry_point "grill" opens
+// a native interview chat; "execute" or empty runs the goal directly.
+message RalphLaunch {
+  string goal_spec = 1;
+  // "grill" or "execute"; empty = execute.
+  string entry_point = 2;
+  // Stable source-approved admission identity (cross-target starts); a retry
+  // with the same id never mints a second child.
+  string request_id = 3;
+  // The chat that spawned this session (only with request_id).
+  string spawned_from_chat_id = 4;
+  string repo_id = 5;
+  string folder_path = 6;
+  string working_directory = 7;
+  RalphAiSelection ai = 8;
+  // Opt-in Git worktree: { enabled: true, baseRef?: "..." }.
+  google.protobuf.Struct worktree = 9;
+  // Custom title for the first iteration's chat (trimmed to 80 chars).
+  string title = 10;
+}
+
+// Start execution from a completed interview chat (was POST
+// /api/processes/:id/ralph-start).
+message RalphInterviewStart {
+  string chat_id = 1;
+  // The reviewed goal spec; needs a "## Goal" section for native interviews.
+  string goal_spec = 2;
+  // Revision of the synthesized goal the user reviewed (native interviews).
+  string goal_revision = 3;
+  string repo_id = 4;
+  RalphAiSelection ai = 5;
+  google.protobuf.Struct worktree = 6;
+}
+
+// Where a cross-target Start was admitted.
+message RalphExecution {
+  string repo_id = 1;
+  string session_id = 2;
+  string chat_id = 3;
+  bool remote = 4;
+}
+
+// Source-owned approval for a Start on another repo or server (was POST
+// /api/processes/:id/ralph-start/approval): first reserve, then report the
+// admitted execution.
+message RalphStartApproval {
+  string chat_id = 1;
+  // Reserve: the target identity ("<server>:<repo>") and the reviewed goal.
+  string target_key = 2;
+  string goal_spec = 3;
+  string goal_revision = 4;
+  // Admitted receipt: request_id from the reservation plus the execution.
+  string request_id = 5;
+  RalphExecution execution = 6;
+}
+
+// Promote a completed Ask chat into a Ralph interview in place (was POST
+// /api/processes/:id/promote-to-ralph).
+message RalphPromote {
+  string chat_id = 1;
+  string repo_id = 2;
+  // Extra guidance for the goal synthesis turn.
+  string extra_guidance = 3;
+}
+
+// Read whether this server can launch Ralph (was GET
+// /api/ralph-launch/capabilities).
+message RalphCapabilitiesCheck {}
+
+message StartRalphRequest {
+  oneof kind {
+    RalphLaunch launch = 1;
+    RalphInterviewStart interview = 2;
+    RalphStartApproval approval = 3;
+    RalphPromote promote = 4;
+    RalphCapabilitiesCheck capabilities = 5;
+  }
+}
+
+message RalphCapabilities {
+  // Native interviews (entry_point "grill") are available.
+  bool grilling = 1;
+  // Approved cross-target Start is available.
+  bool approved_start = 2;
+  int32 version = 3;
+}
+
+message StartRalphResponse {
+  // The chat that runs (or interviews for) the session.
+  string chat_id = 1;
+  string session_id = 2;
+  string repo_id = 3;
+  // "grilling" for a new interview; empty otherwise.
+  string phase = 4;
+  // Worktree metadata when the session runs in its own Git worktree.
+  google.protobuf.Struct worktree = 5;
+  string worktree_warning = 6;
+  // Approval: the reservation id, and the execution once admitted.
+  string request_id = 7;
+  RalphExecution execution = 8;
+  bool admitted = 9;
+  // Promote: the queued goal synthesis turn.
+  string synthesis_chat_id = 10;
+  // Capabilities check only.
+  RalphCapabilities capabilities = 11;
+}

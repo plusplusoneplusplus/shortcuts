@@ -51,3 +51,19 @@ describe('SqliteProcessStore.getProcessInfo', () => {
         expect((await getProcessInfo(store, 'p2'))?.status).toBe('running');
     });
 });
+
+describe('SqliteProcessStore.listProcessHeads', () => {
+    it('returns the slim columns of one workspace, filtered by status, flagging dream steps', async () => {
+        const base = { type: 'chat' as const, promptPreview: '', fullPrompt: 'big', startTime: new Date('2026-01-01T00:00:00Z') };
+        await store.addProcess({ ...base, id: 'a', status: 'completed', endTime: new Date('2026-01-01T00:01:00Z'), pinnedAt: '2026-01-02T00:00:00Z', metadata: { type: 'chat', workspaceId: 'ws1' } } as AIProcess);
+        await store.addProcess({ ...base, id: 'b', status: 'running', archived: true, metadata: { type: 'chat', workspaceId: 'ws1', dreamStep: { kind: 'x' } } } as AIProcess);
+        await store.addProcess({ ...base, id: 'c', status: 'completed', metadata: { type: 'chat', workspaceId: 'ws2' } } as AIProcess);
+        const all = await store.listProcessHeads({ workspaceId: 'ws1' });
+        expect(all.map(h => h.id).sort()).toEqual(['a', 'b']);
+        const a = all.find(h => h.id === 'a')!;
+        expect(a).toMatchObject({ status: 'completed', archived: false, pinnedAt: '2026-01-02T00:00:00Z', hasDreamStep: false });
+        expect(a.endTime?.toISOString()).toBe('2026-01-01T00:01:00.000Z');
+        expect(all.find(h => h.id === 'b')).toMatchObject({ archived: true, hasDreamStep: true });
+        expect((await store.listProcessHeads({ workspaceId: 'ws1', status: ['completed'] })).map(h => h.id)).toEqual(['a']);
+    });
+});

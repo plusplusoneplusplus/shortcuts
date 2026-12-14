@@ -20,7 +20,7 @@ import { BotManagementBadge } from './BotManagementBadge';
 import { ChatArtifactsMenu } from './ChatArtifactsMenu';
 import {
     CodeIcon, ExportIcon, FloatIcon, ForkIcon, NewChatIcon, NoteIcon,
-    PinIcon, PopOutIcon, SelectIcon, UnpinIcon,
+    PinIcon, PopOutIcon, SelectIcon, UnpinIcon, ArchiveIcon, UnarchiveIcon, TrashIcon,
 } from './icons/ChatMenuIcons';
 
 /**
@@ -115,7 +115,19 @@ export interface ChatHeaderProps {
     onTogglePin?: () => void;
     /** Reopens a hidden or empty Chat Pad; omit when the pad feature is off. */
     onShowPad?: () => void;
+    /** Persisted archive state (drives the Archive / Unarchive overflow action). */
+    isArchived?: boolean;
+    /** True while an archive/unarchive request is in flight. */
+    archivePending?: boolean;
+    /** Toggles archive; omit to hide the action (no persisted process yet, read-only). */
+    onToggleArchive?: () => void;
+    /** Opens the delete confirmation; omit to hide Delete (the host has no place to go after it). */
+    onDelete?: () => void;
+    /** The chat is running or queued: Archive and Delete show disabled, as the list offers neither. */
+    cleanupBlocked?: boolean;
 }
+
+const CLEANUP_BLOCKED_HINT = 'Stop the chat first';
 
 /** Build overflow menu items based on what's hidden at the current container tier */
 export function buildOverflowItems(
@@ -145,6 +157,11 @@ export function buildOverflowItems(
         pinPending?: boolean;
         onTogglePin?: () => void;
         onShowPad?: () => void;
+        isArchived?: boolean;
+        archivePending?: boolean;
+        onToggleArchive?: () => void;
+        onDelete?: () => void;
+        cleanupBlocked?: boolean;
     },
 ): OverflowMenuItem[] {
     // Rows are grouped (conversation → export → window); the menu draws a
@@ -152,6 +169,7 @@ export function buildOverflowItems(
     const conversation: OverflowMenuItem[] = [];
     const exportItems: OverflowMenuItem[] = [];
     const windowItems: OverflowMenuItem[] = [];
+    const cleanup: OverflowMenuItem[] = [];
     const info: OverflowMenuItem[] = [];
 
     // Pin / Unpin — every tier; reflects the persisted pin state.
@@ -172,6 +190,31 @@ export function buildOverflowItems(
             label: 'Show pad',
             icon: <NoteIcon />,
             onClick: props.onShowPad,
+        });
+    }
+
+    // Archive / Delete — every tier, last action group. A running or queued
+    // chat keeps the rows but disabled (the server refuses to delete it).
+    const blockedHint = props.cleanupBlocked ? CLEANUP_BLOCKED_HINT : undefined;
+    if (props.onToggleArchive) {
+        cleanup.push({
+            key: 'archive-conversation',
+            label: props.isArchived ? 'Unarchive' : 'Archive',
+            icon: props.isArchived ? <UnarchiveIcon /> : <ArchiveIcon />,
+            onClick: props.onToggleArchive,
+            disabled: props.archivePending || props.cleanupBlocked,
+            title: blockedHint,
+        });
+    }
+    if (props.onDelete) {
+        cleanup.push({
+            key: 'delete-conversation',
+            label: 'Delete…',
+            icon: <TrashIcon />,
+            onClick: props.onDelete,
+            disabled: props.cleanupBlocked,
+            title: blockedHint,
+            danger: true,
         });
     }
 
@@ -265,6 +308,7 @@ export function buildOverflowItems(
         ...grouped('conversation', conversation),
         ...grouped('export', exportItems),
         ...grouped('window', windowItems),
+        ...grouped('cleanup', cleanup),
         ...info,
     ];
 }
@@ -307,6 +351,11 @@ export function ChatHeader({
     pinPending = false,
     onTogglePin,
     onShowPad,
+    isArchived = false,
+    archivePending = false,
+    onToggleArchive,
+    onDelete,
+    cleanupBlocked = false,
 }: ChatHeaderProps) {
     const { isMobile } = useBreakpoint();
     const { isFloating } = useFloatingChats();
@@ -383,7 +432,12 @@ export function ChatHeader({
         pinPending,
         onTogglePin,
         onShowPad,
-    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
+        isArchived,
+        archivePending,
+        onToggleArchive,
+        onDelete,
+        cleanupBlocked,
+    }), extraActions ? extraActions(taskId) : []), [extraActions, isPinned, pinPending, onTogglePin, onShowPad, isArchived, archivePending, onToggleArchive, onDelete, cleanupBlocked, tier, task, loading, turns, isPending, variant, isPopOut, isMobile, taskId, copiedHtml, onFloat, onPopOut, isFloating, onToggleSelecting, isSelecting, onFork, forking, onStartFreshSameContext, startingFreshSameContext]); // eslint-disable-line react-hooks/exhaustive-deps
 
     return (
         <div

@@ -15,6 +15,7 @@ import type { BranchRangeInfo } from '../branches/BranchChanges';
 import { getBranchRangeCache, setBranchRangeCache, type CachedBranchRange } from '../hooks/useBranchRangeCache';
 import { getCommitsCache, setCommitsCache, type CachedCommits } from '../hooks/useCommitsCache';
 import { loadBranchRangeBaseMode } from '../hooks/useBranchRangeBaseMode';
+import { gitApi } from '../../../api/git';
 
 /** The unfiltered first commit page as the commits cache stores it. */
 export function commitsCacheEntry(data: GitCommitListResponse): CachedCommits {
@@ -78,12 +79,12 @@ export function prefetchRepoGitData(client: CocClient, workspaceId: string): Pro
     const mode = loadBranchRangeBaseMode(workspaceId);
     const reads: Promise<unknown>[] = [];
     if (!getCommitsCache(workspaceId)) {
-        reads.push(client.git.listCommits(workspaceId, { limit: COMMIT_PAGE_SIZE }).then(data => {
+        reads.push(gitApi(client).listCommits(workspaceId, { limit: COMMIT_PAGE_SIZE }).then(data => {
             if (!getCommitsCache(workspaceId)) setCommitsCache(workspaceId, commitsCacheEntry(data));
         }));
     }
     if (!getBranchRangeCache(workspaceId, mode)) {
-        reads.push(client.git.getBranchRange(workspaceId, { base: mode }).then(data => {
+        reads.push(gitApi(client).getBranchRange(workspaceId, { base: mode }).then(data => {
             if (!getBranchRangeCache(workspaceId, mode)) setBranchRangeCache(workspaceId, branchRangeCacheEntry(data), mode);
         }));
     }

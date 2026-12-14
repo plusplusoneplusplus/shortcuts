@@ -36,6 +36,8 @@ export interface RelayItem {
     running?: boolean;
     /** Failure text for a call that did not go through. */
     error?: string;
+    /** Durable identity of the server whose files the content names (a thread result's thread server). */
+    fileServerIdentity?: string;
 }
 
 const SEND_TOOLS = new Set(['send_message', 'send_to_conversation']);
@@ -147,6 +149,7 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
             ...(delegated.href ? { href: delegated.href } : {}),
         },
         ...(delegated.summary ? { content: delegated.summary } : {}),
+        ...(delegated.serverIdentity ? { fileServerIdentity: delegated.serverIdentity } : {}),
         ...(delegated.outcome && delegated.outcome !== 'completed' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
     };
 }
@@ -162,6 +165,7 @@ interface DelegatedResultJson {
     summary?: string;
     outcome?: string;
     href?: string;
+    serverIdentity?: string;
 }
 
 /** The JSON a delegated result turn carries after its review rules, or null for an ordinary message. */
@@ -193,11 +197,14 @@ function parseThreadResultJson(json: string): DelegatedResultJson {
     const href = Array.isArray(parsed.links) ? parsed.links.map(str).find(link => link?.startsWith('#')) : undefined;
     const summary = str(parsed.reason) ?? str(parsed.summary);
     const outcome = str(parsed.outcome);
+    // Paths in the summary are on the thread's server, not this one.
+    const serverIdentity = str(parseObject(parsed.thread)?.serverIdentity);
     return {
         title: str(parsed.title) ?? null,
         ...(summary ? { summary } : {}),
         ...(outcome ? { outcome } : {}),
         ...(href ? { href } : {}),
+        ...(serverIdentity ? { serverIdentity } : {}),
     };
 }
 

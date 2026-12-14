@@ -170,6 +170,21 @@ callers retain `getCocClientForWorkspace(workspaceId)`. Image URLs use the same
 owning server. Source-link resolution filters workspaces to the originating
 chat's server before path matching and group probing.
 
+### Project file links on another server
+
+A project's files live in `<dataDir>/repos/<groupId>/files/` on the server that
+owns the project, so chats name them by that server's absolute path.
+`shared/project-files/projectFileLinks.ts` maps such a path to the project row
+(server + project id) whose files folder holds it, using the aggregated remote
+project rows (`getRemoteGroupWorkspacesSnapshot`). Content attributed to a server
+(a thread result row carries `data-file-link-server` from
+`ThreadResultReport.thread.serverIdentity`) resolves only against that server and
+errors instead of opening a local file. A remote-clone chat stays on its server.
+A local chat keeps local paths local and routes elsewhere only on one unique
+match; more than one is reported as ambiguous. `ChatDetail` opens a match as a
+read-only preview tab on the owner's clone key, or a source canvas with
+`routingRef`; hover previews use the same rule. Offline owners fail closed.
+
 ## Per-feature wiring
 
 Wiring sits at the per-feature hook or service seam where a `workspaceId` is already the

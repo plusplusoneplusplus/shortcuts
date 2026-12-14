@@ -89,7 +89,11 @@ export function defaultMockData(now: Date = new Date()): MockData {
         create(MessageSchema, { id: 'msg-1', chatId: 'chat-coc-project', role: Role.USER, createdAt: at(10),
             parts: [{ id: 'p1', kind: { case: 'text', value: 'Start the iOS work.' } }] }),
         create(MessageSchema, { id: 'msg-2', chatId: 'chat-coc-project', role: Role.ASSISTANT, createdAt: at(9), parts: [
-            { id: 'p1', kind: { case: 'toolCall', value: { name: 'start_thread', title: 'Move the API to Protobuf', status: ToolCallStatus.SUCCEEDED } } },
+            { id: 'p1', kind: { case: 'toolCall', value: {
+                name: 'start_thread', title: 'Move the API to Protobuf', status: ToolCallStatus.SUCCEEDED,
+                inputJson: '{"title":"Move the API to Protobuf","prompt":"Define the protos and generate the SDKs."}',
+                output: '{"thread":"chat-coc-api"}',
+            } } },
             { id: 'p2', kind: { case: 'checklist', value: { title: 'iOS app', items: [
                 { text: 'Protos', status: ChecklistItemStatus.DONE },
                 { text: 'Live data', status: ChecklistItemStatus.IN_PROGRESS },

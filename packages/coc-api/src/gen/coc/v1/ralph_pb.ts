@@ -11,7 +11,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/ralph.proto.
  */
 export const file_coc_v1_ralph: GenFile = /*@__PURE__*/
-  fileDesc("ChJjb2MvdjEvcmFscGgucHJvdG8SBmNvYy52MSLuAgoMUmFscGhTZXNzaW9uEgoKAmlkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDQoFcGhhc2UYAyABKAkSGQoRY3VycmVudF9pdGVyYXRpb24YBCABKAUSFgoObWF4X2l0ZXJhdGlvbnMYBSABKAUSFQoNb3JpZ2luYWxfZ29hbBgGIAEoCRIXCg90ZXJtaW5hbF9yZWFzb24YByABKAkSGgoSaGFzX2luX2ZsaWdodF90YXNrGAggASgIEicKBnJlY29yZBgJIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLgoIc2VjdGlvbnMYCiADKAsyHC5jb2MudjEuUmFscGhQcm9ncmVzc1NlY3Rpb24SJwoFZmlsZXMYCyADKAsyGC5jb2MudjEuUmFscGhTZXNzaW9uRmlsZRIxCg9yZXN1bWVfZGVmYXVsdHMYDCABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbiJaChRSYWxwaFByb2dyZXNzU2VjdGlvbhIRCglpdGVyYXRpb24YASABKAUSDgoGc2lnbmFsGAIgASgJEhEKCXRpbWVzdGFtcBgDIAEoCRIMCgRib2R5GAQgASgJIjEKEFJhbHBoU2Vzc2lvbkZpbGUSDAoEbmFtZRgBIAEoCRIPCgdjb250ZW50GAIgASgJIoEBChBSYWxwaEFpU2VsZWN0aW9uEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEhgKEHJlYXNvbmluZ19lZmZvcnQYAyABKAkSEwoLZWZmb3J0X3RpZXIYBCABKAkSHQoVYXV0b19wcm92aWRlcl9yb3V0aW5nGAUgASgIIj0KFkdldFJhbHBoU2Vzc2lvblJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJIkAKF0dldFJhbHBoU2Vzc2lvblJlc3BvbnNlEiUKB3Nlc3Npb24YASABKAsyFC5jb2MudjEuUmFscGhTZXNzaW9uIkgKGExpc3RSYWxwaFNlc3Npb25zUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEhsKE2F3YWl0aW5nX2lucHV0X29ubHkYAiABKAgiQwoZTGlzdFJhbHBoU2Vzc2lvbnNSZXNwb25zZRImCghzZXNzaW9ucxgBIAMoCzIULmNvYy52MS5SYWxwaFNlc3Npb24iVAoNUmFscGhDb250aW51ZRIdChVhZGRpdGlvbmFsX2l0ZXJhdGlvbnMYASABKAUSJAoCYWkYAiABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbiI/CgxSYWxwaE5ld0xvb3ASEAoIbmV3X2dvYWwYASABKAkSHQoVYWRkaXRpb25hbF9pdGVyYXRpb25zGAIgASgFIjMKC1JhbHBoUmVzdW1lEiQKAmFpGAEgASgLMhguY29jLnYxLlJhbHBoQWlTZWxlY3Rpb24iLAoLUmFscGhBbnN3ZXISDgoGdmFsdWVzGAEgAygJEg0KBW11bHRpGAIgASgIImYKClJhbHBoSW5wdXQSJAoHYW5zd2VycxgBIAMoCzITLmNvYy52MS5SYWxwaEFuc3dlchIMCgRub3RlGAIgASgJEiQKAmFpGAMgASgLMhguY29jLnYxLlJhbHBoQWlTZWxlY3Rpb24iCwoJUmFscGhTdG9wIg8KDVJhbHBoU3VibWl0UHIiLwoVUmFscGhTZXRNYXhJdGVyYXRpb25zEhYKDm1heF9pdGVyYXRpb25zGAEgASgFIvMCChVSdW5SYWxwaEFjdGlvblJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEikKCGNvbnRpbnVlGAMgASgLMhUuY29jLnYxLlJhbHBoQ29udGludWVIABIoCghuZXdfbG9vcBgEIAEoCzIULmNvYy52MS5SYWxwaE5ld0xvb3BIABIlCgZyZXN1bWUYBSABKAsyEy5jb2MudjEuUmFscGhSZXN1bWVIABIjCgVpbnB1dBgGIAEoCzISLmNvYy52MS5SYWxwaElucHV0SAASIQoEc3RvcBgHIAEoCzIRLmNvYy52MS5SYWxwaFN0b3BIABIqCglzdWJtaXRfcHIYCCABKAsyFS5jb2MudjEuUmFscGhTdWJtaXRQckgAEjsKEnNldF9tYXhfaXRlcmF0aW9ucxgJIAEoCzIdLmNvYy52MS5SYWxwaFNldE1heEl0ZXJhdGlvbnNIAEIICgZhY3Rpb24iqgEKFlJ1blJhbHBoQWN0aW9uUmVzcG9uc2USDwoHdGFza19pZBgBIAEoCRIWCg5uZXh0X2l0ZXJhdGlvbhgCIAEoBRIWCg5tYXhfaXRlcmF0aW9ucxgDIAEoBRISCgpsb29wX2luZGV4GAQgASgFEhQKDHN1Ym1pdF9pbmRleBgFIAEoBRIlCgdzZXNzaW9uGAYgASgLMhQuY29jLnYxLlJhbHBoU2Vzc2lvbmIGcHJvdG8z", [file_google_protobuf_struct]);
+  fileDesc("ChJjb2MvdjEvcmFscGgucHJvdG8SBmNvYy52MSLuAgoMUmFscGhTZXNzaW9uEgoKAmlkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSDQoFcGhhc2UYAyABKAkSGQoRY3VycmVudF9pdGVyYXRpb24YBCABKAUSFgoObWF4X2l0ZXJhdGlvbnMYBSABKAUSFQoNb3JpZ2luYWxfZ29hbBgGIAEoCRIXCg90ZXJtaW5hbF9yZWFzb24YByABKAkSGgoSaGFzX2luX2ZsaWdodF90YXNrGAggASgIEicKBnJlY29yZBgJIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSLgoIc2VjdGlvbnMYCiADKAsyHC5jb2MudjEuUmFscGhQcm9ncmVzc1NlY3Rpb24SJwoFZmlsZXMYCyADKAsyGC5jb2MudjEuUmFscGhTZXNzaW9uRmlsZRIxCg9yZXN1bWVfZGVmYXVsdHMYDCABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbiJaChRSYWxwaFByb2dyZXNzU2VjdGlvbhIRCglpdGVyYXRpb24YASABKAUSDgoGc2lnbmFsGAIgASgJEhEKCXRpbWVzdGFtcBgDIAEoCRIMCgRib2R5GAQgASgJIjEKEFJhbHBoU2Vzc2lvbkZpbGUSDAoEbmFtZRgBIAEoCRIPCgdjb250ZW50GAIgASgJIoEBChBSYWxwaEFpU2VsZWN0aW9uEhAKCHByb3ZpZGVyGAEgASgJEg0KBW1vZGVsGAIgASgJEhgKEHJlYXNvbmluZ19lZmZvcnQYAyABKAkSEwoLZWZmb3J0X3RpZXIYBCABKAkSHQoVYXV0b19wcm92aWRlcl9yb3V0aW5nGAUgASgIIj0KFkdldFJhbHBoU2Vzc2lvblJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJIkAKF0dldFJhbHBoU2Vzc2lvblJlc3BvbnNlEiUKB3Nlc3Npb24YASABKAsyFC5jb2MudjEuUmFscGhTZXNzaW9uIkgKGExpc3RSYWxwaFNlc3Npb25zUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEhsKE2F3YWl0aW5nX2lucHV0X29ubHkYAiABKAgiQwoZTGlzdFJhbHBoU2Vzc2lvbnNSZXNwb25zZRImCghzZXNzaW9ucxgBIAMoCzIULmNvYy52MS5SYWxwaFNlc3Npb24iVAoNUmFscGhDb250aW51ZRIdChVhZGRpdGlvbmFsX2l0ZXJhdGlvbnMYASABKAUSJAoCYWkYAiABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbiI/CgxSYWxwaE5ld0xvb3ASEAoIbmV3X2dvYWwYASABKAkSHQoVYWRkaXRpb25hbF9pdGVyYXRpb25zGAIgASgFIjMKC1JhbHBoUmVzdW1lEiQKAmFpGAEgASgLMhguY29jLnYxLlJhbHBoQWlTZWxlY3Rpb24iLAoLUmFscGhBbnN3ZXISDgoGdmFsdWVzGAEgAygJEg0KBW11bHRpGAIgASgIImYKClJhbHBoSW5wdXQSJAoHYW5zd2VycxgBIAMoCzITLmNvYy52MS5SYWxwaEFuc3dlchIMCgRub3RlGAIgASgJEiQKAmFpGAMgASgLMhguY29jLnYxLlJhbHBoQWlTZWxlY3Rpb24iCwoJUmFscGhTdG9wIg8KDVJhbHBoU3VibWl0UHIiLwoVUmFscGhTZXRNYXhJdGVyYXRpb25zEhYKDm1heF9pdGVyYXRpb25zGAEgASgFIvMCChVSdW5SYWxwaEFjdGlvblJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEikKCGNvbnRpbnVlGAMgASgLMhUuY29jLnYxLlJhbHBoQ29udGludWVIABIoCghuZXdfbG9vcBgEIAEoCzIULmNvYy52MS5SYWxwaE5ld0xvb3BIABIlCgZyZXN1bWUYBSABKAsyEy5jb2MudjEuUmFscGhSZXN1bWVIABIjCgVpbnB1dBgGIAEoCzISLmNvYy52MS5SYWxwaElucHV0SAASIQoEc3RvcBgHIAEoCzIRLmNvYy52MS5SYWxwaFN0b3BIABIqCglzdWJtaXRfcHIYCCABKAsyFS5jb2MudjEuUmFscGhTdWJtaXRQckgAEjsKEnNldF9tYXhfaXRlcmF0aW9ucxgJIAEoCzIdLmNvYy52MS5SYWxwaFNldE1heEl0ZXJhdGlvbnNIAEIICgZhY3Rpb24iqgEKFlJ1blJhbHBoQWN0aW9uUmVzcG9uc2USDwoHdGFza19pZBgBIAEoCRIWCg5uZXh0X2l0ZXJhdGlvbhgCIAEoBRIWCg5tYXhfaXRlcmF0aW9ucxgDIAEoBRISCgpsb29wX2luZGV4GAQgASgFEhQKDHN1Ym1pdF9pbmRleBgFIAEoBRIlCgdzZXNzaW9uGAYgASgLMhQuY29jLnYxLlJhbHBoU2Vzc2lvbiKIAgoLUmFscGhMYXVuY2gSEQoJZ29hbF9zcGVjGAEgASgJEhMKC2VudHJ5X3BvaW50GAIgASgJEhIKCnJlcXVlc3RfaWQYAyABKAkSHAoUc3Bhd25lZF9mcm9tX2NoYXRfaWQYBCABKAkSDwoHcmVwb19pZBgFIAEoCRITCgtmb2xkZXJfcGF0aBgGIAEoCRIZChF3b3JraW5nX2RpcmVjdG9yeRgHIAEoCRIkCgJhaRgIIAEoCzIYLmNvYy52MS5SYWxwaEFpU2VsZWN0aW9uEikKCHdvcmt0cmVlGAkgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBINCgV0aXRsZRgKIAEoCSKyAQoTUmFscGhJbnRlcnZpZXdTdGFydBIPCgdjaGF0X2lkGAEgASgJEhEKCWdvYWxfc3BlYxgCIAEoCRIVCg1nb2FsX3JldmlzaW9uGAMgASgJEg8KB3JlcG9faWQYBCABKAkSJAoCYWkYBSABKAsyGC5jb2MudjEuUmFscGhBaVNlbGVjdGlvbhIpCgh3b3JrdHJlZRgGIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QiVgoOUmFscGhFeGVjdXRpb24SDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSDgoGcmVtb3RlGAQgASgIIqIBChJSYWxwaFN0YXJ0QXBwcm92YWwSDwoHY2hhdF9pZBgBIAEoCRISCgp0YXJnZXRfa2V5GAIgASgJEhEKCWdvYWxfc3BlYxgDIAEoCRIVCg1nb2FsX3JldmlzaW9uGAQgASgJEhIKCnJlcXVlc3RfaWQYBSABKAkSKQoJZXhlY3V0aW9uGAYgASgLMhYuY29jLnYxLlJhbHBoRXhlY3V0aW9uIkgKDFJhbHBoUHJvbW90ZRIPCgdjaGF0X2lkGAEgASgJEg8KB3JlcG9faWQYAiABKAkSFgoOZXh0cmFfZ3VpZGFuY2UYAyABKAkiGAoWUmFscGhDYXBhYmlsaXRpZXNDaGVjayKFAgoRU3RhcnRSYWxwaFJlcXVlc3QSJQoGbGF1bmNoGAEgASgLMhMuY29jLnYxLlJhbHBoTGF1bmNoSAASMAoJaW50ZXJ2aWV3GAIgASgLMhsuY29jLnYxLlJhbHBoSW50ZXJ2aWV3U3RhcnRIABIuCghhcHByb3ZhbBgDIAEoCzIaLmNvYy52MS5SYWxwaFN0YXJ0QXBwcm92YWxIABInCgdwcm9tb3RlGAQgASgLMhQuY29jLnYxLlJhbHBoUHJvbW90ZUgAEjYKDGNhcGFiaWxpdGllcxgFIAEoCzIeLmNvYy52MS5SYWxwaENhcGFiaWxpdGllc0NoZWNrSABCBgoEa2luZCJOChFSYWxwaENhcGFiaWxpdGllcxIQCghncmlsbGluZxgBIAEoCBIWCg5hcHByb3ZlZF9zdGFydBgCIAEoCBIPCgd2ZXJzaW9uGAMgASgFIrsCChJTdGFydFJhbHBoUmVzcG9uc2USDwoHY2hhdF9pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJEg8KB3JlcG9faWQYAyABKAkSDQoFcGhhc2UYBCABKAkSKQoId29ya3RyZWUYBSABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhgKEHdvcmt0cmVlX3dhcm5pbmcYBiABKAkSEgoKcmVxdWVzdF9pZBgHIAEoCRIpCglleGVjdXRpb24YCCABKAsyFi5jb2MudjEuUmFscGhFeGVjdXRpb24SEAoIYWRtaXR0ZWQYCSABKAgSGQoRc3ludGhlc2lzX2NoYXRfaWQYCiABKAkSLwoMY2FwYWJpbGl0aWVzGAsgASgLMhkuY29jLnYxLlJhbHBoQ2FwYWJpbGl0aWVzYgZwcm90bzM", [file_google_protobuf_struct]);
 
 /**
  * @generated from message coc.v1.RalphSession
@@ -568,4 +568,418 @@ export type RunRalphActionResponse = Message<"coc.v1.RunRalphActionResponse"> & 
  */
 export const RunRalphActionResponseSchema: GenMessage<RunRalphActionResponse> = /*@__PURE__*/
   messageDesc(file_coc_v1_ralph, 17);
+
+/**
+ * A new Ralph session (was POST /api/ralph-launch). entry_point "grill" opens
+ * a native interview chat; "execute" or empty runs the goal directly.
+ *
+ * @generated from message coc.v1.RalphLaunch
+ */
+export type RalphLaunch = Message<"coc.v1.RalphLaunch"> & {
+  /**
+   * @generated from field: string goal_spec = 1;
+   */
+  goalSpec: string;
+
+  /**
+   * "grill" or "execute"; empty = execute.
+   *
+   * @generated from field: string entry_point = 2;
+   */
+  entryPoint: string;
+
+  /**
+   * Stable source-approved admission identity (cross-target starts); a retry
+   * with the same id never mints a second child.
+   *
+   * @generated from field: string request_id = 3;
+   */
+  requestId: string;
+
+  /**
+   * The chat that spawned this session (only with request_id).
+   *
+   * @generated from field: string spawned_from_chat_id = 4;
+   */
+  spawnedFromChatId: string;
+
+  /**
+   * @generated from field: string repo_id = 5;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string folder_path = 6;
+   */
+  folderPath: string;
+
+  /**
+   * @generated from field: string working_directory = 7;
+   */
+  workingDirectory: string;
+
+  /**
+   * @generated from field: coc.v1.RalphAiSelection ai = 8;
+   */
+  ai?: RalphAiSelection | undefined;
+
+  /**
+   * Opt-in Git worktree: { enabled: true, baseRef?: "..." }.
+   *
+   * @generated from field: google.protobuf.Struct worktree = 9;
+   */
+  worktree?: JsonObject | undefined;
+
+  /**
+   * Custom title for the first iteration's chat (trimmed to 80 chars).
+   *
+   * @generated from field: string title = 10;
+   */
+  title: string;
+};
+
+/**
+ * Describes the message coc.v1.RalphLaunch.
+ * Use `create(RalphLaunchSchema)` to create a new message.
+ */
+export const RalphLaunchSchema: GenMessage<RalphLaunch> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 18);
+
+/**
+ * Start execution from a completed interview chat (was POST
+ * /api/processes/:id/ralph-start).
+ *
+ * @generated from message coc.v1.RalphInterviewStart
+ */
+export type RalphInterviewStart = Message<"coc.v1.RalphInterviewStart"> & {
+  /**
+   * @generated from field: string chat_id = 1;
+   */
+  chatId: string;
+
+  /**
+   * The reviewed goal spec; needs a "## Goal" section for native interviews.
+   *
+   * @generated from field: string goal_spec = 2;
+   */
+  goalSpec: string;
+
+  /**
+   * Revision of the synthesized goal the user reviewed (native interviews).
+   *
+   * @generated from field: string goal_revision = 3;
+   */
+  goalRevision: string;
+
+  /**
+   * @generated from field: string repo_id = 4;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: coc.v1.RalphAiSelection ai = 5;
+   */
+  ai?: RalphAiSelection | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Struct worktree = 6;
+   */
+  worktree?: JsonObject | undefined;
+};
+
+/**
+ * Describes the message coc.v1.RalphInterviewStart.
+ * Use `create(RalphInterviewStartSchema)` to create a new message.
+ */
+export const RalphInterviewStartSchema: GenMessage<RalphInterviewStart> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 19);
+
+/**
+ * Where a cross-target Start was admitted.
+ *
+ * @generated from message coc.v1.RalphExecution
+ */
+export type RalphExecution = Message<"coc.v1.RalphExecution"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string chat_id = 3;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: bool remote = 4;
+   */
+  remote: boolean;
+};
+
+/**
+ * Describes the message coc.v1.RalphExecution.
+ * Use `create(RalphExecutionSchema)` to create a new message.
+ */
+export const RalphExecutionSchema: GenMessage<RalphExecution> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 20);
+
+/**
+ * Source-owned approval for a Start on another repo or server (was POST
+ * /api/processes/:id/ralph-start/approval): first reserve, then report the
+ * admitted execution.
+ *
+ * @generated from message coc.v1.RalphStartApproval
+ */
+export type RalphStartApproval = Message<"coc.v1.RalphStartApproval"> & {
+  /**
+   * @generated from field: string chat_id = 1;
+   */
+  chatId: string;
+
+  /**
+   * Reserve: the target identity ("<server>:<repo>") and the reviewed goal.
+   *
+   * @generated from field: string target_key = 2;
+   */
+  targetKey: string;
+
+  /**
+   * @generated from field: string goal_spec = 3;
+   */
+  goalSpec: string;
+
+  /**
+   * @generated from field: string goal_revision = 4;
+   */
+  goalRevision: string;
+
+  /**
+   * Admitted receipt: request_id from the reservation plus the execution.
+   *
+   * @generated from field: string request_id = 5;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: coc.v1.RalphExecution execution = 6;
+   */
+  execution?: RalphExecution | undefined;
+};
+
+/**
+ * Describes the message coc.v1.RalphStartApproval.
+ * Use `create(RalphStartApprovalSchema)` to create a new message.
+ */
+export const RalphStartApprovalSchema: GenMessage<RalphStartApproval> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 21);
+
+/**
+ * Promote a completed Ask chat into a Ralph interview in place (was POST
+ * /api/processes/:id/promote-to-ralph).
+ *
+ * @generated from message coc.v1.RalphPromote
+ */
+export type RalphPromote = Message<"coc.v1.RalphPromote"> & {
+  /**
+   * @generated from field: string chat_id = 1;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: string repo_id = 2;
+   */
+  repoId: string;
+
+  /**
+   * Extra guidance for the goal synthesis turn.
+   *
+   * @generated from field: string extra_guidance = 3;
+   */
+  extraGuidance: string;
+};
+
+/**
+ * Describes the message coc.v1.RalphPromote.
+ * Use `create(RalphPromoteSchema)` to create a new message.
+ */
+export const RalphPromoteSchema: GenMessage<RalphPromote> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 22);
+
+/**
+ * Read whether this server can launch Ralph (was GET
+ * /api/ralph-launch/capabilities).
+ *
+ * @generated from message coc.v1.RalphCapabilitiesCheck
+ */
+export type RalphCapabilitiesCheck = Message<"coc.v1.RalphCapabilitiesCheck"> & {
+};
+
+/**
+ * Describes the message coc.v1.RalphCapabilitiesCheck.
+ * Use `create(RalphCapabilitiesCheckSchema)` to create a new message.
+ */
+export const RalphCapabilitiesCheckSchema: GenMessage<RalphCapabilitiesCheck> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 23);
+
+/**
+ * @generated from message coc.v1.StartRalphRequest
+ */
+export type StartRalphRequest = Message<"coc.v1.StartRalphRequest"> & {
+  /**
+   * @generated from oneof coc.v1.StartRalphRequest.kind
+   */
+  kind: {
+    /**
+     * @generated from field: coc.v1.RalphLaunch launch = 1;
+     */
+    value: RalphLaunch;
+    case: "launch";
+  } | {
+    /**
+     * @generated from field: coc.v1.RalphInterviewStart interview = 2;
+     */
+    value: RalphInterviewStart;
+    case: "interview";
+  } | {
+    /**
+     * @generated from field: coc.v1.RalphStartApproval approval = 3;
+     */
+    value: RalphStartApproval;
+    case: "approval";
+  } | {
+    /**
+     * @generated from field: coc.v1.RalphPromote promote = 4;
+     */
+    value: RalphPromote;
+    case: "promote";
+  } | {
+    /**
+     * @generated from field: coc.v1.RalphCapabilitiesCheck capabilities = 5;
+     */
+    value: RalphCapabilitiesCheck;
+    case: "capabilities";
+  } | { case: undefined; value?: undefined };
+};
+
+/**
+ * Describes the message coc.v1.StartRalphRequest.
+ * Use `create(StartRalphRequestSchema)` to create a new message.
+ */
+export const StartRalphRequestSchema: GenMessage<StartRalphRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 24);
+
+/**
+ * @generated from message coc.v1.RalphCapabilities
+ */
+export type RalphCapabilities = Message<"coc.v1.RalphCapabilities"> & {
+  /**
+   * Native interviews (entry_point "grill") are available.
+   *
+   * @generated from field: bool grilling = 1;
+   */
+  grilling: boolean;
+
+  /**
+   * Approved cross-target Start is available.
+   *
+   * @generated from field: bool approved_start = 2;
+   */
+  approvedStart: boolean;
+
+  /**
+   * @generated from field: int32 version = 3;
+   */
+  version: number;
+};
+
+/**
+ * Describes the message coc.v1.RalphCapabilities.
+ * Use `create(RalphCapabilitiesSchema)` to create a new message.
+ */
+export const RalphCapabilitiesSchema: GenMessage<RalphCapabilities> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 25);
+
+/**
+ * @generated from message coc.v1.StartRalphResponse
+ */
+export type StartRalphResponse = Message<"coc.v1.StartRalphResponse"> & {
+  /**
+   * The chat that runs (or interviews for) the session.
+   *
+   * @generated from field: string chat_id = 1;
+   */
+  chatId: string;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+
+  /**
+   * @generated from field: string repo_id = 3;
+   */
+  repoId: string;
+
+  /**
+   * "grilling" for a new interview; empty otherwise.
+   *
+   * @generated from field: string phase = 4;
+   */
+  phase: string;
+
+  /**
+   * Worktree metadata when the session runs in its own Git worktree.
+   *
+   * @generated from field: google.protobuf.Struct worktree = 5;
+   */
+  worktree?: JsonObject | undefined;
+
+  /**
+   * @generated from field: string worktree_warning = 6;
+   */
+  worktreeWarning: string;
+
+  /**
+   * Approval: the reservation id, and the execution once admitted.
+   *
+   * @generated from field: string request_id = 7;
+   */
+  requestId: string;
+
+  /**
+   * @generated from field: coc.v1.RalphExecution execution = 8;
+   */
+  execution?: RalphExecution | undefined;
+
+  /**
+   * @generated from field: bool admitted = 9;
+   */
+  admitted: boolean;
+
+  /**
+   * Promote: the queued goal synthesis turn.
+   *
+   * @generated from field: string synthesis_chat_id = 10;
+   */
+  synthesisChatId: string;
+
+  /**
+   * Capabilities check only.
+   *
+   * @generated from field: coc.v1.RalphCapabilities capabilities = 11;
+   */
+  capabilities?: RalphCapabilities | undefined;
+};
+
+/**
+ * Describes the message coc.v1.StartRalphResponse.
+ * Use `create(StartRalphResponseSchema)` to create a new message.
+ */
+export const StartRalphResponseSchema: GenMessage<StartRalphResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_ralph, 26);
 
