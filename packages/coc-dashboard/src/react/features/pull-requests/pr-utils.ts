@@ -117,7 +117,7 @@ export interface PullRequestAutoMerge {
     blockedReason?: string;
 }
 
-/** Shape of a pull request as returned by the /api/origins/:originId/pull-requests endpoint. */
+/** A pull request as the dashboard reads it (PullRequestService answers mapped by api/pullRequests). */
 export interface PullRequest {
     id: number | string;
     number?: number;

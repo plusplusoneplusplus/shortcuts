@@ -8,6 +8,16 @@ function cutUtf8(text: string, maxBytes: number): string {
     return new TextDecoder().decode(bytes.subarray(0, maxBytes)).replace(/\uFFFD$/, '');
 }
 
+/**
+ * A tool's name without the MCP server prefix it may carry:
+ * `mcp__coc_llm_tools__start_thread` and `coc_llm_tools-start_thread` are `start_thread`.
+ */
+export function bareToolName(name: string): string {
+    const afterServer = name.startsWith('mcp__') ? name.slice(name.lastIndexOf('__') + 2) : name;
+    const dash = afterServer.lastIndexOf('-');
+    return dash >= 0 ? afterServer.slice(dash + 1) : afterServer;
+}
+
 /** A JSON value with every string cut to `maxBytes` UTF-8 bytes. */
 function cutStrings(value: unknown, maxBytes: number): unknown {
     if (typeof value === 'string') {return cutUtf8(value, maxBytes);}
@@ -35,8 +45,10 @@ function limitInputJson(inputJson: string, maxBytes: number): string {
  * A part with its tool output capped (unset cap = unchanged; 0 = no output),
  * and each string in its input JSON capped the same way. Never mutates the input.
  */
-export function limitPartToolOutput(part: Part, maxBytes: number | undefined): Part {
+export function limitPartToolOutput(part: Part, maxBytes: number | undefined, keepToolNames: readonly string[] = []): Part {
     if (maxBytes === undefined || part.kind.case !== 'toolCall') {return part;}
+    const bare = bareToolName(part.kind.value.name);
+    if (keepToolNames.some(k => bareToolName(k) === bare)) {return part;}
     const cap = Math.max(0, maxBytes);
     const output = cutUtf8(part.kind.value.output, cap);
     const inputJson = limitInputJson(part.kind.value.inputJson, cap);
@@ -50,9 +62,9 @@ export function limitPartToolOutput(part: Part, maxBytes: number | undefined): P
 }
 
 /** A message with every tool call's output capped, as `ListMessagesRequest.tool_output_max_bytes` asks. */
-export function limitToolOutputs(message: Message, maxBytes: number | undefined): Message {
+export function limitToolOutputs(message: Message, maxBytes: number | undefined, keepToolNames: readonly string[] = []): Message {
     if (maxBytes === undefined || !message.parts.some(p => p.kind.case === 'toolCall')) {return message;}
     const next = clone(MessageSchema, message);
-    next.parts = next.parts.map(p => limitPartToolOutput(p, maxBytes));
+    next.parts = next.parts.map(p => limitPartToolOutput(p, maxBytes, keepToolNames));
     return next;
 }

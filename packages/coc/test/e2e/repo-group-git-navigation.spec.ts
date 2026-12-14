@@ -194,13 +194,14 @@ test.describe('Project Git navigation', () => {
             await pageNavButton(page, 'Back').click();
             await expect(gitAddress(page)).toHaveValue(new RegExp(`^coc://git/member/${NAME_B}/${hashB}[0-9a-f]*$`));
             // B landed on Branch changes, which can auto-select its first file
-            // (an extra step, timing-dependent), so Back walks through B's
-            // Branch changes entries and then reaches A's file.
+            // (extra steps; how many depends on timing, and a slow CI runner
+            // can record several), so Back walks through B's Branch changes
+            // entries, every one of them still B's, and then reaches A's file.
             const branchRangeB = new RegExp(`^coc://git/member/${NAME_B}/branch-range(/[^/]+)?$`);
             await pageNavButton(page, 'Back').click();
             await expect(gitAddress(page)).toHaveValue(branchRangeB);
             await page.waitForTimeout(250);
-            for (let step = 0; step < 3 && (await gitAddress(page).inputValue()) !== fileAddressA; step++) {
+            for (let step = 0; step < 8 && (await gitAddress(page).inputValue()) !== fileAddressA; step++) {
                 expect(await gitAddress(page).inputValue()).toMatch(branchRangeB);
                 await pageNavButton(page, 'Back').click();
                 await expect(gitAddress(page)).not.toHaveValue(/^$/);

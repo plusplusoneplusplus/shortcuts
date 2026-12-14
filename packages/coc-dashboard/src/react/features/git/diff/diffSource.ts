@@ -2,6 +2,7 @@ import type { DiffCommentContext } from '../../../../comments/diff-comment-types
 import { getCocClientForWorkspace, requestForWorkspace, resolveCloneRoute, lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
 import type { GitFileDiffContentResponse, GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
 import type { DiffSelectionRef } from '../../chat/sessionContextDrag';
+import { prReads } from '../../../api/pullRequests';
 
 /**
  * Result of fetching a diff, including truncation metadata.
@@ -47,6 +48,12 @@ export function getGitReviewClient(workspaceId: string, routingTarget?: string |
     return getCocClientForWorkspace(target);
 }
 
+export interface DiffFetchOptions {
+    full?: boolean;
+    fullContext?: boolean;
+    signal?: AbortSignal;
+}
+
 export interface DiffSource {
     /** Immutable sides for whole-file context dragged from the changed-files navigator. */
     readonly fileContextRefs?: { baseRef: string; headRef: string };
@@ -57,10 +64,12 @@ export interface DiffSource {
     readonly shortRef?: string;
 
     /**
-     * Build the API URL for a single-file diff.
-     * @param full — when true, appends ?full=true to bypass server truncation.
+     * Load one file's diff. `full` bypasses server truncation (sources with
+     * `supportsTruncation`); `fullContext` asks for whole-file context (sources
+     * with `supportsFullContext`). Callers go through {@link loadSourceFileDiff},
+     * which caches the result.
      */
-    fileDiffUrl(filePath: string, full?: boolean): string;
+    fetchFileDiff(filePath: string, options?: DiffFetchOptions): Promise<DiffFetchResult>;
 
     /**
      * Load both full-text sides of one file for editor-backed rendering.
@@ -79,19 +88,11 @@ export interface DiffSource {
      */
     readonly supportsCurrentCodeDefinitions?: boolean;
 
-    /**
-     * Build the API URL for a full-file-context diff.
-     * When present, the UI may offer a toggle to switch from hunk-only to
-     * full-context. Returns null when the source does not support it.
-     */
-    fullContextFileDiffUrl?(filePath: string): string | null;
+    /** The UI may offer a toggle from hunk-only to full-file context. */
+    readonly supportsFullContext?: boolean;
 
-    /**
-     * Build the API URL for the full (all-files) diff.
-     * Returns null when the source does not support a combined diff endpoint
-     * (branch-range has no combined endpoint used by the SPA).
-     */
-    fullDiffUrl(): string | null;
+    /** The combined (all-files) unified diff, when the source has one. */
+    fetchFullDiff?(signal?: AbortSignal): Promise<string>;
 
     commentContext(filePath: string): DiffCommentContext;
 
@@ -155,19 +156,20 @@ export function createCommitDiffSource(
         label: `Commit ${shortHash}`,
         shortRef: shortHash,
 
-        fileDiffUrl(filePath: string, full?: boolean): string {
+        fetchFileDiff(filePath: string, fetchOptions?: DiffFetchOptions): Promise<DiffFetchResult> {
             const base = getCocClientForWorkspace(workspaceId).git.commitFileDiffPath(workspaceId, hash, filePath);
             const oldPath = options?.renames?.[filePath];
-            const query = [full && 'full=true', oldPath && `oldPath=${encodeURIComponent(oldPath)}`].filter(Boolean).join('&');
-            return query ? `${base}?${query}` : base;
+            const query = [fetchOptions?.full && 'full=true', oldPath && `oldPath=${encodeURIComponent(oldPath)}`].filter(Boolean).join('&');
+            return fetchDiffUrl(routeOf(workspaceId, options?.routingTarget), query ? `${base}?${query}` : base, fetchOptions?.signal);
         },
 
         fetchFileContent(filePath: string): Promise<GitFileDiffContentResponse> {
             return client().git.getCommitFileDiffContent(workspaceId, hash, filePath);
         },
 
-        fullDiffUrl(): string {
-            return getCocClientForWorkspace(workspaceId).git.commitDiffPath(workspaceId, hash);
+        async fetchFullDiff(signal?: AbortSignal): Promise<string> {
+            const url = getCocClientForWorkspace(workspaceId).git.commitDiffPath(workspaceId, hash);
+            return (await fetchDiffUrl(routeOf(workspaceId, options?.routingTarget), url, signal)).diff;
         },
 
         commentContext(filePath: string): DiffCommentContext {
@@ -227,14 +229,14 @@ export function createBranchRangeDiffSource(
         label: baseMode === 'upstream' ? 'Unpushed diff' : 'Branch diff',
         ...(range?.headSha ? { shortRef: range.headSha.slice(0, 7) } : {}),
 
-        fileDiffUrl(filePath: string, full?: boolean): string {
+        fetchFileDiff(filePath: string, fetchOptions?: DiffFetchOptions): Promise<DiffFetchResult> {
             const path = getCocClientForWorkspace(workspaceId).git.branchRangeFileDiffPath(workspaceId, filePath);
             const params = new URLSearchParams();
-            if (full) params.set('full', 'true');
+            if (fetchOptions?.full) params.set('full', 'true');
             if (baseMode === 'upstream') params.set('base', 'upstream');
             if (options?.revision) params.set('reviewRevision', options.revision);
             const qs = params.toString();
-            return qs ? `${path}?${qs}` : path;
+            return fetchDiffUrl(routeOf(workspaceId, options?.routingTarget), qs ? `${path}?${qs}` : path, fetchOptions?.signal);
         },
 
         fetchFileContent(filePath: string): Promise<GitFileDiffContentResponse> {
@@ -243,10 +245,6 @@ export function createBranchRangeDiffSource(
                 filePath,
                 { base: baseMode },
             );
-        },
-
-        fullDiffUrl(): null {
-            return null;
         },
 
         commentContext(filePath: string): DiffCommentContext {
@@ -268,26 +266,38 @@ export function createBranchRangeDiffSource(
     };
 }
 
+/** The clone a source's requests go to: its routing target when set, else its workspace. */
+function routeOf(workspaceId: string, routingTarget: string | null | undefined): string {
+    return routingTarget === undefined ? workspaceId : routingTarget ?? '';
+}
+
 /**
- * URL-keyed cache of resolved diff fetches. Makes full-context toggles and
- * revisits instant with zero network: the resolved URL already encodes file
- * path, workspace/origin, and full-context mode, and PR URLs are origin+prId
- * (+headSha) scoped, so a new head SHA / new PR yields new keys naturally.
- * Bounded, insertion-order LRU — the oldest entry is evicted past the cap.
+ * Cache of resolved file diffs, keyed by clone + source.cacheKey + file + flags.
+ * Makes full-context toggles and revisits instant with zero network; a source's
+ * cacheKey carries its revision (commit hash, PR head SHA), so a new revision
+ * yields new keys naturally. Bounded, insertion-order LRU.
  */
 const DIFF_FETCH_CACHE_MAX = 100;
 const diffFetchCache = new Map<string, DiffFetchResult>();
 
-function diffFetchCacheKey(workspaceId: string, url: string): string {
-    return JSON.stringify([workspaceId, lookupCloneBaseUrl(workspaceId) ?? null, url]);
+function diffFetchCacheKey(workspaceId: string, sourceKey: string, filePath: string, options?: DiffFetchOptions): string {
+    return JSON.stringify([workspaceId, lookupCloneBaseUrl(workspaceId) ?? null, sourceKey, filePath, !!options?.full, !!options?.fullContext]);
 }
 
-/**
- * Synchronously return a cached diff result for this workspace+url, or
- * undefined on a miss. Lets callers skip the loading flash on a cache hit.
- */
-export function peekDiffCache(workspaceId: string, url: string): DiffFetchResult | undefined {
-    return diffFetchCache.get(diffFetchCacheKey(workspaceId, url));
+/** A cached file diff for this clone + source + file + flags, or undefined on a miss. */
+export function peekDiffCache(workspaceId: string, sourceKey: string, filePath: string, options?: DiffFetchOptions): DiffFetchResult | undefined {
+    return diffFetchCache.get(diffFetchCacheKey(workspaceId, sourceKey, filePath, options));
+}
+
+/** Seed the cache, e.g. with per-file sections split out of a whole-commit diff. */
+export function primeDiffCache(workspaceId: string, sourceKey: string, filePath: string, result: DiffFetchResult, options?: DiffFetchOptions): void {
+    const key = diffFetchCacheKey(workspaceId, sourceKey, filePath, options);
+    if (diffFetchCache.has(key)) return;
+    diffFetchCache.set(key, result);
+    if (diffFetchCache.size > DIFF_FETCH_CACHE_MAX) {
+        const oldest = diffFetchCache.keys().next().value;
+        if (oldest !== undefined) diffFetchCache.delete(oldest);
+    }
 }
 
 /** Clear the client-side diff fetch cache. Exported for testing. */
@@ -296,24 +306,34 @@ export function clearDiffFetchCache(): void {
 }
 
 /**
- * Fetch a diff from the given URL (routed to the workspace's clone) and normalize
- * the response into a DiffFetchResult. Handles both response shapes:
- *   - { diff: string, truncated?: boolean, totalLines?: number }  (server standard)
- *   - { diff: string }  (useCachedDiff pre-populated entries)
- *
- * Results are cached by workspace+url so toggling full context off/on or
- * revisiting a file resolves from memory with no network round-trip.
- *
- * `workspaceId` selects the clone: a remote clone's diff fetch lands on its own
- * server; a local/unknown id resolves to the default origin (unchanged).
+ * Load one file's diff from a source, answering from the cache when it can.
+ * `workspaceId` is the clone the source routes to (see FileDiffPanel).
  */
-export async function fetchDiffFromSource(workspaceId: string, url: string, signal?: AbortSignal): Promise<DiffFetchResult> {
+export async function loadSourceFileDiff(
+    source: Pick<DiffSource, 'cacheKey' | 'fetchFileDiff'>,
+    workspaceId: string,
+    filePath: string,
+    options?: DiffFetchOptions,
+): Promise<DiffFetchResult> {
+    options?.signal?.throwIfAborted();
+    const flags = { full: options?.full, fullContext: options?.fullContext };
+    const cached = peekDiffCache(workspaceId, source.cacheKey, filePath, flags);
+    if (cached) return cached;
+    const result = await source.fetchFileDiff(filePath, options);
+    options?.signal?.throwIfAborted();
+    primeDiffCache(workspaceId, source.cacheKey, filePath, result, flags);
+    return result;
+}
+
+/**
+ * Fetch a diff route (routed to the workspace's clone) and normalize the
+ * `{ diff, truncated?, totalLines?, fullContextUnavailable? }` answer.
+ * `workspaceId` selects the clone: a remote clone's diff lands on its own
+ * server; a local/unknown id resolves to the default origin.
+ */
+export async function fetchDiffUrl(workspaceId: string, url: string, signal?: AbortSignal): Promise<DiffFetchResult> {
     signal?.throwIfAborted();
     if (workspaceId && resolveCloneRoute(workspaceId).kind === 'unresolved-remote') throw new Error('Git review owner is unavailable');
-    const cacheKey = diffFetchCacheKey(workspaceId, url);
-    const cached = diffFetchCache.get(cacheKey);
-    if (cached) return cached;
-
     const data = await requestForWorkspace<{
         diff?: string;
         truncated?: boolean;
@@ -321,26 +341,19 @@ export async function fetchDiffFromSource(workspaceId: string, url: string, sign
         fullContextUnavailable?: boolean;
     }>(workspaceId, url, signal ? { signal } : undefined);
     signal?.throwIfAborted();
-    const result: DiffFetchResult = {
+    return {
         diff: data.diff ?? '',
         truncated: !!data.truncated,
         totalLines: data.totalLines ?? 0,
         fullContextUnavailable: data.fullContextUnavailable === true ? true : undefined,
     };
-
-    diffFetchCache.set(cacheKey, result);
-    if (diffFetchCache.size > DIFF_FETCH_CACHE_MAX) {
-        const oldest = diffFetchCache.keys().next().value;
-        if (oldest !== undefined) diffFetchCache.delete(oldest);
-    }
-    return result;
 }
 
 /**
  * Create a DiffSource backed by a pull request's diff endpoint.
  *
- * Uses origin-scoped PR diff endpoints when an origin is provided so same-origin
- * clones share cache identity while `workspaceId` still selects the concrete clone.
+ * Reads PullRequestService on the clone's server; the cache key is origin
+ * scoped so same-origin clones share cache identity.
  */
 export function createPrDiffSource(
     workspaceId: string,
@@ -355,7 +368,7 @@ export function createPrDiffSource(
         title?: string;
     },
 ): DiffSource {
-    const originOptions = { workspaceId, repoId };
+    const prOptions = { workspaceId, repoId };
     // Resolve the client per call, like the other factories above: the clone
     // registry fills in asynchronously, so resolving once at construction can
     // permanently capture the local page-origin client for a remote clone.
@@ -366,28 +379,21 @@ export function createPrDiffSource(
         ...(options.baseSha && options.headSha ? { fileContextRefs: { baseRef: options.baseSha, headRef: options.headSha } } : {}),
         label: options?.title ? `PR: ${options.title}` : `PR #${prId}`,
 
-        fileDiffUrl(filePath: string, _full?: boolean): string {
-            return client().pullRequests.prFileDiffPathForOrigin(options.originId, prId, filePath, originOptions);
+        async fetchFileDiff(filePath: string, fetchOptions?: DiffFetchOptions): Promise<DiffFetchResult> {
+            const result = await prReads(client()).getFileDiffForOrigin(options.originId, prId, filePath, {
+                ...prOptions, fullContext: fetchOptions?.fullContext, signal: fetchOptions?.signal,
+            });
+            return { ...result, truncated: false, totalLines: 0 };
         },
 
         fetchFileContent(filePath: string): Promise<GitFileDiffContentResponse> {
-            return client().pullRequests.getFileDiffContentForOrigin(
-                options.originId,
-                prId,
-                filePath,
-                originOptions,
-            );
+            return prReads(client()).getFileDiffContentForOrigin(options.originId, prId, filePath, prOptions);
         },
 
-        fullContextFileDiffUrl(filePath: string): string {
-            return client().pullRequests.prFileDiffPathForOrigin(options.originId, prId, filePath, {
-                ...originOptions,
-                fullContext: true,
-            });
-        },
+        supportsFullContext: true,
 
-        fullDiffUrl(): string {
-            return client().pullRequests.prDiffPathForOrigin(options.originId, prId, originOptions);
+        fetchFullDiff(signal?: AbortSignal): Promise<string> {
+            return prReads(client()).getDiffForOrigin(options.originId, prId, { ...prOptions, signal });
         },
 
         commentContext(filePath: string): DiffCommentContext {
@@ -408,8 +414,7 @@ export function createPrDiffSource(
         cacheKey: `pr:${options.originId}:${prId}${options.headSha ? `:${options.headSha}` : ''}${options.baseSha ? `:base:${options.baseSha}` : ''}`,
 
         async fetchFileList(): Promise<string[]> {
-            const diff = await client().pullRequests.getDiffForOrigin(options.originId, prId, originOptions);
-            return extractFilePathsFromDiff(diff);
+            return extractFilePathsFromDiff(await prReads(client()).getDiffForOrigin(options.originId, prId, prOptions));
         },
     };
 }

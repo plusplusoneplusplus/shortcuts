@@ -192,14 +192,14 @@ export function PullRequestDetail({ repoId, workspaceId, attachmentDestinationId
         const providerOptions = { workspaceId, repoId: repoIdStr };
 
         Promise.all([
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getForOrigin(originId, prIdStr, { ...providerOptions, force })
-                .then(body => body as PullRequest),
+                .then(body => body as unknown as PullRequest),
             prReads(cloneClient)
                 .getThreadsForOrigin(originId, prIdStr, providerOptions)
                 .then(body => (body.threads ?? []) as CommentThread[])
                 .catch(() => [] as CommentThread[]),
-            cloneClient.pullRequests
+            prReads(cloneClient)
                 .getDiffForOrigin(originId, prIdStr, providerOptions)
                 .then(text => ({ kind: 'ok' as const, parsed: parseDiffFileList(text), raw: text }))
                 .catch((err: unknown) => ({

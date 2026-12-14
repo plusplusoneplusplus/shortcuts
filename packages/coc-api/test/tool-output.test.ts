@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { create } from '@bufbuild/protobuf';
 import { MessageSchema, ToolCallStatus } from '../src/gen/coc/v1/chat_pb';
-import { limitToolOutputs } from '../src/tool-output';
+import { bareToolName, limitToolOutputs } from '../src/tool-output';
 
 const message = () => create(MessageSchema, {
     id: 't1',
@@ -48,5 +48,14 @@ describe('limitToolOutputs', () => {
         };
         expect(of(many)).toBe('');
         expect(of(broken)).toBe('');
+    });
+
+    it('keeps listed tools whole under the cap, matching bare names', () => {
+        const call = (name: string) => ({ id: `tool-${name}`, kind: { case: 'toolCall' as const, value: { name, inputJson: '{"thread":"x"}', output: 'Task #3 created' } } });
+        const m = create(MessageSchema, { parts: [call('mcp__coc_llm_tools__start_thread'), call('coc_llm_tools-TaskCreate'), call('grep')] });
+        const out = limitToolOutputs(m, 0, ['start_thread', 'mcp__other__TaskCreate']).parts.map(p => p.kind.case === 'toolCall' ? [p.kind.value.inputJson, p.kind.value.output] : []);
+        expect(out).toEqual([['{"thread":"x"}', 'Task #3 created'], ['{"thread":"x"}', 'Task #3 created'], ['', '']]);
+        expect([bareToolName('mcp__coc_llm_tools__update_checklist'), bareToolName('coc_llm_tools-TodoWrite'), bareToolName('TaskUpdate')])
+            .toEqual(['update_checklist', 'TodoWrite', 'TaskUpdate']);
     });
 });

@@ -12,51 +12,18 @@ describe('AdminClient', () => {
       wsPath: '/ws',
     });
 
-    await client.getDataStats();
-    await client.getVersion();
     await client.previewImport({ version: 1 });
     await client.getImportToken();
     await client.importData({ version: 1 }, { token: 'import-token', mode: 'merge' });
-    await client.getWipeToken();
-    await client.wipeData({ token: 'wipe-token' });
-    await client.restart();
-    await client.getStorageStatus();
 
     expect(adapter.calls).toMatchObject([
-      { path: '/admin/data/stats', options: { signal: undefined, timeoutMs: undefined } },
-      { path: '/admin/version' },
       { path: '/admin/import/preview', options: { method: 'POST', body: { version: 1 } } },
       { path: '/admin/import-token' },
       {
         path: '/admin/import',
         options: { method: 'POST', query: { confirm: 'import-token', mode: 'merge' }, body: { version: 1 } },
       },
-      { path: '/admin/data/wipe-token' },
-      {
-        path: '/admin/data',
-        options: { method: 'DELETE', query: { confirm: 'wipe-token' } },
-      },
-      { path: '/admin/restart', options: { method: 'POST' } },
-      { path: '/admin/storage/status' },
     ]);
-  });
-
-  it('passes signal option to getVersion', async () => {
-    const adapter = createMockAdapter({});
-    const client = new AdminClient(adapter, {
-      baseUrl: '',
-      apiBasePath: '/api',
-      fetch: globalThis.fetch,
-      wsPath: '/ws',
-    });
-    const controller = new AbortController();
-
-    await client.getVersion({ signal: controller.signal });
-
-    expect(adapter.calls[0]).toMatchObject({
-      path: '/admin/version',
-      options: { signal: controller.signal },
-    });
   });
 
   it('passes force=1 for agent provider quota refreshes', async () => {

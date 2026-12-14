@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { LlmToolsConfig } from '@plusplusoneplusplus/coc-client';
+import { llmToolsApi, type LlmToolsConfig } from '../../api/llmTools';
 import { useCocClient, useCloneBaseUrl } from '../../repos/cloneRouting';
 import { getOrFetchConfig, peekConfig, configCacheKey } from '../../api/staticConfigCache';
 import type { AttachedContextItem } from './hooks/useAttachedContext';
@@ -874,7 +874,7 @@ export function useConversationRetrievalCapability(workspaceId: string | undefin
 
         let cancelled = false;
         setAvailable(null);
-        getOrFetchConfig(key, () => cloneClient.preferences.getLlmToolsConfig(workspaceId))
+        getOrFetchConfig(key, () => llmToolsApi(cloneClient).getLlmToolsConfig(workspaceId))
             .then((config) => {
                 if (cancelled) return;
                 setAvailable(deriveRetrievalAvailable(config));

@@ -146,7 +146,7 @@ describe('ChatPrStatusCard / usePrChatStatusItems', () => {
 
         // Fresh detection persists a binding so it survives a later reload (AC-01).
         await waitFor(() =>
-            expect(mocks.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', 't1'),
+            expect(mocks.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', 't1', expect.objectContaining({ workspaceId: expect.any(String) })),
         );
     });
 
