@@ -20,13 +20,13 @@ export async function availableEffortTier(
     let models: Array<IModelInfo & { policy?: { state: string } }>;
     try {
         models = await sdkServiceRegistry.getOrThrow(provider).listModels();
-    } catch (error) {
-        throw new Error(`Could not validate Auto model for '${provider}': ${error instanceof Error ? error.message : String(error)}. ${action}`);
+    } catch {
+        // Discovery is best-effort: a transient catalog failure must not block admission.
+        // Keep the selected tier and let the execution provider report its real error.
+        return explicitEffort ? { ...configured, reasoningEffort: explicitEffort } : configured;
     }
     const defaultTier = getDefaultEffortTiers(provider)?.[key];
-    const candidates = [configured, defaultTier, ...models.map(model => ({
-        model: model.id, reasoningEffort: defaultTier?.reasoningEffort ?? configured.reasoningEffort,
-    }))];
+    const candidates = [configured, defaultTier];
     for (const entry of candidates) {
         const candidate = entry && explicitEffort ? { ...entry, reasoningEffort: explicitEffort } : entry;
         if (!candidate || resolveModelForProvider(provider, candidate.model).coerced) {continue;}

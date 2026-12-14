@@ -22,10 +22,10 @@ describe('availableEffortTier', () => {
         listModels.mockResolvedValue([model('claude-sonnet-4.6'), model('gpt-6.1-terra')]);
         expect((await availableEffortTier('codex', 'low', { model: 'claude-sonnet-4.6' })).model).toBe('gpt-6.1-terra');
     });
-    it('uses the destination catalog when both configured and built-in model ids are unavailable', async () => {
+    it('does not select an unrelated catalog model when both tier choices are unavailable', async () => {
         listModels.mockResolvedValue([model('gpt-6.2-sol')]);
-        expect(await availableEffortTier('copilot', 'low', { model: 'gpt-5.6-terra' }))
-            .toEqual({ model: 'gpt-6.2-sol', reasoningEffort: 'medium' });
+        await expect(availableEffortTier('copilot', 'low', { model: 'gpt-5.6-terra' }))
+            .rejects.toThrow(/No compatible Auto model.*Choose an available model or update/);
     });
     it('fails before dispatch when no model advertises support for the selected effort', async () => {
         listModels.mockResolvedValue([{ id: 'gpt-6.1-terra' }]);
@@ -54,10 +54,17 @@ describe('availableEffortTier', () => {
         await expect(availableEffortTier('copilot', 'low', { model: 'gpt-5.6-terra' }))
             .rejects.toThrow(/No compatible Auto model.*Choose an available model or update/);
     });
-    it('reports catalog errors without choosing a model blindly', async () => {
+    it('preserves the configured tier and explicit effort when catalog discovery fails', async () => {
         listModels.mockRejectedValue(new Error('Catalog unavailable'));
-        await expect(availableEffortTier('copilot', 'low', { model: 'gpt-5.6-terra' }))
-            .rejects.toThrow(/Could not validate Auto model.*Catalog unavailable/);
+        expect(await availableEffortTier('copilot', 'low', { model: 'gpt-5.6-terra', reasoningEffort: 'medium' }, 'high'))
+            .toEqual({ model: 'gpt-5.6-terra', reasoningEffort: 'high' });
+    });
+    it('admits a tier-selected chat when discovery temporarily fails', async () => {
+        listModels.mockRejectedValue(new Error('CLI not ready'));
+        const input: any = { type: 'chat', payload: { kind: 'chat', provider: 'copilot' }, config: { effortTier: 'low' } };
+        await prepareTaskForEnqueue(input, { getEffortTiersForProvider: () => ({ low: { model: 'gpt-5.6-terra', reasoningEffort: 'high' } }) });
+        expect(input.config.model).toBe('gpt-5.6-terra');
+        expect(input.config.reasoningEffort).toBe('high');
     });
     it('validates implicit models for a concrete provider at enqueue', async () => {
         const input: any = { type: 'chat', payload: { kind: 'chat', provider: 'copilot' }, config: { effortTier: 'low' } };
@@ -70,8 +77,9 @@ describe('availableEffortTier', () => {
         expect(input.config.model).toBe('explicit-model');
         expect(listModels).not.toHaveBeenCalled();
     });
-    it.each([true, false])('validates the tier after Auto selects the execution provider (available: %s)', async available => {
+    it.each([true, false, 'catalog-error'])('validates the tier after Auto selects the execution provider (available: %s)', async available => {
         if (!available) listModels.mockResolvedValue([]);
+        if (available === 'catalog-error') listModels.mockRejectedValue(new Error('Auth refresh'));
         const store = createMockProcessStore();
         const task = {
             id: 'auto-tier', type: 'chat', priority: 'normal', status: 'running', createdAt: 0,
@@ -88,7 +96,7 @@ describe('availableEffortTier', () => {
         });
         if (available) {
             expect((await run).success).toBe(true);
-            expect(task.config.model).toBe('gpt-6.1-terra');
+            expect(task.config.model).toBe(available === 'catalog-error' ? 'gpt-5.6-terra' : 'gpt-6.1-terra');
             expect(execute).toHaveBeenCalledOnce();
         } else {
             await expect(run).rejects.toThrow(/No compatible Auto model.*Choose an available model/);
