@@ -292,5 +292,6 @@ describe('project context', () => {
         const context = await resolveRepoGroupChatContext(store as never, dataDir, groupId);
         expect(clone).not.toHaveBeenCalled();
         expect(context?.promptBlock).toContain(`- ${GH}: not cloned on this computer; threads in sandboxes check it out`);
+        expect(context?.promptBlock).toContain('New threads run in sandboxes on server `local`');
     });
 });

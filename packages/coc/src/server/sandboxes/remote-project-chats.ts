@@ -130,8 +130,8 @@ interface SandboxHost {
  * The repos a new project sandbox checks out, and the ones it can add later:
  * the project's first writable repo (or its first repo) up front, the rest on demand.
  */
-export function splitSandboxRepos(repos: SandboxRepoRequest[]): { checkout: SandboxRepoRequest[]; available: SandboxRepoRequest[] } {
-    const main = repos.find(repo => !repo.readOnly) ?? repos[0];
+export function splitSandboxRepos(repos: SandboxRepoRequest[], preferred?: SandboxRepoRequest): { checkout: SandboxRepoRequest[]; available: SandboxRepoRequest[] } {
+    const main = (preferred && repos.includes(preferred) ? preferred : undefined) ?? repos.find(repo => !repo.readOnly) ?? repos[0];
     return main ? { checkout: [main], available: repos.filter(repo => repo !== main) } : { checkout: [], available: [] };
 }
 
@@ -171,6 +171,24 @@ export class RemoteProjectChats {
         });
     }
 
+    /**
+     * A new project thread (orchestrator or outside MCP client) in a sandbox, or
+     * `undefined` when it runs in place instead: the project runs its chats in
+     * its folders and names no repos or server, or `mainWorkspaceId` is not one
+     * of the project's repos with a remote URL.
+     */
+    async startThread(projectId: string, request: StartRemoteProjectChatRequest): Promise<RemoteProjectChat | undefined> {
+        const group = readRepoGroup(this.options.dataDir, projectId);
+        if (!group || !(group.runOn || request.repos || request.serverId)) return undefined;
+        const { mainWorkspaceId, ...rest } = request;
+        const main = mainWorkspaceId && mainWorkspaceId !== projectId ? mainWorkspaceId : undefined;
+        if (!main) return this.start(projectId, rest);
+        if (rest.repos || !group.members.includes(main)) return undefined;
+        const workspaces = await this.options.store.getWorkspaces();
+        if (!workspaces.some(ws => ws.id === main && ws.remoteUrl?.trim())) return undefined;
+        return this.start(projectId, { ...rest, mainWorkspaceId: main });
+    }
+
     /** Create the remote sandbox and record the chat; the first message is queued once it is ready. */
     async start(projectId: string, request: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
         const content = typeof request?.content === 'string' ? request.content.trim() : '';
@@ -193,6 +211,8 @@ export class RemoteProjectChats {
         const copy: Array<SandboxCopySource | undefined> = [];
         // Folders with no remote stay on this computer: the thread is told they are not in its sandbox.
         const folders: string[] = [];
+        // The member repo the caller named, checked out first.
+        let mainIndex: number | undefined;
         // Explicit repos are URLs only; the manager validates them. Otherwise the project's members.
         for (const repo of request.repos ?? []) {
             repos.push({ url: repo.url, ...(repo.baseRef ? { baseRef: repo.baseRef } : {}), ...(repo.readOnly ? { readOnly: true } : {}) });
@@ -207,6 +227,7 @@ export class RemoteProjectChats {
             }
             const setup = group.sandboxSetup?.[memberId];
             const branch = group.remoteRepos?.find(e => e.workspaceId === memberId)?.branch;
+            if (memberId === request.mainWorkspaceId) mainIndex = repos.length;
             repos.push({
                 url,
                 ...(branch ? { baseRef: branch } : {}),
@@ -228,7 +249,7 @@ export class RemoteProjectChats {
                 : 'Add a repo to the project first');
         }
         // Only the main repo is checked out up front; the chat adds the others when it needs them.
-        const { checkout, available } = splitSandboxRepos(repos);
+        const { checkout, available } = splitSandboxRepos(repos, mainIndex === undefined ? undefined : repos[mainIndex]);
         const checkoutCopy = checkout.map(repo => copy[repos.indexOf(repo)]);
 
         // A thread that names no model gets the project's default thread model.

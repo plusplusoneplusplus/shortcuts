@@ -447,8 +447,10 @@ doesn't block its own projects) and then each registered remote: `id`, `name`, `
 `connection` (`online` | `connecting` | `not-connected` | `offline`) and, for online remotes,
 a summary of their `GET /api/sandboxes/status` (4s each): `state`, `slots`, `perRepo`,
 `disk` in GB, `cachedRepos`, `signIns`. Idle tunnels are never connected. The disk location
-and endpoints are dropped. A failed read sets `error` (a 404 means an older CoC). The same
-rows back the `/mcp` `list_remote_servers` tool ([mcp-settings.md](mcp-settings.md)).
+and endpoints are dropped. A failed read sets `error` (a 404 means an older CoC). In a
+project chat the chat tool marks the project's "Run chats on" row `projectDefault: true`
+(`runtime.projectRunOn`). The same rows back the `/mcp` `list_remote_servers` tool
+([mcp-settings.md](mcp-settings.md)).
 
 ### list_workspaces
 
@@ -800,11 +802,15 @@ sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes the
 drops `browser`, `create_pull_request`, `cron`, `pad_set`, canvas actions, Kusto
 commands, `mcp_call` and `run_tool_script`, skips extension session tools, and adds
 `project_threads`, `update_project_instructions` and `add_project_repo` (see
-[add_project_repo](#add_project_repo)) plus orchestrator guidance. In create mode without `workspaceId`,
-`send_message` from an orchestrator starts the thread through
-`runtime.projectThreads.start` (a fresh project sandbox via `RemoteProjectChats`,
-link `parentProcessId` = the orchestrator) when the project has `runOn`, else
-in the project folder as usual. `project_threads` lists what the project Threads tab
+[add_project_repo](#add_project_repo)) plus orchestrator guidance (omit `workspaceId` and
+`server`; pass `server` only when the user asks for another machine; on a failed start ask the
+user rather than retry elsewhere). In create mode, `send_message` from an orchestrator starts
+the thread through `runtime.projectThreads.start` → `RemoteProjectChats.startThread` (a fresh
+project sandbox, link `parentProcessId` = the orchestrator) when the project has `runOn`, also
+when its `workspaceId` names a local repo: a project member with a remote URL becomes
+`mainWorkspaceId`, checked out first. A non-member, a folder without a remote URL, a remote or
+unknown target, Ralph, or a project without `runOn` runs in place as usual. The project context
+names the `runOn` server. `project_threads` lists what the project Threads tab
 shows: every chat in the project workspace (any depth, except the orchestrator,
 with `startedBy`) and the project's sandbox links and their child chats. Open
 threads come back in full; resolved ones (Threads tab rule: cancelled, or

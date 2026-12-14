@@ -714,6 +714,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getDashboardDiscovery: () => getWsServer()?.dashboardDiscovery,
         trackMessagingJob: job => jobNotices.track(job),
         projectThreadModel: projectId => readRepoGroup(dataDir, projectId)?.models?.threads,
+        projectRunOn: projectId => readRepoGroup(dataDir, projectId)?.runOn?.serverId,
         projectInstructions: {
             read: projectId => {
                 const group = readRepoGroup(dataDir, projectId);
@@ -1436,13 +1437,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         registerRemoteProjectChatRoutes(routes, remoteProjectChats);
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
-            // An explicit repos/server list starts a sandbox even when the project runs in its folder.
-            start: async ({ projectId, ...request }) => {
-                const group = readRepoGroup(dataDir, projectId);
-                return group && (group.runOn || request.repos || request.serverId)
-                    ? remoteProjectChats.start(projectId, request)
-                    : undefined;
-            },
+            start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
             list: projectId => remoteProjectChats.list(projectId),
         };
     }

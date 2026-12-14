@@ -460,6 +460,8 @@ export interface StartRemoteProjectChatRequest {
     repos?: SandboxRepoRequest[];
     /** Machine to run on instead of the project's "Run chats on": `local` or a remote server id. */
     serverId?: string;
+    /** Project repo (workspace id) to check out first (server-internal callers). */
+    mainWorkspaceId?: string;
 }
 
 export interface RemoteProjectChatsResponse {
