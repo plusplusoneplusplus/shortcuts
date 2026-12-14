@@ -2,15 +2,22 @@
  * ScheduledView — every schedule on this machine in one list, like the Claude
  * app's Scheduled page: global chats', each local project's and each local
  * repo's, active ones first by next run. Each row can run now and pause or
- * resume. Remote projects are left out; editing stays in the classic look.
+ * resume. Below them, "From chats" lists what chats scheduled for themselves:
+ * pending one-time wake-ups (e.g. an orchestrator asked to keep you updated)
+ * and repeating loops, each with a link to its chat. Wake-ups can be
+ * cancelled; loops paused, resumed or stopped. Remote projects are left out;
+ * editing stays in the classic look.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { Schedule } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry, Schedule } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { cn } from '../../ui';
 import type { ArtifactSource } from './ArtifactsView';
 import { schedulesApi } from '../../api/automations';
+import { cronsApi, wakeupsApi, type ChatWakeup } from '../../api/chatAutomations';
+import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutomationModel';
+import { chatHash } from './projectsModel';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
 
@@ -32,6 +39,52 @@ export function sortSchedules(items: readonly ListedSchedule[]): ListedSchedule[
     });
 }
 
+/** Something a chat scheduled for itself: a one-time wake-up or a repeating loop. */
+export type ChatFollowUp =
+    | { kind: 'wakeup'; wakeup: ChatWakeup; source: ArtifactSource }
+    | { kind: 'loop'; cron: CronEntry; source: ArtifactSource };
+
+export interface ChatFollowUpReaders {
+    wakeups(workspaceId: string): Promise<ChatWakeup[]>;
+    loops(workspaceId: string): Promise<CronEntry[]>;
+}
+
+const defaultReaders: ChatFollowUpReaders = {
+    wakeups: ws => wakeupsApi(getSpaCocClient()).list(ws),
+    loops: ws => cronsApi(getSpaCocClient()).list(ws),
+};
+
+/** When a follow-up next runs, or null for a paused loop. */
+function followUpNext(item: ChatFollowUp): string | null {
+    return item.kind === 'wakeup' ? item.wakeup.firesAt : item.cron.status === 'active' ? item.cron.nextTickAt : null;
+}
+
+/**
+ * Every source's pending wake-ups and live (active or paused) loops: live
+ * ones first, soonest next run first. A source the server refuses is skipped.
+ */
+export async function loadChatFollowUps(sources: readonly ArtifactSource[], readers: ChatFollowUpReaders = defaultReaders): Promise<ChatFollowUp[]> {
+    const safe = <T,>(read: () => Promise<T[]>) => Promise.resolve().then(read).catch(() => [] as T[]);
+    const lists = await Promise.all(sources.map(async source => {
+        const [wakeups, loops] = await Promise.all([safe(() => readers.wakeups(source.workspaceId)), safe(() => readers.loops(source.workspaceId))]);
+        return [
+            ...wakeups.map((wakeup): ChatFollowUp => ({ kind: 'wakeup', wakeup, source })),
+            ...loops.filter(c => c.status === 'active' || c.status === 'paused').map((cron): ChatFollowUp => ({ kind: 'loop', cron, source })),
+        ];
+    }));
+    const next = (item: ChatFollowUp) => { const t = Date.parse(followUpNext(item) ?? ''); return Number.isFinite(t) ? t : Number.POSITIVE_INFINITY; };
+    return lists.flat().sort((a, b) => next(a) - next(b));
+}
+
+/** "Once at 4:30 AM" (with the day when it isn't today) for a wake-up. */
+export function wakeupWhen(firesAt: string | null, now = new Date()): string {
+    const at = new Date(firesAt ?? '');
+    if (!Number.isFinite(at.getTime())) return 'Once';
+    const time = at.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
+    const sameDay = at.toDateString() === now.toDateString();
+    return sameDay ? `Once at ${time}` : `Once, ${at.toLocaleDateString(undefined, { month: 'short', day: 'numeric' })} at ${time}`;
+}
+
 /** "Every day at 9:00 AM", "API trigger", or "Manual only". */
 export function scheduleWhen(schedule: Pick<Schedule, 'cron' | 'cronDescription' | 'api'>): string {
     if (schedule.cron) return schedule.cronDescription || schedule.cron;
@@ -49,6 +102,8 @@ export function timeUntil(iso: string | null | undefined, now = Date.now()): str
     return hours < 48 ? `in ${hours}h` : `in ${Math.round(hours / 24)}d`;
 }
 
+const REFRESH_MS = 30_000;
+
 const STATUS_STYLE: Record<string, string> = {
     active: 'bg-[#e6f4ea] text-[#137333] dark:bg-[#1e3a26] dark:text-[#81c995]',
     paused: 'bg-[#fef7e0] text-[#b06000] dark:bg-[#3a2f12] dark:text-[#fdd663]',
@@ -61,8 +116,42 @@ export function ScheduledView({ sources }: { sources: ArtifactSource[] }) {
     const [notice, setNotice] = useState<string | null>(null);
     const sourceKey = sources.map(s => s.workspaceId).join('|');
 
-    const reload = useCallback(() => loadAllSchedules(sources).then(setItems), [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
-    useEffect(() => { void reload(); }, [reload]);
+    const [followUps, setFollowUps] = useState<ChatFollowUp[] | null>(null);
+
+    const reload = useCallback(() => Promise.all([
+        loadAllSchedules(sources).then(setItems),
+        loadChatFollowUps(sources).then(setFollowUps),
+    ]), [sourceKey]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => {
+        void reload();
+        // Wake-ups fire and loops tick on their own: refresh while the page is visible.
+        const timer = setInterval(() => { if (document.visibilityState !== 'hidden') void reload(); }, REFRESH_MS);
+        return () => clearInterval(timer);
+    }, [reload]);
+
+    const actOnFollowUp = useCallback(async (item: ChatFollowUp, action: 'cancel' | 'pause' | 'resume') => {
+        const ws = item.source.workspaceId;
+        const key = item.kind === 'wakeup' ? `wakeup:${ws}/${item.wakeup.id}` : `loop:${ws}/${item.cron.id}`;
+        const label = item.kind === 'wakeup' ? item.wakeup.name : item.cron.description;
+        setBusy(key); setError(null); setNotice(null);
+        try {
+            if (item.kind === 'wakeup') {
+                await wakeupsApi(getSpaCocClient()).cancel(ws, item.wakeup.id);
+                setNotice(`Cancelled "${label}".`);
+            } else {
+                const crons = cronsApi(getSpaCocClient());
+                if (action === 'pause') {await crons.pause(ws, item.cron.id);}
+                else if (action === 'resume') {await crons.resume(ws, item.cron.id);}
+                else {await crons.delete(ws, item.cron.id); setNotice(`Stopped "${label}".`);}
+            }
+            await reload();
+        } catch (err) {
+            const verb = action === 'cancel' ? (item.kind === 'wakeup' ? 'cancel' : 'stop') : action;
+            setError(getSpaCocClientErrorMessage(err, `Could not ${verb} "${label}".`));
+        } finally {
+            setBusy(null);
+        }
+    }, [reload]);
 
     const act = useCallback(async (entry: ListedSchedule, action: 'run' | 'pause' | 'resume') => {
         const { schedule, source } = entry;
@@ -93,13 +182,16 @@ export function ScheduledView({ sources }: { sources: ArtifactSource[] }) {
             <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-6 md:px-8">
                 <h1 className="m-0 text-[24px] font-semibold">Scheduled</h1>
                 <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">
-                    Prompts and scripts that run on a schedule or by API, from every project and repo on this machine.
+                    Prompts and scripts that run on a schedule or by API, and what chats scheduled for themselves, from every project and repo on this machine.
                     {items && counts.total > 0 && ` ${counts.active} of ${counts.total} active.`}
                 </p>
                 {error && <div role="alert" className="rounded-lg border border-[#fecaca] bg-[#fef2f2] px-3 py-2 text-[12.5px] text-[#b91c1c]">{error}</div>}
                 {notice && <div role="status" className="text-[12.5px] text-[#137333] dark:text-[#81c995]">{notice}</div>}
                 {items === null && <div className="text-[13px] text-[#616161]">Loading…</div>}
-                {items !== null && items.length === 0 && (
+                {items !== null && items.length === 0 && followUps !== null && followUps.length > 0 && (
+                    <div className="text-[13px] text-[#616161] dark:text-[#a0a0a0]">No schedules yet.</div>
+                )}
+                {items !== null && items.length === 0 && followUps !== null && followUps.length === 0 && (
                     <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]">
                         Nothing scheduled yet. Ask a chat to run something on a schedule, or add one from a repo's Schedules tab in the classic look.
                     </div>
@@ -128,6 +220,45 @@ export function ScheduledView({ sources }: { sources: ArtifactSource[] }) {
                             );
                         })}
                     </div>
+                )}
+                {followUps !== null && followUps.length > 0 && (
+                    <section className="flex flex-col gap-2" data-testid="projects-scheduled-chats">
+                        <h2 className="m-0 text-[15px] font-semibold">From chats</h2>
+                        <p className="m-0 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]">Wake-ups and loops that chats scheduled for themselves.</p>
+                        <div className="flex flex-col divide-y divide-[#e0e0e0] rounded-xl border border-[#e0e0e0] dark:divide-[#2b2b2b] dark:border-[#3c3c3c]">
+                            {followUps.map(item => {
+                                const ws = item.source.workspaceId;
+                                const isWakeup = item.kind === 'wakeup';
+                                const key = isWakeup ? `wakeup:${ws}/${item.wakeup.id}` : `loop:${ws}/${item.cron.id}`;
+                                const name = isWakeup ? item.wakeup.name : item.cron.description;
+                                const processId = isWakeup ? item.wakeup.processId : item.cron.processId;
+                                const when = isWakeup ? wakeupWhen(item.wakeup.firesAt) : formatCronInterval(item.cron.intervalMs).replace(/^every/, 'Every');
+                                const paused = !isWakeup && item.cron.status === 'paused';
+                                return (
+                                    <div key={key} data-testid="projects-scheduled-chat-row" className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3">
+                                        <div className="flex min-w-0 flex-1 flex-col">
+                                            <span className="truncate text-[14px] font-semibold" title={isWakeup ? item.wakeup.prompt : item.cron.prompt}>{name}</span>
+                                            <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]">
+                                                {when} · {item.source.name} · <a href={chatHash(item.source.selectionId, processId)} className="underline-offset-2 hover:underline" data-testid="projects-scheduled-open-chat">Open chat</a>
+                                            </span>
+                                        </div>
+                                        <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{paused ? '' : timeUntil(followUpNext(item))}</span>
+                                        <span className={cn('rounded-full px-2 py-0.5 text-[11px] font-medium', paused ? STATUS_STYLE.paused : STATUS_STYLE.active)}>
+                                            {isWakeup ? 'wake-up' : paused ? 'paused' : 'loop'}
+                                        </span>
+                                        {!isWakeup && (
+                                            <button type="button" className={button} disabled={busy === key} onClick={() => actOnFollowUp(item, paused ? 'resume' : 'pause')} data-testid="projects-scheduled-chat-toggle">
+                                                {paused ? 'Resume' : 'Pause'}
+                                            </button>
+                                        )}
+                                        <button type="button" className={button} disabled={busy === key} onClick={() => actOnFollowUp(item, 'cancel')} data-testid="projects-scheduled-chat-cancel">
+                                            {isWakeup ? 'Cancel' : 'Stop'}
+                                        </button>
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </section>
                 )}
             </div>
         </div>
