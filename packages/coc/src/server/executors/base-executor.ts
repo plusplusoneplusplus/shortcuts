@@ -81,8 +81,12 @@ export abstract class BaseExecutor {
     /** Time-based throttle: flush every N milliseconds. */
     protected static readonly THROTTLE_TIME_MS = 5000;
 
-    /** Count-based throttle: flush every N chunks. */
-    protected static readonly THROTTLE_CHUNK_COUNT = 50;
+    /**
+     * Count-based throttle: flush every N chunks. Providers stream token-sized
+     * deltas (a long reply is hundreds of chunks) and the live text already
+     * reaches the dashboard over SSE, so this only bounds the stored partial.
+     */
+    protected static readonly THROTTLE_CHUNK_COUNT = 400;
 
     /**
      * Latest background-task snapshot per process, replayed by the SSE handler
@@ -333,7 +337,7 @@ export abstract class BaseExecutor {
      * Check throttle conditions and flush conversation turn if necessary.
      * Called on every streaming chunk. Flushes when either:
      * - Time since last flush >= THROTTLE_TIME_MS (5 seconds)
-     * - Chunks since last flush >= THROTTLE_CHUNK_COUNT (50 chunks)
+     * - Chunks since last flush >= THROTTLE_CHUNK_COUNT (400 chunks)
      */
     protected checkThrottleAndFlush(processId: string): void {
         const streaming = this.sessions.getStreaming(processId);

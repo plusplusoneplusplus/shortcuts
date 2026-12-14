@@ -3914,13 +3914,13 @@ describe('conversation history persistence during streaming', () => {
         expect(streamingFlushCalls[0][1]).toBe('first chunk');
     });
 
-    it('should flush every 50 chunks', async () => {
+    it('should flush every 400 chunks', async () => {
         const process = createCompletedProcessWithSession('proc-50chunks', 'sess-50chunks');
         await store.addProcess(process);
 
         mockSendMessage.mockImplementation(async (opts: any) => {
             if (opts?.onStreamingChunk) {
-                for (let i = 0; i < 150; i++) {
+                for (let i = 0; i < 1000; i++) {
                     opts.onStreamingChunk(`c${i} `);
                 }
             }
@@ -3934,7 +3934,7 @@ describe('conversation history persistence during streaming', () => {
         const streamingFlushCalls = (store.upsertStreamingTurn as any).mock.calls.filter(
             (call: any[]) => call[2] === true  // third arg is 'streaming' boolean
         );
-        // 3 streaming flushes: first chunk (time-based), chunk 51 (count), chunk 101 (count)
+        // 3 streaming flushes: first chunk (time-based), chunk 401 (count), chunk 801 (count)
         expect(streamingFlushCalls.length).toBe(3);
 
         // Final process state should have streaming=undefined on assistant turn
@@ -3985,7 +3985,7 @@ describe('conversation history persistence during streaming', () => {
 
         mockSendMessage.mockImplementation(async (opts: any) => {
             if (opts?.onStreamingChunk) {
-                for (let i = 0; i < 100; i++) {
+                for (let i = 0; i < 500; i++) {
                     opts.onStreamingChunk(`c${i} `);
                 }
             }
@@ -3998,7 +3998,7 @@ describe('conversation history persistence during streaming', () => {
         const streamingFlushCalls = (store.upsertStreamingTurn as any).mock.calls.filter(
             (call: any[]) => call[2] === true  // third arg is 'streaming' boolean
         );
-        // At least 2 streaming flushes (first chunk + count-based at 51)
+        // At least 2 streaming flushes (first chunk + count-based at 401)
         expect(streamingFlushCalls.length).toBeGreaterThanOrEqual(2);
 
         // Verify later flushes have more content than earlier ones

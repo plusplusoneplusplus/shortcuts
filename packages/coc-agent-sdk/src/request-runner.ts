@@ -277,7 +277,9 @@ export class RequestRunner {
             const switchModelAfterSessionCreate = !!(options.model && options.reasoningEffort);
 
             if (options.model && !switchModelAfterSessionCreate) sessionOptions.model = options.model;
-            if (options.streaming) sessionOptions.streaming = options.streaming;
+            // Token streaming: `assistant.message_delta` events only flow when the
+            // session asks for them, so any caller with a chunk callback gets them.
+            if (options.streaming || options.onStreamingChunk) sessionOptions.streaming = true;
             if (options.systemMessage) sessionOptions.systemMessage = options.systemMessage;
             if (options.reasoningEffort && !switchModelAfterSessionCreate) sessionOptions.reasoningEffort = options.reasoningEffort;
             if (options.contextTier && !switchModelAfterSessionCreate) sessionOptions.contextTier = options.contextTier;
