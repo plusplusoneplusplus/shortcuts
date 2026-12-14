@@ -136,10 +136,12 @@ await joinSession({ tools: [{ name: 'echo_text', description: 'Echo text.',
             claudeConfig = await (claude as any).buildClaudeMcpServers({ tools });
             expect(claudeConfig.allowedTools).toEqual(names.map(name => `mcp__coc_llm_tools__${name}`));
             expect(claudeConfig.inventoryTools.map((tool: any) => tool.name)).toEqual(names);
-            const constructor = vi.fn(function(this: any, options: any) { this.options = options; });
-            (codex as any).codexCtor = constructor;
+            // Codex turns run on app-server: the MCP list arrives as thread config.
+            const setThreadConfig = vi.fn();
+            (codex as any).codexCtor = function() { /* availability marker */ };
+            (codex as any).appServerClientFactory = () => ({ setThreadConfig, close: vi.fn(), startThread: vi.fn(), resumeThread: vi.fn() });
             codexConfig = await (codex as any).resolveRequestClient({ tools });
-            expect(constructor.mock.calls[0][0].config.mcp_servers.coc_llm_tools.enabled_tools).toEqual(names);
+            expect(setThreadConfig.mock.calls[0][0].mcp_servers.coc_llm_tools.enabled_tools).toEqual([...names].sort());
             const server = claudeConfig.servers.coc_llm_tools;
             expect(server.type).toBe('http');
             // Talk to the bridge's Streamable HTTP endpoint exactly as the provider CLIs do.
