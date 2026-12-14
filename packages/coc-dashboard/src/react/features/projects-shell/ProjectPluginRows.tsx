@@ -22,9 +22,9 @@ export function ProjectPluginRows({ projectId, baseUrl }: { projectId: string; b
     const [error, setError] = useState<string | null>(null);
     useEffect(() => {
         let live = true;
-        api.list().then(next => { if (live) setState(isPluginsState(next) ? next : null); }).catch(() => { if (live) setState(null); });
+        api.list({ projectId }).then(next => { if (live) setState(isPluginsState(next) ? next : null); }).catch(() => { if (live) setState(null); });
         return () => { live = false; };
-    }, [api]);
+    }, [api, projectId]);
 
     if (!state || state.plugins.length === 0) return null;
     const overrides = state.enablement.projects[projectId] ?? {};
@@ -40,7 +40,7 @@ export function ProjectPluginRows({ projectId, baseUrl }: { projectId: string; b
                     <div key={p.id} className="flex items-center justify-between gap-4 py-2" data-testid={`project-settings-plugin-${p.id}`}>
                         <div className="min-w-0">
                             <div className="text-[13px] font-medium">{p.name}</div>
-                            {p.manifest.description && <div className={cn('mt-0.5 truncate', MUTED)}>{p.manifest.description}</div>}
+                            {p.description && <div className={cn('mt-0.5 truncate', MUTED)}>{p.description}</div>}
                         </div>
                         <select value={value} aria-label={`${p.name} in this project`} className={cn('px-2 py-1', FIELD)}
                             data-testid={`project-settings-plugin-select-${p.id}`}
@@ -49,7 +49,7 @@ export function ProjectPluginRows({ projectId, baseUrl }: { projectId: string; b
                                 setError(null);
                                 try {
                                     await api.setEnabled(p.id, 'project', next === 'default' ? null : next === 'on', projectId);
-                                    const fresh = await api.list();
+                                    const fresh = await api.list({ projectId });
                                     setState(isPluginsState(fresh) ? fresh : null);
                                 } catch (err) {
                                     setError(getSpaCocClientErrorMessage(err, 'Could not save.'));

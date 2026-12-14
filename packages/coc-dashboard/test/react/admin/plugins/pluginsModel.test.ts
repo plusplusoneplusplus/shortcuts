@@ -20,21 +20,19 @@ describe('pluginsModel', () => {
         expect(isGloballyOn({ global: { 'a@m': false } }, 'a@m')).toBe(false);
     });
 
-    it('labels marketplace sources, omitting github.com', () => {
-        const base = { name: 'm', fetchedAt: '', plugins: 0 } as Omit<MarketplaceView, 'source'>;
-        expect(marketplaceSourceLabel({ ...base, source: { kind: 'github', host: 'github.com', owner: 'o', repo: 'r' } })).toBe('o/r');
-        expect(marketplaceSourceLabel({ ...base, source: { kind: 'github', host: 'ghe.example', owner: 'o', repo: 'r', ref: 'v2' } })).toBe('ghe.example/o/r#v2');
-        expect(marketplaceSourceLabel({ ...base, source: { kind: 'local', path: '/m' } })).toBe('/m');
+    it('labels marketplace sources as the server reports them', () => {
+        expect(marketplaceSourceLabel({ name: 'm', plugins: 0, source: 'o/r#v2' } as MarketplaceView)).toBe('o/r#v2');
     });
 
-    it('shows a version, else a short sha, else local, and update targets', () => {
-        const p = { version: '1.2.0', source: { kind: 'github', sha: 'abcdef1234' } } as InstalledPluginView;
+    it('shows a version, a short commit, else local, and update targets', () => {
+        const p = { version: '1.2.0' } as InstalledPluginView;
         expect(versionLabel(p)).toBe('v1.2.0');
-        expect(versionLabel({ ...p, version: undefined })).toBe('abcdef1');
-        expect(versionLabel({ ...p, version: undefined, source: { kind: 'local' } })).toBe('local');
+        expect(versionLabel({ ...p, version: 'abcdef1' })).toBe('abcdef1');
+        expect(versionLabel({ ...p, version: undefined })).toBe('local');
         expect(updateLabel(p)).toBeNull();
         expect(updateLabel({ ...p, update: { version: '1.3.0' } })).toBe('Update to v1.3.0');
-        expect(updateLabel({ ...p, update: { sha: '9876543210' } })).toBe('Update to 9876543');
+        expect(updateLabel({ ...p, update: { version: '9876543' } })).toBe('Update to 9876543');
+        expect(updateLabel({ ...p, update: { version: 'new' } })).toBe('Update to new version');
     });
 
     it('filters the catalog on name, description, category and marketplace', () => {

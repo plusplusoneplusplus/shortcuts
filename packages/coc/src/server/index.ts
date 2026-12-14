@@ -95,7 +95,7 @@ import { registerSandboxService } from './rpc/sandbox-service';
 import { registerRemoteServerService } from './rpc/remote-server-service';
 import { registerAdminService } from './rpc/admin-service';
 import { registerSettingService } from './rpc/setting-service';
-import { registerPluginService } from './rpc/plugin-service';
+import { registerExtensionService } from './rpc/extension-service';
 import { registerEnvironmentService } from './rpc/environment-service';
 import { registerCommentService } from './rpc/comment-service';
 import { registerProjectService } from './rpc/project-service';
@@ -1055,7 +1055,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerSettingService(router, { ...rpcDeps.preferences, runtimeConfig: runtimeConfigService });
-        registerPluginService(router, { getLocalBaseUrl: () => localBaseUrl });
+        registerExtensionService(router, rpcDeps.extensions);
         registerEnvironmentService(router, { dataDir, store, onProjectChanged: rpcDeps.projects.onProjectChanged });
         registerCommentService(router, rpcDeps.comments);
         registerDeviceService(router, {
