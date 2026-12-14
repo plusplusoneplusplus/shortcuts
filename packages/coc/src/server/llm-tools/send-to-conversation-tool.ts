@@ -287,6 +287,16 @@ export interface SendToConversationProjectThread {
     threadId: string;
     state: string;
     note: string;
+    /** Set when each finished run of the thread is handed back to the calling chat. */
+    resultDelivery?: TrackedResultDelivery;
+}
+
+/** Result fields for a started project thread; it reports back only when the server watches it. */
+function projectThreadResult(thread: { id: string; state: string; report?: unknown }, note: string): SendToConversationProjectThread {
+    return thread.report
+        ? { threadId: thread.id, state: thread.state, note: `${note} It reports back to this chat each time it finishes a run; do not poll it.`,
+            resultDelivery: { status: 'tracked', jobId: thread.id } }
+        : { threadId: thread.id, state: thread.state, note };
 }
 
 export type SendToConversationResult = SendToConversationSuccess | SendToConversationProjectThread | SendToConversationError;
@@ -619,12 +629,8 @@ export function createSendToConversationTool(options: SendToConversationToolOpti
                         ...(mainWorkspaceId ? { mainWorkspaceId } : {}),
                     });
                     if (thread) {
-                        return {
-                            threadId: thread.id,
-                            state: thread.state,
-                            note: 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
-                                + '`project_threads` reports its chat and state.',
-                        };
+                        return projectThreadResult(thread, 'Started as a project thread in its own sandbox. Its chat starts once the sandbox is ready; '
+                            + '`project_threads` reports its chat and state.');
                     }
                 } catch (error) {
                     return { error: `Could not start the project thread: ${error instanceof Error ? error.message : String(error)}. `
@@ -1410,11 +1416,7 @@ async function startSandboxThread(
             ...(ctx.imageIds ? { imageIds: ctx.imageIds } : {}),
         });
         if (!thread) return { error: 'Sandbox threads start only from chats in a project.' };
-        return {
-            threadId: thread.id,
-            state: thread.state,
-            note: 'Started in its own sandbox. Its chat starts once the sandbox is ready; `project_threads` reports its chat and state.',
-        };
+        return projectThreadResult(thread, 'Started in its own sandbox. Its chat starts once the sandbox is ready; `project_threads` reports its chat and state.');
     } catch (error) {
         return { error: `Could not start the sandbox thread: ${error instanceof Error ? error.message : String(error)}` };
     }

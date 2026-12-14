@@ -62,6 +62,8 @@ export interface ProjectThreadRow {
     resolved: boolean;
     pullRequests?: RemoteProjectChat['pullRequests'];
     error?: string;
+    /** Whether its finished runs are handed back to the chat that started it. */
+    report?: RemoteProjectChat['report'];
 }
 
 /** The project's Projects-look bookkeeping: when it was adopted and per-thread Resolve / Reopen marks. */
@@ -202,6 +204,7 @@ export async function listProjectThreads(deps: ProjectThreadsDeps): Promise<Proj
             resolved: isResolvedThread({ status: link.chatStatus ?? link.state, activityAt: link.activityAt ?? link.updatedAt, mark }, marks.adoptedAt),
             ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
             ...(link.error ? { error: link.error } : {}),
+            ...(link.report ? { report: link.report } : {}),
         });
         // Chats the thread started inside its sandbox.
         for (const chat of link.sandboxChats ?? []) {
