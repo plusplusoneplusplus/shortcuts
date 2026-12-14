@@ -215,88 +215,6 @@ describe('ProcessesClient mock server contract', () => {
     expectJsonRequest(mock.requests[0], 'POST', '/api/processes', {});
   });
 
-  it('updates and deletes processes with encoded IDs and workspace query', async () => {
-    mock = await startMockServer();
-    const updated = mockProcess({ id: 'proc/with/slashes', title: 'Updated title' });
-    mock.on('PATCH', '/api/processes/proc%2Fwith%2Fslashes', { body: { process: updated } });
-    mock.on('DELETE', '/api/processes/proc%2Fwith%2Fslashes', { noContent: true });
-    const client = createClient(mock);
-
-    await expect(client.processes.update('proc/with/slashes', { title: 'Updated title' }, { workspace: 'repo/with/slashes' })).resolves.toEqual({ process: updated });
-    await expect(client.processes.delete('proc/with/slashes', { workspace: 'repo/with/slashes' })).resolves.toBeUndefined();
-
-    expectJsonRequest(mock.requests[0], 'PATCH', '/api/processes/proc%2Fwith%2Fslashes', { title: 'Updated title' }, {
-      workspace: 'repo/with/slashes',
-    });
-    expect(mock.requests[1]).toMatchObject({
-      method: 'DELETE',
-      path: '/api/processes/proc%2Fwith%2Fslashes',
-      query: { workspace: 'repo/with/slashes' },
-      rawBody: '',
-      body: undefined,
-    });
-    expect(mock.requests[1].headers['content-type']).toBeUndefined();
-  });
-
-  it('patches process metadata with encoded IDs and workspace query', async () => {
-    mock = await startMockServer();
-    const updated = mockProcess({
-      id: 'proc/with/slashes',
-      metadata: { mode: 'ask', workspaceId: 'repo/with/slashes', planFilePath: '/tmp/p.plan.md' },
-    });
-    mock.on('PATCH', '/api/processes/proc%2Fwith%2Fslashes', { body: { process: updated } });
-    const client = createClient(mock);
-
-    await expect(client.processes.patchMetadata(
-      'proc/with/slashes',
-      { set: { planFilePath: '/tmp/p.plan.md' }, unset: ['staleField'] },
-      { workspace: 'repo/with/slashes' },
-    )).resolves.toEqual({ process: updated });
-
-    expectJsonRequest(mock.requests[0], 'PATCH', '/api/processes/proc%2Fwith%2Fslashes', {
-      metadataPatch: {
-        set: { planFilePath: '/tmp/p.plan.md' },
-        unset: ['staleField'],
-      },
-    }, {
-      workspace: 'repo/with/slashes',
-    });
-  });
-
-  it('cancels processes with POST and propagates cancel errors', async () => {
-    mock = await startMockServer();
-    const cancelled = mockProcess({ id: 'proc/with/slashes', status: 'cancelled' });
-    mock.on('POST', '/api/processes/proc%2Fwith%2Fslashes/cancel', { body: { process: cancelled } });
-    mock.on('POST', '/api/processes/missing%2Fprocess/cancel', {
-      status: 404,
-      body: {
-        error: {
-          message: 'Process not found',
-          code: 'NOT_FOUND',
-        },
-      },
-    });
-    const client = createClient(mock);
-
-    await expect(client.processes.cancel('proc/with/slashes', { workspace: 'repo/with/slashes' })).resolves.toEqual({ process: cancelled });
-    await expect(client.processes.cancel('missing/process')).rejects.toMatchObject({
-      name: 'CocApiError',
-      status: 404,
-      message: 'Process not found',
-      code: 'NOT_FOUND',
-    } satisfies Partial<CocApiError>);
-
-    expect(mock.requests[0]).toMatchObject({
-      method: 'POST',
-      path: '/api/processes/proc%2Fwith%2Fslashes/cancel',
-      query: { workspace: 'repo/with/slashes' },
-      rawBody: '',
-      body: undefined,
-    });
-    expect(mock.requests[0].headers['content-type']).toBeUndefined();
-    expect(mock.requests[1].path).toBe('/api/processes/missing%2Fprocess/cancel');
-  });
-
   it.each(['enqueue', 'immediate', 'steer'] as const)('sends %s follow-up messages as JSON', async deliveryMode => {
     mock = await startMockServer();
     const response = {
@@ -364,35 +282,6 @@ describe('ProcessesClient mock server contract', () => {
     ]);
     expectJsonRequest(mock.requests[0], 'PATCH', '/api/processes/proc%2F1/turns/2/pin', { pinned: true });
     expectJsonRequest(mock.requests[1], 'PATCH', '/api/processes/proc%2F1/turns/2/archive', { archived: true });
-  });
-
-  it('compacts a conversation: forwards trimmed customInstructions, omits an empty body, and parses CompactResult', async () => {
-    mock = await startMockServer();
-    const result = { success: true, tokensRemoved: 1200, messagesRemoved: 8, summaryContent: 'summary text' };
-    mock.on('POST', '/api/processes/proc%2F1/compact', { body: result });
-    const client = createClient(mock);
-
-    await expect(
-      client.processes.compact('proc/1', '  focus on the auth refactor  ', { workspace: 'repo/a' }),
-    ).resolves.toEqual(result);
-    // Whitespace-only / omitted instructions send a bare `{}` body.
-    await expect(client.processes.compact('proc/1', '   ')).resolves.toEqual(result);
-    await expect(client.processes.compact('proc/1')).resolves.toEqual(result);
-
-    expect(mock.requests.map(request => request.path)).toEqual([
-      '/api/processes/proc%2F1/compact',
-      '/api/processes/proc%2F1/compact',
-      '/api/processes/proc%2F1/compact',
-    ]);
-    expectJsonRequest(
-      mock.requests[0],
-      'POST',
-      '/api/processes/proc%2F1/compact',
-      { customInstructions: 'focus on the auth refactor' },
-      { workspace: 'repo/a' },
-    );
-    expectJsonRequest(mock.requests[1], 'POST', '/api/processes/proc%2F1/compact', {});
-    expectJsonRequest(mock.requests[2], 'POST', '/api/processes/proc%2F1/compact', {});
   });
 
   it('reads output text fallback and serializes range and offset query params', async () => {
@@ -464,54 +353,6 @@ describe('ProcessesClient mock server contract', () => {
     expectJsonRequest(mock.requests[0], 'POST', '/api/processes/proc%2F1/ask-user-response', { batchId: 'b-1', answers: [{ questionId: 'q-1', answer: 'yes' }] });
     expectJsonRequest(mock.requests[1], 'POST', '/api/processes/proc%2F1/ask-user-response', { batchId: 'b-2', answers: [{ questionId: 'q-2', skipped: true }] });
     expectJsonRequest(mock.requests[2], 'POST', '/api/processes/proc%2F2/ask-user-response', { batchId: 'b-3', answers: [{ questionId: 'q-3', answer: 'no' }] });
-  });
-
-  it('sets the pinned order for a workspace', async () => {
-    mock = await startMockServer();
-    const response = { chats: [{ id: 'c1', pinnedAt: '2026-01-01T00:00:00.000Z' }], groups: [] };
-    mock.on('PUT', '/api/workspaces/ws%2F1/pin-order', { body: response });
-    const client = createClient(mock);
-    const entries = [
-      { kind: 'group' as const, type: 'ralph-session', groupId: 'r1' },
-      { kind: 'chat' as const, id: 'c1' },
-    ];
-
-    await expect(client.processes.setPinOrder('ws/1', entries)).resolves.toEqual(response);
-    expectJsonRequest(mock.requests[0], 'PUT', '/api/workspaces/ws%2F1/pin-order', { entries });
-  });
-
-  it('lists, pins, and unpins process groups with workspace-scoped encoded paths', async () => {
-    mock = await startMockServer();
-    const pins = {
-      pins: [
-        { type: 'ralph-session' as const, groupId: 'ralph/1', pinnedAt: '2026-06-01T00:00:00.000Z' },
-        { type: 'ralph-session' as const, groupId: 'run-1', pinnedAt: '2026-06-01T00:01:00.000Z' },
-      ],
-    };
-    mock.on('GET', '/api/workspaces/repo%2F1/group-pins', { body: pins });
-    mock.on('PATCH', '/api/workspaces/repo%2F1/group-pins/ralph-session/ralph%2F1', request => ({
-      body: (request.body as { pinned: boolean }).pinned
-        ? { pin: pins.pins[0] }
-        : { pin: null },
-    }));
-    mock.on('PATCH', '/api/workspaces/repo%2F1/group-pins/ralph-session/run%2F1', request => ({
-      body: (request.body as { pinned: boolean }).pinned
-        ? { pin: pins.pins[1] }
-        : { pin: null },
-    }));
-    const client = createClient(mock);
-
-    await expect(client.processes.listGroupPins('repo/1')).resolves.toEqual(pins);
-    await expect(client.processes.pinGroup('repo/1', 'ralph-session', 'ralph/1', true)).resolves.toEqual({ pin: pins.pins[0] });
-    await expect(client.processes.pinGroup('repo/1', 'ralph-session', 'ralph/1', false)).resolves.toEqual({ pin: null });
-    await expect(client.processes.pinGroup('repo/1', 'ralph-session', 'run/1', true)).resolves.toEqual({ pin: pins.pins[1] });
-    await expect(client.processes.pinGroup('repo/1', 'ralph-session', 'run/1', false)).resolves.toEqual({ pin: null });
-
-    expectGetRequest(mock.requests[0], '/api/workspaces/repo%2F1/group-pins');
-    expectJsonRequest(mock.requests[1], 'PATCH', '/api/workspaces/repo%2F1/group-pins/ralph-session/ralph%2F1', { pinned: true });
-    expectJsonRequest(mock.requests[2], 'PATCH', '/api/workspaces/repo%2F1/group-pins/ralph-session/ralph%2F1', { pinned: false });
-    expectJsonRequest(mock.requests[3], 'PATCH', '/api/workspaces/repo%2F1/group-pins/ralph-session/run%2F1', { pinned: true });
-    expectJsonRequest(mock.requests[4], 'PATCH', '/api/workspaces/repo%2F1/group-pins/ralph-session/run%2F1', { pinned: false });
   });
 });
 

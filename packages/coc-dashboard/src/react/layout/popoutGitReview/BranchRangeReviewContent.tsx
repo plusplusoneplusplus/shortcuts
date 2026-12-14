@@ -7,6 +7,7 @@ import { BranchRangeOverview } from '../../features/git/branches/BranchRangeOver
 import type { BranchRangeInfo } from '../../features/git/branches/BranchChanges';
 import type { BranchRangeFile } from '../../features/git/branches/BranchAllFilesDiff';
 import type { GitBranchRangeResponse, GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import { gitApi } from '../../api/git';
 
 export interface BranchRangeReviewContentProps {
     workspaceId: string;
@@ -30,8 +31,8 @@ export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-bran
         Promise.resolve().then(() => {
             const client = getGitReviewClient(workspaceId, attachmentDestinationId === workspaceId ? null : attachmentDestinationId);
             return Promise.all([
-                client.git.getBranchRange(workspaceId, { base: baseMode }),
-                client.git.listBranchRangeFiles(workspaceId, { base: baseMode }),
+                gitApi(client).getBranchRange(workspaceId, { base: baseMode }),
+                gitApi(client).listBranchRangeFiles(workspaceId, { base: baseMode }),
             ]);
         })
             .then(([rangeData, filesData]) => {

@@ -15,7 +15,7 @@ describe('FileService on the mock server', () => {
 
     it('browses, searches and reads repo files', async () => {
         const top = await files().listFiles({ root: repo });
-        expect(top.files.map(f => f.name)).toEqual(['media', 'packages', 'package.json', 'README.md']);
+        expect(top.files.map(f => f.name)).toEqual(['media', 'packages', 'notes.txt', 'package.json', 'README.md']);
         expect(top.files[0]).toMatchObject({ isDir: true });
         const nested = await files().listFiles({ root: repo, path: 'packages/coc-api/' });
         expect(nested.files.map(f => f.path)).toEqual(['packages/coc-api/src', 'packages/coc-api/README.md']);
@@ -28,7 +28,13 @@ describe('FileService on the mock server', () => {
         expect(byName.results[0]?.highlights.length).toBeGreaterThan(0);
         const byText = await files().searchFiles({ root: repo, query: 'listen', content: true });
         expect(byText.results[0]).toMatchObject({ path: 'packages/coc/src/server/index.ts', line: 3 });
-        expect(byText.results[0]?.highlights[0]).toMatchObject({ length: 6 });
+        // Highlights index the raw line, leading spaces included.
+        expect(byText.results[0]).toMatchObject({ text: '  return listen(4000);' });
+        expect(byText.results[0]?.highlights[0]).toMatchObject({ start: 9, length: 6 });
+        // Name search honours the folder it is scoped to.
+        expect((await files().searchFiles({ root: repo, query: 'readme', path: 'packages/coc-api' })).results.map(r => r.path)).toEqual(['packages/coc-api/README.md']);
+        // An untracked file git status lists can be read.
+        expect((await files().getFile({ root: repo, path: 'notes.txt' })).content).toContain('Scratch notes');
         await expect(files().searchFiles({ root: repo, query: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(files().listFiles({ root: { kind: RootKind.REPO, id: 'no-repo' } })).rejects.toMatchObject({ code: Code.NotFound });
     });

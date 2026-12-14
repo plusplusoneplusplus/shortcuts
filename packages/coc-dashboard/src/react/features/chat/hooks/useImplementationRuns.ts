@@ -10,6 +10,7 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import type { QueueContextState } from '../../../contexts/QueueContext';
 import type { ImplementationRecord, ExistingRun, RunLiveStatus } from '../ImplementPlanCard';
 import { mergeImplementationPrAnnotations, parseImplementationPrAnnotation } from '../implementation-pr-sync';
+import { chatSettings } from '../../../api/chatSettings';
 
 export interface UseImplementationRunsOptions {
     client: CocClient;
@@ -69,7 +70,7 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
                 const updated = mergeImplementationPrAnnotations(current, byProcessId);
                 if (updated === current || cancelled) return;
 
-                const response = await client.processes.patchMetadata(processId, {
+                const response = await chatSettings(client).patchMetadata(processId, {
                     set: { implementations: updated },
                 });
                 if (!cancelled) {

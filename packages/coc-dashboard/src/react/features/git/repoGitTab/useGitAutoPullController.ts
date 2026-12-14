@@ -19,6 +19,7 @@ import type { GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-client'
 import { useCocClient } from '../../../repos/cloneRouting';
 import { getRepoPreferences, patchRepoPreferences } from '../../../api/repoPreferences';
 import type { AutoPullSetting } from '../GitAutoPullControl';
+import { gitApi } from '../../../api/git';
 
 /**
  * How often the client re-reads the server's auto-pull status. This polls a
@@ -59,7 +60,7 @@ export function useGitAutoPullController({
 
     const refreshStatus = useCallback(() => {
         const scope = workspaceId;
-        cloneClient.git.getAutoPullStatus(workspaceId)
+        gitApi(cloneClient).getAutoPullStatus(workspaceId)
             .then(status => {
                 if (workspaceRef.current === scope) setAutoPullStatus(status);
             })

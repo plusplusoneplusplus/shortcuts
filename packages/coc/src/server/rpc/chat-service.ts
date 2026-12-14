@@ -5,13 +5,17 @@ import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
     commandsFor,
-    AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
+    AttachmentSchema, AutoCompactSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput,
-    type Answer, type Attachment, type Chat, type ChatSearchResult, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
+    type Answer, type Attachment, type Chat, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import { readAutoCompact } from '../processes/auto-compact';
+import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
+import type { ChatPad as StoredPad } from '../pad/pad-store';
+import { APIError } from '../errors';
 import { isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
@@ -19,6 +23,8 @@ import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
+import type { RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
+import { historyItemDetail, pinnedEntryDetail } from './chat-list-detail';
 import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPromptsStore } from './chat-groups';
 import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 
@@ -39,8 +45,12 @@ export interface ChatServiceDeps {
     chatUpdates?: ChatUpdates;
     /** Fork, queued-message delete and usage-limit retry; those RPCs are Unimplemented without it. */
     chatActions?: ChatActions;
+    /** Rename, metadata, delete, stop, compaction, auto-compact, Chat Pad and pending resumes; those are Unimplemented without it. */
+    chatSettings?: ChatSettingsOps;
     /** Skills for ListCommands; it lists only the built-in commands without it. */
     skills?: Pick<SkillOps, 'list'>;
+    /** One repo's chat list (ListChats repo_id) and full chat deletes; ListChats repo_id is Unimplemented without it. */
+    repoChatHistory?: RepoChatHistoryOps;
     /** Run groups for ListChatGroups; none listed without it. */
     chatGroups?: ChatGroupSource;
     /** Inline prompt completion for CompletePrompt; it answers no completion without it. */
@@ -111,7 +121,48 @@ function contextPercentOf(process: AIProcess | undefined): number {
     return Math.max(0, Math.min(100, Math.round(usage.currentTokens / usage.tokenLimit * 100)));
 }
 
+function autoCompactOf(process: AIProcess | undefined) {
+    const state = readAutoCompact(process?.metadata);
+    if (!state) {return undefined;}
+    return create(AutoCompactSchema, {
+        enabled: state.enabled, thresholdTokens: BigInt(state.thresholdTokens), pausedReason: state.paused?.reason ?? '',
+        lastOutcome: state.lastResult?.outcome ?? '', lastAt: ts(state.lastResult?.at), lastError: state.lastResult?.error ?? '',
+    });
+}
+
+function restartResumeOf(process: AIProcess | undefined) {
+    const state = readRestartResumeState(process?.metadata as Record<string, unknown> | undefined);
+    return state && !state.fired ? create(RestartResumeSchema, { resumeAt: ts(state.firesAt) }) : undefined;
+}
+
+/** Metadata as JSON (dates become strings), without the private bot-control binding. */
+function metadataOf(process: AIProcess | undefined) {
+    if (!process?.metadata) {return undefined;}
+    const { botControl: _private, ...rest } = process.metadata as Record<string, unknown>;
+    return JSON.parse(JSON.stringify(rest));
+}
+
+function padOf(pad: StoredPad | undefined) {
+    return pad ? create(ChatPadSchema, {
+        rows: pad.rows.map(r => ({ id: r.id, key: r.key, value: r.value, updatedAt: ts(r.updatedAt), updatedBy: r.updatedBy })),
+        note: pad.note, revision: BigInt(pad.revision),
+    }) : undefined;
+}
+
+/** REST-era status codes of the settings ops, as Connect codes. */
+function settingsError(error: unknown): unknown {
+    if (error instanceof PadConflictError) {return new ConnectError(error.message, Code.Aborted);}
+    if (error instanceof APIError) {
+        const code = error.statusCode === 404 ? Code.NotFound : error.statusCode === 400 ? Code.InvalidArgument
+            : error.statusCode === 409 || error.statusCode === 422 ? Code.FailedPrecondition : Code.Internal;
+        return new ConnectError(error.message, code);
+    }
+    return error;
+}
+
 const PAGE_SIZE = 20;
+/** The store pages at most 200 turns; bigger asks are clamped, not refused. */
+const MAX_PAGE_SIZE = 200;
 
 const ts = (value: string | Date | undefined) => {
     if (!value) {return undefined;}
@@ -370,6 +421,31 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || time(b) - time(a));
     }
 
+    /** ListChats for one repo, straight from the process store with each row's detail. */
+    async function listRepoChats(req: ListChatsRequest): Promise<{ chats: Chat[]; nextPageToken: string }> {
+        const ops = deps.repoChatHistory;
+        if (!ops) {throw new ConnectError('this server can\'t list a repo\'s chats', Code.Unimplemented);}
+        const keep = (chat: Chat) => (req.kinds.length === 0 || req.kinds.includes(chat.kind)) && (req.states.length === 0 || req.states.includes(chat.state))
+            && (req.includeArchived || !chat.archived);
+        if (req.pinnedOnly) {
+            const chats = (await ops.pinned(req.repoId)).map(entry => {
+                const chat = toChat({ ...entry, botControl: undefined }, undefined);
+                if (req.includeDetail) {chat.detail = pinnedEntryDetail(entry);}
+                return chat;
+            }).filter(keep);
+            return { chats, nextPageToken: '' };
+        }
+        const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
+        const limit = req.pageSize > 0 ? req.pageSize : 100;
+        const { rows, hasMore } = await ops.list(req.repoId, { limit, offset, unseenOnly: req.unseenOnly, statuses: req.statusIn });
+        const chats = rows.map(({ process, item }) => {
+            const chat = toChat(entryOf(process), undefined, process);
+            if (req.includeDetail) {chat.detail = historyItemDetail(item);}
+            return chat;
+        }).filter(keep);
+        return { chats, nextPageToken: hasMore ? String(offset + rows.length) : '' };
+    }
+
     /** A chat still waiting in the queue has a task but no process yet. */
     async function queuedTask(id: string): Promise<boolean> {
         if (!isQueueProcessId(id) || await store.getProcess(id)) {return false;}
@@ -393,6 +469,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const entry = entryOf(process);
         const chat = toChat(entry, groupOf(entry.workspaceId), process);
         chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, process.id) ?? '';
+        chat.metadata = metadataOf(process);
+        chat.autoCompact = autoCompactOf(process);
+        chat.restartResume = restartResumeOf(process);
         return { chat, process };
     }
 
@@ -457,6 +536,23 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         if (!deps.chatActions) {throw new ConnectError('this server can\'t run chat actions', Code.Unimplemented);}
         return deps.chatActions;
     };
+    const settings = (): ChatSettingsOps => {
+        if (!deps.chatSettings) {throw new ConnectError('this server can\'t change chat settings', Code.Unimplemented);}
+        return deps.chatSettings;
+    };
+    async function settingsOrThrow<T>(run: () => Promise<T>): Promise<T> {
+        try {
+            return await run();
+        } catch (error) {
+            throw settingsError(error);
+        }
+    }
+    /** The chat with its Chat Pad, for GetChat and UpdateChat. */
+    async function loadFull(id: string): Promise<Chat> {
+        const { chat } = await load(id);
+        if (deps.chatSettings) {chat.pad = padOf(await settingsOrThrow(() => settings().getPad(id)));}
+        return chat;
+    }
     async function actionOrThrow<T>(run: () => Promise<T>): Promise<T> {
         try {
             return await run();
@@ -466,8 +562,37 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
     }
 
+    /** UpdateChat's settings masks: auto-compact, pending resumes and the Chat Pad. */
+    async function applySettings(chatId: string, input: Chat, paths: string[], padRevision: bigint): Promise<void> {
+        if (paths.includes('auto_compact')) {
+            const auto = input.autoCompact;
+            await settingsOrThrow(() => settings().setAutoCompact(chatId, { enabled: !!auto?.enabled, thresholdTokens: Number(auto?.thresholdTokens ?? 0n) }));
+        }
+        if (paths.includes('auto_compact.paused') && !input.autoCompact?.pausedReason) {
+            await settingsOrThrow(() => settings().resumeAutoCompact(chatId));
+        }
+        if (paths.includes('restart_resume') && !input.restartResume) {
+            if (!await settingsOrThrow(() => settings().cancelRestartResume(chatId))) {
+                throw new ConnectError('the chat has no pending restart resume', Code.FailedPrecondition);
+            }
+        }
+        if (paths.includes('usage_limit') && !input.usageLimit) {
+            if (!await settingsOrThrow(() => settings().cancelUsageLimitRetry(chatId))) {
+                throw new ConnectError('the chat has no pending usage-limit retry', Code.FailedPrecondition);
+            }
+        }
+        if (paths.includes('pad')) {
+            const pad = input.pad;
+            await settingsOrThrow(() => settings().replacePad(chatId, {
+                rows: (pad?.rows ?? []).map(r => ({ ...(r.id ? { id: r.id } : {}), key: r.key, value: r.value })),
+                note: pad?.note ?? '', expectedRevision: Number(padRevision),
+            }));
+        }
+    }
+
     const impl: ServiceImpl<typeof ChatService> = {
         async listChats(req) {
+            if (req.repoId) {return listRepoChats(req);}
             const chats = await listFiltered(req);
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;
             const end = start + (req.pageSize > 0 ? req.pageSize : chats.length);
@@ -507,7 +632,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async getChat(req) {
-            return { chat: (await load(req.id)).chat };
+            return { chat: await loadFull(req.id) };
         },
 
         async createChat(req) {
@@ -555,7 +680,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const input = req.chat;
             if (!input?.id) {throw new ConnectError('chat.id is required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
-            const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id', 'repo_id', 'folder_id']);
+            const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id', 'repo_id', 'folder_id',
+                'metadata', 'auto_compact', 'auto_compact.paused', 'restart_resume', 'usage_limit', 'pad']);
             const unknown = paths.filter(p => !allowed.has(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
             const updates = deps.chatUpdates;
@@ -573,8 +699,15 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 // A move copies the chat into the target and archives the original.
                 if (target && target !== entryOf(process).workspaceId) {chatId = await updates.move(input.id, target);}
                 if (paths.includes('archived')) {await updates.setArchived(chatId, input.archived);}
-                if (paths.includes('title')) {await post(base(), `/api/processes/${encodeURIComponent(chatId)}`, 'PATCH', { customTitle: input.title.trim() || null });}
+                if (paths.includes('title') || paths.includes('metadata')) {
+                    await settingsOrThrow(() => settings().patch(chatId, {
+                        ...(paths.includes('title') ? { customTitle: input.title.trim() || null } : {}),
+                        ...(paths.includes('metadata') ? { metadata: (input.metadata ?? {}) as Record<string, unknown> } : {}),
+                    }));
+                }
+                await applySettings(chatId, input, paths, req.padRevision);
                 if (paths.includes('pinned')) {await updates.setPinned(chatId, input.pinned);}
+                if (paths.includes('unread')) {await updates.setUnread(chatId, input.unread);}
                 if (paths.includes('folder_id')) {await updates.setFolder(chatId, input.folderId || null);}
                 // The mark lives on the chat itself, in or out of a project; it wins over a project's older thread marks.
                 if (paths.includes('state')) {await updates.setResolved(chatId, input.state === ChatState.DONE);}
@@ -582,12 +715,19 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 if (error instanceof ChatUpdateError) {throw new ConnectError(error.message, UPDATE_ERROR_CODES[error.status]);}
                 throw error;
             }
-            return { chat: (await load(chatId)).chat };
+            return { chat: await loadFull(chatId) };
         },
 
         async deleteChat(req) {
-            await load(req.id);
-            await post(base(), `/api/processes/${encodeURIComponent(req.id)}`, 'DELETE');
+            if (!deps.repoChatHistory) {
+                await load(req.id);
+                await settingsOrThrow(() => settings().remove(req.id));
+                return {};
+            }
+            // Also removes a finished queue entry that has no process, and the spawned subtree.
+            const outcome = await deps.repoChatHistory.delete(req.id);
+            if (outcome === 'conflict') {throw new ConnectError('the chat is still running or queued', Code.FailedPrecondition);}
+            if (outcome === 'notFound') {throw new ConnectError(`chat ${req.id} not found`, Code.NotFound);}
             return {};
         },
 
@@ -598,15 +738,23 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             }
             const { process } = await load(req.id);
             if (process.status === 'running' || process.status === 'queued') {
-                await post(base(), `/api/processes/${encodeURIComponent(req.id)}/cancel`, 'POST', {});
+                await settingsOrThrow(() => settings().cancel(req.id));
             }
             return { chat: (await load(req.id)).chat };
         },
 
         async listMessages(req) {
-            const { process } = await load(req.chatId);
             const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
-            const { messages, next } = await messagesPage(process, req.pageSize > 0 ? req.pageSize : PAGE_SIZE, Number.isFinite(before) ? before : undefined);
+            // Read only the page: load() reads every turn, which made a long chat's
+            // first page cost as much as its whole history.
+            const history = await store.getProcessHistory(req.chatId, undefined, {
+                limit: Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
+                ...(before !== undefined && Number.isSafeInteger(before) && before >= 0 ? { beforeTurnIndex: before } : {}),
+            });
+            if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
+            const questions = history.process.pendingAskUser ?? [];
+            const messages = history.page.turns.filter(t => !t.displayOnly).map(t => turnToMessage(req.chatId, t, questions));
+            const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
             return { messages: messages.map(m => limitToolOutputs(m, req.toolOutputMaxBytes)), nextPageToken: next };
         },
 
@@ -690,8 +838,12 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async retryNow(req) {
             await load(req.chatId);
-            if (!await actionOrThrow(() => actions().retryUsageLimitNow(req.chatId))) {
-                throw new ConnectError('the chat is not waiting for a usage limit', Code.FailedPrecondition);
+            const { process } = await load(req.chatId);
+            const resumed = restartResumeOf(process) && deps.chatSettings
+                ? await settingsOrThrow(() => settings().resumeRestartNow(req.chatId))
+                : await actionOrThrow(() => actions().retryUsageLimitNow(req.chatId));
+            if (!resumed) {
+                throw new ConnectError('the chat is not waiting for a usage limit or a restart resume', Code.FailedPrecondition);
             }
             return { chat: (await load(req.chatId)).chat };
         },
@@ -718,14 +870,23 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
         async compactChat(req) {
             await load(req.chatId);
+            if (req.cancel) {
+                await settingsOrThrow(() => settings().cancelCompaction(req.chatId));
+                return { chat: (await load(req.chatId)).chat, state: CompactState.CANCELLED, messagesRemoved: 0, tokensRemoved: 0n };
+            }
+            let result;
             try {
-                await post(base(), `/api/processes/${encodeURIComponent(req.chatId)}/compact`, 'POST', req.instructions.trim() ? { customInstructions: req.instructions.trim() } : {});
+                result = await settingsOrThrow(() => settings().compact(req.chatId, req.instructions));
             } catch (err) {
                 // 400: no provider session yet; 422: the provider can't compact.
                 if (err instanceof ConnectError && err.code === Code.InvalidArgument) {throw new ConnectError(err.rawMessage, Code.FailedPrecondition);}
                 throw err;
             }
-            return { chat: (await load(req.chatId)).chat };
+            const state = result.state === 'queued' ? CompactState.QUEUED : result.state === 'running' ? CompactState.RUNNING : CompactState.COMPLETED;
+            return {
+                chat: (await load(req.chatId)).chat, state,
+                messagesRemoved: result.messagesRemoved ?? 0, tokensRemoved: BigInt(Math.round(result.tokensRemoved ?? 0)),
+            };
         },
 
         async *watchChats(req, context): AsyncGenerator<WatchChatsResponse> {

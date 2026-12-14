@@ -36,6 +36,7 @@ import type { AgentSelectorProvider } from '../../utils/providerSelection';
 import type { LocalEffortTiersMap, LocalTierEntry, EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import type { ImplementationRecord, ImplementTarget } from './ImplementPlanCard';
+import { chatSettings } from '../../api/chatSettings';
 
 // ── Remote AI data helpers ─────────────────────────────────────────────
 
@@ -442,7 +443,7 @@ export function ImplementPlanLaunchDialog({
                     : [];
                 const implementations = [...prevImpls, record];
                 try {
-                    await sourceClient.processes.patchMetadata(sourceProcessId, {
+                    await chatSettings(sourceClient).patchMetadata(sourceProcessId, {
                         set: { implementations },
                     });
                     onRecordPersisted?.(record);

@@ -8,7 +8,8 @@ import type { BotControlSource } from '@plusplusoneplusplus/forge/ai';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import { registerQueueRoutes } from '../../src/server/queue/queue-handler';
-import { registerProcessHistoryRoutes } from '../../src/server/processes/process-history-handler';
+import { createRepoChatHistoryOps } from '../../src/server/processes/repo-chat-history-ops';
+import { sendJSON } from '../../src/server/core/api-handler';
 import { createRouter } from '../../src/server/shared/router';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
 import { projectQueueTaskBotControl } from '../../src/server/processes/bot-control-read-model';
@@ -26,7 +27,15 @@ describe('queue and history bot control read boundary', () => {
     async function serve(getEnabled?: () => boolean): Promise<string> {
         const routes: Route[] = [];
         registerQueueRoutes(routes, bridge, store, undefined, { botManagedConversationsEnabled: getEnabled });
-        registerProcessHistoryRoutes(routes, store, getEnabled);
+        // The repo history list is ChatService.ListChats over createRepoChatHistoryOps; serve its rows on the old path.
+        const chatList = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: getEnabled });
+        routes.push({
+            method: 'GET', pattern: /^\/api\/workspaces\/([^/]+)\/history$/,
+            handler: async (_req, res, match) => {
+                const { rows } = await chatList.list(decodeURIComponent(match![1]), { limit: 100, offset: 0, statuses: ['completed', 'failed', 'cancelled'] });
+                sendJSON(res, 200, { history: rows.map(row => row.item) });
+            },
+        });
         const server = http.createServer(createRouter({ routes, spaHtml: '' }));
         servers.push(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -142,8 +151,8 @@ describe('queue and history bot control read boundary', () => {
         const otherClient = new CocClient({ baseUrl: other });
         expect((await ownerClient.queue.list()).queued[0].botControl).toEqual(presentation('teams'));
         expect((await otherClient.queue.list()).queued[0]).not.toHaveProperty('botControl');
-        expect((await ownerClient.workspaces.history('ws-first')).history[0].botControl).toEqual(presentation('whatsapp'));
-        expect((await otherClient.workspaces.history('ws-first')).history[0]).not.toHaveProperty('botControl');
+        expect((await read('/api/workspaces/ws-first/history')).history[0].botControl).toEqual(presentation('whatsapp'));
+        expect((await read('/api/workspaces/ws-first/history', other)).history[0]).not.toHaveProperty('botControl');
     });
 
     it('uses current process ownership for running tasks and never revives released queued provenance', async () => {

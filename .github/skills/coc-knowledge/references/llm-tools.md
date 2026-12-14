@@ -73,7 +73,7 @@ chat's owning workspace and process: keys match ignoring case, spaces, `_` and `
 key appends a row, an existing key keeps its first label and takes the new value (last
 write wins over user edits), and an empty value deletes the row. Over-long input returns
 `{ success: false, error }`. Every write emits `pad-updated` via `emitPadUpdated` (full pad
-plus `editor` and `changedRowIds`); the user `PUT /api/processes/:id/pad` emits the same
+plus `editor` and `changedRowIds`); the user `ChatService.UpdateChat` mask `pad` emits the same
 event. The agent never reads the pad: there is no `pad_get` and no prompt injection.
 `LLM_TOOL_PARAMETER_SCHEMAS` mirrors its required string `key` and `value` fields
 for tool settings; the drift guard compares that summary with the live factory.
@@ -287,7 +287,7 @@ default to the caller's workspace. Registration, repo tool preferences, and chat
 availability are shared with create/post dispatch.
 
 The route layer binds `runtime.cancelConversation` to
-`server/processes/cancel-conversation.ts`, shared with `POST /api/processes/:id/cancel`.
+`server/processes/cancel-conversation.ts`, shared with `ChatService.StopChat` (via chat-settings-ops).
 It resolves persisted IDs and `queue_<taskId>` tasks before process materialization,
 serializes on canonical process admission, and uses `MultiRepoQueueRouter.cancelProcess`
 to cancel linked queued/running tasks and abort the owning provider's in-flight turn.

@@ -6,11 +6,13 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
+import { chatListRequest, isChatListUrl } from '../helpers/chat-list-rpc-request';
 
 function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    if (isChatListUrl(url)) {return chatListRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -216,11 +218,7 @@ describe('Group Pin REST API', () => {
     it('rejects invalid group pin inputs', async () => {
         const badType = await patchJSON(groupPinsUrl(wsA, ' ', 'group-1'), { pinned: true });
         expect(badType.status).toBe(400);
-        expect(JSON.parse(badType.body).error).toBe('Invalid group pin type');
-
-        const badBody = await patchJSON(groupPinsUrl(wsA, 'ralph-session', 'group-1'), { pinned: 'yes' });
-        expect(badBody.status).toBe(400);
-        expect(JSON.parse(badBody.body).error).toBe('Body must contain pinned: boolean');
+        expect(JSON.parse(badType.body).error).toBe('invalid group pin type');
 
         const missingWorkspace = await getJSON(groupPinsUrl('missing-workspace'));
         expect(missingWorkspace.status).toBe(404);

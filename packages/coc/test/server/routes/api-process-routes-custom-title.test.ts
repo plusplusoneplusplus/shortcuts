@@ -3,6 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { chatSettingsRequest } from '../../helpers/chat-settings-rpc-request';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -11,7 +12,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import type { ExecutionServer } from '../../../src/server/types';
 
-function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<{ status: number; body: string }> {
+function requestHttp(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request({
@@ -208,4 +209,9 @@ describe('PATCH /api/processes/:id — customTitle', () => {
         });
         expect(loaded?.metadata?.planFilePath).toBeUndefined();
     });
-});
+});/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
+async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+}
+
+
