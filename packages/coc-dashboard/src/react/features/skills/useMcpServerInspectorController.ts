@@ -21,6 +21,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { mcpApi } from '../../api/mcp';
 import { getCocClientForWorkspace, cloneApiBase } from '../../repos/cloneRegistry';
 import type {
     McpServerDetail as ClientMcpServerDetail,
@@ -130,7 +131,7 @@ export function useMcpServerInspectorController(
         setDiscoveryState('loading');
         setDiscoveryError(null);
         try {
-            const resp = await getCocClientForWorkspace(workspaceId).workspaces.discoverMcpTools(
+            const resp = await mcpApi(getCocClientForWorkspace(workspaceId)).discoverTools(
                 workspaceId,
                 forceReload ? { forceReload: true } : undefined,
             );
@@ -202,7 +203,7 @@ export function useMcpServerInspectorController(
         const gen = genRef.current;
         setDetailCache(prev => ({ ...prev, [name]: 'loading' }));
         try {
-            const detail = await getCocClientForWorkspace(workspaceId).workspaces.getMcpServerDetail(workspaceId, name);
+            const detail = await mcpApi(getCocClientForWorkspace(workspaceId)).detail(workspaceId, name);
             if (genRef.current !== gen) return; // workspace switched mid-flight
             setDetailCache(prev => ({ ...prev, [name]: detail }));
         } catch {
@@ -329,25 +330,25 @@ export function useMcpServerInspectorController(
     // ── Config mutations ─────────────────────────────────────────────────────
     const updateServer = useCallback(async (serverName: string, request: McpServerUpdateRequest) => {
         if (!workspaceId) return;
-        await getCocClientForWorkspace(workspaceId).workspaces.updateMcpServer(workspaceId, serverName, request);
+        await mcpApi(getCocClientForWorkspace(workspaceId)).update(workspaceId, serverName, request);
         invalidateDetail(serverName);
     }, [workspaceId, invalidateDetail]);
 
     const migrateServer = useCallback(async (serverName: string, targetScope: McpConfigScope) => {
         if (!workspaceId) return;
-        await getCocClientForWorkspace(workspaceId).workspaces.migrateMcpServer(workspaceId, serverName, targetScope);
+        await mcpApi(getCocClientForWorkspace(workspaceId)).migrate(workspaceId, serverName, targetScope);
         invalidateDetail(serverName);
     }, [workspaceId, invalidateDetail]);
 
     const deleteServer = useCallback(async (serverName: string) => {
         if (!workspaceId) return;
-        await getCocClientForWorkspace(workspaceId).workspaces.deleteMcpServer(workspaceId, serverName);
+        await mcpApi(getCocClientForWorkspace(workspaceId)).delete(workspaceId, serverName);
         handleServerDeleted();
     }, [workspaceId, handleServerDeleted]);
 
     const addServer = useCallback(async (request: McpServerCreateRequest) => {
         if (!workspaceId) return;
-        await getCocClientForWorkspace(workspaceId).workspaces.addMcpServer(workspaceId, request);
+        await mcpApi(getCocClientForWorkspace(workspaceId)).add(workspaceId, request);
         onMutate?.();
         onRefresh?.();
     }, [workspaceId, onMutate, onRefresh]);

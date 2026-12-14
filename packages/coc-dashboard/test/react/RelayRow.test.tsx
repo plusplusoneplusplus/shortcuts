@@ -6,7 +6,7 @@
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
 import {
     isRelayToolName,
     parseDelegatedResultJson,
@@ -88,6 +88,24 @@ describe('relay model', () => {
         expect(parseDelegatedResultJson('ordinary')).toBeNull();
         const item = relayItemFromTurn({ role: 'user', content: review(JSON.stringify({ title: 'T', outcome: 'failed' })) });
         expect(item).toMatchObject({ kind: 'result', error: 'Failed', target: { title: 'T' } });
+    });
+
+    it('reads a project thread result: title, outcome, failure reason and the thread link from its links', () => {
+        const content = `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${JSON.stringify({
+            title: 'Fix login', outcome: 'failed', summary: 'Partial work', reason: 'Usage limit reached',
+            thread: { serverIdentity: 'remote-identity', workspaceId: 'sandbox-sb1', processId: 'queue_thread', threadId: 'rc1' },
+            links: ['#chat-references/remote-identity/sandbox-sb1/queue_thread', 'https://github.com/acme/app/pull/12'],
+        })}`;
+        expect(parseDelegatedResultJson(content)).toEqual({
+            title: 'Fix login', summary: 'Usage limit reached', outcome: 'failed', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread',
+        });
+        expect(relayItemFromTurn({ role: 'user', content, turnIndex: 3 })).toMatchObject({
+            kind: 'result', target: { orchestrator: false, title: 'Fix login', href: '#chat-references/remote-identity/sandbox-sb1/queue_thread' },
+            content: 'Usage limit reached', error: 'Failed',
+        });
+        // A completed run shows its summary; a thread on a server of unknown identity has no link to guess.
+        const done = `${THREAD_RESULT_PREFIX}\n${JSON.stringify({ title: 'T', outcome: 'completed', summary: 'Opened PR #12', links: ['https://github.com/acme/app/pull/12'] })}`;
+        expect(parseDelegatedResultJson(done)).toEqual({ title: 'T', summary: 'Opened PR #12', outcome: 'completed' });
     });
 
     it('keeps relay calls out of the whisper summary', () => {

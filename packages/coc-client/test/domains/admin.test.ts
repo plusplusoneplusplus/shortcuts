@@ -12,7 +12,6 @@ describe('AdminClient', () => {
       wsPath: '/ws',
     });
 
-    await client.getPrompts();
     await client.getDataStats();
     await client.getVersion();
     await client.previewImport({ version: 1 });
@@ -24,7 +23,6 @@ describe('AdminClient', () => {
     await client.getStorageStatus();
 
     expect(adapter.calls).toMatchObject([
-      { path: '/admin/prompts' },
       { path: '/admin/data/stats', options: { signal: undefined, timeoutMs: undefined } },
       { path: '/admin/version' },
       { path: '/admin/import/preview', options: { method: 'POST', body: { version: 1 } } },

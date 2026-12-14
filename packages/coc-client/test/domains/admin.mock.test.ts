@@ -51,25 +51,6 @@ describe('AdminClient mock server contract', () => {
     expectEmptyRequest(mock.requests[0], 'GET', '/api/admin/storage/status');
   });
 
-  it('reads built-in prompts from the admin prompts route', async () => {
-    mock = await startMockServer();
-    const prompts = {
-      'read-only-mode': {
-        id: 'read-only-mode',
-        title: 'Read-only Mode',
-        group: 'Pipeline',
-        source: 'coc-agent-sdk/src/types.ts',
-        description: 'Directive prepended to Ask-mode user turns blocking file edits',
-        text: 'You are in read-only mode.',
-      },
-    };
-    mock.on('GET', '/api/admin/prompts', { body: prompts });
-    const client = createClient(mock);
-
-    await expect(client.admin.getPrompts()).resolves.toEqual(prompts);
-
-    expectEmptyRequest(mock.requests[0], 'GET', '/api/admin/prompts');
-  });
 
 });
 

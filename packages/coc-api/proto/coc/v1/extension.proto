@@ -3,15 +3,16 @@ syntax = "proto3";
 package coc.v1;
 
 import "google/protobuf/field_mask.proto";
+import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
 // ExtensionService covers what extends chats: agent plugins and the
-// marketplaces they come from, skills and the folders skills are read from
-// (MCP servers, templates and prompts move here next). One resource, the usual
+// marketplaces they come from, skills and the folders skills are read from,
+// MCP servers, and the server's built-in prompts. One resource, the usual
 // verbs, plus Install.
 //
 // Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>",
-// "skill:<name>", "skill-folder:<path>".
+// "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>".
 // A plugin is on for a chat when the chat's own setting says so, else the
 // project's, else the global one; with no setting anywhere it is on.
 //
@@ -20,6 +21,15 @@ import "google/protobuf/timestamp.proto";
 // folders. A repo sees its own skills, its project's member repos' and linked
 // repos', its extra folders', the global ones and auto-detected folders'. A
 // skill is off for a repo when it is turned off there or globally.
+//
+// MCP servers always belong to a repo (repo_id): a repo sees the servers in
+// the global config (~/.copilot/mcp-config.json), its own .vscode/mcp.json
+// and, for a project, its member repos' (a repo's own definition wins over a
+// global one of the same name). The repo's MCP policy (which servers and
+// which of their tools are on) comes back with the list as `mcp_policy`.
+//
+// Prompts are the server's built-in prompt texts (no repo_id), read-only:
+// List and Get only.
 service ExtensionService {
   // ListExtensions lists installed extensions, by kind when `kinds` is set
   // (empty = plugins and marketplaces). Pass project_id and/or chat_id to get
@@ -33,6 +43,10 @@ service ExtensionService {
   // no folder has are listed too, with installed = false. Skill folders: the
   // folders skills are read from, in search order (missing and skipped
   // configured folders included, with a note).
+  //
+  // MCP servers: the servers repo_id sees, with `mcp`, `mcp_policy` and
+  // `mcp_sources` filled; `refresh` re-reads the config files and
+  // `discover_tools` connects to every enabled server and lists its tools.
   rpc ListExtensions(ListExtensionsRequest) returns (ListExtensionsResponse);
   rpc GetExtension(GetExtensionRequest) returns (GetExtensionResponse);
   // InstallExtension installs from a source and returns what was installed:
@@ -50,6 +64,11 @@ service ExtensionService {
   // EXTENSION_KIND_SKILL_FOLDER adds a folder to read skills from: the repo's
   // extra folders (relative to the repo or absolute), or the global extra
   // folders (absolute or ~/) without repo_id.
+  //
+  // EXTENSION_KIND_MCP_SERVER adds `extension` (name, description and `mcp`:
+  // transport, command or url, args, env, tool_scope; mcp.source "global" or
+  // "workspace" says which config file) for repo_id. A name that is already
+  // defined is refused (AlreadyExists).
   rpc InstallExtension(InstallExtensionRequest) returns (InstallExtensionResponse);
   // UpdateExtension changes the fields named in update_mask:
   //   global_setting, project_setting, chat_setting (plugins; scope ids come
@@ -61,12 +80,22 @@ service ExtensionService {
   // for every marketplace without its own setting (ON or OFF), and
   // ["auto_detect"] turns auto-detected skill folders (OneDrive, cloud
   // storage) ON or OFF.
+  //
+  // MCP servers (repo_id required): description, mcp.args, mcp.env,
+  // mcp.tool_scope change the definition in its config file; mcp.source
+  // ("global" or "workspace") moves it to the other file. A server a member
+  // repo defines is edited in that repo (FailedPrecondition). With an empty
+  // id and kind EXTENSION_KIND_MCP_SERVER, mcp_policy.enabled_servers and
+  // mcp_policy.enabled_tools patch the repo's policy independently (each one
+  // only when named; *_restricted false clears it: everything on); the
+  // response's extension carries the resulting policy.
   rpc UpdateExtension(UpdateExtensionRequest) returns (UpdateExtensionResponse);
   // DeleteExtension uninstalls. A marketplace that still has installed
   // plugins needs `force`, which removes them too. A skill is deleted from the
   // repo's .github/skills (or the global skills folder without repo_id); a
   // skill folder is removed from the configured extra folders, the folder
-  // itself stays.
+  // itself stays. An MCP server is removed from the config file that defines
+  // it (FailedPrecondition when a member repo defines it).
   rpc DeleteExtension(DeleteExtensionRequest) returns (DeleteExtensionResponse);
 }
 
@@ -76,6 +105,8 @@ enum ExtensionKind {
   EXTENSION_KIND_MARKETPLACE = 2;
   EXTENSION_KIND_SKILL = 3;
   EXTENSION_KIND_SKILL_FOLDER = 4;
+  EXTENSION_KIND_MCP_SERVER = 5;
+  EXTENSION_KIND_PROMPT = 6;
 }
 
 // Where a skill, or a skill folder, comes from.
@@ -209,6 +240,114 @@ message Extension {
   string configured = 44;
   // Only set with an empty id (UpdateExtension): auto-detected skill folders.
   ExtensionSetting auto_detect = 45;
+
+  // MCP servers.
+  McpServer mcp = 46;
+  // Only with an empty id: the repo's MCP policy.
+  McpPolicy mcp_policy = 47;
+
+  // Prompts (name = title).
+  Prompt prompt = 48;
+}
+
+message Prompt {
+  // Where it is used, for grouping ("Pipeline", "UI", ...).
+  string group = 1;
+  // The source file that defines it, for display.
+  string source = 2;
+  // The prompt's text.
+  string text = 3;
+}
+
+message McpMember {
+  string workspace_id = 1;
+  string name = 2;
+}
+
+message McpTool {
+  string name = 1;
+  string description = 2;
+  // JSON Schema of the tool's input, for display.
+  google.protobuf.Value input_schema = 3;
+}
+
+message McpServer {
+  // "stdio", "http" or "sse".
+  string transport = 1;
+  string command = 2;
+  string url = 3;
+  repeated string args = 4;
+  // Only for InstallExtension / UpdateExtension; reads give env_keys.
+  map<string, string> env = 5;
+  // "all", "readonly" or "allowlist".
+  string tool_scope = 6;
+  // Which config defines it: "global", "workspace" (the repo's own
+  // .vscode/mcp.json) or "member" (a member repo's).
+  string source = 7;
+  // Set when another config's definition of the same name wins.
+  string overridden_by = 8;
+  // False when overridden.
+  bool effective = 9;
+  // "ok", "auth", "off", "err" or "unknown".
+  string status = 10;
+  // Remote servers: "authenticated", "expired", "required", "not-required" or
+  // "unknown"; empty for stdio.
+  string auth_status = 11;
+  // Seconds since the epoch the cached token expires at; 0 = unknown.
+  int64 auth_expires_at = 12;
+  // The member repo defining it (source "member"), members whose identical
+  // definition was folded in, members whose different one lost.
+  McpMember member = 13;
+  repeated McpMember shared_with = 14;
+  repeated McpMember conflicts = 15;
+  // GetExtension only: env variable names and the raw config entry.
+  repeated string env_keys = 16;
+  google.protobuf.Struct raw_json = 17;
+  // ListExtensions with discover_tools, enabled servers only: "ok" or
+  // "error", the tools, and for errors why ("auth", "connection",
+  // "disabled").
+  string discovery_status = 18;
+  repeated McpTool tools = 19;
+  string discovery_error = 20;
+  string discovery_error_kind = 21;
+  // The server's self-reported name, when known.
+  string server_name = 22;
+}
+
+message McpToolNames {
+  repeated string names = 1;
+}
+
+// A repo's MCP policy. Unrestricted = everything on.
+message McpPolicy {
+  bool servers_restricted = 1;
+  // When restricted: the servers that are on.
+  repeated string enabled_servers = 2;
+  bool tools_restricted = 3;
+  // When restricted: per server, the tools that stay on (a server without an
+  // entry has all its tools on).
+  map<string, McpToolNames> enabled_tools = 4;
+}
+
+// One MCP config file as the repo sees it.
+message McpSource {
+  // "global", "workspace" or "member".
+  string scope = 1;
+  string config_path = 2;
+  bool file_exists = 3;
+  bool success = 4;
+  string error = 5;
+  // The servers it defines (MCP server extensions; mcp.overridden_by set
+  // when another definition wins).
+  repeated Extension servers = 6;
+  // Members only.
+  McpMember member = 7;
+  bool stale = 8;
+  // "workspace-removed" or "path-missing".
+  string stale_reason = 9;
+  // Names the member's own settings turn off, so the project does not get
+  // them.
+  repeated string disabled_by_member = 10;
 }
 
 message ListExtensionsRequest {
@@ -221,6 +360,10 @@ message ListExtensionsRequest {
   bool check_updates = 5;
   // Skills and skill folders: the repo asked about; empty = global.
   string repo_id = 6;
+  // MCP servers: re-read the config files.
+  bool refresh = 7;
+  // MCP servers: connect to every enabled server and list its tools.
+  bool discover_tools = 8;
 }
 
 message ListExtensionsResponse {
@@ -229,6 +372,11 @@ message ListExtensionsResponse {
   bool auto_update = 2;
   // Whether skill folders are auto-detected (OneDrive, cloud storage).
   bool auto_detect = 3;
+  // MCP servers: the repo's policy, the config files in search order
+  // (global, workspace, then members), and why members could not be read.
+  McpPolicy mcp_policy = 4;
+  repeated McpSource mcp_sources = 5;
+  string mcp_members_error = 6;
 }
 
 message GetExtensionRequest {
@@ -257,6 +405,8 @@ message InstallExtensionRequest {
   bool replace = 5;
   // Skills: only list what the source has, install nothing.
   bool dry_run = 6;
+  // MCP servers: the server to add.
+  Extension extension = 7;
 }
 
 message InstallExtensionResponse {

@@ -4,15 +4,15 @@
 
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
-import type { FieldMask, Timestamp } from "@bufbuild/protobuf/wkt";
-import { file_google_protobuf_field_mask, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
-import type { Message } from "@bufbuild/protobuf";
+import type { FieldMask, Timestamp, Value } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file coc/v1/extension.proto.
  */
 export const file_coc_v1_extension: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb2MvdjEvZXh0ZW5zaW9uLnByb3RvEgZjb2MudjEiVAoNSW5zdGFsbFJlc3VsdBIMCgRuYW1lGAEgASgJEiUKBmFjdGlvbhgCIAEoDjIVLmNvYy52MS5JbnN0YWxsQWN0aW9uEg4KBnJlYXNvbhgDIAEoCSLuCAoJRXh0ZW5zaW9uEgoKAmlkGAEgASgJEiMKBGtpbmQYAiABKA4yFS5jb2MudjEuRXh0ZW5zaW9uS2luZBIMCgRuYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSDgoGc291cmNlGAYgASgJEhEKCWluc3RhbGxlZBgHIAEoCBIRCglzdXBwb3J0ZWQYCCABKAgSLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLbWFya2V0cGxhY2UYCiABKAkSEAoIY2F0ZWdvcnkYCyABKAkSEQoJcHJvdmlkZXJzGAwgAygJEg8KB2VuYWJsZWQYDSABKAgSMAoOZ2xvYmFsX3NldHRpbmcYDiABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIxCg9wcm9qZWN0X3NldHRpbmcYDyABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIuCgxjaGF0X3NldHRpbmcYECABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIOCgZza2lsbHMYESADKAkSEAoIY29tbWFuZHMYEiADKAkSDgoGYWdlbnRzGBMgAygJEhMKC21jcF9zZXJ2ZXJzGBQgAygJEg0KBWhvb2tzGBUgASgIEhMKC2xzcF9zZXJ2ZXJzGBsgASgIEhAKCHByb2dyYW1zGBwgASgIEhYKDnVwZGF0ZV92ZXJzaW9uGBYgASgJEhwKFHVwZGF0ZV9uZWVkc19jb25maXJtGBcgASgIEi0KC2F1dG9fdXBkYXRlGBggASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSFAoMcGx1Z2luX2NvdW50GBkgASgFEhQKDGZldGNoZWRfd2l0aBgaIAEoCRIjCgZvcmlnaW4YHSABKA4yEy5jb2MudjEuU2tpbGxPcmlnaW4SFgoOb3JpZ2luX3JlcG9faWQYHiABKAkSGAoQb3JpZ2luX3JlcG9fbmFtZRgfIAEoCRIuCgxyZXBvX3NldHRpbmcYICABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIMCgRwYXRoGCEgASgJEgwKBGJvZHkYIiABKAkSEgoKcmVmZXJlbmNlcxgjIAMoCRIPCgdzY3JpcHRzGCQgAygJEhUKDXJlbGF0aXZlX3BhdGgYJSABKAkSEQoJdmFyaWFibGVzGCYgAygJEg4KBm91dHB1dBgnIAMoCRIwCg1mb2xkZXJfc3RhdHVzGCggASgOMhkuY29jLnYxLlNraWxsRm9sZGVyU3RhdHVzEhMKC3NraWxsX2NvdW50GCkgASgFEgwKBG5vdGUYKiABKAkSDgoGZ2xvYmFsGCsgASgIEhIKCmNvbmZpZ3VyZWQYLCABKAkSLQoLYXV0b19kZXRlY3QYLSABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZyKdAQoVTGlzdEV4dGVuc2lvbnNSZXF1ZXN0EiQKBWtpbmRzGAEgAygOMhUuY29jLnYxLkV4dGVuc2lvbktpbmQSEgoKcHJvamVjdF9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEhEKCWF2YWlsYWJsZRgEIAEoCBIVCg1jaGVja191cGRhdGVzGAUgASgIEg8KB3JlcG9faWQYBiABKAkiaQoWTGlzdEV4dGVuc2lvbnNSZXNwb25zZRIlCgpleHRlbnNpb25zGAEgAygLMhEuY29jLnYxLkV4dGVuc2lvbhITCgthdXRvX3VwZGF0ZRgCIAEoCBITCgthdXRvX2RldGVjdBgDIAEoCCJqChNHZXRFeHRlbnNpb25SZXF1ZXN0EgoKAmlkGAEgASgJEhIKCnByb2plY3RfaWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIPCgdyZXBvX2lkGAQgASgJEhEKCWZpbGVfcGF0aBgFIAEoCSJlChRHZXRFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEhQKDGZpbGVfY29udGVudBgCIAEoCRIRCglmaWxlX3NpemUYAyABKAMikAEKF0luc3RhbGxFeHRlbnNpb25SZXF1ZXN0EiMKBGtpbmQYASABKA4yFS5jb2MudjEuRXh0ZW5zaW9uS2luZBIOCgZzb3VyY2UYAiABKAkSDwoHcmVwb19pZBgDIAEoCRINCgVuYW1lcxgEIAMoCRIPCgdyZXBsYWNlGAUgASgIEg8KB2RyeV9ydW4YBiABKAgijwEKGEluc3RhbGxFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEiUKCmV4dGVuc2lvbnMYAiADKAsyES5jb2MudjEuRXh0ZW5zaW9uEiYKB3Jlc3VsdHMYAyADKAsyFS5jb2MudjEuSW5zdGFsbFJlc3VsdCKlAQoWVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2NoYXRfaWQYBCABKAkSDwoHcmVwb19pZBgFIAEoCSI/ChdVcGRhdGVFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uIlkKFkRlbGV0ZUV4dGVuc2lvblJlcXVlc3QSCgoCaWQYASABKAkSDQoFZm9yY2UYAiABKAgSEwoLZGVsZXRlX2RhdGEYAyABKAgSDwoHcmVwb19pZBgEIAEoCSIZChdEZWxldGVFeHRlbnNpb25SZXNwb25zZSqlAQoNRXh0ZW5zaW9uS2luZBIeChpFWFRFTlNJT05fS0lORF9VTlNQRUNJRklFRBAAEhkKFUVYVEVOU0lPTl9LSU5EX1BMVUdJThABEh4KGkVYVEVOU0lPTl9LSU5EX01BUktFVFBMQUNFEAISGAoURVhURU5TSU9OX0tJTkRfU0tJTEwQAxIfChtFWFRFTlNJT05fS0lORF9TS0lMTF9GT0xERVIQBCqXAgoLU2tpbGxPcmlnaW4SHAoYU0tJTExfT1JJR0lOX1VOU1BFQ0lGSUVEEAASFwoTU0tJTExfT1JJR0lOX0dMT0JBTBABEhUKEVNLSUxMX09SSUdJTl9SRVBPEAISGAoUU0tJTExfT1JJR0lOX0JVTkRMRUQQAxIcChhTS0lMTF9PUklHSU5fTElOS0VEX1JFUE8QBBIdChlTS0lMTF9PUklHSU5fUFJPSkVDVF9SRVBPEAUSHQoZU0tJTExfT1JJR0lOX0VYVFJBX0ZPTERFUhAGEiQKIFNLSUxMX09SSUdJTl9HTE9CQUxfRVhUUkFfRk9MREVSEAcSHgoaU0tJTExfT1JJR0lOX0FVVE9fREVURUNURUQQCCrAAQoRU2tpbGxGb2xkZXJTdGF0dXMSIwofU0tJTExfRk9MREVSX1NUQVRVU19VTlNQRUNJRklFRBAAEiEKHVNLSUxMX0ZPTERFUl9TVEFUVVNfQVZBSUxBQkxFEAESIQodU0tJTExfRk9MREVSX1NUQVRVU19OT19TS0lMTFMQAhIfChtTS0lMTF9GT0xERVJfU1RBVFVTX01JU1NJTkcQAxIfChtTS0lMTF9GT0xERVJfU1RBVFVTX1NLSVBQRUQQBCqhAQoNSW5zdGFsbEFjdGlvbhIeChpJTlNUQUxMX0FDVElPTl9VTlNQRUNJRklFRBAAEhwKGElOU1RBTExfQUNUSU9OX0lOU1RBTExFRBABEhsKF0lOU1RBTExfQUNUSU9OX1JFUExBQ0VEEAISGgoWSU5TVEFMTF9BQ1RJT05fU0tJUFBFRBADEhkKFUlOU1RBTExfQUNUSU9OX0ZBSUxFRBAEKmoKEEV4dGVuc2lvblNldHRpbmcSIQodRVhURU5TSU9OX1NFVFRJTkdfVU5TUEVDSUZJRUQQABIYChRFWFRFTlNJT05fU0VUVElOR19PThABEhkKFUVYVEVOU0lPTl9TRVRUSU5HX09GRhACMq0DChBFeHRlbnNpb25TZXJ2aWNlEk8KDkxpc3RFeHRlbnNpb25zEh0uY29jLnYxLkxpc3RFeHRlbnNpb25zUmVxdWVzdBoeLmNvYy52MS5MaXN0RXh0ZW5zaW9uc1Jlc3BvbnNlEkkKDEdldEV4dGVuc2lvbhIbLmNvYy52MS5HZXRFeHRlbnNpb25SZXF1ZXN0GhwuY29jLnYxLkdldEV4dGVuc2lvblJlc3BvbnNlElUKEEluc3RhbGxFeHRlbnNpb24SHy5jb2MudjEuSW5zdGFsbEV4dGVuc2lvblJlcXVlc3QaIC5jb2MudjEuSW5zdGFsbEV4dGVuc2lvblJlc3BvbnNlElIKD1VwZGF0ZUV4dGVuc2lvbhIeLmNvYy52MS5VcGRhdGVFeHRlbnNpb25SZXF1ZXN0Gh8uY29jLnYxLlVwZGF0ZUV4dGVuc2lvblJlc3BvbnNlElIKD0RlbGV0ZUV4dGVuc2lvbhIeLmNvYy52MS5EZWxldGVFeHRlbnNpb25SZXF1ZXN0Gh8uY29jLnYxLkRlbGV0ZUV4dGVuc2lvblJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChZjb2MvdjEvZXh0ZW5zaW9uLnByb3RvEgZjb2MudjEiVAoNSW5zdGFsbFJlc3VsdBIMCgRuYW1lGAEgASgJEiUKBmFjdGlvbhgCIAEoDjIVLmNvYy52MS5JbnN0YWxsQWN0aW9uEg4KBnJlYXNvbhgDIAEoCSLVCQoJRXh0ZW5zaW9uEgoKAmlkGAEgASgJEiMKBGtpbmQYAiABKA4yFS5jb2MudjEuRXh0ZW5zaW9uS2luZBIMCgRuYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSDgoGc291cmNlGAYgASgJEhEKCWluc3RhbGxlZBgHIAEoCBIRCglzdXBwb3J0ZWQYCCABKAgSLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLbWFya2V0cGxhY2UYCiABKAkSEAoIY2F0ZWdvcnkYCyABKAkSEQoJcHJvdmlkZXJzGAwgAygJEg8KB2VuYWJsZWQYDSABKAgSMAoOZ2xvYmFsX3NldHRpbmcYDiABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIxCg9wcm9qZWN0X3NldHRpbmcYDyABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIuCgxjaGF0X3NldHRpbmcYECABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIOCgZza2lsbHMYESADKAkSEAoIY29tbWFuZHMYEiADKAkSDgoGYWdlbnRzGBMgAygJEhMKC21jcF9zZXJ2ZXJzGBQgAygJEg0KBWhvb2tzGBUgASgIEhMKC2xzcF9zZXJ2ZXJzGBsgASgIEhAKCHByb2dyYW1zGBwgASgIEhYKDnVwZGF0ZV92ZXJzaW9uGBYgASgJEhwKFHVwZGF0ZV9uZWVkc19jb25maXJtGBcgASgIEi0KC2F1dG9fdXBkYXRlGBggASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSFAoMcGx1Z2luX2NvdW50GBkgASgFEhQKDGZldGNoZWRfd2l0aBgaIAEoCRIjCgZvcmlnaW4YHSABKA4yEy5jb2MudjEuU2tpbGxPcmlnaW4SFgoOb3JpZ2luX3JlcG9faWQYHiABKAkSGAoQb3JpZ2luX3JlcG9fbmFtZRgfIAEoCRIuCgxyZXBvX3NldHRpbmcYICABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIMCgRwYXRoGCEgASgJEgwKBGJvZHkYIiABKAkSEgoKcmVmZXJlbmNlcxgjIAMoCRIPCgdzY3JpcHRzGCQgAygJEhUKDXJlbGF0aXZlX3BhdGgYJSABKAkSEQoJdmFyaWFibGVzGCYgAygJEg4KBm91dHB1dBgnIAMoCRIwCg1mb2xkZXJfc3RhdHVzGCggASgOMhkuY29jLnYxLlNraWxsRm9sZGVyU3RhdHVzEhMKC3NraWxsX2NvdW50GCkgASgFEgwKBG5vdGUYKiABKAkSDgoGZ2xvYmFsGCsgASgIEhIKCmNvbmZpZ3VyZWQYLCABKAkSLQoLYXV0b19kZXRlY3QYLSABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIeCgNtY3AYLiABKAsyES5jb2MudjEuTWNwU2VydmVyEiUKCm1jcF9wb2xpY3kYLyABKAsyES5jb2MudjEuTWNwUG9saWN5Eh4KBnByb21wdBgwIAEoCzIOLmNvYy52MS5Qcm9tcHQiNQoGUHJvbXB0Eg0KBWdyb3VwGAEgASgJEg4KBnNvdXJjZRgCIAEoCRIMCgR0ZXh0GAMgASgJIi8KCU1jcE1lbWJlchIUCgx3b3Jrc3BhY2VfaWQYASABKAkSDAoEbmFtZRgCIAEoCSJaCgdNY3BUb29sEgwKBG5hbWUYASABKAkSEwoLZGVzY3JpcHRpb24YAiABKAkSLAoMaW5wdXRfc2NoZW1hGAMgASgLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlIt8ECglNY3BTZXJ2ZXISEQoJdHJhbnNwb3J0GAEgASgJEg8KB2NvbW1hbmQYAiABKAkSCwoDdXJsGAMgASgJEgwKBGFyZ3MYBCADKAkSJwoDZW52GAUgAygLMhouY29jLnYxLk1jcFNlcnZlci5FbnZFbnRyeRISCgp0b29sX3Njb3BlGAYgASgJEg4KBnNvdXJjZRgHIAEoCRIVCg1vdmVycmlkZGVuX2J5GAggASgJEhEKCWVmZmVjdGl2ZRgJIAEoCBIOCgZzdGF0dXMYCiABKAkSEwoLYXV0aF9zdGF0dXMYCyABKAkSFwoPYXV0aF9leHBpcmVzX2F0GAwgASgDEiEKBm1lbWJlchgNIAEoCzIRLmNvYy52MS5NY3BNZW1iZXISJgoLc2hhcmVkX3dpdGgYDiADKAsyES5jb2MudjEuTWNwTWVtYmVyEiQKCWNvbmZsaWN0cxgPIAMoCzIRLmNvYy52MS5NY3BNZW1iZXISEAoIZW52X2tleXMYECADKAkSKQoIcmF3X2pzb24YESABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhgKEGRpc2NvdmVyeV9zdGF0dXMYEiABKAkSHgoFdG9vbHMYEyADKAsyDy5jb2MudjEuTWNwVG9vbBIXCg9kaXNjb3ZlcnlfZXJyb3IYFCABKAkSHAoUZGlzY292ZXJ5X2Vycm9yX2tpbmQYFSABKAkSEwoLc2VydmVyX25hbWUYFiABKAkaKgoIRW52RW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASIdCgxNY3BUb29sTmFtZXMSDQoFbmFtZXMYASADKAki4QEKCU1jcFBvbGljeRIaChJzZXJ2ZXJzX3Jlc3RyaWN0ZWQYASABKAgSFwoPZW5hYmxlZF9zZXJ2ZXJzGAIgAygJEhgKEHRvb2xzX3Jlc3RyaWN0ZWQYAyABKAgSOgoNZW5hYmxlZF90b29scxgEIAMoCzIjLmNvYy52MS5NY3BQb2xpY3kuRW5hYmxlZFRvb2xzRW50cnkaSQoRRW5hYmxlZFRvb2xzRW50cnkSCwoDa2V5GAEgASgJEiMKBXZhbHVlGAIgASgLMhQuY29jLnYxLk1jcFRvb2xOYW1lczoCOAEi7AEKCU1jcFNvdXJjZRINCgVzY29wZRgBIAEoCRITCgtjb25maWdfcGF0aBgCIAEoCRITCgtmaWxlX2V4aXN0cxgDIAEoCBIPCgdzdWNjZXNzGAQgASgIEg0KBWVycm9yGAUgASgJEiIKB3NlcnZlcnMYBiADKAsyES5jb2MudjEuRXh0ZW5zaW9uEiEKBm1lbWJlchgHIAEoCzIRLmNvYy52MS5NY3BNZW1iZXISDQoFc3RhbGUYCCABKAgSFAoMc3RhbGVfcmVhc29uGAkgASgJEhoKEmRpc2FibGVkX2J5X21lbWJlchgKIAMoCSLGAQoVTGlzdEV4dGVuc2lvbnNSZXF1ZXN0EiQKBWtpbmRzGAEgAygOMhUuY29jLnYxLkV4dGVuc2lvbktpbmQSEgoKcHJvamVjdF9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEhEKCWF2YWlsYWJsZRgEIAEoCBIVCg1jaGVja191cGRhdGVzGAUgASgIEg8KB3JlcG9faWQYBiABKAkSDwoHcmVmcmVzaBgHIAEoCBIWCg5kaXNjb3Zlcl90b29scxgIIAEoCCLTAQoWTGlzdEV4dGVuc2lvbnNSZXNwb25zZRIlCgpleHRlbnNpb25zGAEgAygLMhEuY29jLnYxLkV4dGVuc2lvbhITCgthdXRvX3VwZGF0ZRgCIAEoCBITCgthdXRvX2RldGVjdBgDIAEoCBIlCgptY3BfcG9saWN5GAQgASgLMhEuY29jLnYxLk1jcFBvbGljeRImCgttY3Bfc291cmNlcxgFIAMoCzIRLmNvYy52MS5NY3BTb3VyY2USGQoRbWNwX21lbWJlcnNfZXJyb3IYBiABKAkiagoTR2V0RXh0ZW5zaW9uUmVxdWVzdBIKCgJpZBgBIAEoCRISCgpwcm9qZWN0X2lkGAIgASgJEg8KB2NoYXRfaWQYAyABKAkSDwoHcmVwb19pZBgEIAEoCRIRCglmaWxlX3BhdGgYBSABKAkiZQoUR2V0RXh0ZW5zaW9uUmVzcG9uc2USJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbhIUCgxmaWxlX2NvbnRlbnQYAiABKAkSEQoJZmlsZV9zaXplGAMgASgDIrYBChdJbnN0YWxsRXh0ZW5zaW9uUmVxdWVzdBIjCgRraW5kGAEgASgOMhUuY29jLnYxLkV4dGVuc2lvbktpbmQSDgoGc291cmNlGAIgASgJEg8KB3JlcG9faWQYAyABKAkSDQoFbmFtZXMYBCADKAkSDwoHcmVwbGFjZRgFIAEoCBIPCgdkcnlfcnVuGAYgASgIEiQKCWV4dGVuc2lvbhgHIAEoCzIRLmNvYy52MS5FeHRlbnNpb24ijwEKGEluc3RhbGxFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEiUKCmV4dGVuc2lvbnMYAiADKAsyES5jb2MudjEuRXh0ZW5zaW9uEiYKB3Jlc3VsdHMYAyADKAsyFS5jb2MudjEuSW5zdGFsbFJlc3VsdCKlAQoWVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uEi8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzaxISCgpwcm9qZWN0X2lkGAMgASgJEg8KB2NoYXRfaWQYBCABKAkSDwoHcmVwb19pZBgFIAEoCSI/ChdVcGRhdGVFeHRlbnNpb25SZXNwb25zZRIkCglleHRlbnNpb24YASABKAsyES5jb2MudjEuRXh0ZW5zaW9uIlkKFkRlbGV0ZUV4dGVuc2lvblJlcXVlc3QSCgoCaWQYASABKAkSDQoFZm9yY2UYAiABKAgSEwoLZGVsZXRlX2RhdGEYAyABKAgSDwoHcmVwb19pZBgEIAEoCSIZChdEZWxldGVFeHRlbnNpb25SZXNwb25zZSrfAQoNRXh0ZW5zaW9uS2luZBIeChpFWFRFTlNJT05fS0lORF9VTlNQRUNJRklFRBAAEhkKFUVYVEVOU0lPTl9LSU5EX1BMVUdJThABEh4KGkVYVEVOU0lPTl9LSU5EX01BUktFVFBMQUNFEAISGAoURVhURU5TSU9OX0tJTkRfU0tJTEwQAxIfChtFWFRFTlNJT05fS0lORF9TS0lMTF9GT0xERVIQBBIdChlFWFRFTlNJT05fS0lORF9NQ1BfU0VSVkVSEAUSGQoVRVhURU5TSU9OX0tJTkRfUFJPTVBUEAYqlwIKC1NraWxsT3JpZ2luEhwKGFNLSUxMX09SSUdJTl9VTlNQRUNJRklFRBAAEhcKE1NLSUxMX09SSUdJTl9HTE9CQUwQARIVChFTS0lMTF9PUklHSU5fUkVQTxACEhgKFFNLSUxMX09SSUdJTl9CVU5ETEVEEAMSHAoYU0tJTExfT1JJR0lOX0xJTktFRF9SRVBPEAQSHQoZU0tJTExfT1JJR0lOX1BST0pFQ1RfUkVQTxAFEh0KGVNLSUxMX09SSUdJTl9FWFRSQV9GT0xERVIQBhIkCiBTS0lMTF9PUklHSU5fR0xPQkFMX0VYVFJBX0ZPTERFUhAHEh4KGlNLSUxMX09SSUdJTl9BVVRPX0RFVEVDVEVEEAgqwAEKEVNraWxsRm9sZGVyU3RhdHVzEiMKH1NLSUxMX0ZPTERFUl9TVEFUVVNfVU5TUEVDSUZJRUQQABIhCh1TS0lMTF9GT0xERVJfU1RBVFVTX0FWQUlMQUJMRRABEiEKHVNLSUxMX0ZPTERFUl9TVEFUVVNfTk9fU0tJTExTEAISHwobU0tJTExfRk9MREVSX1NUQVRVU19NSVNTSU5HEAMSHwobU0tJTExfRk9MREVSX1NUQVRVU19TS0lQUEVEEAQqoQEKDUluc3RhbGxBY3Rpb24SHgoaSU5TVEFMTF9BQ1RJT05fVU5TUEVDSUZJRUQQABIcChhJTlNUQUxMX0FDVElPTl9JTlNUQUxMRUQQARIbChdJTlNUQUxMX0FDVElPTl9SRVBMQUNFRBACEhoKFklOU1RBTExfQUNUSU9OX1NLSVBQRUQQAxIZChVJTlNUQUxMX0FDVElPTl9GQUlMRUQQBCpqChBFeHRlbnNpb25TZXR0aW5nEiEKHUVYVEVOU0lPTl9TRVRUSU5HX1VOU1BFQ0lGSUVEEAASGAoURVhURU5TSU9OX1NFVFRJTkdfT04QARIZChVFWFRFTlNJT05fU0VUVElOR19PRkYQAjKtAwoQRXh0ZW5zaW9uU2VydmljZRJPCg5MaXN0RXh0ZW5zaW9ucxIdLmNvYy52MS5MaXN0RXh0ZW5zaW9uc1JlcXVlc3QaHi5jb2MudjEuTGlzdEV4dGVuc2lvbnNSZXNwb25zZRJJCgxHZXRFeHRlbnNpb24SGy5jb2MudjEuR2V0RXh0ZW5zaW9uUmVxdWVzdBocLmNvYy52MS5HZXRFeHRlbnNpb25SZXNwb25zZRJVChBJbnN0YWxsRXh0ZW5zaW9uEh8uY29jLnYxLkluc3RhbGxFeHRlbnNpb25SZXF1ZXN0GiAuY29jLnYxLkluc3RhbGxFeHRlbnNpb25SZXNwb25zZRJSCg9VcGRhdGVFeHRlbnNpb24SHi5jb2MudjEuVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBofLmNvYy52MS5VcGRhdGVFeHRlbnNpb25SZXNwb25zZRJSCg9EZWxldGVFeHRlbnNpb24SHi5jb2MudjEuRGVsZXRlRXh0ZW5zaW9uUmVxdWVzdBofLmNvYy52MS5EZWxldGVFeHRlbnNpb25SZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.InstallResult
@@ -324,6 +324,27 @@ export type Extension = Message<"coc.v1.Extension"> & {
    * @generated from field: coc.v1.ExtensionSetting auto_detect = 45;
    */
   autoDetect: ExtensionSetting;
+
+  /**
+   * MCP servers.
+   *
+   * @generated from field: coc.v1.McpServer mcp = 46;
+   */
+  mcp?: McpServer | undefined;
+
+  /**
+   * Only with an empty id: the repo's MCP policy.
+   *
+   * @generated from field: coc.v1.McpPolicy mcp_policy = 47;
+   */
+  mcpPolicy?: McpPolicy | undefined;
+
+  /**
+   * Prompts (name = title).
+   *
+   * @generated from field: coc.v1.Prompt prompt = 48;
+   */
+  prompt?: Prompt | undefined;
 };
 
 /**
@@ -332,6 +353,375 @@ export type Extension = Message<"coc.v1.Extension"> & {
  */
 export const ExtensionSchema: GenMessage<Extension> = /*@__PURE__*/
   messageDesc(file_coc_v1_extension, 1);
+
+/**
+ * @generated from message coc.v1.Prompt
+ */
+export type Prompt = Message<"coc.v1.Prompt"> & {
+  /**
+   * Where it is used, for grouping ("Pipeline", "UI", ...).
+   *
+   * @generated from field: string group = 1;
+   */
+  group: string;
+
+  /**
+   * The source file that defines it, for display.
+   *
+   * @generated from field: string source = 2;
+   */
+  source: string;
+
+  /**
+   * The prompt's text.
+   *
+   * @generated from field: string text = 3;
+   */
+  text: string;
+};
+
+/**
+ * Describes the message coc.v1.Prompt.
+ * Use `create(PromptSchema)` to create a new message.
+ */
+export const PromptSchema: GenMessage<Prompt> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 2);
+
+/**
+ * @generated from message coc.v1.McpMember
+ */
+export type McpMember = Message<"coc.v1.McpMember"> & {
+  /**
+   * @generated from field: string workspace_id = 1;
+   */
+  workspaceId: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+};
+
+/**
+ * Describes the message coc.v1.McpMember.
+ * Use `create(McpMemberSchema)` to create a new message.
+ */
+export const McpMemberSchema: GenMessage<McpMember> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 3);
+
+/**
+ * @generated from message coc.v1.McpTool
+ */
+export type McpTool = Message<"coc.v1.McpTool"> & {
+  /**
+   * @generated from field: string name = 1;
+   */
+  name: string;
+
+  /**
+   * @generated from field: string description = 2;
+   */
+  description: string;
+
+  /**
+   * JSON Schema of the tool's input, for display.
+   *
+   * @generated from field: google.protobuf.Value input_schema = 3;
+   */
+  inputSchema?: Value | undefined;
+};
+
+/**
+ * Describes the message coc.v1.McpTool.
+ * Use `create(McpToolSchema)` to create a new message.
+ */
+export const McpToolSchema: GenMessage<McpTool> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 4);
+
+/**
+ * @generated from message coc.v1.McpServer
+ */
+export type McpServer = Message<"coc.v1.McpServer"> & {
+  /**
+   * "stdio", "http" or "sse".
+   *
+   * @generated from field: string transport = 1;
+   */
+  transport: string;
+
+  /**
+   * @generated from field: string command = 2;
+   */
+  command: string;
+
+  /**
+   * @generated from field: string url = 3;
+   */
+  url: string;
+
+  /**
+   * @generated from field: repeated string args = 4;
+   */
+  args: string[];
+
+  /**
+   * Only for InstallExtension / UpdateExtension; reads give env_keys.
+   *
+   * @generated from field: map<string, string> env = 5;
+   */
+  env: { [key: string]: string };
+
+  /**
+   * "all", "readonly" or "allowlist".
+   *
+   * @generated from field: string tool_scope = 6;
+   */
+  toolScope: string;
+
+  /**
+   * Which config defines it: "global", "workspace" (the repo's own
+   * .vscode/mcp.json) or "member" (a member repo's).
+   *
+   * @generated from field: string source = 7;
+   */
+  source: string;
+
+  /**
+   * Set when another config's definition of the same name wins.
+   *
+   * @generated from field: string overridden_by = 8;
+   */
+  overriddenBy: string;
+
+  /**
+   * False when overridden.
+   *
+   * @generated from field: bool effective = 9;
+   */
+  effective: boolean;
+
+  /**
+   * "ok", "auth", "off", "err" or "unknown".
+   *
+   * @generated from field: string status = 10;
+   */
+  status: string;
+
+  /**
+   * Remote servers: "authenticated", "expired", "required", "not-required" or
+   * "unknown"; empty for stdio.
+   *
+   * @generated from field: string auth_status = 11;
+   */
+  authStatus: string;
+
+  /**
+   * Seconds since the epoch the cached token expires at; 0 = unknown.
+   *
+   * @generated from field: int64 auth_expires_at = 12;
+   */
+  authExpiresAt: bigint;
+
+  /**
+   * The member repo defining it (source "member"), members whose identical
+   * definition was folded in, members whose different one lost.
+   *
+   * @generated from field: coc.v1.McpMember member = 13;
+   */
+  member?: McpMember | undefined;
+
+  /**
+   * @generated from field: repeated coc.v1.McpMember shared_with = 14;
+   */
+  sharedWith: McpMember[];
+
+  /**
+   * @generated from field: repeated coc.v1.McpMember conflicts = 15;
+   */
+  conflicts: McpMember[];
+
+  /**
+   * GetExtension only: env variable names and the raw config entry.
+   *
+   * @generated from field: repeated string env_keys = 16;
+   */
+  envKeys: string[];
+
+  /**
+   * @generated from field: google.protobuf.Struct raw_json = 17;
+   */
+  rawJson?: JsonObject | undefined;
+
+  /**
+   * ListExtensions with discover_tools, enabled servers only: "ok" or
+   * "error", the tools, and for errors why ("auth", "connection",
+   * "disabled").
+   *
+   * @generated from field: string discovery_status = 18;
+   */
+  discoveryStatus: string;
+
+  /**
+   * @generated from field: repeated coc.v1.McpTool tools = 19;
+   */
+  tools: McpTool[];
+
+  /**
+   * @generated from field: string discovery_error = 20;
+   */
+  discoveryError: string;
+
+  /**
+   * @generated from field: string discovery_error_kind = 21;
+   */
+  discoveryErrorKind: string;
+
+  /**
+   * The server's self-reported name, when known.
+   *
+   * @generated from field: string server_name = 22;
+   */
+  serverName: string;
+};
+
+/**
+ * Describes the message coc.v1.McpServer.
+ * Use `create(McpServerSchema)` to create a new message.
+ */
+export const McpServerSchema: GenMessage<McpServer> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 5);
+
+/**
+ * @generated from message coc.v1.McpToolNames
+ */
+export type McpToolNames = Message<"coc.v1.McpToolNames"> & {
+  /**
+   * @generated from field: repeated string names = 1;
+   */
+  names: string[];
+};
+
+/**
+ * Describes the message coc.v1.McpToolNames.
+ * Use `create(McpToolNamesSchema)` to create a new message.
+ */
+export const McpToolNamesSchema: GenMessage<McpToolNames> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 6);
+
+/**
+ * A repo's MCP policy. Unrestricted = everything on.
+ *
+ * @generated from message coc.v1.McpPolicy
+ */
+export type McpPolicy = Message<"coc.v1.McpPolicy"> & {
+  /**
+   * @generated from field: bool servers_restricted = 1;
+   */
+  serversRestricted: boolean;
+
+  /**
+   * When restricted: the servers that are on.
+   *
+   * @generated from field: repeated string enabled_servers = 2;
+   */
+  enabledServers: string[];
+
+  /**
+   * @generated from field: bool tools_restricted = 3;
+   */
+  toolsRestricted: boolean;
+
+  /**
+   * When restricted: per server, the tools that stay on (a server without an
+   * entry has all its tools on).
+   *
+   * @generated from field: map<string, coc.v1.McpToolNames> enabled_tools = 4;
+   */
+  enabledTools: { [key: string]: McpToolNames };
+};
+
+/**
+ * Describes the message coc.v1.McpPolicy.
+ * Use `create(McpPolicySchema)` to create a new message.
+ */
+export const McpPolicySchema: GenMessage<McpPolicy> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 7);
+
+/**
+ * One MCP config file as the repo sees it.
+ *
+ * @generated from message coc.v1.McpSource
+ */
+export type McpSource = Message<"coc.v1.McpSource"> & {
+  /**
+   * "global", "workspace" or "member".
+   *
+   * @generated from field: string scope = 1;
+   */
+  scope: string;
+
+  /**
+   * @generated from field: string config_path = 2;
+   */
+  configPath: string;
+
+  /**
+   * @generated from field: bool file_exists = 3;
+   */
+  fileExists: boolean;
+
+  /**
+   * @generated from field: bool success = 4;
+   */
+  success: boolean;
+
+  /**
+   * @generated from field: string error = 5;
+   */
+  error: string;
+
+  /**
+   * The servers it defines (MCP server extensions; mcp.overridden_by set
+   * when another definition wins).
+   *
+   * @generated from field: repeated coc.v1.Extension servers = 6;
+   */
+  servers: Extension[];
+
+  /**
+   * Members only.
+   *
+   * @generated from field: coc.v1.McpMember member = 7;
+   */
+  member?: McpMember | undefined;
+
+  /**
+   * @generated from field: bool stale = 8;
+   */
+  stale: boolean;
+
+  /**
+   * "workspace-removed" or "path-missing".
+   *
+   * @generated from field: string stale_reason = 9;
+   */
+  staleReason: string;
+
+  /**
+   * Names the member's own settings turn off, so the project does not get
+   * them.
+   *
+   * @generated from field: repeated string disabled_by_member = 10;
+   */
+  disabledByMember: string[];
+};
+
+/**
+ * Describes the message coc.v1.McpSource.
+ * Use `create(McpSourceSchema)` to create a new message.
+ */
+export const McpSourceSchema: GenMessage<McpSource> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 8);
 
 /**
  * @generated from message coc.v1.ListExtensionsRequest
@@ -371,6 +761,20 @@ export type ListExtensionsRequest = Message<"coc.v1.ListExtensionsRequest"> & {
    * @generated from field: string repo_id = 6;
    */
   repoId: string;
+
+  /**
+   * MCP servers: re-read the config files.
+   *
+   * @generated from field: bool refresh = 7;
+   */
+  refresh: boolean;
+
+  /**
+   * MCP servers: connect to every enabled server and list its tools.
+   *
+   * @generated from field: bool discover_tools = 8;
+   */
+  discoverTools: boolean;
 };
 
 /**
@@ -378,7 +782,7 @@ export type ListExtensionsRequest = Message<"coc.v1.ListExtensionsRequest"> & {
  * Use `create(ListExtensionsRequestSchema)` to create a new message.
  */
 export const ListExtensionsRequestSchema: GenMessage<ListExtensionsRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 2);
+  messageDesc(file_coc_v1_extension, 9);
 
 /**
  * @generated from message coc.v1.ListExtensionsResponse
@@ -402,6 +806,24 @@ export type ListExtensionsResponse = Message<"coc.v1.ListExtensionsResponse"> & 
    * @generated from field: bool auto_detect = 3;
    */
   autoDetect: boolean;
+
+  /**
+   * MCP servers: the repo's policy, the config files in search order
+   * (global, workspace, then members), and why members could not be read.
+   *
+   * @generated from field: coc.v1.McpPolicy mcp_policy = 4;
+   */
+  mcpPolicy?: McpPolicy | undefined;
+
+  /**
+   * @generated from field: repeated coc.v1.McpSource mcp_sources = 5;
+   */
+  mcpSources: McpSource[];
+
+  /**
+   * @generated from field: string mcp_members_error = 6;
+   */
+  mcpMembersError: string;
 };
 
 /**
@@ -409,7 +831,7 @@ export type ListExtensionsResponse = Message<"coc.v1.ListExtensionsResponse"> & 
  * Use `create(ListExtensionsResponseSchema)` to create a new message.
  */
 export const ListExtensionsResponseSchema: GenMessage<ListExtensionsResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 3);
+  messageDesc(file_coc_v1_extension, 10);
 
 /**
  * @generated from message coc.v1.GetExtensionRequest
@@ -449,7 +871,7 @@ export type GetExtensionRequest = Message<"coc.v1.GetExtensionRequest"> & {
  * Use `create(GetExtensionRequestSchema)` to create a new message.
  */
 export const GetExtensionRequestSchema: GenMessage<GetExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 4);
+  messageDesc(file_coc_v1_extension, 11);
 
 /**
  * @generated from message coc.v1.GetExtensionResponse
@@ -476,7 +898,7 @@ export type GetExtensionResponse = Message<"coc.v1.GetExtensionResponse"> & {
  * Use `create(GetExtensionResponseSchema)` to create a new message.
  */
 export const GetExtensionResponseSchema: GenMessage<GetExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 5);
+  messageDesc(file_coc_v1_extension, 12);
 
 /**
  * @generated from message coc.v1.InstallExtensionRequest
@@ -517,6 +939,13 @@ export type InstallExtensionRequest = Message<"coc.v1.InstallExtensionRequest"> 
    * @generated from field: bool dry_run = 6;
    */
   dryRun: boolean;
+
+  /**
+   * MCP servers: the server to add.
+   *
+   * @generated from field: coc.v1.Extension extension = 7;
+   */
+  extension?: Extension | undefined;
 };
 
 /**
@@ -524,7 +953,7 @@ export type InstallExtensionRequest = Message<"coc.v1.InstallExtensionRequest"> 
  * Use `create(InstallExtensionRequestSchema)` to create a new message.
  */
 export const InstallExtensionRequestSchema: GenMessage<InstallExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 6);
+  messageDesc(file_coc_v1_extension, 13);
 
 /**
  * @generated from message coc.v1.InstallExtensionResponse
@@ -555,7 +984,7 @@ export type InstallExtensionResponse = Message<"coc.v1.InstallExtensionResponse"
  * Use `create(InstallExtensionResponseSchema)` to create a new message.
  */
 export const InstallExtensionResponseSchema: GenMessage<InstallExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 7);
+  messageDesc(file_coc_v1_extension, 14);
 
 /**
  * @generated from message coc.v1.UpdateExtensionRequest
@@ -595,7 +1024,7 @@ export type UpdateExtensionRequest = Message<"coc.v1.UpdateExtensionRequest"> & 
  * Use `create(UpdateExtensionRequestSchema)` to create a new message.
  */
 export const UpdateExtensionRequestSchema: GenMessage<UpdateExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 8);
+  messageDesc(file_coc_v1_extension, 15);
 
 /**
  * @generated from message coc.v1.UpdateExtensionResponse
@@ -614,7 +1043,7 @@ export type UpdateExtensionResponse = Message<"coc.v1.UpdateExtensionResponse"> 
  * Use `create(UpdateExtensionResponseSchema)` to create a new message.
  */
 export const UpdateExtensionResponseSchema: GenMessage<UpdateExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 9);
+  messageDesc(file_coc_v1_extension, 16);
 
 /**
  * @generated from message coc.v1.DeleteExtensionRequest
@@ -648,7 +1077,7 @@ export type DeleteExtensionRequest = Message<"coc.v1.DeleteExtensionRequest"> & 
  * Use `create(DeleteExtensionRequestSchema)` to create a new message.
  */
 export const DeleteExtensionRequestSchema: GenMessage<DeleteExtensionRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 10);
+  messageDesc(file_coc_v1_extension, 17);
 
 /**
  * @generated from message coc.v1.DeleteExtensionResponse
@@ -661,7 +1090,7 @@ export type DeleteExtensionResponse = Message<"coc.v1.DeleteExtensionResponse"> 
  * Use `create(DeleteExtensionResponseSchema)` to create a new message.
  */
 export const DeleteExtensionResponseSchema: GenMessage<DeleteExtensionResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_extension, 11);
+  messageDesc(file_coc_v1_extension, 18);
 
 /**
  * @generated from enum coc.v1.ExtensionKind
@@ -691,6 +1120,16 @@ export enum ExtensionKind {
    * @generated from enum value: EXTENSION_KIND_SKILL_FOLDER = 4;
    */
   SKILL_FOLDER = 4,
+
+  /**
+   * @generated from enum value: EXTENSION_KIND_MCP_SERVER = 5;
+   */
+  MCP_SERVER = 5,
+
+  /**
+   * @generated from enum value: EXTENSION_KIND_PROMPT = 6;
+   */
+  PROMPT = 6,
 }
 
 /**
@@ -877,12 +1316,12 @@ export const ExtensionSettingSchema: GenEnum<ExtensionSetting> = /*@__PURE__*/
 
 /**
  * ExtensionService covers what extends chats: agent plugins and the
- * marketplaces they come from, skills and the folders skills are read from
- * (MCP servers, templates and prompts move here next). One resource, the usual
+ * marketplaces they come from, skills and the folders skills are read from,
+ * MCP servers, and the server's built-in prompts. One resource, the usual
  * verbs, plus Install.
  *
  * Ids say the kind: "plugin:<plugin@marketplace>", "marketplace:<name>",
- * "skill:<name>", "skill-folder:<path>".
+ * "skill:<name>", "skill-folder:<path>", "mcp:<name>", "prompt:<id>".
  * A plugin is on for a chat when the chat's own setting says so, else the
  * project's, else the global one; with no setting anywhere it is on.
  *
@@ -891,6 +1330,15 @@ export const ExtensionSettingSchema: GenEnum<ExtensionSetting> = /*@__PURE__*/
  * folders. A repo sees its own skills, its project's member repos' and linked
  * repos', its extra folders', the global ones and auto-detected folders'. A
  * skill is off for a repo when it is turned off there or globally.
+ *
+ * MCP servers always belong to a repo (repo_id): a repo sees the servers in
+ * the global config (~/.copilot/mcp-config.json), its own .vscode/mcp.json
+ * and, for a project, its member repos' (a repo's own definition wins over a
+ * global one of the same name). The repo's MCP policy (which servers and
+ * which of their tools are on) comes back with the list as `mcp_policy`.
+ *
+ * Prompts are the server's built-in prompt texts (no repo_id), read-only:
+ * List and Get only.
  *
  * @generated from service coc.v1.ExtensionService
  */
@@ -908,6 +1356,10 @@ export const ExtensionService: GenService<{
    * no folder has are listed too, with installed = false. Skill folders: the
    * folders skills are read from, in search order (missing and skipped
    * configured folders included, with a note).
+   *
+   * MCP servers: the servers repo_id sees, with `mcp`, `mcp_policy` and
+   * `mcp_sources` filled; `refresh` re-reads the config files and
+   * `discover_tools` connects to every enabled server and lists its tools.
    *
    * @generated from rpc coc.v1.ExtensionService.ListExtensions
    */
@@ -941,6 +1393,11 @@ export const ExtensionService: GenService<{
    * extra folders (relative to the repo or absolute), or the global extra
    * folders (absolute or ~/) without repo_id.
    *
+   * EXTENSION_KIND_MCP_SERVER adds `extension` (name, description and `mcp`:
+   * transport, command or url, args, env, tool_scope; mcp.source "global" or
+   * "workspace" says which config file) for repo_id. A name that is already
+   * defined is refused (AlreadyExists).
+   *
    * @generated from rpc coc.v1.ExtensionService.InstallExtension
    */
   installExtension: {
@@ -960,6 +1417,15 @@ export const ExtensionService: GenService<{
    * ["auto_detect"] turns auto-detected skill folders (OneDrive, cloud
    * storage) ON or OFF.
    *
+   * MCP servers (repo_id required): description, mcp.args, mcp.env,
+   * mcp.tool_scope change the definition in its config file; mcp.source
+   * ("global" or "workspace") moves it to the other file. A server a member
+   * repo defines is edited in that repo (FailedPrecondition). With an empty
+   * id and kind EXTENSION_KIND_MCP_SERVER, mcp_policy.enabled_servers and
+   * mcp_policy.enabled_tools patch the repo's policy independently (each one
+   * only when named; *_restricted false clears it: everything on); the
+   * response's extension carries the resulting policy.
+   *
    * @generated from rpc coc.v1.ExtensionService.UpdateExtension
    */
   updateExtension: {
@@ -972,7 +1438,8 @@ export const ExtensionService: GenService<{
    * plugins needs `force`, which removes them too. A skill is deleted from the
    * repo's .github/skills (or the global skills folder without repo_id); a
    * skill folder is removed from the configured extra folders, the folder
-   * itself stays.
+   * itself stays. An MCP server is removed from the config file that defines
+   * it (FailedPrecondition when a member repo defines it).
    *
    * @generated from rpc coc.v1.ExtensionService.DeleteExtension
    */

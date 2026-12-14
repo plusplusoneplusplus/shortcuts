@@ -20,7 +20,6 @@ export * from './skills';
 export * from './stats';
 export * from './task-groups';
 export * from './tasks';
-export * from './templates';
 export * from './servers';
 export * from './work-items';
 export * from './workspaces';
