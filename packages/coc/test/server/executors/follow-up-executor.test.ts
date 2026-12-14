@@ -10,6 +10,7 @@
  * - Session ID forwarded when process has sdkSessionId
  */
 
+import { USER_STOP_INTERRUPTION_REASON } from '@plusplusoneplusplus/forge';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -863,6 +864,26 @@ describe('FollowUpExecutor', () => {
         expect(lastTurn?.role).toBe('assistant');
         expect(lastTurn?.content).toContain('Network error');
         expect(updated?.status).toBe('failed');
+    });
+
+    it('keeps a reply the user stopped with the Stopped reason', async () => {
+        const inFlightTurns = new Map<string, any>();
+        sdkMocks.mockSendMessage.mockImplementation(async () => {
+            inFlightTurns.get('proc-user-stop')!.controller.abort();
+            return { success: true, response: 'Partial before stop', sessionId: 'sess-1' };
+        });
+        const proc = makeProcess({ id: 'proc-user-stop' });
+        await store.addProcess(proc);
+
+        const executor = makeExecutor(store, { inFlightTurns } as any);
+        await executor.executeFollowUp('proc-user-stop', 'msg');
+
+        const updated = store.processes.get('proc-user-stop');
+        const lastTurn = updated?.conversationTurns?.at(-1);
+        expect(updated?.status).toBe('cancelled');
+        expect(lastTurn?.content).toBe('Partial before stop');
+        expect(lastTurn?.interrupted).toBe(true);
+        expect(lastTurn?.interruptionReason).toBe(USER_STOP_INTERRUPTION_REASON);
     });
 
     it('preserves partial streamed output as an interrupted turn when sendMessage times out', async () => {

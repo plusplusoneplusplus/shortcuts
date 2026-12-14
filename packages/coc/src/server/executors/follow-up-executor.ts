@@ -834,11 +834,13 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 (turnIndex) => {
                     return {
                         role: 'assistant' as const,
-                        content: result.response || '(No text response)',
+                        content: result.response || (turnAbort.signal.aborted ? '' : '(No text response)'),
                         timestamp: new Date(),
                         turnIndex,
                         toolCalls: result.toolCalls || undefined,
                         timeline: followUpTimeline,
+                        // A reply the user stopped is kept with a "Stopped" marker.
+                        ...(turnAbort.signal.aborted ? { interrupted: true, interruptionReason: USER_STOP_INTERRUPTION_REASON } : {}),
                         suggestions: pendingSuggestions,
                         tokenUsage: result.tokenUsage,
                         ...(result.effectiveModel ? { model: result.effectiveModel } : {}),
