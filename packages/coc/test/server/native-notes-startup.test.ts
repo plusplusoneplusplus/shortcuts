@@ -68,7 +68,13 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.formatWhatsAppOutbound = real.formatWhatsAppOutbound;\n' +
                 'module.exports.formatWhatsAppQuestion = real.formatWhatsAppQuestion;\n' +
                 'module.exports.chunkWhatsAppText = real.chunkWhatsAppText;\n' +
-                'module.exports.stripWhatsAppGlobalPrefix = real.stripWhatsAppGlobalPrefix;\n');
+                'module.exports.stripWhatsAppGlobalPrefix = real.stripWhatsAppGlobalPrefix;\n' +
+                'module.exports.queueInsertIndex = real.queueInsertIndex;\n' +
+                'module.exports.queuePickNext = real.queuePickNext;\n' +
+                'module.exports.queuePlanProcessAdmission = real.queuePlanProcessAdmission;\n' +
+                'module.exports.queueTaskDelayUntil = real.queueTaskDelayUntil;\n' +
+                'module.exports.queueGateSuccessor = real.queueGateSuccessor;\n' +
+                'module.exports.queueSweepExpiries = real.queueSweepExpiries;\n');
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;

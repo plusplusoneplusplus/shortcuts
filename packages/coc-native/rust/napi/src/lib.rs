@@ -27,6 +27,7 @@ mod notes_index;
 mod notes_sync;
 mod process_store;
 mod pty;
+mod queue_scheduler;
 mod queue_store;
 mod repo_files;
 mod skills;
