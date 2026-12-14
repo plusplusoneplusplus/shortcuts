@@ -7,8 +7,9 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useQueue } from '../contexts/QueueContext';
 import { useApp } from '../contexts/AppContext';
 import { Dialog, FloatingDialog, Button } from '../ui';
-import { getCocClientForWorkspace, requestForWorkspace } from '../repos/cloneRegistry';
+import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { skillsApi } from '../api/skills';
+import { tasksFiles } from '../api/tasksFiles';
 import { useReposOptional } from '../contexts/ReposContext';
 import { isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
 import { usePreferences } from '../hooks/preferences/usePreferences';
@@ -222,9 +223,8 @@ export function EnqueueDialog() {
     useEffect(() => {
         setFolders([]);
         if (!workspaceId) return;
-        requestForWorkspace<any>(workspaceId, '/workspaces/' + encodeURIComponent(workspaceId) + '/summary')
-            .then((resp: any) => {
-                const data = resp?.tasks;
+        tasksFiles(getCocClientForWorkspace(workspaceId)).getTree(workspaceId)
+            .then((data) => {
                 if (data && typeof data === 'object') {
                     setFolders(flattenFolders(filterGitMetadataFolders(data)));
                 }

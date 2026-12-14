@@ -32,6 +32,24 @@ export interface ProjectFilesStorage {
     freeBytes?: number;
 }
 
+const CONTENT_TYPES: Record<string, string> = {
+    '.txt': 'text/plain; charset=utf-8', '.md': 'text/markdown; charset=utf-8', '.json': 'application/json; charset=utf-8',
+    '.csv': 'text/csv; charset=utf-8', '.html': 'text/html; charset=utf-8', '.htm': 'text/html; charset=utf-8',
+    '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif',
+    '.webp': 'image/webp', '.pdf': 'application/pdf', '.yaml': 'text/plain; charset=utf-8', '.yml': 'text/plain; charset=utf-8',
+    '.ts': 'text/plain; charset=utf-8', '.js': 'text/plain; charset=utf-8', '.py': 'text/plain; charset=utf-8',
+};
+
+/** The Content-Type a project file is served with (by extension; unknown = octet-stream). */
+export function projectFileContentType(file: string): string {
+    return CONTENT_TYPES[path.extname(file).toLowerCase()] ?? 'application/octet-stream';
+}
+
+/** {@link projectFileContentType} without parameters. */
+export function projectFileMimeType(file: string): string {
+    return projectFileContentType(file).split(';')[0].trim();
+}
+
 /** Largest file accepted by an upload. */
 export const PROJECT_FILE_MAX_BYTES = 50 * 1024 * 1024;
 

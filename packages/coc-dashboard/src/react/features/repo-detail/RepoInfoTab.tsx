@@ -8,6 +8,7 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClien
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getRepoPreferences } from '../../api/repoPreferences';
 import { formatRelativeTime } from '../../utils/format';
+import { tasksFiles } from '../../api/tasksFiles';
 import { chatReads } from '../../api/chatReads';
 
 interface RepoInfoTabProps {
@@ -94,7 +95,7 @@ export function RepoInfoTab({ repo }: RepoInfoTabProps) {
     }, [ws.id]);
 
     useEffect(() => {
-        getSpaCocClient().preferences.getTaskSettings(ws.id)
+        tasksFiles(getSpaCocClient()).getSettings(ws.id)
             .then(res => setTasksFolder(res?.taskRootPath || res?.folderPath || null))
             .catch(() => setTasksFolder(null));
     }, [ws.id]);

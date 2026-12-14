@@ -61,10 +61,8 @@ vi.mock('../../../src/react/shared/file-viewer/MonacoFileEditor', () => ({
     MonacoFileEditor: () => <div data-testid="mock-monaco" />,
     getMonacoLanguage: () => 'plaintext',
 }));
-// The commit source's patch fetch echoes the URL it asked for.
 vi.mock('../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace,
-    requestForWorkspace: async (_ws: string, url: string) => ({ diff: url }),
     lookupCloneBaseUrl: () => null,
     resolveCloneRoute: () => ({ kind: 'local' }),
 }));
@@ -138,8 +136,11 @@ beforeEach(() => {
     getCocClientForWorkspace.mockReturnValue({
         git: {
             listFileHistory,
-            commitFileDiffPath: (ws: string, hash: string, filePath: string) =>
-                `/workspaces/${encodeURIComponent(ws)}/git/commits/${hash}/files/${encodeURIComponent(filePath)}/diff`,
+            // The commit source's patch fetch echoes what it asked for, URL-style.
+            getCommitFileDiff: async (ws: string, hash: string, filePath: string, opts?: { oldPath?: string }) => ({
+                diff: `/workspaces/${encodeURIComponent(ws)}/git/commits/${hash}/files/${encodeURIComponent(filePath)}/diff`
+                    + (opts?.oldPath ? `?oldPath=${encodeURIComponent(opts.oldPath)}` : ''),
+            }),
         },
         canvases: { list: async () => [], create: async () => ({ id: 'c1', title: 'c' }) },
     });

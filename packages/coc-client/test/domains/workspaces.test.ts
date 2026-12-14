@@ -13,7 +13,6 @@ describe('WorkspacesClient', () => {
     await client.reportActiveWorkspace({ clientId: 'dashboard-tab', workspaceId: 'repo/a' });
     await client.discover('C:\\repos');
     await client.browseFolders('C:\\repos', { showHidden: true });
-    await client.summary('repo/a', { showArchived: true });
     await client.getInstructions('repo/a');
     await client.updateInstruction('repo/a', 'ask', { content: 'Ask carefully' });
     await client.deleteInstruction('repo/a', 'ask');
@@ -25,7 +24,6 @@ describe('WorkspacesClient', () => {
       '/workspaces/active',
       '/workspaces/discover',
       '/fs/browse',
-      '/workspaces/repo%2Fa/summary',
       '/workspaces/repo%2Fa/instructions',
       '/workspaces/repo%2Fa/instructions/ask',
       '/workspaces/repo%2Fa/instructions/ask',
@@ -36,12 +34,11 @@ describe('WorkspacesClient', () => {
     });
     expect(adapter.calls[4].options?.query).toEqual({ path: 'C:\\repos' });
     expect(adapter.calls[5].options?.query).toEqual({ path: 'C:\\repos', showHidden: true });
-    expect(adapter.calls[6].options?.query).toEqual({ showArchived: true });
-    expect(adapter.calls[8].options).toMatchObject({
+    expect(adapter.calls[7].options).toMatchObject({
       method: 'PUT',
       body: { content: 'Ask carefully' },
     });
-    expect(adapter.calls[9].options).toMatchObject({ method: 'DELETE' });
+    expect(adapter.calls[8].options).toMatchObject({ method: 'DELETE' });
   });
 
   it('encodes workspace IDs with special characters once', async () => {

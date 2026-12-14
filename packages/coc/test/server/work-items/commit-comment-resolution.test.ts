@@ -291,7 +291,7 @@ describe('WorkItemDetail layout — commit resolution UI', () => {
     });
 
     it('per-commit resolve button calls typed resolve-comments client method', () => {
-        expect(src).toContain('workItems.resolveCommentsForOrigin(workItemOriginId, workItemId');
+        expect(src).toContain('workItemsApi(cloneClient).resolveCommentsForOrigin(workItemOriginId, workItemId');
         expect(src).toContain("type: 'commit'");
     });
 

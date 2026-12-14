@@ -80,7 +80,14 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
             DEFAULT_QUEUE_RUNTIME_CONFIG, () => ({ broadcastProcessEvent: vi.fn() }) as never);
     }
     async function listen(routes: Route[]) {
-        const server = http.createServer(createRouter({ routes, spaHtml: '' }));
+        const router = createRouter({ routes, spaHtml: '' });
+        const server = http.createServer((req, res) => {
+            // Ralph capabilities come from ChatService.StartRalph (capabilities check).
+            if (req.method === 'POST' && req.url === '/rpc/coc.v1.ChatService/StartRalph') {
+                return sendJson(res, { capabilities: { version: 1, grilling: true, approvedStart: true } });
+            }
+            return router(req, res);
+        });
         servers.push(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const address = server.address();
@@ -113,8 +120,6 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
             handler: (_req, res) => sendJson(res, { serverIdentity: admissions.serverIdentity }) });
         destinationRoutes.push({ method: 'GET', pattern: `/api/processes/${parentId}`,
             handler: async (_req, res) => sendJson(res, { process: await destination.getProcess(parentId, workspaceId) }) });
-        destinationRoutes.push({ method: 'GET', pattern: '/api/ralph-launch/capabilities',
-            handler: (_req, res) => sendJson(res, { version: 1, grilling: true }) });
         // The destination has no remote registry: it cannot contact the origin.
         registerRemoteDelegationRoutes(destinationRoutes, { admissions, store: destination, delivery, launch,
             results: { ready: capture.restore(), capture: () => capture.restore() } });

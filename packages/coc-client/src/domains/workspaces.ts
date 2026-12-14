@@ -15,8 +15,6 @@ import type {
   WorkspaceInstructionMode,
   WorkspaceInstructionResponse,
   WorkspaceInstructionsResponse,
-  WorkspaceSummaryOptions,
-  WorkspaceSummaryResponse,
   WorkspacesResponse,
 } from '../contracts';
 import type { CocRequestOptions, RequestAdapter } from '../types';
@@ -31,13 +29,6 @@ function serializeBrowseOptions(path: string, options?: BrowseWorkspaceFoldersOp
   return {
     path,
     showHidden: options?.showHidden,
-  };
-}
-
-function serializeSummaryOptions(options?: WorkspaceSummaryOptions): CocRequestOptions['query'] {
-  if (!options) return undefined;
-  return {
-    showArchived: options.showArchived,
   };
 }
 
@@ -103,12 +94,6 @@ export class WorkspacesClient {
       `/workspaces/${encodePathSegment(workspaceId)}/instructions/${encodePathSegment(mode)}`,
       { method: 'DELETE' },
     );
-  }
-
-  summary(workspaceId: string, options?: WorkspaceSummaryOptions): Promise<WorkspaceSummaryResponse> {
-    return this.transport.request<WorkspaceSummaryResponse>(`/workspaces/${encodePathSegment(workspaceId)}/summary`, {
-      query: serializeSummaryOptions(options),
-    });
   }
 
   listTerminals(workspaceId: string): Promise<TerminalSessionsResponse> {

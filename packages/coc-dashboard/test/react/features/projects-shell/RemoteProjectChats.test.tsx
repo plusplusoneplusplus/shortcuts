@@ -314,16 +314,60 @@ describe('RemoteChatPane', () => {
     it('closing resolves the thread and parks the sandbox, keeping the chat in the project', async () => {
         request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/park')
             ? { sandbox: { id: 'sb1', status: 'parked' } }
-            : path.endsWith('/threads') ? { threadMarks: {} } : { chats: [chat()] }));
+            : path.endsWith('/close-check') ? { running: [], waiting: [], repos: [] }
+            : path.endsWith('/threads') ? { threadMarks: {} } : { chats: [chat({ chatStatus: 'completed' })] }));
         window.location.hash = '#repos/group-a/remote/rc1';
         render(<RemoteChatPane project={project} linkId="rc1" />);
         fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
         fireEvent.click(await screen.findByTestId('projects-sandbox-close'));
         await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a/threads', { method: 'POST', body: { threadId: 'sandbox:rc1', resolved: true } }));
-        expect(request).toHaveBeenCalledWith('/sandboxes/sb1/park', { method: 'POST' });
+        expect(request).toHaveBeenCalledWith('/sandboxes/sb1/park', { method: 'POST', body: {} });
+        expect(screen.queryByTestId('sandbox-close-details')).toBeNull();
         expect(request).not.toHaveBeenCalledWith('/repo-groups/group-a/remote-chats/rc1', { method: 'DELETE' });
         expect(request).not.toHaveBeenCalledWith(expect.stringMatching(/^\/sandboxes\/sb1/), { method: 'DELETE' });
         expect(window.location.hash).toBe('#repos/group-a/remote/rc1');
+    });
+
+    it('asks first when the sandbox still has work running or outside a PR, and stops the chats on confirm', async () => {
+        request.mockImplementation((path: string) => Promise.resolve(path.endsWith('/park')
+            ? { sandbox: { id: 'sb1', status: 'parked' } }
+            : path.endsWith('/close-check') ? {
+                running: [{ processId: 'queue_1', title: 'Fix login', status: 'running' }],
+                waiting: [{ processId: 'queue_2', title: 'Pick a name', questions: 1 }],
+                repos: [{ name: 'app', uncommitted: true, unpushedCommits: 2 }],
+            }
+            : path.endsWith('/threads') ? { threadMarks: {} } : { chats: [chat()] }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
+        fireEvent.click(await screen.findByTestId('projects-sandbox-close'));
+        const dialog = await screen.findByTestId('sandbox-close-details');
+        expect(dialog).toHaveTextContent('Still running: 1 chat');
+        expect(dialog).toHaveTextContent('"Fix login" (running)');
+        expect(dialog).toHaveTextContent('"Pick a name" (1 question)');
+        expect(dialog).toHaveTextContent('app: uncommitted changes');
+        expect(dialog).toHaveTextContent('app: 2 commits not pushed');
+        expect(request).not.toHaveBeenCalledWith('/sandboxes/sb1/park', expect.anything());
+
+        // Cancel leaves everything as it was.
+        fireEvent.click(screen.getByTestId('sandbox-close-cancel'));
+        await waitFor(() => expect(screen.queryByTestId('sandbox-close-details')).toBeNull());
+        expect(request).not.toHaveBeenCalledWith('/sandboxes/sb1/park', expect.anything());
+
+        fireEvent.click(screen.getByTestId('projects-sandbox-more'));
+        fireEvent.click(await screen.findByTestId('projects-sandbox-close'));
+        fireEvent.click(await screen.findByTestId('sandbox-close-confirm'));
+        await waitFor(() => expect(request).toHaveBeenCalledWith('/sandboxes/sb1/park', { method: 'POST', body: { stopChats: true } }));
+        await waitFor(() => expect(request).toHaveBeenCalledWith('/repo-groups/group-a/threads', { method: 'POST', body: { threadId: 'sandbox:rc1', resolved: true } }));
+    });
+
+    it('falls back to the listing on hosts without the close check', async () => {
+        request.mockImplementation((path: string) => path.endsWith('/close-check')
+            ? Promise.reject(new Error('404'))
+            : Promise.resolve({ chats: [chat({ chatStatus: 'running' })] }));
+        render(<RemoteChatPane project={project} linkId="rc1" />);
+        fireEvent.click(await screen.findByTestId('projects-sandbox-more'));
+        fireEvent.click(await screen.findByTestId('projects-sandbox-close'));
+        expect(await screen.findByTestId('sandbox-close-running')).toHaveTextContent('"Fix login" (running)');
     });
 
     it('adds a repo the sandbox has not checked out from the ⋯ menu', async () => {

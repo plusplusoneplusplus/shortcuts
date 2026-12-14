@@ -12,7 +12,6 @@ import {
     type RegisterWorkspaceRequest,
     type RemoteServer,
     type WorkspaceInfo,
-    type WorkspaceSummaryResponse,
     type WorkspacesResponse,
 } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from './cloneRegistry';
@@ -124,10 +123,6 @@ export async function cloneRepository(
         }
         throw error;
     }
-}
-
-export function getWorkspaceSummary(workspaceId: string): Promise<WorkspaceSummaryResponse> {
-    return getSpaCocClient().workspaces.summary(workspaceId);
 }
 
 export function getWorkspaceGitInfo(workspaceId: string): Promise<GitInfoResponse> {

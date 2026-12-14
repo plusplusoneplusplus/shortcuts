@@ -122,6 +122,12 @@ function turnIndexOf(messageId: string): number | undefined {
 function queuedOf(process: AIProcess | undefined): QueuedMessage[] {
     return (process?.pendingMessages ?? []).map(m => create(QueuedMessageSchema, {
         id: m.id, text: stripInjectedUserBlocks(m.content), createdAt: ts(m.createdAt), mode: modeOf(m.mode),
+        // Names, types and sizes only: the bytes stay with the queued message until it is sent.
+        attachments: [
+            ...(m.images ?? []).map(imageAttachment).filter((a): a is Attachment => !!a).map(a => ({ ...a, data: new Uint8Array() })),
+            ...(m.fileAttachmentMeta ?? []).filter(f => f.category !== 'image')
+                .map(f => create(AttachmentSchema, { name: f.name, mimeType: f.mimeType, sizeBytes: BigInt(Math.max(0, Math.round(f.size))) })),
+        ],
     }));
 }
 

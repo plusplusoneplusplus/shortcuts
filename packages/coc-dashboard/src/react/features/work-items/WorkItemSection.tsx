@@ -23,6 +23,7 @@ import type { ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import { useCocClient } from '../../repos/cloneRouting';
 import { createWorkItemContextDragPayload, writePointerContextDragData } from '../chat/sessionContextDrag';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
 
 const PAGE_SIZE = 20;
 
@@ -133,7 +134,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
     const fetchGroupedWorkItems = useCallback(async (query?: string) => {
         dispatch({ type: 'SET_LOADING', repoId: workItemOriginId, loading: true });
         try {
-            const data = await client.workItems.groupedForOrigin(workItemOriginId, {
+            const data = await workItemsApi(client).groupedForOrigin(workItemOriginId, {
                 limit: PAGE_SIZE,
                 q: query,
             }, originOptions);
@@ -153,7 +154,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
 
         loadingStatusesRef.current.add(status);
         try {
-            const data = await client.workItems.listForOrigin(workItemOriginId, {
+            const data = await workItemsApi(client).listForOrigin(workItemOriginId, {
                 status,
                 limit: PAGE_SIZE,
                 offset: statusPagination.offset,
@@ -193,7 +194,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
         // Optimistic update
         dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item: { ...item, pinnedAt: pinned ? new Date().toISOString() : undefined } });
         try {
-            await client.workItems.pinForOrigin(workItemOriginId, item.id, pinned, originOptions);
+            await workItemsApi(client).pinForOrigin(workItemOriginId, item.id, pinned, originOptions);
         } catch {
             // Revert on failure
             dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item });
@@ -204,7 +205,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
         const archived = !item.archivedAt;
         dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item: { ...item, archivedAt: archived ? new Date().toISOString() : undefined } });
         try {
-            await client.workItems.archiveForOrigin(workItemOriginId, item.id, archived, originOptions);
+            await workItemsApi(client).archiveForOrigin(workItemOriginId, item.id, archived, originOptions);
         } catch {
             dispatch({ type: 'WORK_ITEM_UPDATED', repoId: workItemOriginId, item });
         }
@@ -214,7 +215,7 @@ export function WorkItemSection({ workspaceId, originId, onSelectWorkItem, selec
         if (!confirm('Delete this work item?')) return;
         dispatch({ type: 'WORK_ITEM_REMOVED', repoId: workItemOriginId, id: item.id });
         try {
-            await client.workItems.deleteForOrigin(workItemOriginId, item.id, originOptions);
+            await workItemsApi(client).deleteForOrigin(workItemOriginId, item.id, originOptions);
         } catch {
             // Re-add on failure
             dispatch({ type: 'WORK_ITEM_ADDED', repoId: workItemOriginId, item });

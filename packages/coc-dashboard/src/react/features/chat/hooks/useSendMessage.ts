@@ -23,6 +23,7 @@ import { validateSessionContextAttachmentsForSend } from '../sessionContextDrop'
 import { useCommitContextOwner } from '../gitCommitContext';
 import type { MetaCommand } from '../slash-command-parser';
 import { chatSettings } from '../../../api/chatSettings';
+import { promoteToRalph } from '../../../api/ralphStart';
 
 type SetTurnsAndRef = (next: ClientConversationTurn[] | ((prev: ClientConversationTurn[]) => ClientConversationTurn[])) => void;
 
@@ -503,7 +504,7 @@ export function useSendMessage({
             try {
                 // Route the write to the chat's clone (AC-07): a remote clone's
                 // promotion hits its own server, never the local one.
-                await getMessageClient().processes.promoteToRalph(processId, {
+                await promoteToRalph(getMessageClient(), processId, {
                     workspaceId,
                     extraGuidance: userText || undefined,
                 });

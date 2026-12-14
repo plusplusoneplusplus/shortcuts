@@ -34,6 +34,7 @@ import {
 } from '@plusplusoneplusplus/coc-sandboxes';
 import type {
     SandboxApplyResult,
+    SandboxCloseCheck,
     CreateSandboxPullRequestsRequest,
     CreateSandboxRequest,
     SandboxPullRequestResult,
@@ -49,7 +50,7 @@ import type {
     SandboxRepo,
     SandboxRepoRequest,
 } from '@plusplusoneplusplus/coc-client';
-import { isPullRequestSettled } from '@plusplusoneplusplus/coc-client';
+import { isPullRequestSettled, readPendingRestartResume } from '@plusplusoneplusplus/coc-client';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
@@ -62,6 +63,8 @@ export type { SandboxCopySource, SandboxGitRunner, SandboxSetupRunner } from '@p
 export interface SandboxServiceOptions {
     dataDir: string;
     store: ProcessStore;
+    /** Stop one running or queued chat (as the chat's Stop does); without it, closing a busy sandbox stays refused. */
+    cancelChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     /** Delete one chat for good (queue history and process store); default: the process store only. */
     deleteChat?: (processId: string, workspaceId: string) => Promise<unknown>;
     isEnabled: () => boolean;
@@ -114,6 +117,9 @@ const FIRST_CHATS = 'sandbox-first-chats';
 /** Server-wide records: the `documents` table needs a workspace key. */
 const RECORDS_KEY = '_server';
 const RUNNING_STATUSES = ['queued', 'running', 'cancelling'] as const;
+/** Closing with stopChats waits up to STOP_CHATS_POLLS x STOP_CHATS_POLL_MS for stopped chats to settle. */
+const STOP_CHATS_POLLS = 50;
+const STOP_CHATS_POLL_MS = 200;
 
 export const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
 
@@ -454,13 +460,67 @@ export class SandboxService {
      * snapshot commit, the worktrees and folder go, the branch stays. Its
      * chats keep their history; sending one a message restores the sandbox.
      */
-    async park(id: string): Promise<SandboxInfo> {
+    async park(id: string, options: { stopChats?: boolean } = {}): Promise<SandboxInfo> {
         const record = this.manager.get(id);
         this.assertEnabled(record);
         if (record && record.status !== 'ready' && record.status !== 'parked') {throw new SandboxError(409, 'Only a ready sandbox can be closed');}
+        if (record?.status === 'ready' && options.stopChats) {await this.stopChats(record);}
         const parked = record?.status === 'parked' ? record : await this.manager.release(id, { park: 'always' });
         await this.resolveChats(parked);
         return this.withChats(parked);
+    }
+
+    /**
+     * What closing the sandbox would cut short (see {@link SandboxCloseCheck}),
+     * for the dashboard's confirmation. A parked sandbox has nothing left to lose.
+     */
+    async closeCheck(id: string): Promise<SandboxCloseCheck> {
+        const record = this.manager.get(id);
+        this.assertEnabled(record);
+        if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
+        const check: SandboxCloseCheck = { running: [], waiting: [], repos: [] };
+        if (record.status !== 'ready') {return check;}
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] }).catch(() => []);
+        for (const proc of processes.filter(p => !isSupersededRun(p))) {
+            const title = proc.customTitle || proc.title || proc.promptPreview || undefined;
+            if ((RUNNING_STATUSES as readonly string[]).includes(proc.status)) {
+                check.running.push({ processId: proc.id, ...(title ? { title } : {}), status: proc.status });
+            } else if (Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0 && !isResolvedThread(proc)) {
+                check.waiting.push({ processId: proc.id, ...(title ? { title } : {}), questions: proc.pendingAskUser.length });
+            }
+        }
+        for (const repo of record.repos) {
+            if (repo.readOnly || !fs.existsSync(repo.path)) {continue;}
+            const uncommitted = await this.manager.isDirty(repo).catch(() => false);
+            const unpushedCommits = await this.unpushedCommits(repo);
+            if (uncommitted || unpushedCommits > 0) {check.repos.push({ name: repo.name, uncommitted, unpushedCommits });}
+        }
+        return check;
+    }
+
+    /** Commits on the sandbox branch that no remote branch has (not pushed, so in no PR). */
+    private async unpushedCommits(repo: SandboxRepo): Promise<number> {
+        if (!repo.baseSha) {return 0;}
+        try {
+            const count = (await this.manager.git(['rev-list', '--count', `${repo.baseSha}..HEAD`, '--not', '--remotes'], repo.path)).trim();
+            return Number(count) || 0;
+        } catch {
+            return 0;
+        }
+    }
+
+    /** Stop every chat still running or queued in the sandbox, then wait for them to settle. */
+    private async stopChats(record: SandboxInfo): Promise<void> {
+        const cancel = this.options.cancelChat;
+        if (!cancel) {return;}
+        const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, status: [...RUNNING_STATUSES], exclude: ['conversation', 'toolCalls'] });
+        for (const proc of processes) {
+            await cancel(proc.id, record.workspaceId).catch(() => undefined);
+        }
+        // Cancelling hands the turn a stop signal; give it a moment to finish.
+        for (let attempt = 0; attempt < STOP_CHATS_POLLS && await this.activity.isBusy(record); attempt++) {
+            await new Promise(resolve => setTimeout(resolve, STOP_CHATS_POLL_MS));
+        }
     }
 
     /**
@@ -800,6 +860,7 @@ function formatAge(ms: number): string {
 export function toSandboxChat(proc: AIProcess): SandboxChat {
     const activity = proc.lastEventAt ?? proc.startTime;
     const asked = (proc.status === 'running' || proc.status === 'cancelling') && Array.isArray(proc.pendingAskUser) ? proc.pendingAskUser.length : 0;
+    const resume = readPendingRestartResume(proc.metadata as Record<string, unknown> | undefined, proc.status);
     return {
         processId: proc.id,
         ...(proc.customTitle || proc.title ? { title: proc.customTitle || proc.title } : {}),
@@ -810,6 +871,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(proc.endTime ? { endTime: proc.endTime instanceof Date ? proc.endTime.toISOString() : String(proc.endTime) } : {}),
         ...(asked > 0 ? { pendingAskUserCount: asked } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
+        ...(resume ? { restartResumeAt: resume.firesAt } : {}),
     };
 }
 

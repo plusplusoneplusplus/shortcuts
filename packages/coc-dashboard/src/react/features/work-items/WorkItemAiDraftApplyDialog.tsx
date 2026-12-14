@@ -4,6 +4,7 @@ import { Button, Spinner } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
 import type { WorkItem, WorkItemAiClarificationResponse } from '@plusplusoneplusplus/coc-client';
+import { workItemsApi } from '../../api/workItems';
 
 type DraftPhase = 'idle' | 'generating' | 'clarifying' | 'failed';
 
@@ -70,7 +71,7 @@ export function WorkItemAiDraftApplyDialog({ open, workspaceId, originId, item, 
             const effectiveClarificationCount = options.forceDraft
                 ? MAX_CLARIFICATION_ROUNDS
                 : options.clarificationCount ?? clarificationCount;
-            const response = await cloneClient.workItems.applyAiDraftForOrigin(
+            const response = await workItemsApi(cloneClient).applyAiDraftForOrigin(
                 originId,
                 item.id,
                 {

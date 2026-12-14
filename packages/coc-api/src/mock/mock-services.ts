@@ -324,6 +324,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const startedAt = timestampFromDate(new Date());
     const queues = new Map<string, MockQueueControls>();
     const mockQueue = (repoId: string) => { let q = queues.get(repoId); if (!q) {q = new MockQueueControls(); queues.set(repoId, q);} return q; };
+    /** Queued messages' attachments with their bytes, for when the queue sends them. */
+    const queuedAttachments = new Map<string, Attachment[]>();
     /** Replies, then sends the next queued message, as the server drains its queue. */
     const startReply = (chat: Chat, text: string) => {
         // A new turn ends any usage-limit wait, as UsageLimitRetryService does.
@@ -331,7 +333,9 @@ export function createMockServices(options: MockServiceOptions = {}) {
         void reply(store, chat, text, delayMs).then(() => {
             const next = chat.queued.shift();
             if (!next || !store.data.chats.includes(chat)) {return;}
-            const message = userMessage(store, chat.id, next.text);
+            const attachments = queuedAttachments.get(next.id) ?? [];
+            queuedAttachments.delete(next.id);
+            const message = userMessage(store, chat.id, next.text, attachments);
             store.data.messages.push(message);
             store.emit({ message });
             if (next.mode) {chat.mode = next.mode;}
@@ -626,7 +630,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (req.model) {target.model = req.model;}
             if (target.state === ChatState.WORKING && req.delivery !== DeliveryMode.STEER) {
                 // Busy: wait for the running turn, like the server's queue.
-                const queued = create(QueuedMessageSchema, { id: store.id('queued'), text: req.text, createdAt: timestampFromDate(new Date()), mode: req.mode });
+                const queued = create(QueuedMessageSchema, {
+                    id: store.id('queued'), text: req.text, createdAt: timestampFromDate(new Date()), mode: req.mode,
+                    attachments: attachments.map(a => ({ ...a, data: new Uint8Array() })),
+                });
+                queuedAttachments.set(queued.id, attachments);
                 target.queued.push(queued);
                 const result = { message: create(MessageSchema, { id: queued.id, chatId: target.id, role: Role.USER, createdAt: queued.createdAt, parts: [{ id: 'p1', kind: { case: 'text', value: req.text } }], attachments }), chat: store.touch(target) };
                 store.rememberSent(req.idempotencyKey, result);
@@ -824,6 +832,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
         getRalphSession: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
         listRalphSessions: () => ({ sessions: [] }),
         runRalphAction: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
+        // Ralph is off on the mock: capabilities say so, every start is refused.
+        startRalph: (req) => {
+            if (req.kind.case === 'capabilities') return { capabilities: { grilling: false, approvedStart: false, version: 1 } };
+            throw new ConnectError('Ralph is disabled on the mock server', Code.FailedPrecondition);
+        },
         watchChats(req, context) {
             const sent = new Set<string>();
             const send = (c: Chat): WatchChatsResponse => { sent.add(c.id); return { event: { case: 'chat', value: c } } as WatchChatsResponse; };

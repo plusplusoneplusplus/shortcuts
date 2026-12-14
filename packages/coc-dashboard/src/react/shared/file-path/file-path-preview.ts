@@ -22,6 +22,8 @@ import { getLocalFileLinkKind } from '../../../shared/markdown/markdownCore';
 import { OPEN_CANVAS_REFERENCE_EVENT, parseCanvasLink } from '../canvasLink';
 import { isAbsolutePath } from '../../utils/path-resolution';
 import { isHtmlPageTabEnabled } from '../../utils/config';
+import { routeProjectFileLinkNow } from '../project-files/projectFileLinks';
+import { workspacePreviewClient } from '../file-viewer/workspacePreview';
 import { panelBrowserLinkFromClick, requestPanelBrowserTab } from './browser-bridge';
 import { desktopHtmlPageBridge, type DesktopHtmlPageBridge, type OpenHtmlPageDetail } from './html-page-bridge';
 import {
@@ -92,6 +94,8 @@ export interface FileReference {
     endLine?: number;
     sourceFilePath?: string;
     chatId?: string;
+    /** Durable identity of the server the link's content came from (thread results). */
+    serverIdentity?: string;
 }
 
 const CACHE_TTL_MS = 5 * 60 * 1000;
@@ -209,8 +213,18 @@ function normalizePath(p: string): string {
  * loses to the member that owns an absolute path, while a relative group ref
  * stays relative so the server can probe live members in stored order.
  */
-async function fetchPreview(path: string, knownWsId?: string): Promise<PreviewResponse> {
+async function fetchPreview(path: string, knownWsId?: string, serverIdentity?: string): Promise<PreviewResponse> {
     const workspaces = await fetchWorkspaces();
+    const projectFile = routeProjectFileLinkNow(parseFilePathRef(path).path, workspaces, { serverIdentity });
+    if (projectFile?.kind === 'error') throw new Error(projectFile.message);
+    if (projectFile) {
+        try {
+            return await workspacePreviewClient(projectFile.group.id, projectFile.group.remote ? projectFile.group.selectionId : null)
+                .tasks.previewWorkspaceFile(projectFile.group.id, projectFile.absolutePath) as PreviewResponse;
+        } catch (err) {
+            throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load preview'));
+        }
+    }
     const target = resolveSourceCanvasTarget(
         { fullPath: path, wsId: knownWsId },
         workspaces,
@@ -243,6 +257,10 @@ function readWorkspaceId(el: HTMLElement): string | undefined {
     return el.closest('[data-ws-id]')?.getAttribute('data-ws-id') || undefined;
 }
 
+function readFileServer(el: HTMLElement): string | undefined {
+    return el.closest('[data-file-link-server]')?.getAttribute('data-file-link-server') || undefined;
+}
+
 function readSourceFilePath(el: HTMLElement): string | undefined {
     return el.closest('[data-source-file]')?.getAttribute('data-source-file') || undefined;
 }
@@ -261,6 +279,7 @@ function dispatchOpenSourceCanvas(ref: FileReference, kind?: 'note' | 'dir'): vo
             endLine: ref.endLine,
             sourceFilePath: ref.sourceFilePath,
             chatId: ref.chatId,
+            ...(ref.serverIdentity ? { serverIdentity: ref.serverIdentity } : {}),
             ...(kind ? { kind } : {}),
         },
     }));
@@ -405,6 +424,7 @@ function openFilePathLink(link: HTMLElement): void {
         endLine: readLineAttr(link, 'data-end-line') ?? parsed.endLine,
         sourceFilePath: readSourceFilePath(link),
         chatId: link.closest('[data-chat-id]')?.getAttribute('data-chat-id') || undefined,
+        serverIdentity: readFileServer(link),
     });
 }
 
@@ -487,6 +507,7 @@ function fileReferenceFromMarkdownHref(link: HTMLElement, href: string): FileRef
         endLine,
         sourceFilePath: readSourceFilePath(link),
         chatId: link.closest('[data-chat-id]')?.getAttribute('data-chat-id') || undefined,
+        serverIdentity: readFileServer(link),
     };
 }
 
@@ -757,8 +778,10 @@ async function showTooltip(target: HTMLElement): Promise<void> {
     }
 
     const linkWsId = readWorkspaceId(target);
+    const linkServer = readFileServer(target);
+    const cacheScope = linkServer ? `${linkServer}|${linkWsId ?? ''}` : linkWsId;
 
-    const cached = getFromCache(fullPath, linkWsId);
+    const cached = getFromCache(fullPath, cacheScope);
     if (cached) {
         if (activeTarget !== target || reqId !== activeRequestId) return;
         if (cached.error) renderError(cached.error);
@@ -768,14 +791,14 @@ async function showTooltip(target: HTMLElement): Promise<void> {
     }
 
     try {
-        const data = await fetchPreview(fullPath, linkWsId);
-        setCache(fullPath, data, null, linkWsId);
+        const data = await fetchPreview(fullPath, linkWsId, linkServer);
+        setCache(fullPath, data, null, cacheScope);
         if (activeTarget !== target || reqId !== activeRequestId) return;
         renderResponse(data);
         positionTooltip(target);
     } catch (err: any) {
         const msg = err?.message || 'Failed to load preview';
-        setCache(fullPath, null, msg, linkWsId);
+        setCache(fullPath, null, msg, cacheScope);
         if (activeTarget !== target || reqId !== activeRequestId) return;
         renderError(msg);
         positionTooltip(target);

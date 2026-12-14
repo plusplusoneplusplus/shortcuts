@@ -18,8 +18,9 @@ import { WorkItemCommitReviewPane } from './WorkItemCommitReviewPane';
 import { CreateWorkItemDialog } from './CreateWorkItemDialog';
 import { ImportFromGitHubDialog } from './ImportFromGitHubDialog';
 import { useWorkItems } from '../../contexts/WorkItemContext';
-import { useWorkspaceSettingsRequest } from '../repo-settings/workspaceSettingsClient';
 import { useFileCommentCounts } from '../git/hooks/useFileCommentCounts';
+import { gitApi } from '../../api/git';
+import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { computeDiffCommentKey } from '../../../comments/diff-comment-utils';
 import { buildWorkItemHash, buildWorkItemSessionHash, buildWorkItemCommitHash } from '../../layout/Router';
 import { isWorkItemsHierarchyEnabled, isWorkItemsAiAuthoringEnabled } from '../../utils/config';
@@ -80,7 +81,6 @@ export function WorkItemsTab({ workspaceId, originId, attachmentDestinationId, o
     const { isMobile: viewportMobile, isTablet } = useBreakpoint();
     const { ref: containerRef, compact: isMobile } = useContainerCompact(viewportMobile);
     const routeOwner = attachmentDestinationId ?? workspaceId;
-    const request = useWorkspaceSettingsRequest(workspaceId);
     const { path: panelPath, navigate, listHash } = useWorkResourceNavigation('work-items', routeOwner);
     const { dispatch } = useWorkItems();
     const workItemOriginId = useMemo(
@@ -116,7 +116,7 @@ export function WorkItemsTab({ workspaceId, originId, attachmentDestinationId, o
         }
         setCommitFilesLoading(true);
         // Route to the selected clone's server (remote clones hit their own host).
-        request<{ files?: { status: string; path: string }[] }>(`/workspaces/${encodeURIComponent(workspaceId)}/git/commits/${selectedCommitHash}/files`)
+        gitApi(getCocClientForWorkspace(workspaceId)).listCommitFiles(workspaceId, selectedCommitHash)
             .then((data) => {
                 const files = data.files ?? [];
                 setCommitFiles(files);
@@ -126,7 +126,7 @@ export function WorkItemsTab({ workspaceId, originId, attachmentDestinationId, o
             })
             .catch(() => setCommitFiles([]))
             .finally(() => setCommitFilesLoading(false));
-    }, [request, workspaceId, selectedCommitHash]);
+    }, [workspaceId, selectedCommitHash]);
 
     // Fetch comment counts for the selected commit's files
     const commentCounts = useFileCommentCounts(

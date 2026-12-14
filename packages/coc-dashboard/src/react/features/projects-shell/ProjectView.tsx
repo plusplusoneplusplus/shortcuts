@@ -1050,7 +1050,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
                         ? <>
                             {scope.kind === 'project' && scope.project.kind === 'repo' && <RepoBackBar project={scope.project} />}
                             <ChatHeaderAccessoryProvider accessory={<RunLocationIcon location={projectRunLocation(scope.kind === 'project' ? scope.project : null)} focusable testId="chat-header-location" />}>
-                                <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }} />
+                                <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }}
+                                    onChatDeleted={() => { window.location.hash = newChatHash(selection); }} />
                             </ChatHeaderAccessoryProvider>
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'

@@ -8,7 +8,9 @@
  *   GET    /api/sandboxes/:id             one sandbox, with its chats
  *   POST   /api/sandboxes/:id/pr          push + open a PR per writable repo
  *   POST   /api/sandboxes/:id/repos       check out an available repo ({ repo: name or URL })
+ *   GET    /api/sandboxes/:id/close-check what closing would cut short (running chats, unsaved work)
  *   POST   /api/sandboxes/:id/park        close: worktrees go, branch kept; a chat message restores it
+ *                                         ({ stopChats: true } stops running chats first)
  *   POST   /api/sandboxes/:id/restore     bring a parked sandbox back
  *   DELETE /api/sandboxes/:id?force=true  remove worktrees, branch, folder
  *   DELETE /api/sandboxes/:id?purge=true  also delete its chats and their data (nothing links to them any more)
@@ -18,7 +20,7 @@
  * `workspaceId` once its status is `ready`.
  */
 
-import type { AddSandboxRepoRequest, ApplySandboxRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import type { AddSandboxRepoRequest, ApplySandboxRequest, ParkSandboxRequest, CreateSandboxPullRequestsRequest, CreateSandboxRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
 import type { RemoteProjectChats } from './remote-project-chats';
 import { readJsonBody } from '../shared/router';
 import { sendJSON, sendError } from '../core/api-handler';
@@ -148,11 +150,29 @@ export function registerSandboxRoutes(routes: Route[], service: SandboxService):
     });
 
     routes.push({
-        method: 'POST',
-        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)\/park$/,
+        method: 'GET',
+        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)\/close-check$/,
         handler: async (_req, res, match) => {
             try {
-                sendJSON(res, 200, { sandbox: await service.park(match![1]) });
+                sendJSON(res, 200, await service.closeCheck(match![1]));
+            } catch (error) {
+                fail(res, error);
+            }
+        },
+    });
+
+    routes.push({
+        method: 'POST',
+        pattern: /^\/api\/sandboxes\/([A-Za-z0-9]+)\/park$/,
+        handler: async (req, res, match) => {
+            let body: ParkSandboxRequest | undefined;
+            try {
+                body = await readJsonBody<ParkSandboxRequest>(req, MAX_BODY_BYTES);
+            } catch {
+                body = undefined;
+            }
+            try {
+                sendJSON(res, 200, { sandbox: await service.park(match![1], { stopChats: body?.stopChats === true }) });
             } catch (error) {
                 fail(res, error);
             }

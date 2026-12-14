@@ -1,0 +1,310 @@
+/**
+ * Restart intent: a deliberate restart records its in-flight runs before it
+ * stops anything, and startup resumes exactly the runs the restart cut off.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
+import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { readRestartResumeState } from '@plusplusoneplusplus/coc-client';
+import {
+    classifyRestartIntent,
+    clearRestartIntent,
+    collectRestartIntentRuns,
+    readRestartIntent,
+    recordRestartIntent,
+    RESTART_INTENT_FILE,
+    RESTART_INTERRUPTED_ERROR,
+    writeRestartIntent,
+} from '../../src/server/processes/restart-intent';
+import { sweepOrphanedRunningProcesses } from '../../src/server/processes/finalize-orphaned-turn';
+import { MAX_RESTART_RESUMES, RESTART_RESUME_DELAY_MS, RestartResumeService } from '../../src/server/agent-providers/restart-resume';
+import type { WakeupEnqueueOptions } from '../../src/server/cron/enqueue-wakeup';
+
+const SHUTDOWN = Date.parse('2026-12-14T21:48:54.000Z');
+const SANDBOX_WS = 'sandbox-sb1';
+const sandboxExists = (exists: Set<string>) => (id: string) => !id.startsWith('sandbox-') || exists.has(id);
+
+function task(overrides: Partial<QueuedTask> & { id: string }): QueuedTask {
+    return {
+        type: 'chat',
+        priority: 'normal',
+        status: 'running',
+        createdAt: SHUTDOWN - 60_000,
+        startedAt: SHUTDOWN - 60_000,
+        payload: { kind: 'chat', mode: 'autopilot', prompt: 'fix it', workspaceId: SANDBOX_WS, provider: 'claude' },
+        config: {},
+        repoId: SANDBOX_WS,
+        ...overrides,
+    } as QueuedTask;
+}
+
+function chat(id: string, overrides: Partial<AIProcess> = {}): AIProcess {
+    return {
+        id,
+        type: 'clarification',
+        promptPreview: 'fix it',
+        fullPrompt: 'fix it',
+        status: 'failed',
+        startTime: new Date(SHUTDOWN - 60_000),
+        endTime: new Date(SHUTDOWN + 360),
+        error: 'Claude Code process exited with code 143',
+        sdkSessionId: `sess-${id}`,
+        metadata: { type: 'chat', provider: 'claude', workspaceId: SANDBOX_WS },
+        ...overrides,
+    } as AIProcess;
+}
+
+describe('restart intent', () => {
+    let dir: string;
+    let store: SqliteProcessStore;
+
+    beforeEach(() => {
+        dir = fs.mkdtempSync(path.join(os.tmpdir(), 'restart-intent-'));
+        store = new SqliteProcessStore({ dbPath: path.join(dir, 'processes.db') });
+    });
+
+    afterEach(() => {
+        store.close();
+        fs.rmSync(dir, { recursive: true, force: true });
+    });
+
+    describe('collectRestartIntentRuns', () => {
+        it('records running runs once per chat, with workspace and provider', () => {
+            const runs = collectRestartIntentRuns([
+                task({ id: 't1' }),
+                // A follow-up task continues an existing chat: the chat is the run.
+                task({ id: 't2', payload: { kind: 'chat', prompt: 'more', processId: 'queue_t0', workspaceId: SANDBOX_WS } as any }),
+                task({ id: 't3', processId: 'queue_t1' }),
+                task({ id: 't4', status: 'queued' }),
+            ], [], SHUTDOWN);
+            expect(runs).toEqual([
+                { processId: 'queue_t1', taskId: 't1', workspaceId: SANDBOX_WS, provider: 'claude', interruptedAt: new Date(SHUTDOWN).toISOString() },
+                { processId: 'queue_t0', taskId: 't2', workspaceId: SANDBOX_WS, interruptedAt: new Date(SHUTDOWN).toISOString() },
+            ]);
+        });
+
+        it('keeps a run whose provider child saw the signal first, not older failures', () => {
+            const runs = collectRestartIntentRuns([], [
+                task({ id: 'just-failed', status: 'failed', completedAt: SHUTDOWN - 200 }),
+                task({ id: 'old-failure', status: 'failed', completedAt: SHUTDOWN - 60_000 }),
+                task({ id: 'done', status: 'completed', completedAt: SHUTDOWN - 100 }),
+                task({ id: 'cancelled', status: 'cancelled', completedAt: SHUTDOWN - 100 }),
+            ], SHUTDOWN);
+            expect(runs.map(r => r.processId)).toEqual(['queue_just-failed']);
+        });
+    });
+
+    describe('intent file', () => {
+        it('writes synchronously, merges an unconsumed intent and clears only the one read', () => {
+            const first = recordRestartIntent(dir, { getRunning: () => [task({ id: 'a' })], getHistory: () => [] }, 'restart', SHUTDOWN);
+            expect(first?.runs.map(r => r.processId)).toEqual(['queue_a']);
+            expect(fs.existsSync(path.join(dir, RESTART_INTENT_FILE))).toBe(true);
+
+            // A signal after the restart request: same process, earlier time and reason kept.
+            const second = writeRestartIntent(dir, 'shutdown', collectRestartIntentRuns([task({ id: 'b' })], [], SHUTDOWN + 100), SHUTDOWN + 100);
+            expect(second?.reason).toBe('restart');
+            expect(second?.requestedAt).toBe(new Date(SHUTDOWN).toISOString());
+            expect(second?.runs.map(r => r.processId)).toEqual(['queue_a', 'queue_b']);
+
+            clearRestartIntent(dir, first!.id);
+            expect(readRestartIntent(dir)?.id).toBe(second!.id);
+            clearRestartIntent(dir, second!.id);
+            expect(readRestartIntent(dir)).toBeUndefined();
+        });
+
+        it('still records the time when the queue cannot be read', () => {
+            const intent = recordRestartIntent(dir, { getRunning: () => { throw new Error('disposed'); }, getHistory: () => [] }, 'shutdown', SHUTDOWN);
+            expect(intent?.runs).toEqual([]);
+            expect(readRestartIntent(dir)?.requestedAt).toBe(new Date(SHUTDOWN).toISOString());
+        });
+
+        it('ignores a corrupt file', () => {
+            fs.writeFileSync(path.join(dir, RESTART_INTENT_FILE), '{not json');
+            expect(readRestartIntent(dir)).toBeUndefined();
+        });
+    });
+
+    describe('classifyRestartIntent', () => {
+        it('marks an in-flight sandbox chat the shutdown failed as restart-interrupted', async () => {
+            await store.addProcess(chat('queue_live'));
+            const intent = writeRestartIntent(dir, 'shutdown', collectRestartIntentRuns([task({ id: 'live' })], [], SHUTDOWN), SHUTDOWN)!;
+
+            const result = await classifyRestartIntent(intent, { store, workspaceExists: sandboxExists(new Set([SANDBOX_WS])) });
+
+            expect(result.interrupted).toEqual(['queue_live']);
+            const proc = await store.getProcess('queue_live');
+            expect(proc?.status).toBe('failed');
+            expect(proc?.error).toBe(`${RESTART_INTERRUPTED_ERROR} (Claude Code process exited with code 143)`);
+        });
+
+        it('leaves cancelled, finished, queued, deleted, archived, moved and removed-sandbox runs alone', async () => {
+            await store.addProcess(chat('queue_cancelled', { status: 'cancelled', error: undefined }));
+            await store.addProcess(chat('queue_done', { status: 'completed', error: undefined }));
+            await store.addProcess(chat('queue_requeued', { status: 'queued', endTime: undefined }));
+            await store.addProcess(chat('queue_archived', { archived: true }));
+            await store.addProcess(chat('queue_moved', { metadata: { type: 'chat', workspaceId: 'sandbox-other' } }));
+            await store.addProcess(chat('queue_gone_sandbox', { metadata: { type: 'chat', workspaceId: 'sandbox-removed' } }));
+            const runs = collectRestartIntentRuns([
+                task({ id: 'cancelled' }), task({ id: 'done' }), task({ id: 'requeued' }), task({ id: 'archived' }),
+                task({ id: 'moved' }), task({ id: 'deleted' }),
+                task({ id: 'gone_sandbox', repoId: 'sandbox-removed', payload: { kind: 'chat', prompt: 'x', workspaceId: 'sandbox-removed' } as any }),
+            ], [], SHUTDOWN);
+            const intent = writeRestartIntent(dir, 'shutdown', runs, SHUTDOWN)!;
+
+            const result = await classifyRestartIntent(intent, { store, workspaceExists: sandboxExists(new Set([SANDBOX_WS, 'sandbox-other'])) });
+
+            expect(result.interrupted).toEqual([]);
+            expect(Object.fromEntries(result.skipped.map(s => [s.processId, s.reason]))).toEqual({
+                queue_cancelled: 'cancelled',
+                queue_done: 'completed',
+                queue_requeued: 'queued',
+                queue_archived: 'archived',
+                queue_moved: 'workspace-moved',
+                queue_deleted: 'deleted',
+                queue_gone_sandbox: 'workspace-removed',
+            });
+            // Nothing was rewritten.
+            expect((await store.getProcess('queue_archived'))?.error).toBe('Claude Code process exited with code 143');
+        });
+
+        it('keeps real provider failures: before the shutdown, or late with a real error', async () => {
+            await store.addProcess(chat('queue_before', { endTime: new Date(SHUTDOWN - 60_000), error: 'Rate limited' }));
+            await store.addProcess(chat('queue_late_real', { endTime: new Date(SHUTDOWN + 5 * 60_000), error: 'Model not available' }));
+            await store.addProcess(chat('queue_late_kill', { endTime: new Date(SHUTDOWN + 5 * 60_000), error: 'Claude Code process exited with code 143' }));
+            const intent = writeRestartIntent(dir, 'shutdown',
+                collectRestartIntentRuns([task({ id: 'before' }), task({ id: 'late_real' }), task({ id: 'late_kill' })], [], SHUTDOWN), SHUTDOWN)!;
+
+            const result = await classifyRestartIntent(intent, { store, workspaceExists: () => true });
+
+            expect(result.interrupted).toEqual(['queue_late_kill']);
+            expect(result.skipped).toEqual([
+                { processId: 'queue_before', reason: 'provider-failure' },
+                { processId: 'queue_late_real', reason: 'provider-failure' },
+            ]);
+            expect((await store.getProcess('queue_before'))?.error).toBe('Rate limited');
+        });
+
+        it('covers runs the orphan sweep failed (the process exited before the child)', async () => {
+            await store.addProcess(chat('queue_orphan', { status: 'running', endTime: undefined, error: undefined }));
+            const intent = writeRestartIntent(dir, 'restart', collectRestartIntentRuns([task({ id: 'orphan' })], [], SHUTDOWN), SHUTDOWN)!;
+            const swept = await sweepOrphanedRunningProcesses(store);
+            expect(swept.failedIds).toEqual(['queue_orphan']);
+
+            const result = await classifyRestartIntent(intent, { store, workspaceExists: () => true });
+
+            expect(result.interrupted).toEqual(['queue_orphan']);
+            expect((await store.getProcess('queue_orphan'))?.error).toBe(RESTART_INTERRUPTED_ERROR);
+        });
+
+        it('is idempotent across repeated startups', async () => {
+            await store.addProcess(chat('queue_live'));
+            const intent = writeRestartIntent(dir, 'shutdown', collectRestartIntentRuns([task({ id: 'live' })], [], SHUTDOWN), SHUTDOWN)!;
+            const deps = { store, workspaceExists: () => true };
+            expect((await classifyRestartIntent(intent, deps)).interrupted).toEqual(['queue_live']);
+            expect((await classifyRestartIntent(intent, deps)).interrupted).toEqual(['queue_live']);
+            expect((await store.getProcess('queue_live'))?.error).toBe(`${RESTART_INTERRUPTED_ERROR} (Claude Code process exited with code 143)`);
+        });
+    });
+
+    describe('startup recovery with restart resume', () => {
+        let enqueued: WakeupEnqueueOptions[];
+        let cancelled: string[];
+        let now: number;
+
+        const service = () => new RestartResumeService({
+            store,
+            getWakeups: () => ({ enqueue: (o: WakeupEnqueueOptions) => { enqueued.push(o); }, cancel: (id: string) => { cancelled.push(id); return true; } }),
+            isEnabled: () => true,
+            now: () => now,
+        });
+
+        /** What `createExecutionServer` does at startup: sweep, classify, schedule, clear. */
+        async function startup(): Promise<string[]> {
+            const { failedIds } = await sweepOrphanedRunningProcesses(store);
+            const intent = readRestartIntent(dir);
+            const ids = new Set(failedIds);
+            if (intent) {
+                for (const id of (await classifyRestartIntent(intent, { store, workspaceExists: () => true })).interrupted) ids.add(id);
+            }
+            await service().scheduleInterrupted([...ids]);
+            if (intent) clearRestartIntent(dir, intent.id);
+            return [...ids];
+        }
+
+        beforeEach(() => {
+            enqueued = [];
+            cancelled = [];
+            now = SHUTDOWN + 30_000;
+        });
+
+        it('resumes a sandbox chat a shutdown failed once, on its own session and workspace', async () => {
+            await store.addProcess(chat('queue_live'));
+            await store.addProcess(chat('queue_idle', { status: 'completed', error: undefined, endTime: new Date(SHUTDOWN - 3_600_000) }));
+            recordRestartIntent(dir, { getRunning: () => [task({ id: 'live' })], getHistory: () => [] }, 'shutdown', SHUTDOWN);
+
+            expect(await startup()).toEqual(['queue_live']);
+
+            expect(enqueued).toHaveLength(1);
+            expect(enqueued[0]).toMatchObject({ processId: 'queue_live', workspaceId: SANDBOX_WS });
+            const state = readRestartResumeState((await store.getProcess('queue_live'))?.metadata);
+            expect(state).toMatchObject({ attempt: 1, wakeupId: enqueued[0].wakeupId });
+            expect(readRestartResumeState((await store.getProcess('queue_idle'))?.metadata)).toBeUndefined();
+            expect(readRestartIntent(dir)).toBeUndefined();
+        });
+
+        it('a duplicate startup keeps exactly one pending resume', async () => {
+            await store.addProcess(chat('queue_live'));
+            recordRestartIntent(dir, { getRunning: () => [task({ id: 'live' })], getHistory: () => [] }, 'shutdown', SHUTDOWN);
+            const intent = readRestartIntent(dir)!;
+
+            // First startup schedules, then dies before clearing the intent.
+            const { failedIds } = await sweepOrphanedRunningProcesses(store);
+            const first = await classifyRestartIntent(intent, { store, workspaceExists: () => true });
+            await service().scheduleInterrupted([...failedIds, ...first.interrupted]);
+            expect(readRestartIntent(dir)?.id).toBe(intent.id);
+
+            await startup();
+
+            expect(enqueued).toHaveLength(2);
+            expect(cancelled).toEqual([enqueued[0].wakeupId]);
+            const state = readRestartResumeState((await store.getProcess('queue_live'))?.metadata);
+            expect(state).toMatchObject({ attempt: 1, wakeupId: enqueued[1].wakeupId });
+            expect(state?.fired).toBeFalsy();
+        });
+
+        it('repeated restarts during the resume count up and stop at the limit', async () => {
+            await store.addProcess(chat('queue_live', { endTime: new Date(now + 360) }));
+            for (let round = 1; round <= MAX_RESTART_RESUMES + 1; round++) {
+                recordRestartIntent(dir, { getRunning: () => [task({ id: 'live' })], getHistory: () => [] }, 'restart', now);
+                await startup();
+                const state = readRestartResumeState((await store.getProcess('queue_live'))?.metadata);
+                if (round <= MAX_RESTART_RESUMES) {
+                    expect(state?.attempt).toBe(round);
+                    // The resume starts when due, then the next restart cuts it off too.
+                    now += RESTART_RESUME_DELAY_MS;
+                    await store.updateProcess('queue_live', { status: 'running', endTime: undefined });
+                    service().onProcessChanged(await store.getProcess('queue_live'));
+                    await vi.waitFor(async () => expect(readRestartResumeState((await store.getProcess('queue_live'))?.metadata)?.fired).toBe(true));
+                    now += 60_000;
+                    await store.updateProcess('queue_live', { status: 'failed', endTime: new Date(now + 300), error: 'Claude Code process exited with code 143' });
+                } else {
+                    expect(state).toBeUndefined();
+                }
+            }
+            expect(enqueued).toHaveLength(MAX_RESTART_RESUMES);
+        });
+
+        it('does not resume a chat the user cancelled during shutdown', async () => {
+            await store.addProcess(chat('queue_cancel', { status: 'cancelling', endTime: undefined, error: undefined }));
+            recordRestartIntent(dir, { getRunning: () => [task({ id: 'cancel' })], getHistory: () => [] }, 'shutdown', SHUTDOWN);
+
+            expect(await startup()).toEqual([]);
+
+            expect(enqueued).toHaveLength(0);
+            expect((await store.getProcess('queue_cancel'))?.status).toBe('cancelled');
+        });
+    });
+});
