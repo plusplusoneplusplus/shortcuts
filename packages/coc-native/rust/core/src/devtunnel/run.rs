@@ -6,7 +6,7 @@
 //! - Output decodes as UTF-8 (lossily), each stream capped at 1 MiB; past the
 //!   cap the child is killed and the result is Node's `maxBuffer` error.
 //! - A call that outlives `timeout` gets `SIGTERM` (its whole tree, see
-//!   [`super::process`]) and `"\ndevtunnel <cmd> timed out after <n>s"` on
+//!   [`crate::child_process`]) and `"\ndevtunnel <cmd> timed out after <n>s"` on
 //!   stderr.
 //! - After the child exits, output still held open by a grandchild is waited
 //!   for at most [`DRAIN_GRACE`].
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use super::cli::{CliResult, SpawnError};
 use super::js::number_string;
-use super::process::{self, exit_signal, signal_name, spawn_error_code};
+use crate::child_process::{self as process, exit_signal, signal_name, spawn_error_code};
 
 /// Node's default `maxBuffer`, per stream.
 pub const MAX_OUTPUT_BYTES: usize = 1024 * 1024;
@@ -52,7 +52,7 @@ fn read_capped(mut stream: impl Read) -> Captured {
 
 /// Run `cli args…` with a `timeout_ms` limit.
 pub fn run_cli(cli: &Path, args: &[String], timeout_ms: f64) -> CliResult {
-    let mut child = match process::command(cli, args).spawn() {
+    let mut child = match process::command(cli, args, std::process::Stdio::null()).spawn() {
         Ok(child) => child,
         Err(error) => {
             return CliResult {

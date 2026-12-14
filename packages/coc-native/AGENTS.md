@@ -214,6 +214,17 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - `runDevTunnelCli` never rejects. Missing binary is `spawnError.code: 'ENOENT'`; a timeout kills the tree with `SIGTERM` and appends `timed out after <n>s` to stderr; each stream caps at 1 MiB.
 - Children lead their own process group on Unix, so kills reach grandchildren. Windows hides the window and kills with `taskkill /T /F`. `.cmd` paths run through Rust's `cmd.exe` escaping. Process tests use a fake `devtunnel` script (`core/tests/devtunnel_process.rs`).
 - `NativeDevTunnelHost` holds a referenced TSFN until its exit, which comes last and once.
+- Spawning, supervising and tree kills live in `core/src/child_process.rs`, shared with ACP; do not add another copy.
+
+## ACP connection
+
+`rust/core/src/acp/` is the Agent Client Protocol wire layer for `coc-agent-sdk`'s `AcpSDKService` (Freehand and any other ACP agent): spawn, newline-delimited JSON-RPC 2.0, request ids, agent→client requests, close on exit with the stderr tail, dispose. `src/acp.ts` `AcpConnection` keeps the old callback API (`onNotification`, `onRequest`, `onExit`, `request`, `notify`, `dispose`, `closed`). Turn orchestration, permissions, MCP config, usage accounting and timeouts stay in coc-agent-sdk.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/acp/golden.json` (`generate-golden.cjs` over the pre-port build) records each `scenarios.json` entry played by `fake-agent.cjs` (node) through `replay.cjs`. `core/tests/acp.rs` replays it against the core, `test/acp-boundary.test.ts` through the wrapper. Add a scenario for every new wire edge case.
+- Everything the agent says (notifications, agent requests, responses, `closed`) arrives through one referenced TSFN in wire order, one batch per stdout read, so request promises settle after the updates that preceded their response. `closed` comes last and once, after up to 1s of output drain; nothing follows `dispose()`.
+- JSON crosses as text: `params`, `result` and `error.data` are the agent's bytes; outbound lines are byte-identical to `JSON.stringify`. A malformed `error.code` becomes `-32603`.
+- Writes go through a writer thread and never block the event loop. A failed start throws natively; the wrapper reports it asynchronously as the close reason (`failed to start '<cmd>': spawn <cmd> ENOENT`).
+- Dispose sends `SIGTERM` to the agent's process group (Unix) or `taskkill /T /F` (Windows), so MCP children die with the agent.
 
 ## Build / test
 

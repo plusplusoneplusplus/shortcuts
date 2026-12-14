@@ -12,17 +12,16 @@
 
 use std::io::{self, Read};
 use std::path::Path;
-use std::process::Child;
+use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use super::process::{self, exit_signal, signal_name};
+use crate::child_process::{self, exit_code_and_signal, Supervised};
 use crate::pty::Utf8StreamDecoder;
 
 /// How long output is drained after the child exits.
 pub const DRAIN_GRACE: Duration = Duration::from_secs(1);
-const POLL: Duration = Duration::from_millis(25);
 
 /// One event from a host child.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -51,8 +50,7 @@ impl Shared {
 
 /// A running `devtunnel host` (or any long-lived CLI) child.
 pub struct HostProcess {
-    pid: u32,
-    child: Arc<Mutex<Option<Child>>>,
+    child: Supervised,
 }
 
 impl HostProcess {
@@ -62,8 +60,7 @@ impl HostProcess {
         args: &[String],
         on_event: impl Fn(HostEvent) + Send + Sync + 'static,
     ) -> io::Result<Self> {
-        let mut child = process::command(cli, args).spawn()?;
-        let pid = child.id();
+        let mut child = child_process::command(cli, args, Stdio::null()).spawn()?;
         let shared = Arc::new(Shared { callback: Mutex::new(Some(Box::new(on_event))) });
         let (done_sender, done_receiver) = std::sync::mpsc::channel::<()>();
         let mut readers = 0;
@@ -83,66 +80,32 @@ impl HostProcess {
             })?;
         }
         drop(done_sender);
-        let child = Arc::new(Mutex::new(Some(child)));
-        let waited = Arc::clone(&child);
-        thread::Builder::new().name("devtunnel-host-waiter".into()).spawn(move || {
-            let status = loop {
-                {
-                    let mut guard = waited.lock().unwrap_or_else(|e| e.into_inner());
-                    let Some(child) = guard.as_mut() else { break None };
-                    match child.try_wait() {
-                        Ok(Some(status)) => {
-                            guard.take();
-                            break Some(status);
-                        }
-                        Ok(None) => {}
-                        Err(_) => {
-                            guard.take();
-                            break None;
-                        }
-                    }
-                }
-                thread::sleep(POLL);
-            };
-            let deadline = Instant::now() + DRAIN_GRACE;
-            for _ in 0..readers {
-                let left = deadline.saturating_duration_since(Instant::now());
-                if done_receiver.recv_timeout(left).is_err() {
-                    break;
-                }
-            }
-            let (code, signal) = match status {
-                Some(status) => (status.code(), exit_signal(&status).map(signal_name)),
-                None => (None, None),
-            };
-            shared.emit(HostEvent::Exit { code, signal });
-            // Nothing follows the exit; release the callback (and whatever
-            // keeps the caller alive through it).
-            shared.callback.lock().unwrap_or_else(|e| e.into_inner()).take();
-        })?;
-        Ok(Self { pid, child })
+        let child = Supervised::watch(
+            child,
+            "devtunnel-host-waiter",
+            done_receiver,
+            readers,
+            DRAIN_GRACE,
+            move |status| {
+                let (code, signal) = exit_code_and_signal(status);
+                shared.emit(HostEvent::Exit { code, signal });
+                // Nothing follows the exit; release the callback (and whatever
+                // keeps the caller alive through it).
+                shared.callback.lock().unwrap_or_else(|e| e.into_inner()).take();
+            },
+        )?;
+        Ok(Self { child })
     }
 
     pub fn pid(&self) -> u32 {
-        self.pid
+        self.child.pid()
     }
 
     /// Kill the child's whole tree (`SIGKILL` to its process group on Unix,
     /// `taskkill /T /F` on Windows, off the caller's thread). Best-effort; a
     /// no-op after the exit.
     pub fn kill(&self) {
-        let child = Arc::clone(&self.child);
-        let kill = move || {
-            if let Some(child) = child.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
-                process::kill_tree(child, process::SIGKILL);
-            }
-        };
-        if cfg!(windows) {
-            // `taskkill` takes a while to start; never block the event loop on it.
-            let _ = thread::Builder::new().name("devtunnel-host-kill".into()).spawn(kill);
-        } else {
-            kill();
-        }
+        self.child.kill(child_process::SIGKILL);
     }
 }
 

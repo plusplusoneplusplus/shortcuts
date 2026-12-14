@@ -116,6 +116,42 @@ export declare class GitPatchStore {
   dispose(): void
 }
 
+/** An agent child speaking ACP on stdio. */
+export declare class NativeAcpConnection {
+  /**
+   * Spawn the agent. Events arrive in batches (one per stdout read)
+   * through `onEvents`, which is held until the `closed` event or
+   * `dispose()`. Throws the close reason when the program cannot start
+   * (`failed to start '<command>': spawn <command> ENOENT`).
+   */
+  constructor(options: AcpConnectionOptions, onEvents: (arg: Array<AcpWireEvent>) => void)
+  get pid(): number
+  /**
+   * Why the connection closed, once it has (natively; the `closed` event
+   * may still be on its way).
+   */
+  get closedReason(): string | null
+  /**
+   * Send a request and return its id, whose outcome is a `response` event
+   * (or the `closed` event). `null` when already closed.
+   */
+  request(method: string, paramsJson?: string | undefined | null): number | null
+  /** Send a notification; a no-op once closed. */
+  notify(method: string, paramsJson?: string | undefined | null): void
+  /**
+   * Answer the agent request `id` (from its `request` event) with JSON
+   * text; a no-op once closed.
+   */
+  respond(id: string, resultJson: string): void
+  /** Answer the agent request `id` with a JSON-RPC error; a no-op once closed. */
+  respondError(id: string, code: number, message: string): void
+  /**
+   * Close (no `closed` event follows), release the callback and kill the
+   * agent's process tree if it is still running.
+   */
+  dispose(): void
+}
+
 export declare class NativeDatabaseHandle {
   constructor(path: string, options?: NativeDatabaseOptions | undefined | null)
   exec(sql: string): void
@@ -401,6 +437,46 @@ export declare class TranscriptStore {
   snippets(filePaths: Array<string>, query: string): Promise<Array<string | null>>
   /** Cache counters, for tests and diagnostics. */
   stats(): TranscriptStoreStats
+}
+
+/**
+ * How to start the agent. `env` is the whole environment; omitted, the
+ * agent inherits this process's.
+ */
+export interface AcpConnectionOptions {
+  command: string
+  args: Array<string>
+  cwd?: string
+  env?: Record<string, string>
+}
+
+/** A JSON-RPC error the agent answered with. */
+export interface AcpWireError {
+  code: number
+  message: string
+  /** `error.data` as JSON text, when present. */
+  data?: string
+}
+
+/**
+ * One thing the agent did, in wire order.
+ *
+ * - `notification`: `method`, `params` (JSON text).
+ * - `request`: `id` (JSON text to answer with), `method`, `params`.
+ * - `response`: `requestId` (from `request()`), then `result` (JSON text)
+ *   or `error`.
+ * - `closed`: `reason`; the agent exited and every pending request failed.
+ *   Last and once; never sent after `dispose()`.
+ */
+export interface AcpWireEvent {
+  kind: string
+  method?: string
+  params?: string
+  id?: string
+  requestId?: number
+  result?: string
+  error?: AcpWireError
+  reason?: string
 }
 
 /** `resourceAreaUrl`'s answer. */
