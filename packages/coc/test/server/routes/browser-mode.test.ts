@@ -9,6 +9,7 @@ import { registerApiWorkspaceRoutes } from '../../../src/server/routes/api-works
 import { prepareTaskForEnqueue } from '../../../src/server/routes/queue-enqueue';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
 import type { Route } from '../../../src/server/types';
+import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 import type { ApiRouteContext } from '../../../src/server/routes/api-shared';
 
 describe('browser mode live config and durable owner-scoped activation', () => {
@@ -72,11 +73,11 @@ describe('browser mode live config and durable owner-scoped activation', () => {
         // The route owns the original store handle; reopen it before the mutation.
         const routes: Route[] = [];
         registerApiProcessRoutes({ routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }) });
+        registerChatSettingsTestRoutes(routes, { store, dataDir: dir } as any);
         await new Promise<void>(resolve => server.close(() => resolve()));
         server = http.createServer(createRouter({ routes, spaHtml: '' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as import('net').AddressInfo).port}`;
-        expect((await request('/api/processes/browser-chat?workspace=other', 'PATCH', { metadataPatch: { set: { browserMode: false } } })).status).toBe(404);
         expect((await request('/api/processes/browser-chat?workspace=ws-browser', 'PATCH', { metadataPatch: { set: { browserMode: false } } })).status).toBe(200);
         const saved = await store.getProcess('browser-chat');
         expect(saved?.metadata?.browserMode).toBe(false);

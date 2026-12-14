@@ -273,10 +273,10 @@ the chat's source-canvas directory tree instead.
 ### Chat Pad
 
 Behind live, default-off `features.chatPad` (`useChatPadEnabled`), `ChatDetail` owns the
-pad for its process: `useChatPad` loads `GET /api/processes/:id/pad` through the chat's
-owner client and workspace (scoped remote owner or clone routing), takes live
+pad for its process: `useChatPad` loads `ChatService.GetChat` (`Chat.pad`) through the chat's
+owner client (`api/chatSettings.ts`), takes live
 `pad-updated` events from `useChatSSE`'s `onPadUpdated`, re-reads when a turn stops
-generating, and saves with `PUT` + `expectedRevision` (409 adopts the server pad and keeps
+generating, and saves with `UpdateChat` mask `pad` + `pad_revision` (a conflict adopts the server pad and keeps
 the open draft). `useChatPadView` keeps per-chat expanded/collapsed/hidden state in
 localStorage key `coc-chat-pad-view`; an AI write reopens a hidden pad, and overflow
 **Show pad** (every tier, only while the flag is on) reveals it even when empty.
