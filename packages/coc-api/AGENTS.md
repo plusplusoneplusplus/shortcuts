@@ -2,7 +2,7 @@
 
 The CoC server API contract: Protobuf services in `proto/coc/v1/`, TypeScript generated into `src/gen/`, and the Connect client transport (`src/client.ts`).
 
-- Edit `.proto` files, then run `npm run generate -w packages/coc-api`. Adding a service or RPC also bumps `API_VERSION` (`src/api-version.ts`, reported as `Server.api_version`) and needs a handler in the mock server. Never hand-edit `src/gen/`; it is committed, and CI (`lint:proto`, `check:generated`) fails when it is stale or a proto breaks buf's STANDARD lint.
+- Edit `.proto` files, then run `npm run generate -w packages/coc-api`. Adding a service or RPC needs a handler in the mock server. `API_VERSION` is frozen: clients feature-detect by RPC name through `Server.methods`, so don't bump it. Never hand-edit `src/gen/`; it is committed, and CI (`lint:proto`, `check:generated`) fails when it is stale or a proto breaks buf's STANDARD lint.
 - One file per service, package `coc.v1`. Messages use the app's concepts (projects, chats, messages, parts) with opaque string ids; keep server internals (origin ids, queue task ids, turn timelines) out of them.
 - Server handlers live in `packages/coc/src/server/rpc/` and are mounted under `/rpc/` (`RPC_PATH_PREFIX`). Clients call `createCocClient(Service, createCocTransport({ baseUrl }))`; the transport uses Connect JSON.
 - `src/search.ts` builds plain-text search snippets (Markdown stripped by `plainText`) with highlight ranges in Unicode code points (`snippetFromMarked` for FTS `<mark>` output, `snippetAround` for plain text); the mock and the real ChatService share it.

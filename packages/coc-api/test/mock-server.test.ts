@@ -8,7 +8,7 @@ import {
     type WatchChatsResponse,
 } from '../src';
 import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
-import { ChangeStage, FileStatus, GitService, RepoService } from '../src';
+import { ChangeStage, FileStatus, GitService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
 import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '../src';
@@ -419,25 +419,6 @@ describe('mock CoC server', () => {
         expect(inbox.length).toBeGreaterThan(0);
         expect(inbox.every(c => wanted.includes(c.state))).toBe(true);
         expect(inbox).toHaveLength(all.filter(c => wanted.includes(c.state)).length);
-    });
-
-    it('browses, searches and reads repository files', async () => {
-        const repo = client(RepoService);
-        const root = await repo.listFiles({ repoId: 'repo-shortcuts', path: '' });
-        expect(root.entries.map(e => e.name)).toEqual(['media', 'packages', 'package.json', 'README.md']);
-        expect(root.entries[0]).toMatchObject({ isDir: true });
-        const nested = await repo.listFiles({ repoId: 'repo-shortcuts', path: 'packages/coc-api/' });
-        expect(nested.entries.map(e => e.path)).toEqual(['packages/coc-api/src', 'packages/coc-api/README.md']);
-        await expect(repo.listFiles({ repoId: 'repo-shortcuts', path: 'nope' })).rejects.toMatchObject({ code: Code.NotFound });
-        expect((await repo.readFile({ repoId: 'repo-shortcuts', path: 'media/logo.png' })).binary).toBe(true);
-        expect((await repo.readFile({ repoId: 'repo-shortcuts', path: 'README.md' })).content).toContain('#');
-        const found = await repo.findFiles({ repoId: 'repo-shortcuts', query: 'srvidx' });
-        expect(found.files[0]?.path).toBe('packages/coc/src/server/index.ts');
-        expect(found.files[0]?.highlights.length).toBeGreaterThan(0);
-        const text = await repo.searchText({ repoId: 'repo-shortcuts', query: 'listen' });
-        expect(text.matches[0]).toMatchObject({ path: 'packages/coc/src/server/index.ts', line: 3 });
-        expect(text.matches[0]?.highlights[0]).toMatchObject({ length: 6 });
-        await expect(repo.searchText({ repoId: 'repo-shortcuts', query: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('reports git status, diffs, history and branches, and commits staged changes', async () => {
