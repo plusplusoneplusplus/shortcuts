@@ -3,7 +3,7 @@ import * as path from 'path';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { API_VERSION, GetServerResponseSchema, ServerSchema, ServerService } from '@plusplusoneplusplus/coc-api';
+import { API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods } from '@plusplusoneplusplus/coc-api';
 
 export interface ServerServiceDeps {
     /** Current display name (configured server name or short host name). */
@@ -19,6 +19,11 @@ export interface ServerServiceDeps {
     configFilePath?: () => string;
 }
 
+/**
+ * Registers ServerService. `Server.methods` is read from the router when a
+ * client asks, so it includes services registered after this one.
+ */
+
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
     router.service(ServerService, {
         getServer() {
@@ -32,6 +37,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     usageLimitAutoRetry: deps.usageLimitAutoRetry?.() ?? true,
                     dataDir: deps.dataDir ?? '',
                     configFilePath: deps.configFilePath?.() ?? '',
+                    methods: servedMethods(router),
                 }),
             });
         },
