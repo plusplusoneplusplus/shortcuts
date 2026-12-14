@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import * as path from 'path';
+import { loadNativeDevTunnel } from '@plusplusoneplusplus/coc-native';
 import type { DevTunnelConfigStore } from '@plusplusoneplusplus/devtunnel';
 import { createDevTunnelGlue, type DevTunnelGlueOptions } from '../src/devtunnel-glue';
 
@@ -54,6 +55,10 @@ function makeGlue(store: DevTunnelConfigStore, extra: Partial<DevTunnelGlueOptio
     });
     return { glue, writeText };
 }
+
+// devtunnel's logic is in the native addon. Load it for the real platform
+// before tests pretend to be Windows; the loader caches the binary.
+loadNativeDevTunnel();
 
 describe('devtunnel glue — stable public URL', () => {
     const platform = process.platform;

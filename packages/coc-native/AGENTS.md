@@ -205,6 +205,16 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 - One referenced TSFN per process, released with the exit event, so a running shell keeps Node alive.
 - Env follows `node-pty`: `TERM` from `name`, `PWD` from `cwd`, and parent-terminal variables dropped when the env is `process.env`. ConPTY sideloads a `conpty.dll` only from the DLL search path; none ships, so Windows uses the inbox ConPTY.
 
+## Dev Tunnels
+
+`rust/core/src/devtunnel/` drives the `devtunnel` CLI for `packages/devtunnel`, which keeps its API and the host state machine (timers, reconnect episodes, notifications) and delegates the rest here.
+
+- Pinned to the TypeScript it replaced: `rust/core/tests/fixtures/devtunnel/golden.json` (from `generate-golden.cjs` over the pre-port build) covers port-list/show/host parsing, failure classification, the reconcile command sequence, CLI resolution, URLs, timing knobs, tunnel IDs and the config file bytes. Patterns run on `regress` so they stay the TypeScript regexes verbatim; ports are `f64`.
+- The reconcile is a sans-IO step machine (`devTunnelReconcileStep`): the caller runs each command, so injected runners keep working.
+- `runDevTunnelCli` never rejects. Missing binary is `spawnError.code: 'ENOENT'`; a timeout kills the tree with `SIGTERM` and appends `timed out after <n>s` to stderr; each stream caps at 1 MiB.
+- Children lead their own process group on Unix, so kills reach grandchildren. Windows hides the window and kills with `taskkill /T /F`. `.cmd` paths run through Rust's `cmd.exe` escaping. Process tests use a fake `devtunnel` script (`core/tests/devtunnel_process.rs`).
+- `NativeDevTunnelHost` holds a referenced TSFN until its exit, which comes last and once.
+
 ## Build / test
 
 - `npm run build -w packages/coc-native` — `tsc` only. Required before `coc` compiles.
