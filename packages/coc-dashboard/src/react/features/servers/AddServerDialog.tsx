@@ -270,7 +270,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                             value={url}
                             onChange={e => setUrl(e.target.value)}
                             placeholder="http://remote-host:4000"
-                            className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#0078d4] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                            className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
                             autoFocus
                         />
                     </div>
@@ -285,7 +285,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                             value={tunnelId}
                             onChange={e => setTunnelId(e.target.value)}
                             placeholder="my-remote-coc"
-                            className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#0078d4] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                            className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
                             autoFocus
                         />
                     </div>
@@ -301,7 +301,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                                 value={sshHost}
                                 onChange={e => setSshHost(e.target.value)}
                                 placeholder="ubuntu-arm"
-                                className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#0078d4] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                                className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
                                 autoFocus
                             />
                             <p className="text-xs text-[#848484] dark:text-[#999]">
@@ -320,7 +320,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                                 placeholder="4000"
                                 min={1}
                                 max={65535}
-                                className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#0078d4] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                                className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
                             />
                         </div>
                     </>
@@ -350,7 +350,7 @@ function ServerFormDialog({ open, mode, initialInput, onClose, onSubmit }: Serve
                         value={label}
                         onChange={e => setLabel(e.target.value)}
                         placeholder="dev-vm"
-                        className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#0078d4] placeholder:text-[#848484] dark:placeholder:text-[#666]"
+                        className="px-3 py-1.5 text-sm rounded border border-[#e0e0e0] dark:border-[#3c3c3c] bg-white dark:bg-[#3c3c3c] text-[#1e1e1e] dark:text-[#cccccc] focus:outline-none focus:ring-1 focus:ring-[#5b4bdb] placeholder:text-[#848484] dark:placeholder:text-[#666]"
                     />
                     <p className="text-xs text-[#848484] dark:text-[#999]">
                         If blank, the endpoint is used as the display name.

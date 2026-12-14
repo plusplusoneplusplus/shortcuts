@@ -55,10 +55,10 @@ export function CommitStrip({ commits, workspaceId, sourceSelectionId, sourceBas
                     key={commit.shortHash}
                     className={
                         'flex items-center gap-2 px-2.5 py-1 text-xs ' +
-                        'bg-[#f0f7ff] dark:bg-[#1a2332] ' +
+                        'bg-[#f2f1fd] dark:bg-[#1a2332] ' +
                         (commit.isFixup || commit.isAmend ? 'opacity-70 ' : '') +
                         (workspaceId
-                            ? 'cursor-pointer hover:bg-[#e1effe] dark:hover:bg-[#1f2d42]'
+                            ? 'cursor-pointer hover:bg-[#e5e2fb] dark:hover:bg-[#1f2d42]'
                             : '')
                     }
                     data-testid={`commit-strip-row-${commit.shortHash}`}

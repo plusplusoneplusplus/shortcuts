@@ -153,7 +153,7 @@ describe('collapsed-rail Admin and quota shortcuts', () => {
     it('highlights the rail gear while the admin shell is open', () => {
         mockActiveTab = 'admin';
         renderPanel();
-        expect(within(rail()).getByTestId('rail-admin-toggle').className).toContain('bg-[#0078d4]');
+        expect(within(rail()).getByTestId('rail-admin-toggle').className).toContain('bg-[#5b4bdb]');
     });
 
     it('reuses the footer quota state: one fetch, identical gauge, shared dropdown', async () => {

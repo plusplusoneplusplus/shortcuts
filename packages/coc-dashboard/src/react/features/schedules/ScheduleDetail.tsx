@@ -133,7 +133,7 @@ function typeLabel(schedule: Schedule): TypeLabelInfo {
     if (schedule.source === 'repo') {
         return {
             text: 'Repo',
-            pillClass: 'bg-[#ddf4ff] dark:bg-[#1a3a5c] text-[#0969da] dark:text-[#4fc3f7] border-[#b6e3ff] dark:border-[#316dca]',
+            pillClass: 'bg-[#eeecfc] dark:bg-[#2b2752] text-[#5b4bdb] dark:text-[#4fc3f7] border-[#cdc7f8] dark:border-[#316dca]',
             testId: 'type-label-repo',
         };
     }
@@ -239,7 +239,7 @@ export function ScheduleDetail({ schedule, workspaceId, history, editingId, onRu
                             <span>{schedule.name}</span>
                             {schedule.isRunning && (
                                 <span
-                                    className="w-3 h-3 border-2 border-[#0969da] border-t-transparent rounded-full animate-spin flex-shrink-0"
+                                    className="w-3 h-3 border-2 border-[#5b4bdb] border-t-transparent rounded-full animate-spin flex-shrink-0"
                                     aria-label="Running"
                                     data-testid="running-spinner"
                                 />

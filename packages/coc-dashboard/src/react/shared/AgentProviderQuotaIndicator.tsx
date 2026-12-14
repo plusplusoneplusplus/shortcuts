@@ -305,7 +305,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                 className={cn(
                     'h-7 w-7 md:h-8 md:w-8 inline-flex items-center justify-center rounded touch-target relative',
                     open && !fromRail
-                        ? 'bg-[#0078d4] text-white'
+                        ? 'bg-[#5b4bdb] text-white'
                         : 'hover:bg-black/[0.05] dark:hover:bg-white/[0.08]',
                 )}
                 aria-label="Agent provider quota"
@@ -326,7 +326,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                         className={cn(
                             'w-7 h-7 flex items-center justify-center rounded',
                             open && fromRail
-                                ? 'bg-[#0078d4] text-white'
+                                ? 'bg-[#5b4bdb] text-white'
                                 : 'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]',
                         )}
                         aria-label="Agent provider quota"
@@ -358,7 +358,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                         <span className="text-sm font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Provider quota</span>
                         <button
                             type="button"
-                            className="inline-flex items-center gap-1 text-xs text-[#0078d4] hover:underline disabled:opacity-60 disabled:hover:no-underline"
+                            className="inline-flex items-center gap-1 text-xs text-[#5b4bdb] hover:underline disabled:opacity-60 disabled:hover:no-underline"
                             onClick={() => void refreshQuota({ force: true })}
                             disabled={loading || refreshing}
                             data-testid="agent-provider-quota-refresh"
@@ -397,7 +397,7 @@ export function agentProviderQuotaIndicator({ placement = 'down', routingTarget,
                         </span>
                         <a
                             href="#admin/agents"
-                            className="font-medium text-[#0078d4] hover:underline"
+                            className="font-medium text-[#5b4bdb] hover:underline"
                             onClick={() => setOpen(false)}
                             data-testid="agent-provider-quota-admin-link"
                         >

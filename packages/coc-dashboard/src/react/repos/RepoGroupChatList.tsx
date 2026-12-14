@@ -104,7 +104,7 @@ function GroupChatRow({ row, owner, serverLabel, selected, onSelect, snippet, un
             title={`${title}\n${snippet ? `${snippet}\n` : ''}${ownerDetails}`}
             className={cn(
                 CHAT_ROW_LAYOUT_CLASSES,
-                'outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/60',
+                'outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/60',
                 task?.archived && 'opacity-70',
                 isPinned && 'border-l-2 border-l-amber-400 dark:border-l-amber-500',
                 selected && CHAT_ROW_SELECTED_CLASSES,
@@ -133,7 +133,7 @@ function GroupChatRow({ row, owner, serverLabel, selected, onSelect, snippet, un
             <span className={getChatRowModeBadgeClasses(modeKey, isGroupChild)} aria-hidden="true">{getTaskModeLabel(task)}</span>
             <span className="min-w-0 flex items-center gap-1 overflow-hidden">
                 {isUnseen && (
-                    <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#0078d4] dark:bg-[#3794ff]" data-testid="unseen-dot" />
+                    <span className="shrink-0 w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" data-testid="unseen-dot" />
                 )}
                 {isPinned && (
                     <span className="shrink-0 text-[10px] text-amber-500 dark:text-amber-400" aria-hidden="true">📌</span>
@@ -337,7 +337,7 @@ export function RepoGroupChatList({ feed, serverLabel, selectedKey, onSelect, fi
                             <div className="sticky top-0 z-[2] flex items-center gap-1.5 px-3 py-1 border-b backdrop-blur-md bg-white/[0.94] dark:bg-[#1e1e1e]/[0.94] border-[#e0e0e0]/80 dark:border-[#3c3c3c]/80">
                                 <button
                                     type="button"
-                                    className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#0078d4] dark:hover:text-[#3794ff]"
+                                    className="flex items-center gap-1.5 text-[10px] leading-none font-mono font-semibold uppercase tracking-[0.1em] text-[#848484] dark:text-[#a0a0a0] hover:text-[#5b4bdb] dark:hover:text-[#8577f5]"
                                     onClick={() => toggle(section.key)}
                                     aria-expanded={open}
                                     data-testid={`repo-group-${section.key}-section-toggle`}

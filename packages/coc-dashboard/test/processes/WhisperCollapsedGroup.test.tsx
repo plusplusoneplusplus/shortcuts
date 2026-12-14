@@ -478,7 +478,7 @@ describe('WhisperCollapsedGroup', () => {
             const opener = vi.fn();
             const row = renderWithOpener(opener);
             expect(row.getAttribute('tabindex')).toBe('0');
-            expect(row.className).toContain('focus-visible:bg-[#e1effe]');
+            expect(row.className).toContain('focus-visible:bg-[#e5e2fb]');
             fireEvent.keyDown(row, { key: 'Enter' });
             fireEvent.keyDown(row, { key: ' ' });
             fireEvent.keyDown(row, { key: 'a' });

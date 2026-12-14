@@ -92,14 +92,14 @@ describe('PromptScheduleForm — default rendering', () => {
     it('defaults to Daily preset with time picker', async () => {
         await renderPromptForm();
 
-        expect(screen.getByTestId('prompt-preset-daily').className).toContain('border-[#0078d4]');
+        expect(screen.getByTestId('prompt-preset-daily').className).toContain('border-[#5b4bdb]');
         expect(screen.getByTestId('prompt-time-picker')).toBeTruthy();
     });
 
     it('defaults to Ask mode', async () => {
         await renderPromptForm();
 
-        expect(screen.getByTestId('prompt-mode-ask').className).toContain('bg-[#0078d4]');
+        expect(screen.getByTestId('prompt-mode-ask').className).toContain('bg-[#5b4bdb]');
         expect(screen.queryByTestId('prompt-mode-plan')).toBeNull();
     });
 
@@ -395,8 +395,8 @@ describe('PromptScheduleForm — edit mode', () => {
 
         expect((screen.getByTestId('prompt-name-input') as HTMLInputElement).value).toBe('Existing Routine');
         expect((screen.getByTestId('prompt-instructions-input') as HTMLTextAreaElement).value).toBe('Check for stale PRs');
-        expect(screen.getByTestId('prompt-preset-weekdays').className).toContain('border-[#0078d4]');
-        expect(screen.getByTestId('prompt-mode-ask').className).toContain('bg-[#0078d4]');
+        expect(screen.getByTestId('prompt-preset-weekdays').className).toContain('border-[#5b4bdb]');
+        expect(screen.getByTestId('prompt-mode-ask').className).toContain('bg-[#5b4bdb]');
         expect(screen.queryByTestId('prompt-mode-plan')).toBeNull();
         expect(screen.getByText('Edit Prompt Routine')).toBeTruthy();
     });
@@ -430,7 +430,7 @@ describe('PromptScheduleForm — edit mode', () => {
             scheduleId: 'sched-3',
             initialValues: { name: 'On demand', target: 'Do work' },
         });
-        expect(screen.getByTestId('prompt-preset-manual').className).toContain('border-[#0078d4]');
+        expect(screen.getByTestId('prompt-preset-manual').className).toContain('border-[#5b4bdb]');
         await user.click(screen.getByRole('button', { name: /save/i }));
         await waitFor(() => expect(onCreated).toHaveBeenCalled());
         expect(mockSchedulesClient.update).toHaveBeenCalledWith('ws-test', 'sched-3', expect.objectContaining({ cron: null }));
@@ -447,8 +447,8 @@ describe('PromptScheduleForm — edit mode', () => {
             },
         });
 
-        expect(screen.getByTestId('prompt-preset-weekly').className).toContain('border-[#0078d4]');
-        expect(screen.getByTestId('prompt-day-fri').className).toContain('border-[#0078d4]');
+        expect(screen.getByTestId('prompt-preset-weekly').className).toContain('border-[#5b4bdb]');
+        expect(screen.getByTestId('prompt-day-fri').className).toContain('border-[#5b4bdb]');
         expect((screen.getByTestId('prompt-hour-select') as HTMLSelectElement).value).toBe('14');
         expect((screen.getByTestId('prompt-minute-select') as HTMLSelectElement).value).toBe('30');
     });
@@ -578,7 +578,7 @@ describe('PromptScheduleForm — store picker (My/Repo)', () => {
         await renderPromptForm({ storePicker: true });
 
         expect(screen.getByTestId('prompt-store-picker')).toBeTruthy();
-        expect(screen.getByTestId('prompt-store-my').className).toContain('bg-[#0078d4]');
+        expect(screen.getByTestId('prompt-store-my').className).toContain('bg-[#5b4bdb]');
         // Repo hint only appears once Repo is chosen.
         expect(screen.queryByTestId('prompt-store-repo-hint')).toBeNull();
     });

@@ -325,7 +325,7 @@ export function renderReportIssueHtml(options: ReportIssueModalOptions): string 
     user-select: text;
     -webkit-user-select: text;
   }
-  input:focus, textarea:focus { border-color: #58a6ff; }
+  input:focus, textarea:focus { border-color: #8577f5; }
   textarea { resize: none; font-family: inherit; }
   textarea#coc-report-description { height: 120px; }
   pre#coc-report-environment {

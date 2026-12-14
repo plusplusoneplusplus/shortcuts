@@ -505,7 +505,7 @@ export const SideBySideDiffViewer = forwardRef<UnifiedDiffViewerHandle, UnifiedD
                 return (
                     <div
                         key={rowIdx}
-                        className="flex w-full bg-[#dbedff] dark:bg-[#1d3251] text-[#0550ae] dark:text-[#79c0ff] whitespace-pre-wrap break-words"
+                        className="flex w-full bg-[#dbedff] dark:bg-[#1d3251] text-[#4a3bcc] dark:text-[#79c0ff] whitespace-pre-wrap break-words"
                         data-hunk-header=""
                         data-file-path={row.filePath ?? undefined}
                         data-diff-line-index={row.originalIndex}

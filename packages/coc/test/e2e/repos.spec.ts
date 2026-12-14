@@ -858,7 +858,7 @@ test.describe('Sub-tab Badges', () => {
             await page.goto(serverUrl);
             await gotoWorkspace(page, serverUrl, 'ws-badge-tasks');
 
-            // Tasks sub-tab should show a count badge (bg-[#0078d4] span)
+            // Tasks sub-tab should show a count badge (bg-[#5b4bdb] span)
             const tasksTabBtn = page.locator('button[data-subtab="tasks"]');
             await expect(tasksTabBtn).toBeVisible();
             // Wait for task count to load (the badge span inside tasks button)

@@ -215,7 +215,7 @@ export function BrowserAddressBar({ inputRef, url, committedPage, history, local
 
     return <>
         <form
-            className={`flex items-center ${nativeViewAddressField} ${leading ? 'pl-0.5' : ''} hover:border-[#c8c8c8] has-[input:focus]:border-[#007acc] has-[input:focus]:ring-1 has-[input:focus]:ring-[#007acc]/30 dark:hover:border-[#4a4a4a] dark:has-[input:focus]:border-[#007acc] ${invalid ? '!border-[#a1260d] dark:!border-[#f48771]' : ''}`}
+            className={`flex items-center ${nativeViewAddressField} ${leading ? 'pl-0.5' : ''} hover:border-[#c8c8c8] has-[input:focus]:border-[#5b4bdb] has-[input:focus]:ring-1 has-[input:focus]:ring-[#5b4bdb]/30 dark:hover:border-[#4a4a4a] dark:has-[input:focus]:border-[#5b4bdb] ${invalid ? '!border-[#a1260d] dark:!border-[#f48771]' : ''}`}
             onSubmit={event => { event.preventDefault(); submitAddress(); }}
             data-testid="browser-address-pill"
         >

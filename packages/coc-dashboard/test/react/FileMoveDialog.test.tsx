@@ -159,8 +159,8 @@ describe('FileMoveDialog — destination selection', () => {
         );
         const feature1Btn = screen.getByTestId('file-move-dest-feature1');
         fireEvent.click(feature1Btn);
-        // Selected destination gets bg-[#0066b8]/10 class
-        expect(feature1Btn.className).toContain('bg-[#0066b8]');
+        // Selected destination gets bg-[#4a3bcc]/10 class
+        expect(feature1Btn.className).toContain('bg-[#4a3bcc]');
     });
 
     it('clicking a different destination deselects previous', () => {
@@ -177,11 +177,11 @@ describe('FileMoveDialog — destination selection', () => {
         const backlogBtn = screen.getByTestId('file-move-dest-backlog');
 
         fireEvent.click(feature1Btn);
-        expect(feature1Btn.className).toContain('bg-[#0066b8]');
+        expect(feature1Btn.className).toContain('bg-[#4a3bcc]');
 
         fireEvent.click(backlogBtn);
-        expect(backlogBtn.className).toContain('bg-[#0066b8]');
-        expect(feature1Btn.className).not.toContain('bg-[#0066b8]');
+        expect(backlogBtn.className).toContain('bg-[#4a3bcc]');
+        expect(feature1Btn.className).not.toContain('bg-[#4a3bcc]');
     });
 });
 

@@ -217,7 +217,7 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                 onKeyDown={handleTriggerKeyDown}
                 className={cn(
                     'inline-flex items-center justify-center w-[26px] h-[26px] [@media(pointer:coarse)]:w-9 [@media(pointer:coarse)]:h-9 rounded text-[#848484] hover:text-[#1e1e1e] dark:hover:text-[#cccccc] hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d] transition-colors flex-shrink-0',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/60',
+                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/60',
                     open && 'text-[#1e1e1e] dark:text-[#cccccc] bg-[#e8e8e8] dark:bg-[#2d2d2d]',
                 )}
             >
@@ -284,7 +284,7 @@ export function ChatHeaderOverflowMenu({ items, wsId, contextTargetRef, ariaLabe
                                         'group w-full flex items-center gap-2.5 px-2 min-h-[30px] max-sm:min-h-[40px] rounded text-left',
                                         'text-[#1e1e1e] dark:text-[#cccccc]',
                                         'hover:bg-[#e8e8e8] dark:hover:bg-[#2d2d2d]',
-                                        'focus:outline-none focus-visible:bg-[#e8e8e8] dark:focus-visible:bg-[#2d2d2d] focus-visible:ring-1 focus-visible:ring-[#0078d4]/60',
+                                        'focus:outline-none focus-visible:bg-[#e8e8e8] dark:focus-visible:bg-[#2d2d2d] focus-visible:ring-1 focus-visible:ring-[#5b4bdb]/60',
                                         'disabled:opacity-50 disabled:cursor-default disabled:hover:bg-transparent',
                                     )}
                                 >

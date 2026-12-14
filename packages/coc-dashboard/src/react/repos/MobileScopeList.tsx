@@ -169,7 +169,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                         'repo-item flex-1 min-w-0 flex items-center gap-2 px-2 min-h-[44px] rounded-md text-left '
                         + (isOffline
                             ? 'opacity-50 grayscale cursor-not-allowed'
-                            : selected ? 'bg-[#ddf4ff] dark:bg-[#3794ff]/15' : '')
+                            : selected ? 'bg-[#eeecfc] dark:bg-[#8577f5]/15' : '')
                     }
                 >
                     <span
@@ -179,7 +179,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                     />
                     <span className="flex-1 min-w-0">
                         <span className="flex items-center gap-1.5 min-w-0">
-                            <span className={'min-w-0 text-[12.5px] font-semibold truncate ' + (selected && !isOffline ? 'text-[#0969da] dark:text-[#79c0ff]' : 'text-[#1e1e1e] dark:text-[#cccccc]')}>
+                            <span className={'min-w-0 text-[12.5px] font-semibold truncate ' + (selected && !isOffline ? 'text-[#5b4bdb] dark:text-[#79c0ff]' : 'text-[#1e1e1e] dark:text-[#cccccc]')}>
                                 {clone.workspace.name}
                             </span>
                             {serverLabel && (
@@ -306,7 +306,7 @@ export function MobileScopeList({ repos }: MobileScopeListProps) {
                     data-testid="scope-list-add-btn"
                     aria-label="Add"
                     onClick={() => setAddSheetOpen(true)}
-                    className="flex-shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-md bg-[#0078d4] text-white"
+                    className="flex-shrink-0 inline-flex items-center justify-center w-8 h-8 rounded-md bg-[#5b4bdb] text-white"
                 >
                     <PlusIcon />
                 </button>

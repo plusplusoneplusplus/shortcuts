@@ -46,7 +46,7 @@ export function VirtualWorkspaceInlineHeader({ config }: VirtualWorkspaceInlineH
                         className={cn(
                             'touch-target text-xs font-medium transition-colors relative whitespace-nowrap shrink-0 px-3 py-2',
                             activeTab === t.key
-                                ? 'text-[#0078d4] dark:text-[#3794ff]'
+                                ? 'text-[#5b4bdb] dark:text-[#8577f5]'
                                 : 'text-[#616161] dark:text-[#999] hover:text-[#1e1e1e] dark:hover:text-[#cccccc]',
                         )}
                         onClick={() => switchTab(t.key)}
@@ -54,7 +54,7 @@ export function VirtualWorkspaceInlineHeader({ config }: VirtualWorkspaceInlineH
                     >
                         {t.label}
                         {activeTab === t.key && (
-                            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#0078d4] dark:bg-[#3794ff]" />
+                            <span className="absolute bottom-0 left-0 right-0 h-0.5 bg-[#5b4bdb] dark:bg-[#8577f5]" />
                         )}
                     </button>
                 ))}

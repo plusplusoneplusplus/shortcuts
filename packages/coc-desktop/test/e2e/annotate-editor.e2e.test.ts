@@ -193,7 +193,7 @@ describe.skipIf(skip)('annotation editor E2E (real Electron, real capture → cr
     it('draws the active tool distinctly and gives every control a focus ring', () => {
         const aff = steps.get('affordances')!;
         expect(aff.activeClass).toBe('tool active');
-        expect(aff.activeBg).toBe('rgb(0, 120, 212)'); // the SPA's VS Code accent
+        expect(aff.activeBg).toBe('rgb(91, 75, 219)'); // the SPA's blue-violet accent
         expect(aff.activeBg).not.toBe(aff.inactiveBg);
         expect(aff.focusRuleCount as number).toBeGreaterThan(0);
         expect(aff.hoverRuleCount as number).toBeGreaterThan(0);

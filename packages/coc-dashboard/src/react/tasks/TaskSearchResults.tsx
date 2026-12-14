@@ -15,7 +15,7 @@ export function highlightMatch(text: string, query: string): ReactNode {
     return (
         <>
             {text.slice(0, idx)}
-            <strong className="text-[#0078d4] dark:text-[#3794ff]">
+            <strong className="text-[#5b4bdb] dark:text-[#8577f5]">
                 {text.slice(idx, idx + query.length)}
             </strong>
             {text.slice(idx + query.length)}
@@ -106,7 +106,7 @@ export function TaskSearchResults({ results, query, commentCounts, onFileClick, 
 
                             {/* Comment count badge */}
                             {commentCount > 0 && (
-                                <span className="flex-shrink-0 text-[10px] bg-[#0078d4] text-white px-1 py-px rounded-full min-w-[16px] text-center">
+                                <span className="flex-shrink-0 text-[10px] bg-[#5b4bdb] text-white px-1 py-px rounded-full min-w-[16px] text-center">
                                     {commentCount}
                                 </span>
                             )}

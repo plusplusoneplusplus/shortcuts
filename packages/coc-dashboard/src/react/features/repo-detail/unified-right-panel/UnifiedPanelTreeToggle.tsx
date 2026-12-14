@@ -32,12 +32,12 @@ export function UnifiedPanelTreeToggle({ open, onToggle, placement, className }:
             className={cn(
                 'flex flex-shrink-0 cursor-pointer items-center justify-center border-none bg-transparent p-0',
                 'text-[#616161] hover:text-[#1f1f1f] focus-visible:outline-none focus-visible:ring-1',
-                'focus-visible:ring-inset focus-visible:ring-[#0078d4] dark:text-[#9d9d9d] dark:hover:text-white',
-                'dark:focus-visible:ring-[#3794ff]',
+                'focus-visible:ring-inset focus-visible:ring-[#5b4bdb] dark:text-[#9d9d9d] dark:hover:text-white',
+                'dark:focus-visible:ring-[#8577f5]',
                 placement === 'strip'
                     ? 'h-[35px] w-8 border-l border-[#e5e5e5] dark:border-[#333]'
                     : 'h-5 w-5',
-                open && 'text-[#0078d4] dark:text-[#3794ff]',
+                open && 'text-[#5b4bdb] dark:text-[#8577f5]',
                 className,
             )}
         >

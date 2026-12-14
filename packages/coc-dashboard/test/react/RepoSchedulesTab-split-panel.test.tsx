@@ -268,8 +268,8 @@ describe('Split-panel layout', () => {
 
         await waitFor(() => {
             const activeItem = screen.getByRole('option', { selected: true });
-            expect(activeItem.className).toContain('bg-[#ddf4ff]');
-            expect(activeItem.className).toContain('shadow-[inset_0_0_0_1px_#b6e3ff]');
+            expect(activeItem.className).toContain('bg-[#eeecfc]');
+            expect(activeItem.className).toContain('shadow-[inset_0_0_0_1px_#cdc7f8]');
         });
     });
 

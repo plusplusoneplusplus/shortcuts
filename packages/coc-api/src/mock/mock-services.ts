@@ -6,7 +6,7 @@ import {
     AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatService, ChatState, DeliveryMode, MessageSchema, PartSchema, QueuedMessageSchema, Role, UsageSchema,
     type Attachment, type Chat, type Message, type WatchChatResponse, type WatchChatsResponse,
 } from '../gen/coc/v1/chat_pb';
-import { ProjectSchema, ProjectService, RepoSchema, type Project, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
+import { ProjectSchema, ProjectService, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EffortTierSchema, ModelSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
@@ -24,7 +24,7 @@ import { defaultMockData, type MockData } from './fixtures';
 import { FileService } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
 import { GitService } from '../gen/coc/v1/git_pb';
-import { createMockGitService, defaultMockRepos, type MockRepo } from './mock-repo';
+import { blankMockRepo, createMockGitService, defaultMockRepos, type MockRepo } from './mock-repo';
 import { PullRequestService } from '../gen/coc/v1/pull_request_pb';
 import { createMockPullRequestService, defaultMockPullRequests, type MockPullRequest } from './mock-pull-requests';
 import { WorkItemService, type WorkItem } from '../gen/coc/v1/work_item_pb';
@@ -243,6 +243,23 @@ async function reply(store: MockStore, chat: Chat, prompt: string, delayMs: numb
     store.touch(chat, { state: chat.state === ChatState.WORKING ? ChatState.IDLE : chat.state, statusLine: '', preview: text.slice(0, 120) });
 }
 
+/**
+ * Git contents for every repo ListRepos lists, so GitService and FileService
+ * serve the same repos: listed repos the fixtures give no contents get a
+ * blank one, and fixture contents for unlisted ids are listed too.
+ */
+function mockReposFor(listed: Repo[], contents: Record<string, MockRepo>): Record<string, MockRepo> {
+    for (const r of listed) {
+        const known = contents[r.id];
+        if (known) {known.rootPath ??= r.rootPath;}
+        else {contents[r.id] = blankMockRepo(r.name, r.rootPath);}
+    }
+    for (const id of Object.keys(contents)) {
+        if (!listed.some(r => r.id === id)) {listed.push(create(RepoSchema, { id, name: id, rootPath: contents[id].rootPath ?? '' }));}
+    }
+    return contents;
+}
+
 /** Every CoC service, implemented over one in-memory store. */
 export function createMockServices(options: MockServiceOptions = {}) {
     const store = new MockStore(options.data ?? defaultMockData());
@@ -332,6 +349,26 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 });
         },
         listRepos: () => ({ repos: [...store.data.repos].sort((a, b) => a.name.localeCompare(b.name)) }),
+        createRepo: (req) => {
+            const rootPath = req.rootPath.trim().replace(/[\\/]+$/, '');
+            if (!rootPath) {throw new ConnectError('root_path is required', Code.InvalidArgument);}
+            if (!rootPath.startsWith('/') && !/^[a-zA-Z]:[\\/]/.test(rootPath)) {throw new ConnectError('root_path must be absolute', Code.InvalidArgument);}
+            const known = store.data.repos.find(r => r.rootPath === rootPath);
+            if (known) {return { repo: known };}
+            const name = req.name.trim() || rootPath.slice(Math.max(rootPath.lastIndexOf('/'), rootPath.lastIndexOf('\\')) + 1) || rootPath;
+            const repo = create(RepoSchema, { id: store.id('repo'), name, rootPath });
+            store.data.repos.push(repo);
+            repos[repo.id] = blankMockRepo(name, rootPath);
+            return { repo };
+        },
+        deleteRepo: (req) => {
+            if (!req.id) {throw new ConnectError('id is required', Code.InvalidArgument);}
+            const at = store.data.repos.findIndex(r => r.id === req.id);
+            if (at < 0) {throw new ConnectError(`repo ${req.id} not found`, Code.NotFound);}
+            store.data.repos.splice(at, 1);
+            delete repos[req.id];
+            return {};
+        },
         listEnvironments: () => ({ environments: store.data.environments }),
         deleteProject: (req) => {
             store.project(req.id);
@@ -670,7 +707,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const device: ServiceImpl<typeof DeviceService> = {
         startPairing: (req) => {
             if (req.mode === PairingMode.UNSPECIFIED) {throw new ConnectError('mode is required', Code.InvalidArgument);}
-            if (req.mode === PairingMode.SSH && !req.sshHost) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
+            if (req.mode === PairingMode.SSH && !req.sshHost.trim()) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
             const id = store.id('pair');
             const expiresAt = new Date(Date.now() + 10 * 60_000);
             const secret = `secret-${id}`;
@@ -837,7 +874,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const messagingState = new MockMessaging(new Date(), delayMs);
     const messaging = createMockMessagingService(messagingState);
-    const repos = options.repos ?? defaultMockRepos();
+    const repos = mockReposFor(store.data.repos, options.repos ?? defaultMockRepos());
     const files = createMockFileService(repos);
     const git = createMockGitService(repos);
     const pullRequests = createMockPullRequestService(options.pullRequests ?? defaultMockPullRequests());
