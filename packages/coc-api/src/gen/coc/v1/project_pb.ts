@@ -14,7 +14,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/project.proto.
  */
 export const file_coc_v1_project: GenFile = /*@__PURE__*/
-  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIugDCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBRIjChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GA4gASgISACIAQESFgoOZW52aXJvbm1lbnRfaWQYDyABKAkSHAoUc2F2ZWRfZW52aXJvbm1lbnRfaWQYECABKAlCGQoXX3VzYWdlX2xpbWl0X2F1dG9fcmV0cnkingEKBFJlcG8SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglyb290X3BhdGgYAyABKAkSEgoKcmVtb3RlX3VybBgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIRCglyZWFkX29ubHkYBiABKAgSDwoHbWlzc2luZxgHIAEoCBIcCgNnaXQYCCABKAsyDy5jb2MudjEuUmVwb0dpdCKjAQoHUmVwb0dpdBITCgtpc19naXRfcmVwbxgBIAEoCBIOCgZicmFuY2gYAiABKAkSEAoIZGV0YWNoZWQYAyABKAgSDQoFZGlydHkYBCABKAgSEAoIdXBzdHJlYW0YBSABKAkSDQoFYWhlYWQYBiABKAUSDgoGYmVoaW5kGAcgASgFEhIKCnJlbW90ZV91cmwYCCABKAkSDQoFZXJyb3IYCSABKAgiVgoTTGlzdFByb2plY3RzUmVxdWVzdBIYChBpbmNsdWRlX2FyY2hpdmVkGAEgASgIEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlIKFExpc3RQcm9qZWN0c1Jlc3BvbnNlEiEKCHByb2plY3RzGAEgAygLMg8uY29jLnYxLlByb2plY3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIh8KEUdldFByb2plY3RSZXF1ZXN0EgoKAmlkGAEgASgJIjYKEkdldFByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiUwoUQ3JlYXRlUHJvamVjdFJlcXVlc3QSDAoEbmFtZRgBIAEoCRIQCghyZXBvX2lkcxgCIAMoCRIMCgRpY29uGAMgASgJEg0KBWNvbG9yGAQgASgJIjkKFUNyZWF0ZVByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiaQoUVXBkYXRlUHJvamVjdFJlcXVlc3QSIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0Ei8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI5ChVVcGRhdGVQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0IiIKFERlbGV0ZVByb2plY3RSZXF1ZXN0EgoKAmlkGAEgASgJIhcKFURlbGV0ZVByb2plY3RSZXNwb25zZSIwChRXYXRjaFByb2plY3RzUmVxdWVzdBIYChBpbmNsdWRlX2FyY2hpdmVkGAEgASgIIokBChVXYXRjaFByb2plY3RzUmVzcG9uc2USIgoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0SAASHAoScmVtb3ZlZF9wcm9qZWN0X2lkGAIgASgJSAASEAoGc3luY2VkGAMgASgISAASEwoJaGVhcnRiZWF0GAQgASgISABCBwoFZXZlbnQiTgoQTGlzdFJlcG9zUmVxdWVzdBILCgNpZHMYASADKAkSCwoDZ2l0GAIgASgIEg8KB3JlZnJlc2gYAyABKAgSDwoHdHJpZ2dlchgEIAEoCSIwChFMaXN0UmVwb3NSZXNwb25zZRIbCgVyZXBvcxgBIAMoCzIMLmNvYy52MS5SZXBvIjQKEUNyZWF0ZVJlcG9SZXF1ZXN0EhEKCXJvb3RfcGF0aBgBIAEoCRIMCgRuYW1lGAIgASgJIjAKEkNyZWF0ZVJlcG9SZXNwb25zZRIaCgRyZXBvGAEgASgLMgwuY29jLnYxLlJlcG8iHwoRRGVsZXRlUmVwb1JlcXVlc3QSCgoCaWQYASABKAkiFAoSRGVsZXRlUmVwb1Jlc3BvbnNlIjoKC0Vudmlyb25tZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJYXZhaWxhYmxlGAMgASgIIhkKF0xpc3RFbnZpcm9ubWVudHNSZXF1ZXN0IkUKGExpc3RFbnZpcm9ubWVudHNSZXNwb25zZRIpCgxlbnZpcm9ubWVudHMYASADKAsyEy5jb2MudjEuRW52aXJvbm1lbnQiuwIKC0NvbnRleHRJdGVtEgoKAmlkGAEgASgJEiEKBGtpbmQYAiABKA4yEy5jb2MudjEuQ29udGV4dEtpbmQSDAoEbmFtZRgDIAEoCRILCgN1cmwYBCABKAkSDwoHd2ViX3VybBgFIAEoCRIOCgZicmFuY2gYBiABKAkSFAoMd29ya3NwYWNlX2lkGAcgASgJEhEKCXJvb3RfcGF0aBgIIAEoCRIRCglyZWFkX29ubHkYCSABKAgSDAoEbm90ZRgKIAEoCRInCghjaGVja291dBgLIAEoDjIVLmNvYy52MS5DaGVja291dFN0YXRlEhYKDmNoZWNrb3V0X2Vycm9yGAwgASgJEg8KB21pc3NpbmcYDSABKAgSDwoHbWFjaGluZRgOIAEoCRIUCgxwaW5uZWRfZmlsZXMYDyADKAkiLQoXTGlzdENvbnRleHRJdGVtc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSI+ChhMaXN0Q29udGV4dEl0ZW1zUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iTgoOTmV3Q29udGV4dFJlcG8SCwoDdXJsGAEgASgJEg4KBmJyYW5jaBgCIAEoCRIRCglyZWFkX29ubHkYAyABKAgSDAoEbm90ZRgEIAEoCSJWChlDcmVhdGVDb250ZXh0SXRlbXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSJQoFcmVwb3MYAiADKAsyFi5jb2MudjEuTmV3Q29udGV4dFJlcG8iQAoaQ3JlYXRlQ29udGV4dEl0ZW1zUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0ikQEKGFVwZGF0ZUNvbnRleHRJdGVtUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEiEKBGl0ZW0YAyABKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0SLwoLdXBkYXRlX21hc2sYBCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrSgQIAhADUgdpdGVtX2lkIj8KGVVwZGF0ZUNvbnRleHRJdGVtUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iPwoYRGVsZXRlQ29udGV4dEl0ZW1SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCSI/ChlEZWxldGVDb250ZXh0SXRlbVJlc3BvbnNlEiIKBWl0ZW1zGAEgAygLMhMuY29jLnYxLkNvbnRleHRJdGVtIj4KF0Nsb25lQ29udGV4dEl0ZW1SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCSI+ChhDbG9uZUNvbnRleHRJdGVtUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0i3QEKFkxpc3RSZW1vdGVSZXBvc1JlcXVlc3QSDQoFbG9naW4YASABKAkSKQoGZ2l0aHViGAIgASgLMhcuY29jLnYxLkdpdEh1YlJlcG9RdWVyeUgAEiMKA2FkbxgDIAEoCzIULmNvYy52MS5BZG9SZXBvUXVlcnlIABIoCghhZG9fb3JncxgEIAEoCzIULmNvYy52MS5BZG9PcmdzUXVlcnlIABIwCgxhZG9fcHJvamVjdHMYBSABKAsyGC5jb2MudjEuQWRvUHJvamVjdHNRdWVyeUgAQggKBnNvdXJjZSIuCg9HaXRIdWJSZXBvUXVlcnkSDAoEaG9zdBgBIAEoCRINCgVxdWVyeRgCIAEoCSI7CgxBZG9SZXBvUXVlcnkSCwoDb3JnGAEgASgJEg8KB3Byb2plY3QYAiABKAkSDQoFcXVlcnkYAyABKAkiDgoMQWRvT3Jnc1F1ZXJ5Ih8KEEFkb1Byb2plY3RzUXVlcnkSCwoDb3JnGAEgASgJIoUBCgtSZW1vdGVFbnRyeRIhCgRraW5kGAEgASgOMhMuY29jLnYxLkNvbnRleHRLaW5kEgwKBG5hbWUYAiABKAkSCwoDdXJsGAMgASgJEg8KB3dlYl91cmwYBCABKAkSFgoOZGVmYXVsdF9icmFuY2gYBSABKAkSDwoHcHJpdmF0ZRgGIAEoCCI/ChdMaXN0UmVtb3RlUmVwb3NSZXNwb25zZRIkCgdlbnRyaWVzGAEgAygLMhMuY29jLnYxLlJlbW90ZUVudHJ5KokBCgtDb250ZXh0S2luZBIcChhDT05URVhUX0tJTkRfVU5TUEVDSUZJRUQQABIXChNDT05URVhUX0tJTkRfRk9MREVSEAESFwoTQ09OVEVYVF9LSU5EX0dJVEhVQhACEhQKEENPTlRFWFRfS0lORF9BRE8QAxIUChBDT05URVhUX0tJTkRfR0lUEAQqswEKDUNoZWNrb3V0U3RhdGUSHgoaQ0hFQ0tPVVRfU1RBVEVfVU5TUEVDSUZJRUQQABIWChJDSEVDS09VVF9TVEFURV9PV04QARIaChZDSEVDS09VVF9TVEFURV9NQU5BR0VEEAISFwoTQ0hFQ0tPVVRfU1RBVEVfTk9ORRADEhoKFkNIRUNLT1VUX1NUQVRFX0NMT05JTkcQBBIZChVDSEVDS09VVF9TVEFURV9GQUlMRUQQBTKQCgoOUHJvamVjdFNlcnZpY2USSQoMTGlzdFByb2plY3RzEhsuY29jLnYxLkxpc3RQcm9qZWN0c1JlcXVlc3QaHC5jb2MudjEuTGlzdFByb2plY3RzUmVzcG9uc2USQwoKR2V0UHJvamVjdBIZLmNvYy52MS5HZXRQcm9qZWN0UmVxdWVzdBoaLmNvYy52MS5HZXRQcm9qZWN0UmVzcG9uc2USTAoNQ3JlYXRlUHJvamVjdBIcLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVzcG9uc2USTAoNVXBkYXRlUHJvamVjdBIcLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVzcG9uc2USTAoNRGVsZXRlUHJvamVjdBIcLmNvYy52MS5EZWxldGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5EZWxldGVQcm9qZWN0UmVzcG9uc2USQAoJTGlzdFJlcG9zEhguY29jLnYxLkxpc3RSZXBvc1JlcXVlc3QaGS5jb2MudjEuTGlzdFJlcG9zUmVzcG9uc2USQwoKQ3JlYXRlUmVwbxIZLmNvYy52MS5DcmVhdGVSZXBvUmVxdWVzdBoaLmNvYy52MS5DcmVhdGVSZXBvUmVzcG9uc2USQwoKRGVsZXRlUmVwbxIZLmNvYy52MS5EZWxldGVSZXBvUmVxdWVzdBoaLmNvYy52MS5EZWxldGVSZXBvUmVzcG9uc2USVQoQTGlzdEVudmlyb25tZW50cxIfLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVxdWVzdBogLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVzcG9uc2USTgoNV2F0Y2hQcm9qZWN0cxIcLmNvYy52MS5XYXRjaFByb2plY3RzUmVxdWVzdBodLmNvYy52MS5XYXRjaFByb2plY3RzUmVzcG9uc2UwARJVChBMaXN0Q29udGV4dEl0ZW1zEh8uY29jLnYxLkxpc3RDb250ZXh0SXRlbXNSZXF1ZXN0GiAuY29jLnYxLkxpc3RDb250ZXh0SXRlbXNSZXNwb25zZRJbChJDcmVhdGVDb250ZXh0SXRlbXMSIS5jb2MudjEuQ3JlYXRlQ29udGV4dEl0ZW1zUmVxdWVzdBoiLmNvYy52MS5DcmVhdGVDb250ZXh0SXRlbXNSZXNwb25zZRJYChFVcGRhdGVDb250ZXh0SXRlbRIgLmNvYy52MS5VcGRhdGVDb250ZXh0SXRlbVJlcXVlc3QaIS5jb2MudjEuVXBkYXRlQ29udGV4dEl0ZW1SZXNwb25zZRJYChFEZWxldGVDb250ZXh0SXRlbRIgLmNvYy52MS5EZWxldGVDb250ZXh0SXRlbVJlcXVlc3QaIS5jb2MudjEuRGVsZXRlQ29udGV4dEl0ZW1SZXNwb25zZRJVChBDbG9uZUNvbnRleHRJdGVtEh8uY29jLnYxLkNsb25lQ29udGV4dEl0ZW1SZXF1ZXN0GiAuY29jLnYxLkNsb25lQ29udGV4dEl0ZW1SZXNwb25zZRJSCg9MaXN0UmVtb3RlUmVwb3MSHi5jb2MudjEuTGlzdFJlbW90ZVJlcG9zUmVxdWVzdBofLmNvYy52MS5MaXN0UmVtb3RlUmVwb3NSZXNwb25zZWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
+  fileDesc("ChRjb2MvdjEvcHJvamVjdC5wcm90bxIGY29jLnYxIugDCgdQcm9qZWN0EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDAoEaWNvbhgDIAEoCRINCgVjb2xvchgEIAEoCRIOCgZwaW5uZWQYBSABKAgSLwoLYXJjaGl2ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhsKBXJlcG9zGAcgAygLMgwuY29jLnYxLlJlcG8SFAoMaW5zdHJ1Y3Rpb25zGAggASgJEi8KEnByb2plY3RfY2hhdF9tb2RlbBgJIAEoCzITLmNvYy52MS5Nb2RlbENob2ljZRIpCgx0aHJlYWRfbW9kZWwYCiABKAsyEy5jb2MudjEuTW9kZWxDaG9pY2USFwoPcHJvamVjdF9jaGF0X2lkGAsgASgJEi4KCnVwZGF0ZWRfYXQYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhcKD25lZWRzX3lvdV9jb3VudBgNIAEoBRIjChZ1c2FnZV9saW1pdF9hdXRvX3JldHJ5GA4gASgISACIAQESFgoOZW52aXJvbm1lbnRfaWQYDyABKAkSHAoUc2F2ZWRfZW52aXJvbm1lbnRfaWQYECABKAlCGQoXX3VzYWdlX2xpbWl0X2F1dG9fcmV0cnkingEKBFJlcG8SCgoCaWQYASABKAkSDAoEbmFtZRgCIAEoCRIRCglyb290X3BhdGgYAyABKAkSEgoKcmVtb3RlX3VybBgEIAEoCRITCgtkZXNjcmlwdGlvbhgFIAEoCRIRCglyZWFkX29ubHkYBiABKAgSDwoHbWlzc2luZxgHIAEoCBIcCgNnaXQYCCABKAsyDy5jb2MudjEuUmVwb0dpdCKjAQoHUmVwb0dpdBITCgtpc19naXRfcmVwbxgBIAEoCBIOCgZicmFuY2gYAiABKAkSEAoIZGV0YWNoZWQYAyABKAgSDQoFZGlydHkYBCABKAgSEAoIdXBzdHJlYW0YBSABKAkSDQoFYWhlYWQYBiABKAUSDgoGYmVoaW5kGAcgASgFEhIKCnJlbW90ZV91cmwYCCABKAkSDQoFZXJyb3IYCSABKAgiVgoTTGlzdFByb2plY3RzUmVxdWVzdBIYChBpbmNsdWRlX2FyY2hpdmVkGAEgASgIEhEKCXBhZ2Vfc2l6ZRgCIAEoBRISCgpwYWdlX3Rva2VuGAMgASgJIlIKFExpc3RQcm9qZWN0c1Jlc3BvbnNlEiEKCHByb2plY3RzGAEgAygLMg8uY29jLnYxLlByb2plY3QSFwoPbmV4dF9wYWdlX3Rva2VuGAIgASgJIh8KEUdldFByb2plY3RSZXF1ZXN0EgoKAmlkGAEgASgJIjYKEkdldFByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiUwoUQ3JlYXRlUHJvamVjdFJlcXVlc3QSDAoEbmFtZRgBIAEoCRIQCghyZXBvX2lkcxgCIAMoCRIMCgRpY29uGAMgASgJEg0KBWNvbG9yGAQgASgJIjkKFUNyZWF0ZVByb2plY3RSZXNwb25zZRIgCgdwcm9qZWN0GAEgASgLMg8uY29jLnYxLlByb2plY3QiaQoUVXBkYXRlUHJvamVjdFJlcXVlc3QSIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0Ei8KC3VwZGF0ZV9tYXNrGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI5ChVVcGRhdGVQcm9qZWN0UmVzcG9uc2USIAoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0IiIKFERlbGV0ZVByb2plY3RSZXF1ZXN0EgoKAmlkGAEgASgJIhcKFURlbGV0ZVByb2plY3RSZXNwb25zZSIwChRXYXRjaFByb2plY3RzUmVxdWVzdBIYChBpbmNsdWRlX2FyY2hpdmVkGAEgASgIIokBChVXYXRjaFByb2plY3RzUmVzcG9uc2USIgoHcHJvamVjdBgBIAEoCzIPLmNvYy52MS5Qcm9qZWN0SAASHAoScmVtb3ZlZF9wcm9qZWN0X2lkGAIgASgJSAASEAoGc3luY2VkGAMgASgISAASEwoJaGVhcnRiZWF0GAQgASgISABCBwoFZXZlbnQiTgoQTGlzdFJlcG9zUmVxdWVzdBILCgNpZHMYASADKAkSCwoDZ2l0GAIgASgIEg8KB3JlZnJlc2gYAyABKAgSDwoHdHJpZ2dlchgEIAEoCSIwChFMaXN0UmVwb3NSZXNwb25zZRIbCgVyZXBvcxgBIAMoCzIMLmNvYy52MS5SZXBvIjQKEUNyZWF0ZVJlcG9SZXF1ZXN0EhEKCXJvb3RfcGF0aBgBIAEoCRIMCgRuYW1lGAIgASgJIjAKEkNyZWF0ZVJlcG9SZXNwb25zZRIaCgRyZXBvGAEgASgLMgwuY29jLnYxLlJlcG8iHwoRRGVsZXRlUmVwb1JlcXVlc3QSCgoCaWQYASABKAkiFAoSRGVsZXRlUmVwb1Jlc3BvbnNlIjoKC0Vudmlyb25tZW50EgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSEQoJYXZhaWxhYmxlGAMgASgIIhkKF0xpc3RFbnZpcm9ubWVudHNSZXF1ZXN0IkUKGExpc3RFbnZpcm9ubWVudHNSZXNwb25zZRIpCgxlbnZpcm9ubWVudHMYASADKAsyEy5jb2MudjEuRW52aXJvbm1lbnQiuwIKC0NvbnRleHRJdGVtEgoKAmlkGAEgASgJEiEKBGtpbmQYAiABKA4yEy5jb2MudjEuQ29udGV4dEtpbmQSDAoEbmFtZRgDIAEoCRILCgN1cmwYBCABKAkSDwoHd2ViX3VybBgFIAEoCRIOCgZicmFuY2gYBiABKAkSFAoMd29ya3NwYWNlX2lkGAcgASgJEhEKCXJvb3RfcGF0aBgIIAEoCRIRCglyZWFkX29ubHkYCSABKAgSDAoEbm90ZRgKIAEoCRInCghjaGVja291dBgLIAEoDjIVLmNvYy52MS5DaGVja291dFN0YXRlEhYKDmNoZWNrb3V0X2Vycm9yGAwgASgJEg8KB21pc3NpbmcYDSABKAgSDwoHbWFjaGluZRgOIAEoCRIUCgxwaW5uZWRfZmlsZXMYDyADKAkiLQoXTGlzdENvbnRleHRJdGVtc1JlcXVlc3QSEgoKcHJvamVjdF9pZBgBIAEoCSI+ChhMaXN0Q29udGV4dEl0ZW1zUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iTgoOTmV3Q29udGV4dFJlcG8SCwoDdXJsGAEgASgJEg4KBmJyYW5jaBgCIAEoCRIRCglyZWFkX29ubHkYAyABKAgSDAoEbm90ZRgEIAEoCSJWChlDcmVhdGVDb250ZXh0SXRlbXNSZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSJQoFcmVwb3MYAiADKAsyFi5jb2MudjEuTmV3Q29udGV4dFJlcG8iQAoaQ3JlYXRlQ29udGV4dEl0ZW1zUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0ikQEKGFVwZGF0ZUNvbnRleHRJdGVtUmVxdWVzdBISCgpwcm9qZWN0X2lkGAEgASgJEiEKBGl0ZW0YAyABKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0SLwoLdXBkYXRlX21hc2sYBCABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrSgQIAhADUgdpdGVtX2lkIj8KGVVwZGF0ZUNvbnRleHRJdGVtUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0iPwoYRGVsZXRlQ29udGV4dEl0ZW1SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCSI/ChlEZWxldGVDb250ZXh0SXRlbVJlc3BvbnNlEiIKBWl0ZW1zGAEgAygLMhMuY29jLnYxLkNvbnRleHRJdGVtIj4KF0Nsb25lQ29udGV4dEl0ZW1SZXF1ZXN0EhIKCnByb2plY3RfaWQYASABKAkSDwoHaXRlbV9pZBgCIAEoCSI+ChhDbG9uZUNvbnRleHRJdGVtUmVzcG9uc2USIgoFaXRlbXMYASADKAsyEy5jb2MudjEuQ29udGV4dEl0ZW0i3QEKFkxpc3RSZW1vdGVSZXBvc1JlcXVlc3QSDQoFbG9naW4YASABKAkSKQoGZ2l0aHViGAIgASgLMhcuY29jLnYxLkdpdEh1YlJlcG9RdWVyeUgAEiMKA2FkbxgDIAEoCzIULmNvYy52MS5BZG9SZXBvUXVlcnlIABIoCghhZG9fb3JncxgEIAEoCzIULmNvYy52MS5BZG9PcmdzUXVlcnlIABIwCgxhZG9fcHJvamVjdHMYBSABKAsyGC5jb2MudjEuQWRvUHJvamVjdHNRdWVyeUgAQggKBnNvdXJjZSIuCg9HaXRIdWJSZXBvUXVlcnkSDAoEaG9zdBgBIAEoCRINCgVxdWVyeRgCIAEoCSI7CgxBZG9SZXBvUXVlcnkSCwoDb3JnGAEgASgJEg8KB3Byb2plY3QYAiABKAkSDQoFcXVlcnkYAyABKAkiDgoMQWRvT3Jnc1F1ZXJ5Ih8KEEFkb1Byb2plY3RzUXVlcnkSCwoDb3JnGAEgASgJIoUBCgtSZW1vdGVFbnRyeRIhCgRraW5kGAEgASgOMhMuY29jLnYxLkNvbnRleHRLaW5kEgwKBG5hbWUYAiABKAkSCwoDdXJsGAMgASgJEg8KB3dlYl91cmwYBCABKAkSFgoOZGVmYXVsdF9icmFuY2gYBSABKAkSDwoHcHJpdmF0ZRgGIAEoCCI/ChdMaXN0UmVtb3RlUmVwb3NSZXNwb25zZRIkCgdlbnRyaWVzGAEgAygLMhMuY29jLnYxLlJlbW90ZUVudHJ5IqkBCgpDaGF0Rm9sZGVyEgoKAmlkGAEgASgJEgwKBG5hbWUYAiABKAkSDQoFY29sb3IYAyABKAkSEgoKc29ydF9pbmRleBgEIAEoARIuCgpjcmVhdGVkX2F0GAUgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIuCgp1cGRhdGVkX2F0GAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCIqChZMaXN0Q2hhdEZvbGRlcnNSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJIj4KF0xpc3RDaGF0Rm9sZGVyc1Jlc3BvbnNlEiMKB2ZvbGRlcnMYASADKAsyEi5jb2MudjEuQ2hhdEZvbGRlciJPChdDcmVhdGVDaGF0Rm9sZGVyUmVxdWVzdBIQCghzY29wZV9pZBgBIAEoCRIiCgZmb2xkZXIYAiABKAsyEi5jb2MudjEuQ2hhdEZvbGRlciI+ChhDcmVhdGVDaGF0Rm9sZGVyUmVzcG9uc2USIgoGZm9sZGVyGAEgASgLMhIuY29jLnYxLkNoYXRGb2xkZXIigAEKF1VwZGF0ZUNoYXRGb2xkZXJSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJEiIKBmZvbGRlchgCIAEoCzISLmNvYy52MS5DaGF0Rm9sZGVyEi8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayI+ChhVcGRhdGVDaGF0Rm9sZGVyUmVzcG9uc2USIgoGZm9sZGVyGAEgASgLMhIuY29jLnYxLkNoYXRGb2xkZXIiNwoXRGVsZXRlQ2hhdEZvbGRlclJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkSCgoCaWQYAiABKAkiaAoYRGVsZXRlQ2hhdEZvbGRlclJlc3BvbnNlEhgKEHVuZmlsZWRfY2hhdF9pZHMYASADKAkSMgoOdW5maWxlZF9ncm91cHMYAiADKAsyGi5jb2MudjEuQ2hhdEdyb3VwUGxhY2VtZW50InAKEkNoYXRHcm91cFBsYWNlbWVudBIMCgR0eXBlGAEgASgJEgoKAmlkGAIgASgJEi0KCXBpbm5lZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEQoJZm9sZGVyX2lkGAQgASgJIjIKHkxpc3RDaGF0R3JvdXBQbGFjZW1lbnRzUmVxdWVzdBIQCghzY29wZV9pZBgBIAEoCSJNCh9MaXN0Q2hhdEdyb3VwUGxhY2VtZW50c1Jlc3BvbnNlEioKBmdyb3VwcxgBIAMoCzIaLmNvYy52MS5DaGF0R3JvdXBQbGFjZW1lbnQijwEKH1VwZGF0ZUNoYXRHcm91cFBsYWNlbWVudFJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkSKQoFZ3JvdXAYAiABKAsyGi5jb2MudjEuQ2hhdEdyb3VwUGxhY2VtZW50Ei8KC3VwZGF0ZV9tYXNrGAMgASgLMhouZ29vZ2xlLnByb3RvYnVmLkZpZWxkTWFzayJNCiBVcGRhdGVDaGF0R3JvdXBQbGFjZW1lbnRSZXNwb25zZRIpCgVncm91cBgBIAEoCzIaLmNvYy52MS5DaGF0R3JvdXBQbGFjZW1lbnQigwEKClBpbm5lZEl0ZW0SEQoHY2hhdF9pZBgBIAEoCUgAEisKBWdyb3VwGAIgASgLMhouY29jLnYxLkNoYXRHcm91cFBsYWNlbWVudEgAEi0KCXBpbm5lZF9hdBgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXBCBgoEaXRlbSKsAQoIQ2hhdExpc3QSEAoIc2NvcGVfaWQYASABKAkSLQoHcmVhZF9hdBgCIAMoCzIcLmNvYy52MS5DaGF0TGlzdC5SZWFkQXRFbnRyeRIUCgx1bnJlYWRfY291bnQYAyABKAUaSQoLUmVhZEF0RW50cnkSCwoDa2V5GAEgASgJEikKBXZhbHVlGAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcDoCOAEiQQoSR2V0Q2hhdExpc3RSZXF1ZXN0EhAKCHNjb3BlX2lkGAEgASgJEhkKEXVucmVhZF9jb3VudF9vbmx5GAIgASgIIjoKE0dldENoYXRMaXN0UmVzcG9uc2USIwoJY2hhdF9saXN0GAEgASgLMhAuY29jLnYxLkNoYXRMaXN0IogCChVVcGRhdGVDaGF0TGlzdFJlcXVlc3QSEAoIc2NvcGVfaWQYASABKAkSLwoLdXBkYXRlX21hc2sYAiABKAsyGi5nb29nbGUucHJvdG9idWYuRmllbGRNYXNrEiUKCXBpbl9vcmRlchgDIAMoCzISLmNvYy52MS5QaW5uZWRJdGVtEjoKB3JlYWRfYXQYBCADKAsyKS5jb2MudjEuVXBkYXRlQ2hhdExpc3RSZXF1ZXN0LlJlYWRBdEVudHJ5GkkKC1JlYWRBdEVudHJ5EgsKA2tleRgBIAEoCRIpCgV2YWx1ZRgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXA6AjgBImEKFlVwZGF0ZUNoYXRMaXN0UmVzcG9uc2USIwoJY2hhdF9saXN0GAEgASgLMhAuY29jLnYxLkNoYXRMaXN0EiIKBnBpbm5lZBgCIAMoCzISLmNvYy52MS5QaW5uZWRJdGVtKokBCgtDb250ZXh0S2luZBIcChhDT05URVhUX0tJTkRfVU5TUEVDSUZJRUQQABIXChNDT05URVhUX0tJTkRfRk9MREVSEAESFwoTQ09OVEVYVF9LSU5EX0dJVEhVQhACEhQKEENPTlRFWFRfS0lORF9BRE8QAxIUChBDT05URVhUX0tJTkRfR0lUEAQqswEKDUNoZWNrb3V0U3RhdGUSHgoaQ0hFQ0tPVVRfU1RBVEVfVU5TUEVDSUZJRUQQABIWChJDSEVDS09VVF9TVEFURV9PV04QARIaChZDSEVDS09VVF9TVEFURV9NQU5BR0VEEAISFwoTQ0hFQ0tPVVRfU1RBVEVfTk9ORRADEhoKFkNIRUNLT1VUX1NUQVRFX0NMT05JTkcQBBIZChVDSEVDS09VVF9TVEFURV9GQUlMRUQQBTLdDwoOUHJvamVjdFNlcnZpY2USSQoMTGlzdFByb2plY3RzEhsuY29jLnYxLkxpc3RQcm9qZWN0c1JlcXVlc3QaHC5jb2MudjEuTGlzdFByb2plY3RzUmVzcG9uc2USQwoKR2V0UHJvamVjdBIZLmNvYy52MS5HZXRQcm9qZWN0UmVxdWVzdBoaLmNvYy52MS5HZXRQcm9qZWN0UmVzcG9uc2USTAoNQ3JlYXRlUHJvamVjdBIcLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5DcmVhdGVQcm9qZWN0UmVzcG9uc2USTAoNVXBkYXRlUHJvamVjdBIcLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5VcGRhdGVQcm9qZWN0UmVzcG9uc2USTAoNRGVsZXRlUHJvamVjdBIcLmNvYy52MS5EZWxldGVQcm9qZWN0UmVxdWVzdBodLmNvYy52MS5EZWxldGVQcm9qZWN0UmVzcG9uc2USQAoJTGlzdFJlcG9zEhguY29jLnYxLkxpc3RSZXBvc1JlcXVlc3QaGS5jb2MudjEuTGlzdFJlcG9zUmVzcG9uc2USQwoKQ3JlYXRlUmVwbxIZLmNvYy52MS5DcmVhdGVSZXBvUmVxdWVzdBoaLmNvYy52MS5DcmVhdGVSZXBvUmVzcG9uc2USQwoKRGVsZXRlUmVwbxIZLmNvYy52MS5EZWxldGVSZXBvUmVxdWVzdBoaLmNvYy52MS5EZWxldGVSZXBvUmVzcG9uc2USVQoQTGlzdEVudmlyb25tZW50cxIfLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVxdWVzdBogLmNvYy52MS5MaXN0RW52aXJvbm1lbnRzUmVzcG9uc2USTgoNV2F0Y2hQcm9qZWN0cxIcLmNvYy52MS5XYXRjaFByb2plY3RzUmVxdWVzdBodLmNvYy52MS5XYXRjaFByb2plY3RzUmVzcG9uc2UwARJVChBMaXN0Q29udGV4dEl0ZW1zEh8uY29jLnYxLkxpc3RDb250ZXh0SXRlbXNSZXF1ZXN0GiAuY29jLnYxLkxpc3RDb250ZXh0SXRlbXNSZXNwb25zZRJbChJDcmVhdGVDb250ZXh0SXRlbXMSIS5jb2MudjEuQ3JlYXRlQ29udGV4dEl0ZW1zUmVxdWVzdBoiLmNvYy52MS5DcmVhdGVDb250ZXh0SXRlbXNSZXNwb25zZRJYChFVcGRhdGVDb250ZXh0SXRlbRIgLmNvYy52MS5VcGRhdGVDb250ZXh0SXRlbVJlcXVlc3QaIS5jb2MudjEuVXBkYXRlQ29udGV4dEl0ZW1SZXNwb25zZRJYChFEZWxldGVDb250ZXh0SXRlbRIgLmNvYy52MS5EZWxldGVDb250ZXh0SXRlbVJlcXVlc3QaIS5jb2MudjEuRGVsZXRlQ29udGV4dEl0ZW1SZXNwb25zZRJVChBDbG9uZUNvbnRleHRJdGVtEh8uY29jLnYxLkNsb25lQ29udGV4dEl0ZW1SZXF1ZXN0GiAuY29jLnYxLkNsb25lQ29udGV4dEl0ZW1SZXNwb25zZRJSCg9MaXN0UmVtb3RlUmVwb3MSHi5jb2MudjEuTGlzdFJlbW90ZVJlcG9zUmVxdWVzdBofLmNvYy52MS5MaXN0UmVtb3RlUmVwb3NSZXNwb25zZRJSCg9MaXN0Q2hhdEZvbGRlcnMSHi5jb2MudjEuTGlzdENoYXRGb2xkZXJzUmVxdWVzdBofLmNvYy52MS5MaXN0Q2hhdEZvbGRlcnNSZXNwb25zZRJVChBDcmVhdGVDaGF0Rm9sZGVyEh8uY29jLnYxLkNyZWF0ZUNoYXRGb2xkZXJSZXF1ZXN0GiAuY29jLnYxLkNyZWF0ZUNoYXRGb2xkZXJSZXNwb25zZRJVChBVcGRhdGVDaGF0Rm9sZGVyEh8uY29jLnYxLlVwZGF0ZUNoYXRGb2xkZXJSZXF1ZXN0GiAuY29jLnYxLlVwZGF0ZUNoYXRGb2xkZXJSZXNwb25zZRJVChBEZWxldGVDaGF0Rm9sZGVyEh8uY29jLnYxLkRlbGV0ZUNoYXRGb2xkZXJSZXF1ZXN0GiAuY29jLnYxLkRlbGV0ZUNoYXRGb2xkZXJSZXNwb25zZRJqChdMaXN0Q2hhdEdyb3VwUGxhY2VtZW50cxImLmNvYy52MS5MaXN0Q2hhdEdyb3VwUGxhY2VtZW50c1JlcXVlc3QaJy5jb2MudjEuTGlzdENoYXRHcm91cFBsYWNlbWVudHNSZXNwb25zZRJtChhVcGRhdGVDaGF0R3JvdXBQbGFjZW1lbnQSJy5jb2MudjEuVXBkYXRlQ2hhdEdyb3VwUGxhY2VtZW50UmVxdWVzdBooLmNvYy52MS5VcGRhdGVDaGF0R3JvdXBQbGFjZW1lbnRSZXNwb25zZRJGCgtHZXRDaGF0TGlzdBIaLmNvYy52MS5HZXRDaGF0TGlzdFJlcXVlc3QaGy5jb2MudjEuR2V0Q2hhdExpc3RSZXNwb25zZRJPCg5VcGRhdGVDaGF0TGlzdBIdLmNvYy52MS5VcGRhdGVDaGF0TGlzdFJlcXVlc3QaHi5jb2MudjEuVXBkYXRlQ2hhdExpc3RSZXNwb25zZWIGcHJvdG8z", [file_coc_v1_common, file_google_protobuf_field_mask, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.Project
@@ -1281,6 +1281,525 @@ export const ListRemoteReposResponseSchema: GenMessage<ListRemoteReposResponse> 
   messageDesc(file_coc_v1_project, 42);
 
 /**
+ * A user-made folder in a repo's or project's chat list.
+ *
+ * @generated from message coc.v1.ChatFolder
+ */
+export type ChatFolder = Message<"coc.v1.ChatFolder"> & {
+  /**
+   * Opaque id, unique within the scope.
+   *
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string name = 2;
+   */
+  name: string;
+
+  /**
+   * One of the preset color names: "purple", "green", "amber", "blue", "red",
+   * "pink". Empty on create = "blue".
+   *
+   * @generated from field: string color = 3;
+   */
+  color: string;
+
+  /**
+   * Manual order, ascending; ties put the newer folder first.
+   *
+   * @generated from field: double sort_index = 4;
+   */
+  sortIndex: number;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp created_at = 5;
+   */
+  createdAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 6;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.ChatFolder.
+ * Use `create(ChatFolderSchema)` to create a new message.
+ */
+export const ChatFolderSchema: GenMessage<ChatFolder> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 43);
+
+/**
+ * @generated from message coc.v1.ListChatFoldersRequest
+ */
+export type ListChatFoldersRequest = Message<"coc.v1.ListChatFoldersRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListChatFoldersRequest.
+ * Use `create(ListChatFoldersRequestSchema)` to create a new message.
+ */
+export const ListChatFoldersRequestSchema: GenMessage<ListChatFoldersRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 44);
+
+/**
+ * @generated from message coc.v1.ListChatFoldersResponse
+ */
+export type ListChatFoldersResponse = Message<"coc.v1.ListChatFoldersResponse"> & {
+  /**
+   * In display order.
+   *
+   * @generated from field: repeated coc.v1.ChatFolder folders = 1;
+   */
+  folders: ChatFolder[];
+};
+
+/**
+ * Describes the message coc.v1.ListChatFoldersResponse.
+ * Use `create(ListChatFoldersResponseSchema)` to create a new message.
+ */
+export const ListChatFoldersResponseSchema: GenMessage<ListChatFoldersResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 45);
+
+/**
+ * @generated from message coc.v1.CreateChatFolderRequest
+ */
+export type CreateChatFolderRequest = Message<"coc.v1.CreateChatFolderRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * name and, optionally, color.
+   *
+   * @generated from field: coc.v1.ChatFolder folder = 2;
+   */
+  folder?: ChatFolder | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateChatFolderRequest.
+ * Use `create(CreateChatFolderRequestSchema)` to create a new message.
+ */
+export const CreateChatFolderRequestSchema: GenMessage<CreateChatFolderRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 46);
+
+/**
+ * @generated from message coc.v1.CreateChatFolderResponse
+ */
+export type CreateChatFolderResponse = Message<"coc.v1.CreateChatFolderResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatFolder folder = 1;
+   */
+  folder?: ChatFolder | undefined;
+};
+
+/**
+ * Describes the message coc.v1.CreateChatFolderResponse.
+ * Use `create(CreateChatFolderResponseSchema)` to create a new message.
+ */
+export const CreateChatFolderResponseSchema: GenMessage<CreateChatFolderResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 47);
+
+/**
+ * @generated from message coc.v1.UpdateChatFolderRequest
+ */
+export type UpdateChatFolderRequest = Message<"coc.v1.UpdateChatFolderRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * id plus the fields to change.
+   *
+   * @generated from field: coc.v1.ChatFolder folder = 2;
+   */
+  folder?: ChatFolder | undefined;
+
+  /**
+   * "name", "color" or "sort_index".
+   *
+   * @generated from field: google.protobuf.FieldMask update_mask = 3;
+   */
+  updateMask?: FieldMask | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatFolderRequest.
+ * Use `create(UpdateChatFolderRequestSchema)` to create a new message.
+ */
+export const UpdateChatFolderRequestSchema: GenMessage<UpdateChatFolderRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 48);
+
+/**
+ * @generated from message coc.v1.UpdateChatFolderResponse
+ */
+export type UpdateChatFolderResponse = Message<"coc.v1.UpdateChatFolderResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatFolder folder = 1;
+   */
+  folder?: ChatFolder | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatFolderResponse.
+ * Use `create(UpdateChatFolderResponseSchema)` to create a new message.
+ */
+export const UpdateChatFolderResponseSchema: GenMessage<UpdateChatFolderResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 49);
+
+/**
+ * @generated from message coc.v1.DeleteChatFolderRequest
+ */
+export type DeleteChatFolderRequest = Message<"coc.v1.DeleteChatFolderRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+};
+
+/**
+ * Describes the message coc.v1.DeleteChatFolderRequest.
+ * Use `create(DeleteChatFolderRequestSchema)` to create a new message.
+ */
+export const DeleteChatFolderRequestSchema: GenMessage<DeleteChatFolderRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 50);
+
+/**
+ * @generated from message coc.v1.DeleteChatFolderResponse
+ */
+export type DeleteChatFolderResponse = Message<"coc.v1.DeleteChatFolderResponse"> & {
+  /**
+   * Chats that were in the folder.
+   *
+   * @generated from field: repeated string unfiled_chat_ids = 1;
+   */
+  unfiledChatIds: string[];
+
+  /**
+   * Chat groups that were in the folder.
+   *
+   * @generated from field: repeated coc.v1.ChatGroupPlacement unfiled_groups = 2;
+   */
+  unfiledGroups: ChatGroupPlacement[];
+};
+
+/**
+ * Describes the message coc.v1.DeleteChatFolderResponse.
+ * Use `create(DeleteChatFolderResponseSchema)` to create a new message.
+ */
+export const DeleteChatFolderResponseSchema: GenMessage<DeleteChatFolderResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 51);
+
+/**
+ * A group of chats shown as one row: a Ralph session ("ralph-session") or a
+ * chat with the chats it spawned ("spawned-tree").
+ *
+ * @generated from message coc.v1.ChatGroupPlacement
+ */
+export type ChatGroupPlacement = Message<"coc.v1.ChatGroupPlacement"> & {
+  /**
+   * @generated from field: string type = 1;
+   */
+  type: string;
+
+  /**
+   * @generated from field: string id = 2;
+   */
+  id: string;
+
+  /**
+   * Set while pinned; the Pinned section sorts newest first.
+   *
+   * @generated from field: google.protobuf.Timestamp pinned_at = 3;
+   */
+  pinnedAt?: Timestamp | undefined;
+
+  /**
+   * The folder it is filed in; empty when in none.
+   *
+   * @generated from field: string folder_id = 4;
+   */
+  folderId: string;
+};
+
+/**
+ * Describes the message coc.v1.ChatGroupPlacement.
+ * Use `create(ChatGroupPlacementSchema)` to create a new message.
+ */
+export const ChatGroupPlacementSchema: GenMessage<ChatGroupPlacement> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 52);
+
+/**
+ * @generated from message coc.v1.ListChatGroupPlacementsRequest
+ */
+export type ListChatGroupPlacementsRequest = Message<"coc.v1.ListChatGroupPlacementsRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+};
+
+/**
+ * Describes the message coc.v1.ListChatGroupPlacementsRequest.
+ * Use `create(ListChatGroupPlacementsRequestSchema)` to create a new message.
+ */
+export const ListChatGroupPlacementsRequestSchema: GenMessage<ListChatGroupPlacementsRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 53);
+
+/**
+ * @generated from message coc.v1.ListChatGroupPlacementsResponse
+ */
+export type ListChatGroupPlacementsResponse = Message<"coc.v1.ListChatGroupPlacementsResponse"> & {
+  /**
+   * Groups that are pinned or filed.
+   *
+   * @generated from field: repeated coc.v1.ChatGroupPlacement groups = 1;
+   */
+  groups: ChatGroupPlacement[];
+};
+
+/**
+ * Describes the message coc.v1.ListChatGroupPlacementsResponse.
+ * Use `create(ListChatGroupPlacementsResponseSchema)` to create a new message.
+ */
+export const ListChatGroupPlacementsResponseSchema: GenMessage<ListChatGroupPlacementsResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 54);
+
+/**
+ * @generated from message coc.v1.UpdateChatGroupPlacementRequest
+ */
+export type UpdateChatGroupPlacementRequest = Message<"coc.v1.UpdateChatGroupPlacementRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * type and id plus the fields to change.
+   *
+   * @generated from field: coc.v1.ChatGroupPlacement group = 2;
+   */
+  group?: ChatGroupPlacement | undefined;
+
+  /**
+   * "pinned" (pins when group.pinned_at is set, unpins when not) or
+   * "folder_id" (empty takes it out of its folder; only "ralph-session" and
+   * "spawned-tree" groups can be filed).
+   *
+   * @generated from field: google.protobuf.FieldMask update_mask = 3;
+   */
+  updateMask?: FieldMask | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatGroupPlacementRequest.
+ * Use `create(UpdateChatGroupPlacementRequestSchema)` to create a new message.
+ */
+export const UpdateChatGroupPlacementRequestSchema: GenMessage<UpdateChatGroupPlacementRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 55);
+
+/**
+ * @generated from message coc.v1.UpdateChatGroupPlacementResponse
+ */
+export type UpdateChatGroupPlacementResponse = Message<"coc.v1.UpdateChatGroupPlacementResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatGroupPlacement group = 1;
+   */
+  group?: ChatGroupPlacement | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatGroupPlacementResponse.
+ * Use `create(UpdateChatGroupPlacementResponseSchema)` to create a new message.
+ */
+export const UpdateChatGroupPlacementResponseSchema: GenMessage<UpdateChatGroupPlacementResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 56);
+
+/**
+ * One row of the Pinned section: a chat or a chat group.
+ *
+ * @generated from message coc.v1.PinnedItem
+ */
+export type PinnedItem = Message<"coc.v1.PinnedItem"> & {
+  /**
+   * @generated from oneof coc.v1.PinnedItem.item
+   */
+  item: {
+    /**
+     * @generated from field: string chat_id = 1;
+     */
+    value: string;
+    case: "chatId";
+  } | {
+    /**
+     * @generated from field: coc.v1.ChatGroupPlacement group = 2;
+     */
+    value: ChatGroupPlacement;
+    case: "group";
+  } | { case: undefined; value?: undefined };
+
+  /**
+   * @generated from field: google.protobuf.Timestamp pinned_at = 3;
+   */
+  pinnedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.PinnedItem.
+ * Use `create(PinnedItemSchema)` to create a new message.
+ */
+export const PinnedItemSchema: GenMessage<PinnedItem> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 57);
+
+/**
+ * @generated from message coc.v1.ChatList
+ */
+export type ChatList = Message<"coc.v1.ChatList"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * Chat id -> when the user last read it. Chats missing here were never read.
+   *
+   * @generated from field: map<string, google.protobuf.Timestamp> read_at = 2;
+   */
+  readAt: { [key: string]: Timestamp };
+
+  /**
+   * Chats with activity after they were last read.
+   *
+   * @generated from field: int32 unread_count = 3;
+   */
+  unreadCount: number;
+};
+
+/**
+ * Describes the message coc.v1.ChatList.
+ * Use `create(ChatListSchema)` to create a new message.
+ */
+export const ChatListSchema: GenMessage<ChatList> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 58);
+
+/**
+ * @generated from message coc.v1.GetChatListRequest
+ */
+export type GetChatListRequest = Message<"coc.v1.GetChatListRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * Only fill unread_count.
+   *
+   * @generated from field: bool unread_count_only = 2;
+   */
+  unreadCountOnly: boolean;
+};
+
+/**
+ * Describes the message coc.v1.GetChatListRequest.
+ * Use `create(GetChatListRequestSchema)` to create a new message.
+ */
+export const GetChatListRequestSchema: GenMessage<GetChatListRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 59);
+
+/**
+ * @generated from message coc.v1.GetChatListResponse
+ */
+export type GetChatListResponse = Message<"coc.v1.GetChatListResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatList chat_list = 1;
+   */
+  chatList?: ChatList | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetChatListResponse.
+ * Use `create(GetChatListResponseSchema)` to create a new message.
+ */
+export const GetChatListResponseSchema: GenMessage<GetChatListResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 60);
+
+/**
+ * @generated from message coc.v1.UpdateChatListRequest
+ */
+export type UpdateChatListRequest = Message<"coc.v1.UpdateChatListRequest"> & {
+  /**
+   * @generated from field: string scope_id = 1;
+   */
+  scopeId: string;
+
+  /**
+   * "pin_order": restamp pins so the Pinned section shows pin_order top
+   * first (items that are not pinned are skipped; at most 500).
+   * "read_at": record the given chats as read at the given times; other
+   * chats keep theirs. To mark one chat unread, UpdateChat its unread field.
+   *
+   * @generated from field: google.protobuf.FieldMask update_mask = 2;
+   */
+  updateMask?: FieldMask | undefined;
+
+  /**
+   * @generated from field: repeated coc.v1.PinnedItem pin_order = 3;
+   */
+  pinOrder: PinnedItem[];
+
+  /**
+   * @generated from field: map<string, google.protobuf.Timestamp> read_at = 4;
+   */
+  readAt: { [key: string]: Timestamp };
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatListRequest.
+ * Use `create(UpdateChatListRequestSchema)` to create a new message.
+ */
+export const UpdateChatListRequestSchema: GenMessage<UpdateChatListRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 61);
+
+/**
+ * @generated from message coc.v1.UpdateChatListResponse
+ */
+export type UpdateChatListResponse = Message<"coc.v1.UpdateChatListResponse"> & {
+  /**
+   * @generated from field: coc.v1.ChatList chat_list = 1;
+   */
+  chatList?: ChatList | undefined;
+
+  /**
+   * After "pin_order": the chats it restamped, then every pinned group,
+   * newest pin first.
+   *
+   * @generated from field: repeated coc.v1.PinnedItem pinned = 2;
+   */
+  pinned: PinnedItem[];
+};
+
+/**
+ * Describes the message coc.v1.UpdateChatListResponse.
+ * Use `create(UpdateChatListResponseSchema)` to create a new message.
+ */
+export const UpdateChatListResponseSchema: GenMessage<UpdateChatListResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_project, 62);
+
+/**
  * @generated from enum coc.v1.ContextKind
  */
 export enum ContextKind {
@@ -1536,6 +2055,86 @@ export const ProjectService: GenService<{
     methodKind: "unary";
     input: typeof ListRemoteReposRequestSchema;
     output: typeof ListRemoteReposResponseSchema;
+  },
+  /**
+   * Chat list layout of one repo or project (scope_id: a repo id or a
+   * project id). Folders are a manual organizing layer over its chats; a chat
+   * is filed with ChatService.UpdateChat folder_id.
+   *
+   * @generated from rpc coc.v1.ProjectService.ListChatFolders
+   */
+  listChatFolders: {
+    methodKind: "unary";
+    input: typeof ListChatFoldersRequestSchema;
+    output: typeof ListChatFoldersResponseSchema;
+  },
+  /**
+   * CreateChatFolder puts the new folder at the top.
+   *
+   * @generated from rpc coc.v1.ProjectService.CreateChatFolder
+   */
+  createChatFolder: {
+    methodKind: "unary";
+    input: typeof CreateChatFolderRequestSchema;
+    output: typeof CreateChatFolderResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ProjectService.UpdateChatFolder
+   */
+  updateChatFolder: {
+    methodKind: "unary";
+    input: typeof UpdateChatFolderRequestSchema;
+    output: typeof UpdateChatFolderResponseSchema;
+  },
+  /**
+   * DeleteChatFolder unfiles its chats and chat groups; they stay.
+   *
+   * @generated from rpc coc.v1.ProjectService.DeleteChatFolder
+   */
+  deleteChatFolder: {
+    methodKind: "unary";
+    input: typeof DeleteChatFolderRequestSchema;
+    output: typeof DeleteChatFolderResponseSchema;
+  },
+  /**
+   * ListChatGroupPlacements returns the chat groups (Ralph sessions, spawned
+   * trees)
+   * that are pinned or filed in a folder.
+   *
+   * @generated from rpc coc.v1.ProjectService.ListChatGroupPlacements
+   */
+  listChatGroupPlacements: {
+    methodKind: "unary";
+    input: typeof ListChatGroupPlacementsRequestSchema;
+    output: typeof ListChatGroupPlacementsResponseSchema;
+  },
+  /**
+   * @generated from rpc coc.v1.ProjectService.UpdateChatGroupPlacement
+   */
+  updateChatGroupPlacement: {
+    methodKind: "unary";
+    input: typeof UpdateChatGroupPlacementRequestSchema;
+    output: typeof UpdateChatGroupPlacementResponseSchema;
+  },
+  /**
+   * GetChatList returns which chats were read, and when.
+   *
+   * @generated from rpc coc.v1.ProjectService.GetChatList
+   */
+  getChatList: {
+    methodKind: "unary";
+    input: typeof GetChatListRequestSchema;
+    output: typeof GetChatListResponseSchema;
+  },
+  /**
+   * UpdateChatList reorders the Pinned section or records chats as read.
+   *
+   * @generated from rpc coc.v1.ProjectService.UpdateChatList
+   */
+  updateChatList: {
+    methodKind: "unary";
+    input: typeof UpdateChatListRequestSchema;
+    output: typeof UpdateChatListResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_project, 0);

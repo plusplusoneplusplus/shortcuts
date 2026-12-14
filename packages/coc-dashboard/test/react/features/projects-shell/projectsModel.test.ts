@@ -101,6 +101,9 @@ describe('splitProjects', () => {
 });
 
 describe('threadState', () => {
+    it.each(['completed', 'failed', 'cancelled'] as const)('ignores stale pending questions after %s', status => {
+        expect(threadState({ id: 'chat', status, pendingAskUserCount: 2 })).toBe(status === 'completed' ? 'done' : status);
+    });
     it('maps process status and pending questions', () => {
         expect(threadState({ id: '1', status: 'running' })).toBe('working');
         expect(threadState({ id: '1', status: 'running', pendingAskUserCount: 1 })).toBe('needs-you');

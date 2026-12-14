@@ -21,6 +21,7 @@ import type { GitCommitItem } from '../commits/CommitList';
 import { useGitOperationPoller, type UseGitOperationPollerReturn } from '../hooks/useGitOperationPoller';
 import type { GitRepoStateInfo, RefreshSelectionOptions } from './types';
 import { gitRun } from '../../../api/gitRun';
+import { gitApi } from '../../../api/git';
 
 /** A failed pull recovered on mount is only worth surfacing this recently. */
 export const PULL_FAILURE_TTL_MS = 5 * 60 * 1000;
@@ -36,7 +37,7 @@ export async function rebindCommitChat(
 ): Promise<void> {
     if (oldHash === newHash) return;
     try {
-        await getCocClientForWorkspace(workspaceId).git.rebindCommitChatBinding(workspaceId, oldHash, newHash);
+        await gitApi(getCocClientForWorkspace(workspaceId)).rebindCommitChatBinding(workspaceId, oldHash, newHash);
     } catch {
         // Best-effort — binding may not exist; ignore errors
     }
@@ -140,7 +141,7 @@ export function useGitOperationActions({
 
     // Recover pull status on mount (page refresh recovery)
     useEffect(() => {
-        cloneClient.git.getLatestOperation(workspaceId, { op: 'pull' })
+        gitApi(cloneClient).getLatestOperation(workspaceId, { op: 'pull' })
             .then((job: any) => {
                 if (!job) return;
                 if (job.status === 'running') {
@@ -358,7 +359,7 @@ export function useGitOperationActions({
         const reorderedUnpushed = pendingReorder.slice(0, unpushedCount);
         const commitHashes = [...reorderedUnpushed].reverse().map(c => c.hash);
         try {
-            const resp = await cloneClient.git.rebaseReorder(workspaceId, commitHashes);
+            const resp = await gitApi(cloneClient).rebaseReorder(workspaceId, commitHashes);
             showToast('Reorder started');
             setPendingReorder(null);
             // Poll for completion — reorder is terminal only on explicit success/failed

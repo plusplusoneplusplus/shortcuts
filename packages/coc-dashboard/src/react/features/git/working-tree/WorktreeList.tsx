@@ -21,6 +21,7 @@ import { isGitWorktreeExecutionEnabled } from '../../../utils/config';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { WorktreeChip } from '../../../shared/WorktreeChip';
 import { useWorktreeCleanup } from '../../../shared/useWorktreeCleanup';
+import { gitApi } from '../../../api/git';
 
 interface WorktreeListProps {
     workspaceId: string;
@@ -47,7 +48,7 @@ export function WorktreeList({ workspaceId, refreshKey, compact }: WorktreeListP
     const { cleanup, cleaningId, errors } = useWorktreeCleanup(workspaceId);
 
     const fetchList = useCallback(() => {
-        return cocClient.git
+        return gitApi(cocClient)
             .listWorktrees(workspaceId)
             .then(data => {
                 setRecords(data.worktrees ?? []);

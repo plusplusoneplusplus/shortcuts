@@ -21,6 +21,7 @@ import { seedWorkspace } from './fixtures/seed';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { useClassicDiffEngine } from './fixtures/diff-engine';
 import { routeRepoGit } from './fixtures/repo-git-rpc';
+import { legacyGitRoutes } from './fixtures/git-rpc';
 
 // ================================================================
 // Unpushed commits separator
@@ -49,6 +50,7 @@ test.describe('Git advanced — Unpushed commits separator', () => {
 
 test.describe('Git advanced — Branch file review', () => {
     test('branch changes opens the focused file diff', async ({ page, serverUrl }) => {
+        const git = legacyGitRoutes(page);
         const wsId = 'ws-bid-1';
         await seedWorkspace(serverUrl, wsId, 'bid-repo');
 
@@ -59,7 +61,7 @@ test.describe('Git advanced — Branch file review', () => {
         await routeRepoGit(page, wsId, { branch: 'feature/test' });
 
         // Mock all git API endpoints
-        await page.route(
+        await git.route(
             (url: string) => new URL(url).pathname.includes(`/workspaces/${wsId}/git/commits`) &&
                 !new URL(url).pathname.includes('/files'),
             (route) => route.fulfill({
@@ -70,7 +72,7 @@ test.describe('Git advanced — Branch file review', () => {
         );
 
         // Mock branch-range to be on a feature branch
-        await page.route(
+        await git.route(
             (url: string) => {
                 const p = new URL(url).pathname;
                 return p.includes(`/workspaces/${wsId}/git/branch-range`) &&
@@ -95,7 +97,7 @@ test.describe('Git advanced — Branch file review', () => {
         );
 
         // Mock the focused file's patch.
-        await page.route(
+        await git.route(
             (url: string) => {
                 const p = new URL(url).pathname;
                 return p.includes(`/workspaces/${wsId}/git/branch-range/files/`) &&
@@ -120,7 +122,7 @@ test.describe('Git advanced — Branch file review', () => {
         );
 
         // Mock changes, skills, diff comments
-        await page.route(
+        await git.route(
             (url: string) => new URL(url).pathname.includes(`/workspaces/${wsId}/git/changes`),
             (route) => route.fulfill({
                 status: 200,
@@ -128,7 +130,7 @@ test.describe('Git advanced — Branch file review', () => {
                 body: JSON.stringify({ changes: [] }),
             }),
         );
-        await page.route(
+        await git.route(
             (url: string) => new URL(url).pathname.includes('/git/ops/latest'),
             (route) => route.fulfill({
                 status: 200,
@@ -232,6 +234,7 @@ test.describe('Git advanced — Commit hover tooltip', () => {
 
 test.describe('Git advanced — Branch large diff', () => {
     test('large diff loads in the focused file review', async ({ page, serverUrl }) => {
+        const git = legacyGitRoutes(page);
         const wsId = 'ws-showall-1';
         await seedWorkspace(serverUrl, wsId, 'showall-repo');
         // This patch-only fixture exercises the Classic renderer.
@@ -258,7 +261,7 @@ test.describe('Git advanced — Branch large diff', () => {
         const bigDiff = diffLines.join('\n');
 
         // Mock endpoints
-        await page.route(
+        await git.route(
             (url: string) => new URL(url).pathname.includes(`/workspaces/${wsId}/git/commits`) &&
                 !new URL(url).pathname.includes('/files'),
             (route) => route.fulfill({
@@ -268,7 +271,7 @@ test.describe('Git advanced — Branch large diff', () => {
             }),
         );
 
-        await page.route(
+        await git.route(
             (url: string) => {
                 const p = new URL(url).pathname;
                 return p.includes(`/workspaces/${wsId}/git/branch-range`) &&
@@ -292,7 +295,7 @@ test.describe('Git advanced — Branch large diff', () => {
             }),
         );
 
-        await page.route(
+        await git.route(
             (url: string) => {
                 const p = new URL(url).pathname;
                 return p.includes(`/workspaces/${wsId}/git/branch-range/files/`) &&
@@ -305,7 +308,7 @@ test.describe('Git advanced — Branch large diff', () => {
             }),
         );
 
-        await page.route(
+        await git.route(
             (url: string) => new URL(url).pathname.includes(`/workspaces/${wsId}/git/changes`),
             (route) => route.fulfill({
                 status: 200,
@@ -313,7 +316,7 @@ test.describe('Git advanced — Branch large diff', () => {
                 body: JSON.stringify({ changes: [] }),
             }),
         );
-        await page.route(
+        await git.route(
             (url: string) => new URL(url).pathname.includes('/git/ops/latest'),
             (route) => route.fulfill({
                 status: 200,

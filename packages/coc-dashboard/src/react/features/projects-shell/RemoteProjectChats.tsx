@@ -113,9 +113,9 @@ function useRemoteServers(): RemoteServer[] | null {
 /** One line on a remote chat's progress, or null once it is plainly running. */
 export function remoteChatNote(chat: RemoteProjectChat): string | null {
     const where = chat.serverLabel ?? chat.serverId;
-    if (chat.state === 'preparing') return `Making the sandbox on ${where}…`;
-    if (chat.state === 'failed') return chat.error ? `Could not start: ${chat.error}` : 'Could not start.';
-    if (chat.state === 'uncertain') return `${where} did not confirm the chat. Check it there before trying again.`;
+    if (!chat.chatStatus && chat.state === 'preparing') return `Making the sandbox on ${where}…`;
+    if (!chat.chatStatus && chat.state === 'failed') return chat.error ? `Could not start: ${chat.error}` : 'Could not start.';
+    if (!chat.chatStatus && chat.state === 'uncertain') return `${where} did not confirm the chat. Check it there before trying again.`;
     if (chat.online === false) return `${where} is offline.`;
     if (chat.sandboxStatus === 'removed') return 'The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.';
     if (chat.sandboxStatus === 'parked') return `The sandbox is closed; its work is kept on ${chat.branch ?? 'its branch'}. Send a message to continue and it comes back.`;
@@ -124,7 +124,7 @@ export function remoteChatNote(chat: RemoteProjectChat): string | null {
 
 /** Short state for a row: the link state until started, then the remote chat's status. */
 export function remoteChatLabel(chat: RemoteProjectChat): string {
-    if (chat.state !== 'started') return chat.state;
+    if (!chat.chatStatus && chat.state !== 'started') return chat.state;
     if (chat.online === false) return 'offline';
     return chat.chatStatus ?? 'started';
 }

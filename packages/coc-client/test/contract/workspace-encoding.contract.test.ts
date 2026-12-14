@@ -18,7 +18,7 @@ describe('workspace encoding contract', () => {
     expect(item.repoId).toBe(workspaceId);
     await expect(harness.client.workItems.get(workspaceId, item.id)).resolves.toMatchObject({ id: item.id });
 
-    await expect(harness.client.workspaces.gitInfo(workspaceId)).rejects.toSatisfy((error: unknown) => (
+    await expect(harness.client.workspaces.getInstructions(workspaceId)).rejects.toSatisfy((error: unknown) => (
       error instanceof CocApiError
       && error.status === 404
       && error.message.includes('Workspace')

@@ -7,9 +7,6 @@ import {
     type GitInfoBatchResponse,
     type GitInfoResponse,
     type GlobalPreferences,
-    type MyWorkSummaryResponse,
-    type MyWorkSyncRequest,
-    type MyWorkSyncResponse,
     type ProcessSummariesResponse,
     type QueueReposResponse,
     type RegisterWorkspaceRequest,
@@ -207,14 +204,6 @@ export function getGlobalPreferences(): Promise<GlobalPreferences> {
 
 export function updateGlobalPreferences(preferences: GlobalPreferences): Promise<GlobalPreferences> {
     return patchUserPreferences(preferences);
-}
-
-export function syncMyWork(request: MyWorkSyncRequest = {}): Promise<MyWorkSyncResponse> {
-    return getSpaCocClient().repos.syncMyWork(request);
-}
-
-export function generateMyWorkSummary(): Promise<MyWorkSummaryResponse> {
-    return getSpaCocClient().repos.generateMyWorkSummary();
 }
 
 export function getRepositoryApiErrorMessage(error: unknown, fallback: string, networkFallback = fallback): string {

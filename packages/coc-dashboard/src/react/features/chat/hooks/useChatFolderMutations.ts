@@ -13,6 +13,7 @@
 import { useCallback, useRef, useState } from 'react';
 import type { ChatFolder, ChatFolderColor } from '@plusplusoneplusplus/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { chatListApi } from '../../../api/chatList';
 import { chatTargetForWorkspace, setChatsFolder } from '../../../api/chatUpdates';
 import {
     applyFolderPatch,
@@ -85,9 +86,10 @@ export interface UseChatFolderMutationsResult {
  * folder writes must follow the clone — a remote workspace lives on an
  * SSH-forwarded origin, and the page-origin client would 404 on its id.
  */
+/** Folder calls on the server that owns the workspace (a remote clone's, or this page's). */
 function processesApi(workspaceId: string | undefined): any {
     const client = getCocClientForWorkspace(workspaceId) as any;
-    return client?.processes;
+    return client ? chatListApi(client) : undefined;
 }
 
 export function useChatFolderMutations(options: UseChatFolderMutationsOptions): UseChatFolderMutationsResult {

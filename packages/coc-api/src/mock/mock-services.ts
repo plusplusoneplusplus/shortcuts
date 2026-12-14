@@ -9,7 +9,7 @@ import {
 import { ProjectSchema, ProjectService, RepoGitSchema, RepoSchema, type Project, type Repo, type WatchProjectsResponse } from '../gen/coc/v1/project_pb';
 import { DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, type Device } from '../gen/coc/v1/device_pb';
 import { DocumentKind, DocumentService, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
-import { ModelSchema, ProviderService } from '../gen/coc/v1/provider_pb';
+import { EffortTierSchema, ModelSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
 import { encodePairingQr } from '../pairing';
@@ -46,6 +46,7 @@ import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
+import { createMockChatList } from './mock-chat-list';
 
 
 export interface MockServiceOptions {
@@ -312,6 +313,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
 
     const project: ServiceImpl<typeof ProjectService> = {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
+        ...createMockChatList(() => store.data.chats),
         listProjects: (req) => {
             const all = store.data.projects.filter(p => req.includeArchived || !p.archivedAt).sort(byRecent);
             const { items, next } = page(all, req.pageSize, req.pageToken);
@@ -401,8 +403,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
         return found;
     };
     const effortsOf = (id: string) => modelEfforts.get(id) ?? {};
+    const effortTiers = new Map<string, Record<string, EffortTier>>();
     const provider: ServiceImpl<typeof ProviderService> = {
-        listProviders: () => ({ providers: store.data.providers, defaultProvider: store.data.defaultProvider }),
+        listProviders: (req) => ({
+            providers: store.data.providers.map(p => create(ProviderSchema, {
+                ...clone(ProviderSchema, p), enabled: true, ...(req.statusOnly ? { models: [] } : {}),
+            })),
+            defaultProvider: store.data.defaultProvider,
+        }),
         listModels: (req) => {
             const off = disabledModels.get(req.provider) ?? new Set<string>();
             return { models: providerById(req.provider).models.map(m => create(ModelSchema, {
@@ -422,6 +430,24 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (req.effort) {next[req.modelId] = req.effort;} else {delete next[req.modelId];}
             modelEfforts.set(req.provider, next);
             return { efforts: next };
+        },
+        getEffortTiers: (req) => { providerById(req.provider); return { tiers: effortTiers.get(req.provider) ?? {}, defaults: {} }; },
+        setEffortTiers: (req) => {
+            const known = new Set(providerById(req.provider).models.map(m => m.id));
+            const next: Record<string, EffortTier> = {};
+            for (const [key, tier] of Object.entries(req.tiers)) {
+                if (!['very-low', 'low', 'medium', 'high'].includes(key)) {throw new ConnectError(`Invalid tier key: ${key}`, Code.InvalidArgument);}
+                if (!known.has(tier.model)) {throw new ConnectError(`Model "${tier.model}" is not in the ${req.provider} catalog`, Code.InvalidArgument);}
+                next[key] = create(EffortTierSchema, { model: tier.model, effort: tier.effort, source: 'config' });
+            }
+            effortTiers.set(req.provider, next);
+            return { tiers: next, defaults: {} };
+        },
+        installProvider: (req) => { providerById(req.provider); return { status: 'installed', message: `${req.provider} is already installed` }; },
+        queryModel: (req) => {
+            providerById(req.provider);
+            if (!req.prompt.trim()) {throw new ConnectError('prompt is required', Code.InvalidArgument);}
+            return { response: `Mock answer to: ${req.prompt.trim()}`, model: req.model, sessionId: 'mock-session', durationMs: 1n };
         },
     };
 
@@ -633,6 +659,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const repoId = req.chatId ? store.chat(req.chatId).repoId : req.repoId;
             return { commands: commandsFor(skills.visible(repoId)) };
         },
+        // The mock keeps no prompt index: a project's chat titles stand in for first prompts.
+        listRecentPrompts: (req) => {
+            if (!req.projectId) {return { prompts: [] };}
+            const titles = store.data.chats.filter(c => c.projectId === req.projectId).sort(byRecent).map(c => c.title).filter(Boolean);
+            return { prompts: [...new Set(titles)].slice(0, req.limit > 0 ? Math.min(req.limit, 200) : 50) };
+        },
+        // The mock runs no Ralph loops or dreams, so no chat groups.
+        listChatGroups: () => ({ groups: [] }),
         // History-only completion: the rest of the newest earlier user prompt that starts with the prefix.
         completePrompt: (req) => {
             const prefix = req.prefix;
