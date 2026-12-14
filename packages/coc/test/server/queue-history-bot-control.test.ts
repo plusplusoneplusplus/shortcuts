@@ -14,6 +14,8 @@ import { createBotControlMetadata } from '../../src/server/messaging/bot-control
 import { projectQueueTaskBotControl } from '../../src/server/processes/bot-control-read-model';
 import { processToQueuedTask, processToTaskDetail } from '../../src/server/shared/process-history-mapper';
 import type { Route } from '../../src/server/types';
+import type { QueueOps } from '../../src/server/queue/queue-ops';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 describe('queue and history bot control read boundary', () => {
     let dir: string;
@@ -22,17 +24,21 @@ describe('queue and history bot control read boundary', () => {
     let enabled: boolean;
     let baseUrl: string;
     const servers: http.Server[] = [];
+    // The queue list/history routes are gone: reads of them go to each server's queue ops.
+    const opsByOrigin = new Map<string, QueueOps>();
 
     async function serve(getEnabled?: () => boolean): Promise<string> {
         const routes: Route[] = [];
-        registerQueueRoutes(routes, bridge, store, undefined, { botManagedConversationsEnabled: getEnabled });
+        const ops = registerQueueRoutes(routes, bridge, store, undefined, { botManagedConversationsEnabled: getEnabled });
         registerProcessHistoryRoutes(routes, store, getEnabled);
         const server = http.createServer(createRouter({ routes, spaHtml: '' }));
         servers.push(server);
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const address = server.address();
         if (!address || typeof address === 'string') throw new Error('Missing test server address');
-        return `http://127.0.0.1:${address.port}`;
+        const origin = `http://127.0.0.1:${address.port}`;
+        opsByOrigin.set(origin, ops);
+        return origin;
     }
 
     beforeEach(async () => {
@@ -90,9 +96,16 @@ describe('queue and history bot control read boundary', () => {
     }
 
     async function read(route: string, origin = baseUrl) {
-        const response = await fetch(origin + route);
-        expect(response.status).toBe(200);
-        const text = await response.text();
+        let status: number;
+        let text: string;
+        if (isQueueWireRequest(origin + route)) {
+            ({ status, body: text } = await queueRequest(opsByOrigin.get(origin)!, origin + route));
+        } else {
+            const response = await fetch(origin + route);
+            status = response.status;
+            text = await response.text();
+        }
+        expect(status).toBe(200);
         expect(text).not.toContain('controllerKey');
         expect(text).not.toContain('externalThreadUrl');
         expect(text).not.toContain('private-value');

@@ -4,6 +4,7 @@ package coc.v1;
 
 import "coc/v1/common.proto";
 import "coc/v1/pull_request.proto";
+import "coc/v1/queue.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -42,6 +43,12 @@ service ChatService {
   // CompactChat summarizes the chat's model context in place (the /compact
   // command). The transcript is kept and a notice is added.
   rpc CompactChat(CompactChatRequest) returns (CompactChatResponse);
+  // GetQueue reads a repo's queue (or every repo's): waiting and running
+  // chats, pause markers, stats and optionally history and per-repo counts.
+  rpc GetQueue(GetQueueRequest) returns (GetQueueResponse);
+  // UpdateQueue pauses, resumes, delays, clears or marks a queue. One waiting
+  // chat is moved, frozen or admitted with UpdateChat's queue.* paths.
+  rpc UpdateQueue(UpdateQueueRequest) returns (UpdateQueueResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.
@@ -123,6 +130,8 @@ message Chat {
   // The chat folder (in its repo or project) the chat is filed in; empty
   // when it is in none.
   string folder_id = 23;
+  // Set while the chat waits in (or runs from) its repo's queue.
+  QueueTask queue = 24;
 }
 
 enum ChatMode {
@@ -376,6 +385,10 @@ message UpdateChatRequest {
   // response's chat has a new id and the other fields apply to the copy. To
   // switch models, pass model on the next SendMessage. This is the only way
   // to change these fields; for many chats, call it once per chat.
+  // A chat waiting in its queue also takes queue.position (0-based place),
+  // queue.priority (only "high", with queue.position 0: moves it to the top
+  // as high priority), queue.frozen (with queue.frozen_until) and
+  // queue.admitted.
   Chat chat = 1;
   google.protobuf.FieldMask update_mask = 2;
 }
@@ -392,6 +405,10 @@ message DeleteChatResponse {}
 
 message StopChatRequest {
   string id = 1;
+  // Marks a running chat failed at once (assumed stale) instead of asking
+  // its turn to stop; reason becomes its error.
+  bool force_fail = 2;
+  string reason = 3;
 }
 
 message StopChatResponse {

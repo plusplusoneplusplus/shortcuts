@@ -19,6 +19,8 @@ import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
 import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
+import type { QueueOps } from '../queue/queue-ops';
+import { chatQueueOf, getQueue, isChatQueuePath, queueCall, queueTaskIdOf, updateChatQueue, updateQueue } from './queue-rpc';
 
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
@@ -39,6 +41,8 @@ export interface ChatServiceDeps {
     chatActions?: ChatActions;
     /** Skills for ListCommands; it lists only the built-in commands without it. */
     skills?: Pick<SkillOps, 'list'>;
+    /** Queue reads and controls for GetQueue, UpdateQueue and UpdateChat's queue.* paths; those are Unimplemented without it. */
+    queue?: QueueOps;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -387,8 +391,28 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const entry = entryOf(process);
         const chat = toChat(entry, groupOf(entry.workspaceId), process);
         chat.folderId = deps.chatUpdates?.folderOf(entry.workspaceId, process.id) ?? '';
+        chat.queue = await chatQueueOf(deps.queue, id);
         return { chat, process };
     }
+
+    /** The chat, or for a task still waiting in its queue (no process yet), a stub carrying its queue place. */
+    async function loadOrQueued(id: string): Promise<Chat> {
+        try {
+            return (await load(id)).chat;
+        } catch (error) {
+            const queue = await chatQueueOf(deps.queue, id);
+            if (!queue) {throw error;}
+            return create(ChatSchema, {
+                id, kind: ChatKind.CHAT, state: ChatState.WORKING, title: queue.displayName || 'Queued chat', repoId: queue.repoId,
+                createdAt: queue.createdAt, updatedAt: queue.createdAt, queue,
+            });
+        }
+    }
+
+    const queueOps = (): QueueOps => {
+        if (!deps.queue) {throw new ConnectError('this server has no queue', Code.Unimplemented);}
+        return deps.queue;
+    };
 
     async function messagesPage(process: AIProcess, limit: number, before?: number): Promise<{ messages: Message[]; next: string }> {
         const history = await store.getProcessHistory(process.id, undefined, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
@@ -501,7 +525,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async getChat(req) {
-            return { chat: (await load(req.id)).chat };
+            return { chat: await loadOrQueued(req.id) };
         },
 
         async createChat(req) {
@@ -550,8 +574,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (!input?.id) {throw new ConnectError('chat.id is required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
             const allowed = new Set(['title', 'pinned', 'state', 'unread', 'archived', 'project_id', 'repo_id', 'folder_id']);
-            const unknown = paths.filter(p => !allowed.has(p));
+            const unknown = paths.filter(p => !allowed.has(p) && !isChatQueuePath(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
+            const queuePaths = paths.filter(isChatQueuePath);
+            if (queuePaths.length > 0) {
+                await updateChatQueue(queueOps(), input, queuePaths);
+                if (queuePaths.length === paths.length) {return { chat: await loadOrQueued(input.id) };}
+            }
             const updates = deps.chatUpdates;
             if (!updates) {throw new ConnectError('this server can\'t update chats', Code.Unimplemented);}
             if (paths.includes('state') && input.state !== ChatState.DONE && input.state !== ChatState.IDLE) {
@@ -580,12 +609,25 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async deleteChat(req) {
+            const taskId = queueTaskIdOf(req.id);
+            const tracked = taskId && deps.queue ? await deps.queue.task(taskId) : undefined;
+            if (taskId && tracked && ['completed', 'failed', 'cancelled'].includes(String(tracked.row.status))) {
+                // A finished task the queue still remembers: drop it there and its chat (and spawned chats) with it.
+                await queueCall(() => queueOps().deleteHistoryEntry(taskId));
+                return {};
+            }
             await load(req.id);
             await post(base(), `/api/processes/${encodeURIComponent(req.id)}`, 'DELETE');
             return {};
         },
 
         async stopChat(req) {
+            if (req.forceFail) {
+                const taskId = queueTaskIdOf(req.id);
+                if (!taskId) {throw new ConnectError(`chat ${req.id} is not a queued task`, Code.FailedPrecondition);}
+                await queueCall(() => queueOps().forceFail(taskId, req.reason || undefined));
+                return { chat: await loadOrQueued(req.id).catch(() => create(ChatSchema, { id: req.id, state: ChatState.FAILED })) };
+            }
             if (await queuedTask(req.id)) {
                 await post(base(), `/api/queue/${encodeURIComponent(toTaskId(req.id))}`, 'DELETE');
                 return { chat: (await load(req.id).catch(() => undefined))?.chat ?? create(ChatSchema, { id: req.id, state: ChatState.IDLE }) };
@@ -694,6 +736,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const repoId = req.chatId ? (await load(req.chatId)).chat.repoId : req.repoId;
             return { commands: commandsFor(deps.skills ? await deps.skills.list(repoId, false) : []) };
         },
+
+        getQueue: (req) => getQueue(queueOps(), req),
+        updateQueue: (req) => updateQueue(queueOps(), req),
 
         async compactChat(req) {
             await load(req.chatId);

@@ -46,6 +46,24 @@ import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
+import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
+import type { Timestamp } from '@bufbuild/protobuf/wkt';
+
+/** One mock queue's controls (the mock keeps no waiting chats). */
+class MockQueueControls {
+    paused = false;
+    pausedUntil?: Timestamp;
+    autopilotPaused = false;
+    autopilotPausedUntil?: Timestamp;
+    taskDelayMinutes = 0;
+    autopilotTaskDelayMinutes = 0;
+    stats() {
+        return create(QueueStatsSchema, {
+            paused: this.paused, pausedUntil: this.pausedUntil, autopilotPaused: this.autopilotPaused, autopilotPausedUntil: this.autopilotPausedUntil,
+            taskDelayMinutes: this.taskDelayMinutes, autopilotTaskDelayMinutes: this.autopilotTaskDelayMinutes,
+        });
+    }
+}
 
 
 export interface MockServiceOptions {
@@ -250,6 +268,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const heartbeatMs = options.heartbeatMs ?? 15_000;
     const changedProject = (p: Project) => { store.emit({ project: p }); return p; };
     const startedAt = timestampFromDate(new Date());
+    const queues = new Map<string, MockQueueControls>();
+    const mockQueue = (repoId: string) => { let q = queues.get(repoId); if (!q) {q = new MockQueueControls(); queues.set(repoId, q);} return q; };
     /** Replies, then sends the next queued message, as the server drains its queue. */
     const startReply = (chat: Chat, text: string) => {
         // A new turn ends any usage-limit wait, as UsageLimitRetryService does.
@@ -595,6 +615,24 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.data.messages.push(message);
             store.emit({ message });
             return { chat: store.touch(target, { contextPercent: Math.min(target.contextPercent, 3) || 3 }) };
+        },
+        getQueue: (req) => {
+            // The mock runs every chat at once: its queues hold nothing, only their controls.
+            const queue = mockQueue(req.repoId);
+            return { queue: create(QueueSchema, { repoId: req.repoId, stats: queue.stats(), }) };
+        },
+        updateQueue: (req) => {
+            const queue = mockQueue(req.repoId);
+            const paths = req.updateMask?.paths ?? [];
+            const c = req.controls;
+            if (paths.includes('paused')) {queue.paused = !!c?.paused; queue.pausedUntil = c?.paused ? c.pausedUntil : undefined;}
+            if (paths.includes('autopilot_paused')) {queue.autopilotPaused = !!c?.autopilotPaused; queue.autopilotPausedUntil = c?.autopilotPaused ? c.autopilotPausedUntil : undefined;}
+            if (paths.includes('task_delay_minutes')) {queue.taskDelayMinutes = c?.taskDelayMinutes ?? 0;}
+            if (paths.includes('autopilot_task_delay_minutes')) {queue.autopilotTaskDelayMinutes = c?.autopilotTaskDelayMinutes ?? 0;}
+            if (req.releaseRepoGate) {throw new ConnectError(`No active repo gate for repoId: ${req.repoId}`, Code.FailedPrecondition);}
+            if (req.removePauseMarkerId) {throw new ConnectError('Pause marker not found', Code.NotFound);}
+            const pauseMarkerId = req.addPauseMarker ? store.id('marker') : '';
+            return { queue: create(QueueSchema, { repoId: req.repoId, stats: queue.stats() }), pauseMarkerId, cleared: 0, failed: 0 };
         },
         watchChats(req, context) {
             const sent = new Set<string>();

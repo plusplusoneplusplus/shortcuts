@@ -141,7 +141,7 @@ describe('CocClient integration wiring', () => {
     await client.preferences.getTaskSettings('repo-a');
     await client.processes.list();
     await client.pullRequests.getProviderConfig();
-    await client.queue.list();
+    await client.queue.getTask('task-1');
     await client.seenState.getMap('repo-a');
     await client.workItems.list('repo-a');
     await client.workspaces.list();
@@ -154,7 +154,7 @@ describe('CocClient integration wiring', () => {
       '/workspaces/repo-a/tasks/settings',
       '/processes',
       '/providers/config',
-      '/queue',
+      '/queue/task-1',
       '/workspaces/repo-a/seen-state',
       '/workspaces/repo-a/work-items',
       '/workspaces',

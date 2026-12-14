@@ -19,11 +19,14 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { collectDescendantProcessIds } from '../../src/server/routes/process-subtree';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 
 function request(
     url: string,
     options: { method?: string; body?: string } = {}
 ): Promise<{ status: number; body: string }> {
+    // The queue read/control routes are gone: run the old wire over ChatService.
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options).then(r => Object.assign({ headers: {} }, r));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

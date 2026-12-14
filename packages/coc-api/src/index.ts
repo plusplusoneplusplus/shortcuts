@@ -33,3 +33,5 @@ export * from './comments-compat';
 export * from './skills-compat';
 export * from './mcp-compat';
 export * from './prompts-compat';
+export * from './queue-compat';
+export * from './gen/coc/v1/queue_pb';

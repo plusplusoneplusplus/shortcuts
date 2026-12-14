@@ -140,6 +140,7 @@ import { RestartResumeBanner } from './RestartResumeBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { skillsApi } from '../../api/skills';
+import { queueApi } from '../../api/queue';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
 /** How often, and how many times, a chat still settling a Stop is re-read. */
@@ -2381,7 +2382,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     };
 
     const handleMoveToTop = async () => {
-        await client.queue.moveToTop(bareTaskId);
+        await queueApi(client).moveToTop(bareTaskId);
         queueDispatch({ type: 'REFRESH_SELECTED_QUEUE_TASK' });
     };
 

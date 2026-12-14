@@ -23,6 +23,7 @@ import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { isContainerMode, getRawApiBase } from '../utils/config';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getUserPreferences, patchUserPreferences } from '../api/settings';
+import { queueApi } from '../api/queue';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
     // In container mode, always fetch the aggregated workspace list from the
@@ -197,7 +198,7 @@ export function listProcessSummaries(limit = 5000): Promise<ProcessSummariesResp
 }
 
 export function listQueueRepos(): Promise<QueueReposResponse> {
-    return getSpaCocClient().queue.repos();
+    return queueApi(getSpaCocClient()).repos();
 }
 
 export function getGlobalPreferences(): Promise<GlobalPreferences> {
