@@ -1495,7 +1495,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
 
             const partial = this.capturePartialTurn(processId);
 
-            if (partial.hasPartial) {
+            // A reply the user stopped is always settled as a Stopped turn, even
+            // with no output: otherwise its streaming placeholder is left behind.
+            if (partial.hasPartial || turnAbort.signal.aborted) {
                 const errorMsg = err instanceof Error ? err.message : String(err);
                 try {
                     await this.appendFinalConversationTurn(

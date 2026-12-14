@@ -18,7 +18,7 @@ import * as os from 'os';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import type { QueuedTask } from '@plusplusoneplusplus/forge';
 import { modelMetadataStore, READ_ONLY_SYSTEM_MESSAGE, setHomeDirectoryOverride, clearMcpConfigCache } from '@plusplusoneplusplus/coc-agent-sdk';
-import { toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { toQueueProcessId, USER_STOP_INTERRUPTION_REASON } from '@plusplusoneplusplus/forge';
 import { DEFAULT_AI_IDLE_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createFixedQueueRuntimeConfig } from '../../../src/server/queue/queue-runtime-config';
 import { readDangerousCommandAudit } from '../../../src/server/executors/dangerous-command-audit';
@@ -2455,5 +2455,45 @@ describe('background-task snapshot teardown', () => {
         await expect(executor.execute(makeChatTask('ask', 'task-bg-throw'), 'Hello')).rejects.toThrow();
 
         expect(backgroundTasksRegistry.get(toQueueProcessId('task-bg-throw'))).toBeUndefined();
+    });
+});
+
+describe('ChatBaseExecutor user Stop before any output', () => {
+    beforeEach(() => {
+        sdkMocks.resetAll();
+    });
+
+    it('settles the empty reply as a Stopped turn instead of leaving it streaming', async () => {
+        const store = createMockProcessStore();
+        const inFlightTurns = new Map<string, InFlightTurn>();
+        const executor = new ChatExecutor(store, makeOptions(store, { provider: 'copilot', inFlightTurns }));
+        const task = makeChatTask('ask', 'stop-before-output');
+        const cancelledTasks = new Set<string>();
+        sdkMocks.mockSendMessage.mockImplementation(async () => {
+            cancelledTasks.add(task.id);
+            inFlightTurns.get(toQueueProcessId(task.id))!.controller.abort();
+            throw new Error('Copilot SDK error: Request aborted');
+        });
+
+        const runner = new ProcessLifecycleRunner(store, undefined, vi.fn());
+        const result = await runner.run(task, {
+            cancelledTasks,
+            executeByTypeFn: (queued, prompt) => executor.execute(queued, prompt),
+            executeFollowUpFn: vi.fn(),
+            getWorkingDirectoryFn: () => process.cwd(),
+        });
+
+        expect(result.success).toBe(false);
+        expect(store.processes.get(toQueueProcessId(task.id))?.status).toBe('cancelled');
+
+        const turns = store.processes.get(toQueueProcessId(task.id))?.conversationTurns ?? [];
+        const assistant = turns.filter(turn => turn.role === 'assistant');
+        expect(assistant).toHaveLength(1);
+        expect(assistant[0]).toMatchObject({
+            content: '',
+            interrupted: true,
+            interruptionReason: USER_STOP_INTERRUPTION_REASON,
+        });
+        expect(assistant[0].streaming).toBeFalsy();
     });
 });

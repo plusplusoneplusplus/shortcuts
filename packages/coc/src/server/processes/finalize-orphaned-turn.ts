@@ -52,7 +52,7 @@ export async function finalizeOrphanedProcess(
                 processId,
                 (turnIndex) => ({
                     role: 'assistant' as const,
-                    content: streamingTurn.content || `Error: ${error}`,
+                    content: streamingTurn.content || (status === 'cancelled' ? '' : `Error: ${error}`),
                     timestamp: new Date(),
                     turnIndex,
                     timeline: streamingTurn.timeline ?? [],
