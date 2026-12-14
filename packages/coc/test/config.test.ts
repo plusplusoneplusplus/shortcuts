@@ -1174,7 +1174,6 @@ timeout: 300
                 '  enabled: true',
                 'defaultProvider: codex',
                 'features:',
-                '  arxivPaperIngest: true',
                 '  autoMemoryPromotion: true',
                 '  botManagedConversations: true',
                 '  focusedDiff: true',
@@ -1568,7 +1567,6 @@ timeout: 300
                   },
                   "features": {
                     "adminMachineSwitch": true,
-                    "arxivPaperIngest": false,
                     "autoAgentProviderRouting": false,
                     "autoMemoryPromotion": true,
                     "botManagedConversations": false,
@@ -1826,7 +1824,6 @@ timeout: 300
                   "effortLevels.enabled": "default",
                   "excalidraw.enabled": "default",
                   "features.adminMachineSwitch": "default",
-                  "features.arxivPaperIngest": "default",
                   "features.autoAgentProviderRouting": "default",
                   "features.autoMemoryPromotion": "file",
                   "features.botManagedConversations": "default",

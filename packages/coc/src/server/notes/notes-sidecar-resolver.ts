@@ -2,7 +2,7 @@
  * Sidecar placement and access control for note attachments.
  *
  * A sidecar is the JSON file holding data attached to a note — comment threads
- * (`.comments.json`) or paper annotations (`.paper-annotations.json`).
+ * (`.comments.json`).
  *
  * Placement rules:
  * - Notes inside the managed workspace data dir (`~/.coc/repos/<wsId>/`) or

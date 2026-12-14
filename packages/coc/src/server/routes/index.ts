@@ -72,7 +72,7 @@ import { RepoTreeService } from '../repos/tree-service';
 import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
 import { registerWorkspaceSummaryRoutes } from '../workspaces/workspace-summary-handler';
 import { registerTemplateRoutes, registerTemplateWriteRoutes } from '../templates/templates-handler';
-import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperAnnotationsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
+import { registerNotesRoutes, registerNotesWriteRoutes, createNoteCommentKind, registerNotesImageRoutes, registerNotesGitAutoCommitRoutes, registerNotesFilePreviewRoutes, registerNotesRootsRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { registerStatsRoutes } from '../admin/stats-handler';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
@@ -1456,21 +1456,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerQuickAskAnswerRoutes({
         routes,
         dataDir,
-        store,
         getEnabled: getQuickAskSidenotesEnabled,
     });
-    // Persistent dual-anchor paper annotations sidecar (Goal 2): every Quick Ask
-    // Q&A over a paper can be pinned to its passage and survives note reload /
-    // app restart. Same flag gate as the rest of the Quick Ask loop.
-    registerPaperAnnotationsRoutes({
-        routes,
-        store,
-        dataDir,
-        getEnabled: getQuickAskSidenotesEnabled,
-    });
-    // arXiv URL ingest: fetch + cache the PDF locally and extract its text once
-    // as a sidecar for whole-paper grounding. The route stays available to API
-    // callers; the dedicated live flag gates only Notes paste interception.
+    // arXiv PDF cache for the notes paper-link viewer (Open inline / Popout
+    // need a same-origin copy pdf.js can load).
     registerPaperIngestRoutes({
         routes,
         store,

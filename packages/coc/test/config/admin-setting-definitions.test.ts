@@ -1015,8 +1015,6 @@ describe('feature toggle settings-tab placement', () => {
         'features.chatScopedBrowserTabs': 'browser',
         'features.browserFavorites': 'browser',
         'features.browserSearchEngine': 'browser',
-        // Editors (functional editor behavior only)
-        'features.arxivPaperIngest': 'editors',
         // Connectors → Teams
         'features.teamsBridgeObservability': 'teams',
         'features.teamsAiAnswerRelay': 'teams',
@@ -1085,12 +1083,9 @@ describe('feature toggle settings-tab placement', () => {
 
     const uiDefs = ADMIN_SETTING_DEFINITIONS.filter(d => d.ui);
 
-    // The Editors tab keeps only functional editor behavior; editor UI
-    // toggles moved to Appearance without changing keys, defaults, live
-    // runtime or opt-in badges.
-    it('keeps only functional editor settings on the Editors tab', () => {
-        const editorDefs = uiDefs.filter(d => getFeatureSettingTab(d) === 'editors');
-        expect(editorDefs.map(d => [d.key, d.ui!.group])).toEqual([['features.arxivPaperIngest', 'editorNotes']]);
+    // Editor UI toggles live on Appearance without changing keys, defaults,
+    // live runtime or opt-in badges.
+    it('keeps editor UI toggles on Appearance', () => {
         for (const key of ['features.explorerEditorTabs']) {
             const def = getAdminSettingDefinition(key)!;
             expect(def.ui).toMatchObject({ tab: 'appearance', group: 'editorFiles', badge: 'experimental' });
@@ -1098,7 +1093,6 @@ describe('feature toggle settings-tab placement', () => {
             expect(def.runtime, key).toBe('live');
             expect(buildRuntimeFeatureFlags({})[def.runtimeFlag!], key).toBe(true);
         }
-        expect(FEATURE_CARD_GROUPS.find(g => g.id === 'editorNotes')?.heading).toBe('Notes Editor');
     });
 
     // Appearance owns every UI-only toggle, grouped under three headings; each

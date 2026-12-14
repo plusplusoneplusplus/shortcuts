@@ -10,10 +10,7 @@
  *   1. cropped from the page's `<canvas>` to a PNG data URL ({@link captureRegion}),
  *   2. sent — with an optional question — to the same stateless
  *      `POST /api/quick-ask/answer` endpoint, which routes an `{image}` body to a
- *      vision-capable model (Goal 4 AC-01 server half), and
- *   3. persisted as a **region-only** dual-anchor annotation (no text quote) via
- *      the paper-annotations sidecar, so the box re-highlights on reload
- *      ({@link PdfAnnotationsLayer} paints it).
+ *      vision-capable model (Goal 4 AC-01 server half).
  *
  * It reuses the shared {@link QuickAskInput} (optional question) and
  * {@link QuickAskSidenotePopover} (answer) wholesale, and — like the Quick Ask
@@ -29,19 +26,12 @@ import { QuickAskInput } from '../../../chat/quick-ask/QuickAskInput';
 import { QuickAskSidenotePopover } from '../../../chat/quick-ask/QuickAskSidenotePopover';
 import type { ClientSideNote } from '../../../chat/quick-ask/types';
 import { captureRegion, type RegionCapture, type RegionViewportBox } from './paperRegionCapture';
-import { PAPER_ANNOTATION_PERSISTED_EVENT } from './usePaperAnnotations';
 
 export interface PdfRegionAskLayerProps {
     /** The pdf.js render container whose page canvases the box is cropped from. */
     containerRef: React.RefObject<HTMLElement | null>;
     /** Workspace the answer endpoint runs against. Layer is a no-op when absent. */
     workspaceId?: string;
-    /** The PDF this layer annotates (persistence target for the region anchor). */
-    pdfUrl?: string;
-    /** Live getter for the current note path (persistence target). */
-    getNotePath?: () => string | null | undefined;
-    /** Live getter for the current notes root id, if any. */
-    getNoteRoot?: () => string | undefined;
 }
 
 function newId(): string {
@@ -73,19 +63,13 @@ function boxBetween(a: { x: number; y: number }, b: { x: number; y: number }): R
 interface OpenNote {
     note: ClientSideNote;
     position: { top: number; left: number };
-    /** The region this answer is about, kept for retry + persistence. */
+    /** The region this answer is about, kept for retry. */
     capture: RegionCapture;
     /** The custom question, if any (kept for retry). */
     question: string | undefined;
 }
 
-export function PdfRegionAskLayer({
-    containerRef,
-    workspaceId,
-    pdfUrl,
-    getNotePath,
-    getNoteRoot,
-}: PdfRegionAskLayerProps) {
+export function PdfRegionAskLayer({ containerRef, workspaceId }: PdfRegionAskLayerProps) {
     const enabled = useQuickAskSidenotesEnabled() && !!workspaceId;
 
     // ▢ region-select mode is armed / disarmed by the toggle.
@@ -99,53 +83,6 @@ export function PdfRegionAskLayer({
 
     const inputRef = useRef<RegionCapture | null>(null);
     inputRef.current = input;
-
-    // Live persistence context — read at write time, never captured at mount.
-    const persistRef = useRef({ pdfUrl, getNotePath, getNoteRoot });
-    persistRef.current = { pdfUrl, getNotePath, getNoteRoot };
-
-    // Best-effort: persist an answered region as a region-only annotation (no
-    // text quote). No-op unless the host supplied a pdfUrl and a note path.
-    const persistRegionAnnotation = useCallback((
-        capture: RegionCapture,
-        question: string | undefined,
-        answer: string,
-        model: string | undefined,
-    ) => {
-        if (!workspaceId) {return;}
-        const { pdfUrl: url, getNotePath: notePathGetter, getNoteRoot: rootGetter } = persistRef.current;
-        const notePath = notePathGetter?.();
-        if (!url || !notePath) {return;}
-        const path = `/api/workspaces/${encodeURIComponent(workspaceId)}/notes/paper-annotations/annotation`;
-        void requestForWorkspace(workspaceId, path, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                path: notePath,
-                root: rootGetter?.(),
-                annotation: {
-                    pdfUrl: url,
-                    // Region-only anchor — a figure/equation has no text quote.
-                    region: capture.region,
-                    question,
-                    answer,
-                    model,
-                },
-            }),
-        })
-            .then(() => {
-                // Let the read/render layer pick up the new annotation (it reloads
-                // the sidecar and paints the region box).
-                try {
-                    window.dispatchEvent(new Event(PAPER_ANNOTATION_PERSISTED_EVENT));
-                } catch {
-                    /* environments without Event ctor: reload on next note open */
-                }
-            })
-            .catch(() => {
-                /* persistence is best-effort; the answer already shows */
-            });
-    }, [workspaceId]);
 
     // Run the one-shot vision lookup for a captured region, updating the note by id.
     const runVisionLookup = useCallback((
@@ -171,14 +108,13 @@ export function PdfRegionAskLayer({
                 setOpen(prev => (prev && prev.note.id === noteId
                     ? { ...prev, note: { ...prev.note, status: 'ready', answer, model: data.model } }
                     : prev));
-                persistRegionAnnotation(capture, question, answer, data.model);
             })
             .catch(() => {
                 setOpen(prev => (prev && prev.note.id === noteId
                     ? { ...prev, note: { ...prev.note, status: 'error', error: 'Lookup failed' } }
                     : prev));
             });
-    }, [workspaceId, persistRegionAnnotation]);
+    }, [workspaceId]);
 
     // Begin a rubber-band drag from the armed capture surface. Document-level
     // move/up listeners track the box so the drag continues off the surface.

@@ -1041,15 +1041,6 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-quick-ask-sidenotes-enabled',
             },
         }),
-        /** Ingest and embed a local PDF when a lone arXiv link is pasted into Notes. Disabled by default. */
-        arxivPaperIngest: bool({
-            default: false, runtime: 'live', runtimeFlag: 'arxivPaperIngestEnabled',
-            ui: {
-                tab: 'editors', group: 'editorNotes', order: 10, label: 'Automatic arXiv PDF ingest', badge: 'experimental',
-                hint: 'Pasting a lone arXiv link in the Notes editor downloads a local PDF copy and embeds it in the note.',
-                testId: 'toggle-arxiv-paper-ingest-enabled',
-            },
-        }),
         /** Sliding scope switcher (My Work · My Life · active workspace) in the remote-first header. Disabled by default. */
         scopeSwitcher: bool({
             default: true, absentFallback: false, runtime: 'live', runtimeFlag: 'scopeSwitcherEnabled',

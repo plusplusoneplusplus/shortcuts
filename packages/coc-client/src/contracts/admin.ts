@@ -116,7 +116,6 @@ export interface AdminResolvedConfig {
     queryPullRequestTool?: boolean;
     botManagedConversations?: boolean;
     quickAskSidenotes?: boolean;
-    arxivPaperIngest?: boolean;
     gitWorktreeExecution?: boolean;
     repoGroupExclusiveWriter?: boolean;
     repoGroupAggregatedChats?: boolean;
@@ -206,7 +205,6 @@ export interface AdminConfigUpdate {
   'features.toolScripting'?: boolean;
   'features.queryPullRequestTool'?: boolean;
   'features.quickAskSidenotes'?: boolean;
-  'features.arxivPaperIngest'?: boolean;
   'features.gitWorktreeExecution'?: boolean;
   'features.chatProviderSwitching'?: boolean;
   'effortLevels.enabled'?: boolean;
@@ -273,7 +271,6 @@ export interface RuntimeDashboardConfig {
     queryPullRequestToolEnabled: boolean;
     botManagedConversationsEnabled: boolean;
     quickAskSidenotesEnabled: boolean;
-    arxivPaperIngestEnabled: boolean;
     singleRowShellEnabled: boolean;
     repoGroupExclusiveWriterEnabled: boolean;
     /** Whether a repo group's Workspace chat list aggregates member chats (feature flag, default off). */

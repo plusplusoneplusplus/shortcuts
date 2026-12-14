@@ -37,7 +37,7 @@ import type { AdminFeatureSettings } from '../../src/react/admin/useAdminFeature
 import type { FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
 
 type SectionTab = Exclude<FeatureSettingTab, 'features'>;
-const SECTION_TABS: SectionTab[] = ['ai', 'chat', 'appearance', 'editors', 'integrations', 'teams'];
+const SECTION_TABS: SectionTab[] = ['ai', 'chat', 'appearance', 'integrations', 'teams'];
 
 let controller: AdminFeatureSettings;
 
@@ -372,33 +372,20 @@ describe('TabFeatureSettingsCard', () => {
         }
     });
 
-    it('keeps only the functional Notes editor toggle on Editors', () => {
-        render(<Harness tabs={['editors']} />);
-        const section = withinSection('editors');
-        expect(section.querySelectorAll('.ar-feature-group-head')).toHaveLength(0);
-        expect(Array.from(section.querySelectorAll('input')).map(i => i.getAttribute('data-testid'))).toEqual(['toggle-arxiv-paper-ingest-enabled']);
-    });
-
     it('saves moved editor UI toggles from Appearance with their existing keys and runtime flags', async () => {
-        render(<Harness tabs={['appearance', 'editors']} />);
+        render(<Harness tabs={['appearance']} />);
         fireEvent.click(screen.getByTestId('toggle-explorer-editor-tabs-enabled'));
-        fireEvent.click(screen.getByTestId('toggle-arxiv-paper-ingest-enabled'));
         await act(async () => { await controller.handleSaveTab('appearance'); });
         const payload = updateConfig.mock.calls[0][0] as Record<string, unknown>;
         expect(payload).toMatchObject({
             'features.explorerEditorTabs': false,
             'features.diffFilePicker': true,
         });
-        expect(payload).not.toHaveProperty('features.arxivPaperIngest');
         expect(applyRuntimeConfigPatch.mock.calls[0][0]).toMatchObject({
             explorerEditorTabsEnabled: false,
             diffFilePickerEnabled: true,
         });
         expect(controller.isTabDirty('appearance')).toBe(false);
-        expect(controller.isTabDirty('editors')).toBe(true);
-        await act(async () => { await controller.handleSaveTab('editors'); });
-        expect(updateConfig.mock.calls[1][0]).toEqual({ 'features.arxivPaperIngest': true });
-        expect(applyRuntimeConfigPatch.mock.calls[1][0]).toEqual({ arxivPaperIngestEnabled: true });
     });
 
     it('shows group headings only when the tab spans more than one group', () => {

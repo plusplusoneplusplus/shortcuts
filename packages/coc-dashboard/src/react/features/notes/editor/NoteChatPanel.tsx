@@ -39,14 +39,6 @@ export interface NoteChatPanelProps {
     onRemoveReference?: (id: string) => void;
     /** Called to clear all reference chips after send. */
     onClearReferences?: () => void;
-    /**
-     * Goal 3 (AC-03): whole-paper grounding directive prepended to the next
-     * message so the NoteChatExecutor reads an embedded paper's full extracted
-     * text. Set by the "💬 Chat about this paper" action; cleared after send.
-     */
-    paperGrounding?: string | null;
-    /** Called to clear the paper grounding prefix after send. */
-    onClearPaperGrounding?: () => void;
     /** Called whenever the chat existence state changes (taskId goes from null→set or set→null). */
     onHasChatChange?: (hasChat: boolean) => void;
     /**
@@ -63,7 +55,7 @@ export interface NoteChatPanelProps {
     onUnpin?: () => void;
 }
 
-export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBeforeSend, defaultScope, references, onRemoveReference, onClearReferences, paperGrounding, onClearPaperGrounding, onHasChatChange, presentation = 'embedded', onMinimize, onPin, onUnpin }: NoteChatPanelProps) {
+export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBeforeSend, defaultScope, references, onRemoveReference, onClearReferences, onHasChatChange, presentation = 'embedded', onMinimize, onPin, onUnpin }: NoteChatPanelProps) {
     const { taskId, chatNoteContext, syncChatNoteContext, createChat, resetChat, moveChatNote, scope, setScope } = useNotesChat({
         workspaceId,
         notePath,
@@ -229,23 +221,20 @@ export function NoteChatPanel({ workspaceId, notePath, noteTitle, onClose, onBef
     // Section scope still needs a note to know which folder it is scoped to.
     const noNoteSelected = scope !== 'per-workspace' && !notePath;
 
-    // Fold the pending note switch, the paper grounding directive (Goal 3,
-    // AC-03), and note references into one pending prefix; undefined when none is
-    // present. The switch line leads — it names the note everything after it is
+    // Fold the pending note switch and note references into one pending prefix;
+    // undefined when none is present. The switch line leads — it names the note everything after it is
     // about, so "summarize this" resolves against the newest link rather than an
-    // earlier one still sitting in the transcript. The paper directive then
-    // precedes the quoted note excerpts so the model reads the full paper first.
+    // earlier one still sitting in the transcript.
     const switchPrefix = pendingSwitchNotePath
         ? `${formatNoteSwitchLink(workspaceId, pendingSwitchNotePath)}\n\n`
         : '';
     const referencePrefix = references && references.length > 0 ? formatNoteReferences(references) : '';
-    const combinedPrefix = `${switchPrefix}${paperGrounding ?? ''}${referencePrefix}`;
+    const combinedPrefix = `${switchPrefix}${referencePrefix}`;
     const pendingPrefix = combinedPrefix.length > 0 ? combinedPrefix : undefined;
     const clearPendingPrefix = useCallback(() => {
         onClearReferences?.();
-        onClearPaperGrounding?.();
         setPendingSwitchNotePath(null);
-    }, [onClearReferences, onClearPaperGrounding]);
+    }, [onClearReferences]);
 
     const emptyStateText = scope === 'per-note'
         ? 'Ask about this note…'
