@@ -8,8 +8,10 @@
  * replayed here through the new snapshot → native plan → apply path, on the
  * real disk, and must make exactly the same calls in the same order and
  * report the same copy count. (Windows and macOS name semantics are covered
- * in Rust against the in-memory volumes; this host's volume is
- * case-sensitive.)
+ * in Rust against the in-memory volumes.) The golden was recorded on a
+ * case-sensitive disk, so the replay runs only where the temp volume is
+ * case-sensitive too (Linux); default Windows and macOS volumes fold case and
+ * would make different, platform-correct calls.
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -50,6 +52,17 @@ const golden = JSON.parse(fs.readFileSync(
 
 const diskCases = golden.mirror.filter(c => c.diskVerified);
 
+function tempVolumeIsCaseSensitive(): boolean {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-case-probe-'));
+    try {
+        fs.writeFileSync(path.join(dir, 'a'), '');
+        return !fs.existsSync(path.join(dir, 'A'));
+    } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+}
+const caseSensitive = tempVolumeIsCaseSensitive();
+
 function writeTree(dir: string, entries: GoldenEntry[]): void {
     fs.mkdirSync(dir, { recursive: true });
     for (const e of entries) {
@@ -64,7 +77,7 @@ function writeTree(dir: string, entries: GoldenEntry[]): void {
     }
 }
 
-describe('copyDirContents parity with the pre-port TypeScript', () => {
+describe.runIf(caseSensitive)('copyDirContents parity with the pre-port TypeScript', () => {
     let root: string;
 
     beforeEach(() => {
