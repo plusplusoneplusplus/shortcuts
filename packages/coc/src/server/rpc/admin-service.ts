@@ -1,12 +1,24 @@
 import { create, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { ConnectRouter, ServiceImpl } from '@connectrpc/connect';
-import { AdminService, LogEntrySchema, LogLevel, type LogEntry } from '@plusplusoneplusplus/coc-api';
+import { AdminService, DataStatsSchema, LogEntrySchema, LogLevel, type DataStats, type LogEntry } from '@plusplusoneplusplus/coc-api';
+import type { AdminDataOps } from '../admin/admin-data-ops';
+import type { WipeResult } from '../storage/data-wiper';
 import { loopbackJson } from './loopback';
 
 export interface AdminServiceDeps {
-    /** This server's own REST base URL; every call goes through its restart and log routes. */
+    /** This server's own REST base URL; ListLogs goes through its log routes. */
     getLocalBaseUrl: () => string;
+    /** Data stats, wipe and restart. */
+    admin: Pick<AdminDataOps, 'stats' | 'wipe' | 'restart'>;
+}
+
+export function toDataStats(r: WipeResult): DataStats {
+    return create(DataStatsSchema, {
+        processes: BigInt(r.deletedProcesses), workspaces: BigInt(r.deletedWorkspaces), queues: BigInt(r.deletedQueues),
+        schedules: BigInt(r.deletedSchedules), gitOps: BigInt(r.deletedGitOps), repoPreferences: BigInt(r.deletedRepoPreferences),
+        preferences: r.deletedPreferences, preservedFiles: r.preservedFiles, errors: r.errors,
+    });
 }
 
 interface LogEntryJson { ts: string; level: string | number; component?: string; sessionId?: string; msg?: string; [key: string]: unknown }
@@ -49,9 +61,18 @@ export function createAdminService(deps: AdminServiceDeps): ServiceImpl<typeof A
             return { entries: entries.map(toLogEntry) };
         },
 
-        async restartServer() {
-            await call('/api/admin/restart', 'POST');
+        restartServer() {
+            deps.admin.restart();
             return {};
+        },
+
+        async getDataStats() {
+            const { wipe, backend, dbPath } = await deps.admin.stats();
+            return { stats: toDataStats(wipe), backend, dbPath: dbPath ?? '' };
+        },
+
+        async wipeData() {
+            return { deleted: toDataStats(await deps.admin.wipe()) };
         },
     };
 }

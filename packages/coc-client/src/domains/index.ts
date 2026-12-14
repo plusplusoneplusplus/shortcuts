@@ -9,7 +9,6 @@ export { DecisionsClient } from './decisions';
 export { DreamsClient } from './dreams';
 export { ExplorerClient } from './explorer';
 export { GitClient } from './git';
-export { HealthClient } from './health';
 export { LanguageServersClient, parseLanguageServerRejection } from './language-servers';
 export { MemoryClient } from './memory';
 export { NotesClient } from './notes';

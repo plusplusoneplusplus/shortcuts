@@ -30,6 +30,7 @@ import {
     getUnlimitedQuotaTypes,
 } from '../../shared/quotaUtils';
 import { getSpaCocClient } from '../../api/cocClient';
+import { getServerInfo } from '../../api/server';
 import { getHostname } from '../../utils/config';
 
 /** One provider's line in the menu's Usage section. */
@@ -254,8 +255,8 @@ export function AccountMenu({ onOpenSettings, onClassicLook }: { onOpenSettings:
 
     useEffect(() => {
         let cancelled = false;
-        getSpaCocClient().admin.getVersion()
-            .then(data => { if (!cancelled && data) setVersionInfo(data); })
+        getServerInfo(getSpaCocClient())
+            .then(info => { if (!cancelled && info.version) setVersionInfo({ version: info.version, commit: info.commit ?? '' }); })
             .catch(() => { });
         return () => { cancelled = true; };
     }, []);

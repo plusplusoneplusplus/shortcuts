@@ -286,7 +286,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     /** The router the routes registered on, for Server.methods. */
     let served: ConnectRouter | undefined;
     const server: ServiceImpl<typeof ServerService> = {
-        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', methods: served ? servedMethods(served) : [] }) }),
+        getServer: () => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', methods: served ? servedMethods(served) : [] }) }),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {

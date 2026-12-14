@@ -1,13 +1,8 @@
 import type {
-  AdminDataStatsResponse,
   AdminImportMode,
   AdminImportPreviewResponse,
   AdminImportResponse,
-  AdminRestartResponse,
-  AdminStorageStatusResponse,
   AdminTokenResponse,
-  AdminVersionResponse,
-  AdminWipeResponse,
   AgentProvidersQuotaOptions,
   AgentProvidersQuotaResponse,
 } from '../contracts';
@@ -19,17 +14,6 @@ export class AdminClient {
     private readonly transport: RequestAdapter,
     private readonly options: NormalizedCocClientOptions,
   ) {
-  }
-
-  getDataStats(options: Pick<CocRequestOptions, 'signal' | 'timeoutMs'> = {}): Promise<AdminDataStatsResponse> {
-    return this.transport.request<AdminDataStatsResponse>('/admin/data/stats', {
-      signal: options.signal,
-      timeoutMs: options.timeoutMs,
-    });
-  }
-
-  getVersion(options?: Pick<CocRequestOptions, 'signal'>): Promise<AdminVersionResponse> {
-    return this.transport.request<AdminVersionResponse>('/admin/version', options);
   }
 
   exportData(options?: Pick<CocRequestOptions, 'signal'>): Promise<Response> {
@@ -53,25 +37,6 @@ export class AdminClient {
       query: { confirm: options.token, mode: options.mode },
       body: payload,
     });
-  }
-
-  getWipeToken(): Promise<AdminTokenResponse> {
-    return this.transport.request<AdminTokenResponse>('/admin/data/wipe-token');
-  }
-
-  wipeData(options: { token: string }): Promise<AdminWipeResponse> {
-    return this.transport.request<AdminWipeResponse>('/admin/data', {
-      method: 'DELETE',
-      query: { confirm: options.token },
-    });
-  }
-
-  restart(): Promise<AdminRestartResponse> {
-    return this.transport.request<AdminRestartResponse>('/admin/restart', { method: 'POST' });
-  }
-
-  getStorageStatus(): Promise<AdminStorageStatusResponse> {
-    return this.transport.request<AdminStorageStatusResponse>('/admin/storage/status');
   }
 
   getAgentProvidersQuota(options: AgentProvidersQuotaOptions = {}): Promise<AgentProvidersQuotaResponse> {

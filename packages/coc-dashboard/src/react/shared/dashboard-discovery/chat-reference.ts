@@ -1,6 +1,7 @@
 import { isDashboardArtifactPath, parseDashboardChatReference } from '@plusplusoneplusplus/coc-client';
 import type { DashboardChatReference } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
+import { getServerInfo } from '../../api/server';
 import { encodeSegment, repoHashBase } from '../../layout/routePath';
 import { getDashboardTopology } from './topology';
 
@@ -39,7 +40,7 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
     const client = getCocClientFor(route.baseUrl);
     const verify = async () => {
         current();
-        const health = await client.health.get({ signal });
+        const health = await getServerInfo(client, { signal });
         current();
         if (health.serverIdentity !== serverIdentity) throw unavailable();
     };

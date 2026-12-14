@@ -12,24 +12,19 @@ interface HealthTarget {
     lastError?: string;
 }
 
-/** The remote's display name from ServerService.GetServer (Connect JSON). */
-async function fetchOptionalServerName(baseUrl: string): Promise<string | undefined> {
-    try {
-        const res = await fetch(`${baseUrl}/rpc/coc.v1.ServerService/GetServer`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: '{}',
-        });
-        if (!res.ok) {
-            return undefined;
-        }
-        const body = await res.json() as { server?: { name?: unknown } };
-        const name = body.server?.name;
-        return typeof name === 'string' && name ? name : undefined;
-    } catch {
-        return undefined;
-    }
+/** ServerService.GetServer's `server` as Connect JSON (int64 is a string). */
+interface ServerJson {
+    name?: unknown;
+    version?: unknown;
+    identity?: unknown;
+    startedAt?: unknown;
+    chatCount?: unknown;
+    commit?: unknown;
 }
+
+const RPC_JSON_HEADERS = { 'Content-Type': 'application/json' };
+
+const text = (v: unknown): string | undefined => typeof v === 'string' && v.trim() ? v : undefined;
 
 /** Outcome of a remote restart request. */
 export interface RemoteRestartResult {
@@ -42,8 +37,8 @@ export interface RemoteRestartResult {
 }
 
 /**
- * Ask a remote coc server to restart itself by POSTing to its
- * `/api/admin/restart` endpoint. The remote replies `200` *before* `process.exit`,
+ * Ask a remote coc server to restart itself with AdminService.RestartServer.
+ * The remote replies `200` *before* `process.exit`,
  * so a `2xx` here means the restart was accepted. Reaches the remote the same way
  * {@link checkRemoteServerHealth} does — a direct `fetch` against the resolved base
  * URL with the same bounded timeout — and never throws: transport errors,
@@ -56,8 +51,10 @@ export async function requestRemoteServerRestart(
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-        const res = await fetch(`${baseUrl}/api/admin/restart`, {
+        const res = await fetch(`${baseUrl}/rpc/coc.v1.AdminService/RestartServer`, {
             method: 'POST',
+            headers: RPC_JSON_HEADERS,
+            body: '{}',
             signal: controller.signal,
         });
         clearTimeout(timer);
@@ -89,13 +86,14 @@ export async function checkRemoteServerHealth(target: HealthTarget): Promise<Rem
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-        const [healthRes, versionRes] = await Promise.all([
-            fetch(`${target.baseUrl}/api/health`, { signal: controller.signal }),
-            fetch(`${target.baseUrl}/api/admin/version`, { signal: controller.signal }),
-        ]);
+        const res = await fetch(`${target.baseUrl}/rpc/coc.v1.ServerService/GetServer`, {
+            method: 'POST',
+            headers: RPC_JSON_HEADERS,
+            body: '{}',
+            signal: controller.signal,
+        });
         clearTimeout(timer);
-        if (!healthRes.ok || !versionRes.ok) {
-            const status = !healthRes.ok ? healthRes.status : versionRes.status;
+        if (!res.ok) {
             return {
                 serverId: target.serverId,
                 kind: target.kind,
@@ -105,25 +103,24 @@ export async function checkRemoteServerHealth(target: HealthTarget): Promise<Rem
                 localPort: target.localPort,
                 publicUrl: target.publicUrl,
                 lastChecked: Date.now(),
-                error: `HTTP ${status}`,
+                error: `HTTP ${res.status}`,
             };
         }
 
-        const health = await healthRes.json() as { uptime?: unknown; processCount?: unknown; serverIdentity?: unknown };
-        const version = await versionRes.json() as { version?: unknown; commit?: unknown };
-        const serverName = await fetchOptionalServerName(target.baseUrl);
+        const server = ((await res.json()) as { server?: ServerJson }).server ?? {};
+        const startedAt = typeof server.startedAt === 'string' ? Date.parse(server.startedAt) : NaN;
+        const chatCount = Number(server.chatCount ?? 0);
         return {
             serverId: target.serverId,
             kind: target.kind,
             status: 'online',
-            serverIdentity: typeof health.serverIdentity === 'string' && health.serverIdentity.trim()
-                ? health.serverIdentity : undefined,
+            serverIdentity: text(server.identity),
             effectiveUrl: target.baseUrl,
-            version: typeof version.version === 'string' ? version.version : undefined,
-            commit: typeof version.commit === 'string' ? version.commit : undefined,
-            serverName,
-            uptime: typeof health.uptime === 'number' ? health.uptime : undefined,
-            processCount: typeof health.processCount === 'number' ? health.processCount : undefined,
+            version: text(server.version),
+            commit: text(server.commit),
+            serverName: text(server.name),
+            uptime: Number.isFinite(startedAt) ? Math.max(0, (Date.now() - startedAt) / 1000) : undefined,
+            processCount: Number.isFinite(chatCount) ? chatCount : undefined,
             tunnelId: target.tunnelId,
             localPort: target.localPort,
             publicUrl: target.publicUrl,
