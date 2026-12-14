@@ -1040,7 +1040,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerAutomationService(router, { dataDir, store, manager: scheduleManager });
         registerMessagingService(router, teamsChats);
         registerRepoService(router, { getLocalBaseUrl: () => localBaseUrl });
-        registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer });
+        registerGitService(router, { getLocalBaseUrl: () => localBaseUrl, store, dataDir, getWsServer: () => wsServer, notesGitTimerManager });
         registerPullRequestService(router, {
             getLocalBaseUrl: () => localBaseUrl,
             resolveOriginId: originIdResolver(repoTreeService, store),

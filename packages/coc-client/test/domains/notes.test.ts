@@ -54,7 +54,7 @@ describe('NotesClient', () => {
     ]);
   });
 
-  it('calls note chat, AI create, note edit, and notes git endpoints with encoded IDs', async () => {
+  it('calls note chat, AI create, note edit, and notes auto-commit endpoints with encoded IDs', async () => {
     const adapter = createMockAdapter({
       task: { id: 'task-1' },
       taskId: 'task-2',
@@ -80,20 +80,10 @@ describe('NotesClient', () => {
       attachments: [{ name: 'note.txt', mimeType: 'text/plain', size: 12, dataUrl: 'data:text/plain;base64,AA==' }],
       lensChat: { inherited: true, source: 'features.commitChatLens' },
     });
-    await client.initializeGit('repo/a');
-    await client.getGitStatus('repo/a');
-    await client.syncGit('repo/a');
-    await client.getGitLog('repo/a', { limit: 10, offset: 5 });
-    await client.getGitDiff('repo/a', 'abc/def');
-    await client.commitGit('repo/a', 'checkpoint');
     await client.getAutoCommitStatus('repo/a');
     await client.enableAutoCommit('repo/a');
     await client.disableAutoCommit('repo/a');
     await client.updateAutoCommitInterval('repo/a', 600_000);
-    await client.getFileLog('repo/a', 'Notebook/Page.md', 25);
-    await client.getFileContentAtRevision('repo/a', 'abcdef', 'Notebook/Page.md');
-    await client.saveCheckpoint('repo/a', 'Notebook/Page.md', 'Named checkpoint');
-    await client.restoreVersion('repo/a', 'Notebook/Page.md', 'abcdef');
 
     expect(adapter.calls).toMatchObject([
       {
@@ -115,20 +105,10 @@ describe('NotesClient', () => {
           },
         },
       },
-      { path: '/workspaces/repo%2Fa/notes/git/init', options: { method: 'POST' } },
-      { path: '/workspaces/repo%2Fa/notes/git/status' },
-      { path: '/workspaces/repo%2Fa/notes/git/sync', options: { method: 'POST' } },
-      { path: '/workspaces/repo%2Fa/notes/git/log', options: { query: { limit: 10, offset: 5 } } },
-      { path: '/workspaces/repo%2Fa/notes/git/diff/abc%2Fdef' },
-      { path: '/workspaces/repo%2Fa/notes/git/commit', options: { method: 'POST', body: { message: 'checkpoint' } } },
       { path: '/workspaces/repo%2Fa/notes/git/auto-commit/status' },
       { path: '/workspaces/repo%2Fa/notes/git/auto-commit', options: { method: 'POST', body: { intervalMs: 1_800_000 } } },
       { path: '/workspaces/repo%2Fa/notes/git/auto-commit', options: { method: 'DELETE' } },
       { path: '/workspaces/repo%2Fa/notes/git/auto-commit', options: { method: 'POST', body: { intervalMs: 600_000 } } },
-      { path: '/workspaces/repo%2Fa/notes/git/file-log', options: { query: { path: 'Notebook/Page.md', limit: 25 } } },
-      { path: '/workspaces/repo%2Fa/notes/git/file-content', options: { query: { hash: 'abcdef', path: 'Notebook/Page.md' } } },
-      { path: '/workspaces/repo%2Fa/notes/git/save-checkpoint', options: { method: 'POST', body: { path: 'Notebook/Page.md', name: 'Named checkpoint' } } },
-      { path: '/workspaces/repo%2Fa/notes/git/restore-version', options: { method: 'POST', body: { path: 'Notebook/Page.md', hash: 'abcdef' } } },
     ]);
   });
 
