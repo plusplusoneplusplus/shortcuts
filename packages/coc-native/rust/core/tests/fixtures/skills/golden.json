@@ -622,7 +622,7 @@
      }
     },
     {
-     "path": "alpha/references/Z.md",
+     "path": "alpha/references/Q.md",
      "kind": "file",
      "content": {
       "utf8": "Z"
@@ -766,12 +766,12 @@
      }
     }
    ],
-   "skills": "[{\"name\":\"B-upper\",\"description\":\"upper\",\"references\":[],\"scripts\":[]},{\"name\":\"_under\",\"description\":\"crlf block\",\"references\":[],\"scripts\":[]},{\"name\":\"alpha\",\"description\":\"Alpha skill\",\"version\":\"1.2.0\",\"variables\":[\"a\",\"b\"],\"promptBody\":\"Body text\",\"references\":[\"Z.md\",\"a.md\",\"linked.md\",\"z.md\",\"É.md\",\"😀.md\",\"Ａ.md\"],\"scripts\":[\"run.sh\"]},{\"name\":\"beta\",\"description\":\"Beta description\",\"promptBody\":\"# Beta\\nBeta description\",\"references\":[],\"scripts\":[]},{\"name\":\"café-skill\",\"description\":\"unicode name\",\"promptBody\":\"Body\",\"references\":[],\"scripts\":[]},{\"name\":\"empty-skill\",\"references\":[],\"scripts\":[]},{\"name\":\"linked-md\",\"description\":\"via link\",\"promptBody\":\"Linked body\",\"references\":[],\"scripts\":[]},{\"name\":\"scripts-file\",\"description\":\"s\",\"promptBody\":\"# S\\ns\",\"references\":[],\"scripts\":[]},{\"name\":\"skill-md-dir\",\"references\":[],\"scripts\":[\"x.py\"]}]",
+   "skills": "[{\"name\":\"B-upper\",\"description\":\"upper\",\"references\":[],\"scripts\":[]},{\"name\":\"_under\",\"description\":\"crlf block\",\"references\":[],\"scripts\":[]},{\"name\":\"alpha\",\"description\":\"Alpha skill\",\"version\":\"1.2.0\",\"variables\":[\"a\",\"b\"],\"promptBody\":\"Body text\",\"references\":[\"Q.md\",\"a.md\",\"linked.md\",\"z.md\",\"É.md\",\"😀.md\",\"Ａ.md\"],\"scripts\":[\"run.sh\"]},{\"name\":\"beta\",\"description\":\"Beta description\",\"promptBody\":\"# Beta\\nBeta description\",\"references\":[],\"scripts\":[]},{\"name\":\"café-skill\",\"description\":\"unicode name\",\"promptBody\":\"Body\",\"references\":[],\"scripts\":[]},{\"name\":\"empty-skill\",\"references\":[],\"scripts\":[]},{\"name\":\"linked-md\",\"description\":\"via link\",\"promptBody\":\"Linked body\",\"references\":[],\"scripts\":[]},{\"name\":\"scripts-file\",\"description\":\"s\",\"promptBody\":\"# S\\ns\",\"references\":[],\"scripts\":[]},{\"name\":\"skill-md-dir\",\"references\":[],\"scripts\":[\"x.py\"]}]",
    "syncMatches": true,
    "details": [
     {
      "name": "alpha",
-     "json": "{\"name\":\"alpha\",\"description\":\"Alpha skill\",\"version\":\"1.2.0\",\"variables\":[\"a\",\"b\"],\"promptBody\":\"Body text\",\"references\":[\"Z.md\",\"a.md\",\"linked.md\",\"z.md\",\"É.md\",\"😀.md\",\"Ａ.md\"],\"scripts\":[\"run.sh\"]}"
+     "json": "{\"name\":\"alpha\",\"description\":\"Alpha skill\",\"version\":\"1.2.0\",\"variables\":[\"a\",\"b\"],\"promptBody\":\"Body text\",\"references\":[\"Q.md\",\"a.md\",\"linked.md\",\"z.md\",\"É.md\",\"😀.md\",\"Ａ.md\"],\"scripts\":[\"run.sh\"]}"
     },
     {
      "name": "beta",
@@ -795,7 +795,7 @@
     },
     {
      "name": "linked-skill",
-     "json": "{\"name\":\"linked-skill\",\"description\":\"Alpha skill\",\"version\":\"1.2.0\",\"variables\":[\"a\",\"b\"],\"promptBody\":\"Body text\",\"references\":[\"Z.md\",\"a.md\",\"linked.md\",\"z.md\",\"É.md\",\"😀.md\",\"Ａ.md\"],\"scripts\":[\"run.sh\"]}"
+     "json": "{\"name\":\"linked-skill\",\"description\":\"Alpha skill\",\"version\":\"1.2.0\",\"variables\":[\"a\",\"b\"],\"promptBody\":\"Body text\",\"references\":[\"Q.md\",\"a.md\",\"linked.md\",\"z.md\",\"É.md\",\"😀.md\",\"Ａ.md\"],\"scripts\":[\"run.sh\"]}"
     },
     {
      "name": "not-a-skill",

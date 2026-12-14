@@ -99,7 +99,8 @@ const folders = [
             file('alpha/references/z.md', utf8('z')),
             file('alpha/references/a.md', utf8('a')),
             file('alpha/references/É.md', utf8('e')),
-            file('alpha/references/Z.md', utf8('Z')),
+            // Not Z.md: it would collide with z.md on case-insensitive macOS/Windows file systems.
+            file('alpha/references/Q.md', utf8('Z')),
             file('alpha/references/Ａ.md', utf8('fullwidth')),
             file('alpha/references/😀.md', utf8('emoji')),
             dir('alpha/references/nested'),
