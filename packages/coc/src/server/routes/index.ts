@@ -3,6 +3,7 @@
  * `createExecutionServer` only deals with infrastructure setup.
  */
 
+import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
 import { EnvironmentStore } from '../environments/environment-store';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
@@ -299,6 +300,7 @@ export interface RpcRouteDeps {
     pullRequestActions: PullRequestActions;
     chatGroups: TaskGroupService;
     extensions: ExtensionServiceDeps;
+    chatReads: ChatReadOps;
     queue: QueueOps;
     admin: AdminDataOps;
     dreams: DreamOps;
@@ -1531,6 +1533,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
+            chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             dreams: dreamOps,

@@ -20,8 +20,6 @@ import type {
   PinnedTurnsResponse,
   ProcessMessageRequest,
   ProcessMessageResponse,
-  ProcessOutputQuery,
-  ProcessOutputResponse,
   ProcessGroupFolderResponse,
   ProcessGroupFolderType,
   ProcessGroupFoldersResponse,
@@ -54,15 +52,6 @@ function serializeListQuery(query?: ProcessListQuery): CocRequestOptions['query'
 
 function serializeArrayQuery<T>(value: T[]): string | undefined {
   return value.length > 0 ? value.join(',') : undefined;
-}
-
-function serializeOutputQuery(query?: ProcessOutputQuery): CocRequestOptions['query'] {
-  if (!query) return undefined;
-  return {
-    workspace: query.workspace,
-    range: query.range,
-    offset: query.offset,
-  };
 }
 
 export class ProcessesClient {
@@ -151,12 +140,6 @@ export class ProcessesClient {
       `/processes/${encodePathSegment(processId)}/promote-to-ralph`,
       { method: 'POST', query, body },
     );
-  }
-
-  output(processId: string, query?: ProcessOutputQuery): Promise<ProcessOutputResponse | string> {
-    return this.transport.request<ProcessOutputResponse | string>(`/processes/${encodePathSegment(processId)}/output`, {
-      query: serializeOutputQuery(query),
-    });
   }
 
   streamUrl(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): string {

@@ -1,0 +1,162 @@
+/**
+ * ChatService reads for clients that need a chat's whole record (the
+ * dashboard): GetChat with CHAT_VIEW_FULL, ListMessages with
+ * MESSAGE_VIEW_FULL, ListChats over every workspace's index
+ * (all_workspaces) and per-message full-text SearchChats (messages_only).
+ * Data comes from the same chat read ops as the `/api/processes` routes.
+ */
+
+import { create } from '@bufbuild/protobuf';
+import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError } from '@connectrpc/connect';
+import {
+    ChatSchema, ChatSearchResultSchema, ChatView, MessageView,
+    chatDetailToProto, chatMetadataToProto, limitToolOutputs, snippetFromMarked, turnToProto,
+    type Chat, type GetChatRequest, type ListChatsRequest, type ListMessagesRequest, type Message, type SearchChatsRequest,
+} from '@plusplusoneplusplus/coc-api';
+import type { AIProcess, AIProcessStatus, ConversationTurn, ProcessFilter, ProcessIndexEntry } from '@plusplusoneplusplus/forge';
+import { APIError } from '../errors';
+import type { ChatReadOps } from '../processes/chat-read-ops';
+
+const STATUSES = new Set<string>(['queued', 'running', 'cancelling', 'completed', 'failed', 'cancelled']);
+
+export interface ChatReadRpcDeps {
+    reads: ChatReadOps;
+    /** A Chat for an index entry, as ChatService lists it. */
+    toChat: (entry: ProcessIndexEntry, process?: AIProcess) => Chat;
+    /** The index entry a process would have. */
+    entryOf: (process: AIProcess) => ProcessIndexEntry;
+    /** A turn as a light message (parts), as ChatService sends it. */
+    toMessage: (chatId: string, turn: ConversationTurn, process: AIProcess) => Message;
+}
+
+/** APIErrors from the read ops as Connect errors. */
+async function connect<T>(work: () => Promise<T>): Promise<T> {
+    try {
+        return await work();
+    } catch (error) {
+        if (error instanceof APIError) {
+            throw new ConnectError(error.message, error.statusCode === 404 ? Code.NotFound : error.statusCode === 400 ? Code.InvalidArgument : Code.Internal);
+        }
+        throw error;
+    }
+}
+
+const statusFilter = (values: string[]): AIProcessStatus[] | undefined => {
+    const valid = values.filter(s => STATUSES.has(s)) as AIProcessStatus[];
+    return valid.length ? valid : undefined;
+};
+
+export function createChatReadRpc(deps: ChatReadRpcDeps) {
+    const { reads } = deps;
+
+    /** A chat with its full detail, from a process (or an index entry) record. */
+    function fullChat(process: AIProcess, full: boolean): Chat {
+        const record = process as unknown as Record<string, unknown>;
+        const chat = deps.toChat(deps.entryOf(process), process);
+        chat.detail = chatDetailToProto(record, { full });
+        chat.metadata = full ? chatMetadataToProto(record) : undefined;
+        return chat;
+    }
+
+    /** True when GetChat needs the read ops rather than the light path. */
+    function wantsDetail(req: GetChatRequest): boolean {
+        return req.view === ChatView.FULL || req.view === ChatView.RECORD || req.includeChildren || req.jobPreview || !!req.workspaceId;
+    }
+
+    async function getChat(req: GetChatRequest): Promise<{ chat: Chat; children: Chat[] }> {
+        const full = req.view === ChatView.FULL;
+        const detail = await connect(() => reads.get(req.id, {
+            workspaceId: req.workspaceId || undefined,
+            // Only the full view reads the conversation (for the prompt, result and cost estimate).
+            ...(full ? {} : { exclude: ['conversation'] }),
+            ...(full && req.turnsLimit > 0 ? { history: { limit: Math.min(req.turnsLimit, 200) } } : {}),
+            includeChildren: req.includeChildren,
+            preview: req.jobPreview,
+        }));
+        if (!detail) {throw new ConnectError(`chat ${req.id} not found`, Code.NotFound);}
+        return {
+            chat: fullChat(detail.process, full || req.view === ChatView.RECORD || req.jobPreview),
+            children: detail.children.map(child => fullChat(child, true)),
+        };
+    }
+
+    async function listMessages(req: ListMessagesRequest, fallback: () => Promise<{ messages: Message[]; nextPageToken: string }>) {
+        if (req.view !== MessageView.FULL) {
+            return fallback();
+        }
+        const before = req.pageToken ? Number.parseInt(req.pageToken, 10) : undefined;
+        if (req.pageToken && !Number.isFinite(before)) {throw new ConnectError('bad page_token', Code.InvalidArgument);}
+        const limit = req.pageSize > 0 ? Math.min(req.pageSize, 200) : 200;
+        const detail = await connect(() => reads.get(req.chatId, { exclude: ['conversation'] }));
+        if (!detail) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
+        const page = await reads.turns(req.chatId, undefined, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
+        const turns = page?.turns ?? [];
+        const messages = turns.map(turn => {
+            const message = deps.toMessage(detail.process.id, turn, detail.process);
+            message.turn = turnToProto(turn as unknown as Parameters<typeof turnToProto>[0]);
+            return limitToolOutputs(message, req.toolOutputMaxBytes);
+        });
+        return {
+            messages,
+            nextPageToken: page?.hasMore && page.oldestTurnIndex !== null ? String(page.oldestTurnIndex) : '',
+            oldestTurnIndex: page?.oldestTurnIndex ?? undefined,
+            hasMore: page?.hasMore ?? false,
+            totalTurns: page?.totalTurns ?? 0,
+            historyRevision: BigInt(page?.historyRevision ?? 0),
+        };
+    }
+
+    /** ListChats with all_workspaces: the raw index, every workspace, in index order. */
+    async function listIndex(req: ListChatsRequest): Promise<{ chats: Chat[]; nextPageToken: string; total: number }> {
+        const limit = req.pageSize > 0 ? req.pageSize : 100;
+        const offset = Math.max(0, req.offset);
+        const filter: ProcessFilter = {
+            ...(req.workspaceId ? { workspaceId: req.workspaceId } : {}),
+            ...(statusFilter(req.statusIn) ? { status: statusFilter(req.statusIn) } : {}),
+            ...(req.type ? { type: req.type as ProcessFilter['type'] } : {}),
+            ...(req.archived !== undefined ? { archived: req.archived } : {}),
+            limit, offset,
+        };
+        const page = await connect(() => reads.summaries(filter));
+        const chats = page.summaries.map(entry => {
+            const chat = deps.toChat(entry as ProcessIndexEntry);
+            chat.detail = chatDetailToProto(entry as unknown as Record<string, unknown>);
+            chat.folderId = typeof entry.folderId === 'string' ? entry.folderId : '';
+            return chat;
+        });
+        return { chats, nextPageToken: offset + chats.length < page.total ? String(offset + chats.length) : '', total: page.total };
+    }
+
+    /** SearchChats with messages_only: every full-text hit, best first. */
+    async function searchMessages(req: SearchChatsRequest) {
+        const limit = req.limit > 0 ? Math.min(req.limit, 200) : 50;
+        const filter: ProcessFilter = {
+            ...(req.workspaceId ? { workspaceId: req.workspaceId } : {}),
+            ...(statusFilter(req.statusIn) ? { status: statusFilter(req.statusIn) } : {}),
+            ...(req.type ? { type: req.type as ProcessFilter['type'] } : {}),
+            ...(req.since ? { since: timestampDate(req.since) } : {}),
+            ...(req.until ? { until: timestampDate(req.until) } : {}),
+            limit, offset: Math.max(0, req.offset),
+        };
+        const { results, total } = await connect(() => reads.search(req.query, filter));
+        return {
+            total,
+            results: results.map(hit => {
+                const start = new Date(hit.startTime);
+                const chat = create(ChatSchema, {
+                    id: hit.processId,
+                    title: hit.processTitle || hit.promptPreview,
+                    createdAt: Number.isNaN(start.getTime()) ? undefined : timestampFromDate(start),
+                    detail: { type: hit.processType, status: hit.processStatus, promptPreview: hit.promptPreview, workspaceId: hit.workspaceId, generatedTitle: hit.processTitle ?? '' },
+                });
+                return create(ChatSearchResultSchema, {
+                    chat, messageId: `t${hit.turnIndex}`, ...snippetFromMarked(hit.snippet),
+                    turnIndex: hit.turnIndex, role: hit.role, rank: hit.rank, rawSnippet: hit.snippet,
+                });
+            }),
+        };
+    }
+
+    return { wantsDetail, getChat, listMessages, listIndex, searchMessages };
+}

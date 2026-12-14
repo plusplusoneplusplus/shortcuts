@@ -11,6 +11,7 @@
  *     the project's listing only, so it shows once, under the project's name.
  */
 
+import { chatReads } from '../../api/chatReads';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../../api/cocClient';
@@ -144,7 +145,7 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false)
             if (pending) return;
             pending = true;
             try {
-                const processes = getSpaCocClient().processes;
+                const processes = chatReads(getSpaCocClient());
                 const current = ownersRef.current;
                 const [recent, working, sandboxes] = await Promise.all([
                     processes.summaries({ limit: INBOX_LIMIT }),

@@ -20,6 +20,7 @@ import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { isContainerMode, getRawApiBase } from '../utils/config';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getUserPreferences, patchUserPreferences } from '../api/settings';
+import { chatReads } from '../api/chatReads';
 import { queueApi } from '../api/queue';
 import { repoGitApi } from '../api/repoGit';
 
@@ -192,7 +193,7 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
 }
 
 export function listProcessSummaries(limit = 5000): Promise<ProcessSummariesResponse> {
-    return getSpaCocClient().processes.summaries({ limit });
+    return chatReads(getSpaCocClient()).summaries({ limit });
 }
 
 export function listQueueRepos(): Promise<QueueReposResponse> {

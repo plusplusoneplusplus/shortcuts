@@ -4,6 +4,7 @@ import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { sameChatOwner } from './browser-demo';
 import { acknowledgeBrowserAnnotationChips, buildBrowserAnnotationAttachments, formatBrowserAnnotationChips,
     newChatBrowserAnnotationOwner, type BrowserAnnotationChip } from './browser-annotation-chips';
+import { chatReads } from '../../api/chatReads';
 
 /** Submit to an unmounted linked chat without reading or changing any composer draft. */
 export async function sendStandaloneBrowserAnnotation(chip: BrowserAnnotationChip, checkCurrent: () => void): Promise<void> {
@@ -19,7 +20,7 @@ export async function sendStandaloneBrowserAnnotation(chip: BrowserAnnotationChi
     const client = getCocClientFor(initial.kind === 'remote' ? initial.baseUrl : undefined);
     const attachments = buildBrowserAnnotationAttachments([chip], 0);
     const content = formatBrowserAnnotationChips([chip]);
-    const { process } = await client.processes.get(processId, {
+    const { process } = await chatReads(client).get(processId, {
         workspace: workspaceId, exclude: ['conversation', 'toolCalls'],
     }, { signal: AbortSignal.timeout(10_000) });
     checkCurrent();
