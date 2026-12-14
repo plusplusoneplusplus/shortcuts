@@ -300,6 +300,12 @@ export type {
 } from './queue-scheduler';
 export { loadNativeQueueState, NativeTaskQueueState, nativeQueueStateStatus } from './queue-state';
 export type {
+    NativeQueueHistoryStatus,
+    NativeQueueItemKind,
+    NativeQueueOrderAdmission,
+    NativeQueueOrderItem,
+    NativeQueueOrderSlot,
+    NativeQueueOrderSweep,
     NativeQueueStateAddon,
     NativeQueueStateReservation,
     NativeQueueStateSnapshot,
