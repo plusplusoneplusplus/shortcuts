@@ -15,6 +15,7 @@
 
 mod acp;
 mod ado;
+mod connector;
 mod cron;
 mod dangerous_command;
 mod devtunnel;

@@ -9,7 +9,11 @@
  * the target's provider cannot steer (OpenCode, ACP) or no turn is live.
  */
 
+import * as fs from 'fs';
+import * as os from 'os';
+import * as path from 'path';
 import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';
+import { processMessageAttachments } from '../core/attachment-utils';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
@@ -19,7 +23,7 @@ import { emitDeliveryEvents, ProcessMessageDeliveryService, type FollowUpMessage
 
 export function createSendMessageCapability(store: ProcessStore, bridge: QueueExecutorBridge): SendMessageFn {
     return async (input) => {
-        const { processId, content, mode, model, effort, deliveryMode, relayFrom } = input;
+        const { processId, content, mode, model, effort, deliveryMode, relayFrom, attachments } = input;
         let proc = await store.getProcess(processId);
         if (!proc && isQueueProcessId(processId)) {
             proc = await store.getProcess(toTaskId(processId));
@@ -31,6 +35,10 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
         const previousMode = normalizeChatModeOrDefault(proc.metadata?.mode);
         // An omitted mode keeps the conversation's current mode.
         const followUpMode = await resolveFollowUpMode(store, proc.id, mode);
+        // Forwarded images become this turn's uploads, exactly as the composer's would.
+        const uploads = attachments?.length
+            ? processMessageAttachments({ attachments }, fs.mkdtempSync(path.join(os.tmpdir(), 'coc-attach-')))
+            : undefined;
         const deliveryInput: FollowUpMessageInput = {
             content,
             // Mirrors the decision FollowUpExecutor makes for this turn, so the
@@ -53,8 +61,20 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
             ...(model ? { model } : {}),
             ...(effort ? { effort } : {}),
             ...(relayFrom ? { relayFrom } : {}),
+            ...(uploads?.sdkAttachments.length ? {
+                attachments: uploads.sdkAttachments,
+                imageTempDir: uploads.imageTempDir,
+                ...(uploads.validatedImages ? { images: uploads.validatedImages } : {}),
+                ...(uploads.fileAttachmentMeta ? { fileAttachmentMeta: uploads.fileAttachmentMeta } : {}),
+            } : {}),
         };
-        const result = await new ProcessMessageDeliveryService({ store, bridge }).deliver(proc, deliveryInput);
+        let result: Awaited<ReturnType<ProcessMessageDeliveryService['deliver']>>;
+        try {
+            result = await new ProcessMessageDeliveryService({ store, bridge }).deliver(proc, deliveryInput);
+        } catch (error) {
+            if (uploads) fs.rmSync(uploads.imageTempDir, { recursive: true, force: true });
+            throw error;
+        }
         // Same as POST /message: an open target chat sees the steered or pending
         // message live instead of after a refresh.
         emitDeliveryEvents(store, proc.id, result.events);
