@@ -16,10 +16,13 @@ on:
     - cron: '0 9 * * *'
   workflow_dispatch:
 
-# A new push to a pull request cancels its superseded run. Other events are
-# grouped by commit and never cancelled.
+# A new push to a pull request cancels its superseded run. Pushes to main share
+# one group and queue: one runs while only the newest waits, so a burst of
+# merges builds a new Rust key once (concurrent runs each rebuilt it and raced
+# to save it) and the next run restores it. Never cancelled, so main always
+# finishes and saves. Nightly and manual runs are grouped by commit.
 concurrency:
-  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || github.sha }}
+  group: ci-${{ github.event_name }}-${{ github.event.pull_request.number || (github.event_name == 'push' && 'main') || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
