@@ -16,6 +16,8 @@ service PullRequestService {
   rpc GetPullRequest(GetPullRequestRequest) returns (GetPullRequestResponse);
   rpc ListPullRequestCommits(ListPullRequestCommitsRequest) returns (ListPullRequestCommitsResponse);
   rpc ListPullRequestChecks(ListPullRequestChecksRequest) returns (ListPullRequestChecksResponse);
+  // ListReviewers is the people asked to review and their votes; refresh skips the server's cache.
+  rpc ListReviewers(ListReviewersRequest) returns (ListReviewersResponse);
   // ListReviewThreads is the pull request's comment threads, general and on lines.
   rpc ListReviewThreads(ListReviewThreadsRequest) returns (ListReviewThreadsResponse);
   // GetPullRequestDiff is the unified diff of the whole pull request, or of one file.
@@ -200,6 +202,8 @@ message Check {
   string url = 6;
   google.protobuf.Timestamp started_at = 7;
   google.protobuf.Timestamp completed_at = 8;
+  // "check" (a check run or pipeline status) or "status" (a legacy commit status).
+  string source = 9;
 }
 
 message ListPullRequestChecksRequest {
@@ -212,6 +216,16 @@ message ListPullRequestChecksResponse {
   repeated Check checks = 1;
   // Their combined result.
   ChecksState state = 2;
+}
+
+message ListReviewersRequest {
+  string repo_id = 1;
+  int32 number = 2;
+  bool refresh = 3;
+}
+
+message ListReviewersResponse {
+  repeated Reviewer reviewers = 1;
 }
 
 message ReviewComment {
@@ -233,6 +247,9 @@ message ReviewThread {
   int32 start_line = 5;
   int32 end_line = 6;
   bool on_old_side = 7;
+  // The provider's own state: active, resolved, closed or unknown.
+  string status = 8;
+  google.protobuf.Timestamp created_at = 9;
 }
 
 message ListReviewThreadsRequest {
