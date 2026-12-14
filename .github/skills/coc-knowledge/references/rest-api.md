@@ -266,14 +266,7 @@ All launch/continue/resume bodies take [Provider overrides](#provider-overrides)
 | GET | `/api/ralph-launch/capabilities` | Version-1 native grilling and approved-Start support; availability follows `ralph.enabled` |
 | POST | `/api/processes/:id/ralph-start` | Explicit Start after grilling; managed interviews require goalRevision; optional worktree created before queue admission, reused for iterations/resume/final-check |
 | POST | `/api/ralph-launch` | Optional entryPoint grill/execute (omitted means direct execute); native approved launches accept stable requestId; optional goal `folderPath`, execution `workingDirectory` (defaults via `workspaceId`), custom `title` (trimmed, 80 chars), target-server worktree opt-in |
-| GET | `/api/workspaces/:wsId/ralph-sessions/attention` | Awaiting-input count, independent of seen-state |
-| GET | `/api/workspaces/:wsId/ralph-sessions/:sessionId` | Journal, progress, files and recovered resume defaults |
-| POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/continue` | Extend a completed session (CAP_REACHED or NO_SIGNAL) by N iterations, preserving the prior concrete provider/model when recoverable |
-| POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/new-cron` | New goal cron after RALPH_COMPLETE, preserving prior provider/model when recoverable |
-| POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/resume` | Resume a stuck executing session (no in-flight task), preserving prior provider/model/reasoning-effort when recoverable |
-| POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/input` | Submit index-aligned answers and enqueue next iteration; wrong phase/duplicate → `409` |
-| POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/stop` | Stop awaiting-input as `USER_STOPPED`; retain Submit PR |
-| POST | `/api/workspaces/:wsId/ralph-sessions/:sessionId/submit-pr` | Submit completed-session commits through Autopilot using workspace defaults; incomplete/in-flight/duplicate submit → `409` |
+| RPC | `coc.v1.ChatService/GetRalphSession`, `ListRalphSessions` (`awaiting_input_only` = attention count), `RunRalphAction` (continue, new_loop, resume, input, stop, submit_pr, set_max_iterations) | Ralph session journal/progress/files/resume defaults and actions; op errors map 400 → InvalidArgument, 404 → NotFound, 409 → FailedPrecondition. Dashboard: `api/ralphSessions.ts`; old REST shapes via coc-api `createRalphFacade` |
 
 ## Dreams
 

@@ -1,5 +1,5 @@
 /**
- * POST /api/workspaces/:workspaceId/ralph-sessions/:sessionId/submit-pr
+ * Ralph `submit-pr` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/submit-pr)
  *
  * Publishes the commits produced by a completed Ralph session as a GitHub
  * pull request. Appends a new record to `submits[]` in `session.json` and
@@ -14,8 +14,7 @@
  * the enqueued agent.
  */
 
-import { sendJSON, sendError } from '../core/api-handler';
-import type { Route } from '../types';
+import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
@@ -38,29 +37,19 @@ export interface RalphSubmitRouteContext {
     dataDir: string;
 }
 
-export function registerRalphSubmitRoutes(routes: Route[], ctx: RalphSubmitRouteContext): void {
+export function createRalphSubmitOps(ctx: RalphSubmitRouteContext) {
     const { bridge, store, dataDir } = ctx;
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/workspaces\/([^/]+)\/ralph-sessions\/([^/]+)\/submit-pr$/,
-        handler: async (req, res, match) => {
-            const workspaceId = match?.[1] ? decodeURIComponent(match[1]) : undefined;
-            const sessionId = match?.[2] ? decodeURIComponent(match[2]) : undefined;
-            if (!workspaceId || !sessionId) {
-                return sendError(res, 400, 'Missing workspaceId or sessionId');
-            }
+    const submitPr = async (workspaceId: string, sessionId: string, body: any = {}): Promise<any> => {
 
             const journal = new RalphSessionStore({ dataDir });
             const record = await journal.readSessionRecord(workspaceId, sessionId);
             if (!record) {
-                return sendError(res, 404, 'Ralph session not found');
+                throw new RalphOpError(404, 'Ralph session not found');
             }
 
             if (record.phase !== 'complete') {
-                return sendError(
-                    res,
-                    409,
+                throw new RalphOpError(409,
                     `Session phase is "${record.phase}"; can only submit a PR for completed sessions`,
                 );
             }
@@ -70,14 +59,12 @@ export function registerRalphSubmitRoutes(routes: Route[], ctx: RalphSubmitRoute
             // submit still in the queue).
             const inFlight = findInFlightRalphTask(bridge, sessionId);
             if (inFlight) {
-                return sendError(res, 409, `A Ralph task for this session is still ${inFlight.status}`);
+                throw new RalphOpError(409, `A Ralph task for this session is still ${inFlight.status}`);
             }
 
             const activeSubmit = findActiveSubmit(record);
             if (activeSubmit) {
-                return sendError(
-                    res,
-                    409,
+                throw new RalphOpError(409,
                     `A PR submit for this session is already ${activeSubmit.status} (submit ${activeSubmit.submitIndex})`,
                 );
             }
@@ -87,7 +74,7 @@ export function registerRalphSubmitRoutes(routes: Route[], ctx: RalphSubmitRoute
             // In-memory race guard: two concurrent requests both pass the
             // persisted checks before either writes its queued record.
             if (wasSubmitEnqueued(sessionId, submitIndex)) {
-                return sendError(res, 409, `PR submit ${submitIndex} is already being enqueued`);
+                throw new RalphOpError(409, `PR submit ${submitIndex} is already being enqueued`);
             }
             markSubmitEnqueued(sessionId, submitIndex);
 
@@ -119,7 +106,7 @@ export function registerRalphSubmitRoutes(routes: Route[], ctx: RalphSubmitRoute
                     LogCategory.AI,
                     `[Ralph] submit-pr enqueue failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
                 );
-                return sendError(res, 500, 'Failed to enqueue PR submit');
+                throw new RalphOpError(500, 'Failed to enqueue PR submit');
             }
 
             try {
@@ -133,15 +120,15 @@ export function registerRalphSubmitRoutes(routes: Route[], ctx: RalphSubmitRoute
                     LogCategory.AI,
                     `[Ralph] submit-pr record persist failed for ${sessionId}: ${err instanceof Error ? err.message : String(err)}`,
                 );
-                return sendError(res, 500, 'PR submit enqueued but failed to persist its record');
+                throw new RalphOpError(500, 'PR submit enqueued but failed to persist its record');
             }
 
-            sendJSON(res, 200, {
+            return ({
                 submitted: true,
                 sessionId,
                 taskId,
                 submitIndex,
             });
-        },
-    });
+    };
+    return { submitPr };
 }
