@@ -368,6 +368,28 @@ describe('SandboxManager status and sign-ins', () => {
     });
 });
 
+describe('clonePath', () => {
+    let tmp: string;
+    beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'clone-path-')); });
+    afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+    it('uses a short <name>-<hash>.git slug right under repos', () => {
+        const url = 'https://msazure.visualstudio.com/DefaultCollection/One/_git/_optimized/Storage-XStore';
+        const clone = clonePath(tmp, url);
+        expect(path.dirname(clone)).toBe(path.join(tmp, 'repos'));
+        expect(path.basename(clone)).toMatch(/^storage-xstore-[0-9a-f]{8}\.git$/);
+        expect(clonePath(tmp, 'https://msazure.visualstudio.com/DefaultCollection/One/_git/Storage-XStore')).toBe(clone);
+        expect(clonePath(tmp, 'https://dev.azure.com/other/One/_git/Storage-XStore')).not.toBe(clone);
+    });
+
+    it('keeps using a clone made at the old <host>/<path>.git place', () => {
+        const legacy = path.join(tmp, 'repos', 'git.example.test', 'acme', 'app.git');
+        fs.mkdirSync(legacy, { recursive: true });
+        fs.writeFileSync(path.join(legacy, 'HEAD'), 'ref: refs/heads/main\n');
+        expect(clonePath(tmp, URL_APP)).toBe(legacy);
+    });
+});
+
 describe('refs', () => {
     it('builds stable coc/<slug>-<8hex> branch names', () => {
         expect(slugifyBranchComponent('  Fix: Login Bug!! ')).toBe('fix-login-bug');
