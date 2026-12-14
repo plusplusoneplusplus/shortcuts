@@ -139,6 +139,7 @@ import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
+import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
@@ -169,7 +170,6 @@ import {
     type AutoProviderAvailabilityMap,
     type AutoProviderResolutionResult,
 } from '@plusplusoneplusplus/coc-client';
-import { registerProviderInstallRoutes } from '../providers/provider-install-routes';
 import { registerRuntimeConfigRoutes } from '../config/runtime-config-handler';
 import { registerSyncRoutes } from '../sync/sync-handler';
 import type { SyncEngine } from '../sync/sync-engine';
@@ -714,12 +714,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
     registerAccountsRoutes(routes, dataDir);
-    // Provider SDK install routes (on-demand install of @openai/codex-sdk and @anthropic-ai/claude-agent-sdk).
-    // cocInstallDir is the package root so npm installs land in the same node_modules as coc.
-    registerProviderInstallRoutes(routes, {
-        // __dirname at runtime = dist/server/routes/; package root is 3 levels up.
-        cocInstallDir: path.join(__dirname, '../../..'),
-    });
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
@@ -1369,7 +1363,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             localStatus: () => sandboxService.status({ forThisServer: true }),
             localName: () => opts.hostname || 'This computer',
         });
-        void sandboxService.recover().catch(() => undefined);
+        // After recovery, record PRs that sandbox chats opened before PRs were
+        // tracked on sandboxes, so their sandboxes close once those PRs merge.
+        void sandboxService.recover().catch(() => undefined)
+            .then(() => backfillSandboxPullRequests(sandboxService, store))
+            .catch(() => undefined);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
         opts.backgroundScheduler?.register({
             id: 'sandboxes:idle-sweep',
@@ -1549,7 +1547,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                 },
             },
-            ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
+            ...(agentProvidersContext ? { providers: {
+                agentProviders: agentProvidersContext,
+                getDefaultProvider: concreteDefaultProvider,
+                // On-demand SDK installs land in coc's own node_modules: __dirname at runtime = dist/server/routes/.
+                cocInstallDir: path.join(__dirname, '../../..'),
+            } } : {}),
             preferences: {
                 dataDir,
                 getSyncEngine: (workspaceId) => opts.syncEngines?.get(workspaceId),
