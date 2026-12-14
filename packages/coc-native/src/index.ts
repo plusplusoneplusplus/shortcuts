@@ -298,6 +298,13 @@ export type {
     NativeQueueSchedulerPickContext,
     NativeQueueSchedulerSweep,
 } from './queue-scheduler';
+export { loadNativeQueueState, NativeTaskQueueState, nativeQueueStateStatus } from './queue-state';
+export type {
+    NativeQueueGate,
+    NativeQueueStateAddon,
+    NativeQueueStateReservation,
+    NativeQueueStateSnapshot,
+} from './queue-state';
 export { loadNativeQueueStore, NativeQueueStore } from './queue-store';
 export type { NativeQueueControlState, NativeQueueStoreAddon } from './queue-store';
 export { loadNativeTaskGroupStore, NativeTaskGroupStore } from './task-group-store';

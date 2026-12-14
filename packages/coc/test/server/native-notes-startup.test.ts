@@ -74,7 +74,8 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.queuePlanProcessAdmission = real.queuePlanProcessAdmission;\n' +
                 'module.exports.queueTaskDelayUntil = real.queueTaskDelayUntil;\n' +
                 'module.exports.queueGateSuccessor = real.queueGateSuccessor;\n' +
-                'module.exports.queueSweepExpiries = real.queueSweepExpiries;\n');
+                'module.exports.queueSweepExpiries = real.queueSweepExpiries;\n' +
+                'module.exports.NativeTaskQueueStateHandle = real.NativeTaskQueueStateHandle;\n');
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;

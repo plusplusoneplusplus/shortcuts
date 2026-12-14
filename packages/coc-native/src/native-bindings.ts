@@ -353,6 +353,79 @@ export declare class NativeTaskGroupStoreHandle {
   removeGroup(workspaceId: string, groupId: string): boolean
 }
 
+/**
+ * The scheduling state of one task queue: pauses, cooldowns, drain mode,
+ * paused repositories and busy conversations. Task objects, gate records and
+ * pause reasons stay with the manager.
+ */
+export declare class NativeTaskQueueStateHandle {
+  constructor()
+  /** Everything the state holds. */
+  snapshot(): QueueStateSnapshot
+  /** Replace everything with `snapshot`. */
+  restore(snapshot: QueueStateSnapshot): void
+  /** Back to a fresh queue's state. */
+  reset(): void
+  /** Pause the queue, until `until` when finite. Whether anything changed. */
+  pause(until?: number | undefined | null): boolean
+  resume(): boolean
+  isPaused(): boolean
+  pausedUntil(): number | null
+  /**
+   * Pause autopilot work, until `until` when finite. Whether anything
+   * changed.
+   */
+  pauseAutopilot(until?: number | undefined | null): boolean
+  resumeAutopilot(): boolean
+  isAutopilotPaused(): boolean
+  autopilotPausedUntil(): number | null
+  /** Whether a timed queue or autopilot pause is in force. */
+  hasTimedPause(): boolean
+  /**
+   * Set the scope's cooldown, or turn it off with `null`. The range is the
+   * caller's to check. Whether the setting changed.
+   */
+  setTaskDelayMinutes(scopeName: string, minutes?: number | undefined | null): boolean
+  taskDelayMinutes(scopeName: string): number | null
+  /**
+   * Whether a cooldown is set and a task has ended since: only then can
+   * the scope hold anything back.
+   */
+  taskDelayArmed(scopeName: string): boolean
+  /** When the scope's cooldown elapses over `queue`, or `null`. */
+  taskDelayUntil(scopeName: string, queue: Array<QueueSchedulerEntry>, now: number): number | null
+  /** Release a pending cooldown. Whether one was pending. */
+  skipTaskDelay(scopeName: string, queue: Array<QueueSchedulerEntry>, now: number): boolean
+  /** A task ended at `now`; `exclusive` also starts the autopilot clock. */
+  recordTaskEnd(now: number, exclusive: boolean): void
+  /** Whether drain mode was entered (it was off). */
+  enterDrainMode(): boolean
+  /** Whether drain mode was left (it was on). */
+  exitDrainMode(): boolean
+  isDraining(): boolean
+  /** Whether the repository was newly paused. */
+  pauseRepo(repoId: string): boolean
+  /** Whether the repository was paused. */
+  resumeRepo(repoId: string): boolean
+  isRepoPaused(repoId: string): boolean
+  /** In pause order. */
+  pausedRepos(): Array<string>
+  /** A task of conversation `processId` started running. */
+  taskStarted(processId: string): void
+  /** A task of conversation `processId` stopped running. */
+  taskEnded(processId: string): void
+  /** An execution of `taskId` owns conversation `processId` until it settles. */
+  beginExecution(taskId: string, processId: string): void
+  endExecution(taskId: string): void
+  /**
+   * The index of the item that runs next, or `null`. `mode` is `peek` or
+   * `dequeue`; `repoGates` are the active implement-plan gates.
+   */
+  pickNext(queue: Array<QueueSchedulerEntry>, repoGates: Array<QueueSchedulerGate>, mode: string, now: number): number | null
+  /** Which timed pauses and freezes expired by `now`. Nothing is applied. */
+  sweep(queue: Array<QueueSchedulerEntry>, now: number): QueueSchedulerSweep
+}
+
 export declare class NativeWatchService {
   constructor(onBatch: (arg: WatchBatch) => void)
   subscribe(options: NativeWatchSubscriptionOptions): number
@@ -2231,6 +2304,36 @@ export interface QueueSchedulerSweep {
   resumeAutopilot: boolean
   /** Queue indexes of tasks whose timed freeze ended. */
   unfreeze: Array<number>
+}
+
+/** A conversation an execution owns until it settles. */
+export interface QueueStateReservation {
+  taskId: string
+  processId: string
+}
+
+/** Everything the state holds. */
+export interface QueueStateSnapshot {
+  paused: boolean
+  /** When the queue pause ends; absent for a manual pause. */
+  pausedUntil?: number
+  autopilotPaused: boolean
+  autopilotPausedUntil?: number
+  /** Configured cooldown minutes per scope; absent when off. */
+  allDelayMinutes?: number
+  autopilotDelayMinutes?: number
+  /**
+   * When the last task in scope ended; absent when none has, or the wait
+   * was skipped.
+   */
+  allLastEndAt?: number
+  autopilotLastEndAt?: number
+  draining: boolean
+  /** In pause order. */
+  pausedRepos: Array<string>
+  /** Conversations of running tasks, in start order. */
+  runningProcessIds: Array<string>
+  executionReservations: Array<QueueStateReservation>
 }
 
 /** Timed queue and autopilot pauses and timed freezes that expired by `now`. */
