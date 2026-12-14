@@ -19,6 +19,7 @@ import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { getRepoSelectionId } from './cloneIdentity';
 import { useResolveCloneBaseUrl } from './cloneRouting';
 import type { RepoData } from './repoGrouping';
+import { chatReads } from '../api/chatReads';
 import { repoChatList } from '../api/repoChatList';
 
 /** How long the pointer must rest before prefetching (skips pass-by hovers). */
@@ -99,7 +100,7 @@ export function useHoverPrefetch(): (target: HoverPrefetchTarget) => HoverPrefet
         // non-virtual workspace (owner-scoped keys need the owner's paging probe).
         const local = !client.options?.baseUrl && selectionId === workspaceId && !isVirtualWorkspaceId(workspaceId);
         if (!local || !chatId || !isQueueProcessId(chatId)) return;
-        void client.processes.get(chatId, { workspace: workspaceId, turnsLimit: LATEST_PAGE_TURNS }, { priority: 'low' })
+        void chatReads(client).get(chatId, { workspace: workspaceId, turnsLimit: LATEST_PAGE_TURNS }, { priority: 'low' })
             .then(data => {
                 const process = data?.process;
                 // A running chat is still changing; only settled chats are cached.

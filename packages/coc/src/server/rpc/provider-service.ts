@@ -1,6 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { EffortTierSchema, ModelSchema, ProviderSchema, ProviderService, type EffortTier, type Model, type Provider } from '@plusplusoneplusplus/coc-api';
+import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier, type Model, type Provider, type ProviderQuota } from '@plusplusoneplusplus/coc-api';
+import type { ProviderQuotaResult } from '@plusplusoneplusplus/coc-client';
 import { getSupportedReasoningEfforts } from '@plusplusoneplusplus/coc-shared/models/model-reasoning';
 import {
     buildAgentProvidersResponse,
@@ -17,6 +18,7 @@ import {
     type ProviderEffortTiers,
 } from '../agent-providers/agent-providers-routes';
 import { getResolvedInstallState, installProviderSdk } from '../providers/provider-install';
+import { AgentProvidersQuotaCache } from '../agent-providers/quota-cache';
 
 export interface ProviderServiceDeps {
     agentProviders: AgentProvidersRouteContext;
@@ -69,6 +71,23 @@ function toEffortTiers({ effortTiers, defaults }: ProviderEffortTiers) {
             return value ? [[key, value]] : [];
         })) as Record<string, EffortTier>;
     return { tiers: map(effortTiers), defaults: map(defaults) };
+}
+
+/** One provider's quota-cache entry as the proto answers it. */
+export function toProviderQuota(entry: ProviderQuotaResult): ProviderQuota {
+    return create(ProviderQuotaSchema, {
+        snapshots: entry.quotaTypes.map(q => ({
+            type: q.type,
+            unlimited: q.isUnlimitedEntitlement === true,
+            usedRequests: q.usedRequests ?? 0,
+            entitlementRequests: q.entitlementRequests ?? 0,
+            remainingPercentage: q.remainingPercentage ?? 0,
+            usageAllowedWithExhaustedQuota: q.usageAllowedWithExhaustedQuota === true,
+            overage: q.overage ?? 0,
+            resetDate: q.resetDate ?? '',
+        })),
+        error: entry.error ?? '',
+    });
 }
 
 /** How long a built provider list is served before a background refresh. */
@@ -131,10 +150,29 @@ export function registerProviderService(router: ConnectRouter, deps: ProviderSer
         }));
     }
 
+    // Quota reads go through the server's quota cache (single-flighted, refreshed on a timer).
+    let quotaCache = ctx.quotaCache;
+    const readQuota = (refresh: boolean) => (quotaCache ??= new AgentProvidersQuotaCache(ctx)).get({ force: refresh });
+
     const impl: ServiceImpl<typeof ProviderService> = {
         async listProviders(req) {
-            const list = req.statusOnly ? await statuses() : await providers();
-            return { providers: req.includeDisabled ? list : list.filter(p => p.enabled), defaultProvider: deps.getDefaultProvider() };
+            const [list, quota] = await Promise.all([
+                req.statusOnly ? statuses() : providers(),
+                req.quota ? readQuota(req.refreshQuota) : undefined,
+            ]);
+            let listed = req.includeDisabled ? list : list.filter(p => p.enabled);
+            if (quota) {
+                const byId = new Map(quota.providers.map(q => [q.id as string, q]));
+                listed = listed.map(p => {
+                    const entry = byId.get(p.id);
+                    return entry ? create(ProviderSchema, { ...p, quota: toProviderQuota(entry) }) : p;
+                });
+            }
+            return {
+                providers: listed,
+                defaultProvider: deps.getDefaultProvider(),
+                quotaUpdatedAt: quota?.lastUpdated ?? '',
+            };
         },
 
         async listModels(req) {

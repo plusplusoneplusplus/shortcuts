@@ -3,6 +3,7 @@ import { useCocClient } from '../../../repos/cloneRouting';
 import { resolveCanonicalOriginId } from '../../../repos/originScope';
 import { useRequestScope } from '../../../hooks/useRequestScope';
 import { enqueueReviewChat, type ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
+import { prReads } from '../../../api/pullRequests';
 export type { ReviewChatComposerSendOptions } from '../../../shared/reviewChatRequest';
 
 export interface UsePullRequestChatBindingOptions {
@@ -52,7 +53,7 @@ export function usePullRequestChatBinding(opts: UsePullRequestChatBindingOptions
         setTaskId(null);
         setStartingFresh(false);
 
-        cloneClient.pullRequests.getChatBindingForOrigin(originId, prId)
+        prReads(cloneClient).getChatBindingForOrigin(originId, prId, { workspaceId, ...(repoId ? { repoId } : {}) })
             .then(data => { if (!cancelled && isCurrentRequest()) setTaskId(data.taskId); })
             .catch(err => {
                 if (cancelled || !isCurrentRequest()) return;
@@ -62,7 +63,7 @@ export function usePullRequestChatBinding(opts: UsePullRequestChatBindingOptions
             .finally(() => { if (!cancelled && isCurrentRequest()) setLoading(false); });
 
         return () => { cancelled = true; };
-    }, [workspaceId, originId, prId, cloneClient, isCurrentRequest]);
+    }, [workspaceId, originId, prId, repoId, cloneClient, isCurrentRequest]);
 
     const createChat = useCallback(async (prompt: string, options: ReviewChatComposerSendOptions = {}): Promise<string | null> => {
         if (!prId) return null;
@@ -73,7 +74,7 @@ export function usePullRequestChatBinding(opts: UsePullRequestChatBindingOptions
             const newTaskId = await enqueueReviewChat(cloneClient, workspaceId, prompt, { prId, prNumber, prTitle, repoId, originId }, options);
             if (!newTaskId) throw new Error('Failed to create pull request chat task');
 
-            await cloneClient.pullRequests.createChatBindingForOrigin(originId, prId, newTaskId);
+            await prReads(cloneClient).createChatBindingForOrigin(originId, prId, newTaskId, { workspaceId, ...(repoId ? { repoId } : {}) });
 
             if (isCurrentRequest()) {
                 setError(null);
@@ -95,7 +96,7 @@ export function usePullRequestChatBinding(opts: UsePullRequestChatBindingOptions
             setError(null);
         }
         try {
-            await cloneClient.pullRequests.startFreshChatForOrigin(originId, prId, workspaceId);
+            await prReads(cloneClient).startFreshChatForOrigin(originId, prId, workspaceId);
             if (isCurrentRequest()) {
                 setTaskId(null);
                 setError(null);

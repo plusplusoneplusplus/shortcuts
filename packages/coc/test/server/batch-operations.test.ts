@@ -15,6 +15,7 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { registerGitInfoRpcRoutes } from './helpers/git-info-rpc';
 
 // ============================================================================
 // Mock forge git services
@@ -79,6 +80,7 @@ function request(
 function makeServer(store: MockProcessStore): http.Server {
     const routes: Route[] = [];
     registerApiRoutes(routes, store);
+    registerGitInfoRpcRoutes(routes, { store });
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }

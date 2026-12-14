@@ -8,9 +8,6 @@ import type {
   UpdateChatFolderRequest,
   AskUserResponseRequest,
   AskUserResponseResponse,
-  AutoCompactSettingsRequest,
-  AutoCompactSettingsResponse,
-  CompactResult,
   CreateProcessRequest,
   ProcessDetailResponse,
   ProcessGetOptions,
@@ -19,13 +16,10 @@ import type {
   CreatePendingProcessMessageResponse,
   ProcessListQuery,
   ProcessListResponse,
-  ProcessMetadataPatchRequest,
   PendingProcessMessage,
   PinnedTurnsResponse,
   ProcessMessageRequest,
   ProcessMessageResponse,
-  ProcessOutputQuery,
-  ProcessOutputResponse,
   ProcessGroupFolderResponse,
   ProcessGroupFolderType,
   ProcessGroupFoldersResponse,
@@ -41,8 +35,6 @@ import type {
   TurnArchiveResponse,
   TurnPinResponse,
   TurnRewindResponse,
-  ChatPad,
-  ChatPadUpdateRequest,
 } from '../contracts';
 import { ProcessSseClient } from '../realtime/sse';
 import type { CocRequestOptions, NormalizedCocClientOptions, ProcessStreamOptions, QueryPrimitive, RequestAdapter } from '../types';
@@ -60,15 +52,6 @@ function serializeListQuery(query?: ProcessListQuery): CocRequestOptions['query'
 
 function serializeArrayQuery<T>(value: T[]): string | undefined {
   return value.length > 0 ? value.join(',') : undefined;
-}
-
-function serializeOutputQuery(query?: ProcessOutputQuery): CocRequestOptions['query'] {
-  if (!query) return undefined;
-  return {
-    workspace: query.workspace,
-    range: query.range,
-    offset: query.offset,
-  };
 }
 
 export class ProcessesClient {
@@ -115,33 +98,6 @@ export class ProcessesClient {
     });
   }
 
-  update(processId: string, updates: Partial<AIProcess>, query?: Pick<ProcessListQuery, 'workspace'>): Promise<{ process: AIProcess }> {
-    return this.transport.request<{ process: AIProcess }>(`/processes/${encodePathSegment(processId)}`, {
-      method: 'PATCH',
-      query,
-      body: updates,
-    });
-  }
-
-  patchMetadata(processId: string, patch: ProcessMetadataPatchRequest, query?: Pick<ProcessListQuery, 'workspace'>): Promise<{ process: AIProcess }> {
-    return this.transport.request<{ process: AIProcess }>(`/processes/${encodePathSegment(processId)}`, {
-      method: 'PATCH',
-      query,
-      body: { metadataPatch: patch },
-    });
-  }
-
-  delete(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<void> {
-    return this.transport.request<void>(`/processes/${encodePathSegment(processId)}`, { method: 'DELETE', query });
-  }
-
-  cancel(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<{ process: AIProcess }> {
-    return this.transport.request<{ process: AIProcess }>(`/processes/${encodePathSegment(processId)}/cancel`, {
-      method: 'POST',
-      query,
-    });
-  }
-
   sendMessage(processId: string, request: ProcessMessageRequest, query?: Pick<ProcessListQuery, 'workspace'>): Promise<ProcessMessageResponse> {
     return this.transport.request<ProcessMessageResponse>(`/processes/${encodePathSegment(processId)}/message`, {
       method: 'POST',
@@ -158,125 +114,10 @@ export class ProcessesClient {
     });
   }
 
-  pinTurn(processId: string, turnIndex: number, pinned: boolean): Promise<TurnPinResponse> {
-    return this.transport.request<TurnPinResponse>(`/processes/${encodePathSegment(processId)}/turns/${turnIndex}/pin`, {
-      method: 'PATCH',
-      body: { pinned },
-    });
-  }
-
-  archiveTurn(processId: string, turnIndex: number, archived: boolean): Promise<TurnArchiveResponse> {
-    return this.transport.request<TurnArchiveResponse>(`/processes/${encodePathSegment(processId)}/turns/${turnIndex}/archive`, {
-      method: 'PATCH',
-      body: { archived },
-    });
-  }
-
-  /**
-   * Rewind a copilot conversation to an earlier user turn: destructively
-   * truncate the SDK session history and hard-delete the CoC turns at and after
-   * `turnIndex`. Returns the removed user message's text + images so the caller
-   * can repopulate the composer. Rejects (typed error) for non-copilot
-   * conversations, non-idle conversations, or turns with no captured anchor.
-   */
-  rewindTurn(processId: string, turnIndex: number, query?: Pick<ProcessListQuery, 'workspace'>): Promise<TurnRewindResponse> {
-    return this.transport.request<TurnRewindResponse>(`/processes/${encodePathSegment(processId)}/turns/${turnIndex}/rewind`, {
-      method: 'POST',
-      query,
-      body: {},
-    });
-  }
-
   pinnedTurns(processId: string, query?: Pick<ProcessListQuery, 'workspace'>, options?: Pick<CocRequestOptions, 'signal'>): Promise<PinnedTurnsResponse> {
     return this.transport.request<PinnedTurnsResponse>(`/processes/${encodePathSegment(processId)}/turns/pinned`, {
       query,
       ...(options?.signal ? { signal: options.signal } : {}),
-    });
-  }
-
-  /**
-   * Compact (summarize) a conversation's live SDK session history to free model
-   * context for the next turn. Optional `customInstructions` steer the summary;
-   * an empty/omitted value sends a bare `{}` body. CoC's displayed transcript is
-   * NOT rewritten. Busy conversations return a durable queued task; idle
-   * conversations return the provider result. Unsupported providers reject
-   * with 422 when executed.
-   */
-  compact(
-    processId: string,
-    customInstructions?: string,
-    query?: Pick<ProcessListQuery, 'workspace'>,
-  ): Promise<CompactResult> {
-    const trimmed = customInstructions?.trim();
-    return this.transport.request<CompactResult>(`/processes/${encodePathSegment(processId)}/compact`, {
-      method: 'POST',
-      query,
-      body: trimmed ? { customInstructions: trimmed } : {},
-    });
-  }
-
-  cancelCompaction(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<{ cancelled: boolean }> {
-    return this.transport.request(`/processes/${encodePathSegment(processId)}/compact`, { method: 'DELETE', query });
-  }
-
-  /** Cancel a chat's pending usage-limit auto-retry. Rejects with 404 when none is pending. */
-  cancelUsageLimitRetry(processId: string): Promise<{ ok: true }> {
-    return this.transport.request(`/processes/${encodePathSegment(processId)}/usage-limit-retry`, { method: 'DELETE' });
-  }
-
-  /** Send a chat's pending restart resume now. Rejects with 404 when none is pending. */
-  resumeAfterRestartNow(processId: string): Promise<{ ok: true }> {
-    return this.transport.request(`/processes/${encodePathSegment(processId)}/restart-resume/now`, { method: 'POST', body: {} });
-  }
-
-  /** Cancel a chat's pending restart resume. Rejects with 404 when none is pending. */
-  cancelRestartResume(processId: string): Promise<{ ok: true }> {
-    return this.transport.request(`/processes/${encodePathSegment(processId)}/restart-resume`, { method: 'DELETE' });
-  }
-
-  /**
-   * Save a chat's auto-compact setting (any mode; Refrain job chats reject with
-   * 422 AUTO_COMPACT_JOB_MANAGED and follow their job). Saving never compacts
-   * immediately; the owning server checks absolute token usage after each
-   * persisted response, independently of the model context limit. An explicit
-   * PUT replaces unsupported persisted settings without migrating them.
-   */
-  updateAutoCompact(
-    processId: string,
-    settings: AutoCompactSettingsRequest,
-    query?: Pick<ProcessListQuery, 'workspace'>,
-  ): Promise<AutoCompactSettingsResponse> {
-    return this.transport.request<AutoCompactSettingsResponse>(`/processes/${encodePathSegment(processId)}/auto-compact`, {
-      method: 'PUT',
-      query,
-      body: settings,
-    });
-  }
-
-  /** Read a chat's Chat Pad; a chat without a pad returns an empty pad. */
-  getPad(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<ChatPad> {
-    return this.transport.request<ChatPad>(`/processes/${encodePathSegment(processId)}/pad`, { query });
-  }
-
-  /**
-   * Replace a chat's Chat Pad. A stale `expectedRevision` rejects with a
-   * `CocApiError` (status 409, code `revision-conflict`) whose `body` holds the
-   * current pad.
-   */
-  updatePad(processId: string, pad: ChatPadUpdateRequest, query?: Pick<ProcessListQuery, 'workspace'>): Promise<ChatPad> {
-    return this.transport.request<ChatPad>(`/processes/${encodePathSegment(processId)}/pad`, {
-      method: 'PUT',
-      query,
-      body: pad,
-    });
-  }
-
-  /** Clear a paused auto-compact state. Unsupported settings reject with 409; does not compact immediately. */
-  resumeAutoCompact(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): Promise<AutoCompactSettingsResponse> {
-    return this.transport.request<AutoCompactSettingsResponse>(`/processes/${encodePathSegment(processId)}/auto-compact/resume`, {
-      method: 'POST',
-      query,
-      body: {},
     });
   }
 
@@ -299,19 +140,6 @@ export class ProcessesClient {
       `/processes/${encodePathSegment(processId)}/promote-to-ralph`,
       { method: 'POST', query, body },
     );
-  }
-
-  output(processId: string, query?: ProcessOutputQuery): Promise<ProcessOutputResponse | string> {
-    return this.transport.request<ProcessOutputResponse | string>(`/processes/${encodePathSegment(processId)}/output`, {
-      query: serializeOutputQuery(query),
-    });
-  }
-
-  askUserResponse(processId: string, request: AskUserResponseRequest): Promise<AskUserResponseResponse> {
-    return this.transport.request<AskUserResponseResponse>(`/processes/${encodePathSegment(processId)}/ask-user-response`, {
-      method: 'POST',
-      body: { ...request },
-    });
   }
 
   streamUrl(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): string {

@@ -79,7 +79,7 @@ describe('useLinkChips', () => {
         await waitFor(() => expect(mock.processGet).toHaveBeenCalled());
         fireEvent.mouseEnter(link);
         await waitFor(() => expect(screen.getByTestId('link-chip-chat-card')).toHaveTextContent(/Ready for review.*1 open/), { timeout: 2000 });
-        expect(mock.bindings).toHaveBeenCalledWith(expect.any(String), { taskId: 't1' });
+        expect(mock.bindings).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ taskId: 't1' }));
     });
 
     it('shortens a bare PR URL and shows the PR card', async () => {

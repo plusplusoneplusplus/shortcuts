@@ -91,6 +91,7 @@ import { clearBranchRangeCache } from '../../../src/react/features/git/hooks/use
 import type { GitCommitItem } from '../../../src/react/features/git/commits/CommitList';
 import type { RightPanelView } from '../../../src/react/features/git/repoGitTab/types';
 import { rememberKnownCommit, resetKnownCommitForTests } from '../../../src/react/features/git/repoGitTab/knownCommit';
+import { _resetRepoGitPrefetch, branchRangeCacheEntry, commitsCacheEntry, prefetchRepoGitData } from '../../../src/react/features/git/repoGitTab/gitDataCacheEntries';
 
 function commit(hash: string): GitCommitItem {
     return {
@@ -119,6 +120,7 @@ beforeEach(() => {
     appState = { workspaces: [] };
     lookupEnabled = true;
     resetKnownCommitForTests();
+    _resetRepoGitPrefetch();
     localStorage.clear();
     clearCommitsCache(WS); clearCommitsCache(OTHER_WS);
     clearBranchRangeCache(WS); clearBranchRangeCache(OTHER_WS);
@@ -1148,5 +1150,52 @@ describe('useGitSkillActions', () => {
             skills: ['code-review'],
             autoProviderRouting: { requested: true },
         });
+    });
+});
+
+describe('useRepoGitData — cached first screen and prefetch', () => {
+    it('draws a prefetched repo on the first render with no loading state, then revalidates', async () => {
+        const client = clientFor(WS);
+        client.git.listCommits.mockResolvedValue({ commits: [commit('aaaa1111')], unpushedCount: 0, upstream: 'origin/main' });
+        await prefetchRepoGitData(client as any, WS);
+        expect(client.git.listCommits).toHaveBeenCalledTimes(1);
+        expect(client.git.getBranchRange).toHaveBeenCalledTimes(1);
+        // A second prefetch reads nothing: both caches are filled.
+        await prefetchRepoGitData(client as any, WS);
+        expect(client.git.listCommits).toHaveBeenCalledTimes(1);
+
+        client.git.listCommits.mockResolvedValue({ commits: [commit('bbbb2222'), commit('aaaa1111')], unpushedCount: 1, upstream: 'origin/main' });
+        const { bridge } = makeBridge();
+        const { result } = renderHook(() => useRepoGitData({ workspaceId: WS, selection: bridge }));
+        expect(result.current.loading).toBe(false);
+        expect(result.current.commits.map(c => c.hash)).toEqual(['aaaa1111']);
+        expect(result.current.branchName).toBe('main');
+
+        // The cached screen is re-read once in the background.
+        await waitFor(() => expect(result.current.commits.map(c => c.hash)).toEqual(['bbbb2222', 'aaaa1111']));
+        expect(client.git.listCommits).toHaveBeenCalledTimes(2);
+        expect(client.git.getBranchRange).toHaveBeenCalledTimes(2);
+        expect(getCommitsCache(WS)?.unpushedCount).toBe(1);
+    });
+
+    it('shows the loading state for a repo with nothing cached and reads once', async () => {
+        const client = clientFor(WS);
+        const { bridge } = makeBridge();
+        const { result } = renderHook(() => useRepoGitData({ workspaceId: WS, selection: bridge }));
+        expect(result.current.loading).toBe(true);
+        await waitFor(() => expect(result.current.loading).toBe(false));
+        expect(client.git.listCommits).toHaveBeenCalledTimes(1);
+        expect(client.git.getBranchRange).toHaveBeenCalledTimes(1);
+    });
+
+    it('builds the same cache entries the hook writes', () => {
+        expect(commitsCacheEntry({ commits: [commit('aaaa1111')], unpushedCount: 2, upstream: 'origin/x' } as any))
+            .toEqual({ commits: [commit('aaaa1111')], unpushedCount: 2, upstream: 'origin/x', hasMore: false });
+        expect(branchRangeCacheEntry({ onDefaultBranch: true, defaultBranch: 'main', baseRef: 'origin/main' } as any))
+            .toMatchObject({ data: null, onDefaultBranch: true, branchName: 'main', baseRef: 'origin/main' });
+        expect(branchRangeCacheEntry({
+            onDefaultBranch: false, branchName: 'feat', headRef: 'feat', baseRef: 'origin/main',
+            commitCount: 3, behindCount: 1, additions: 4, deletions: 2, files: [{ path: 'a' }],
+        } as any)).toMatchObject({ ahead: 3, behind: 1, branchName: 'feat', onDefaultBranch: false, data: { fileCount: 1, commitCount: 3 } });
     });
 });

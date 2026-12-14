@@ -44,6 +44,13 @@ message Server {
   // checks for the method it needs; servers older than this field leave it
   // empty, so fall back to api_version there.
   repeated string methods = 9;
+  // Content hash of the dashboard bundle this server serves now, so an open
+  // dashboard tab can tell the server was updated under it.
+  string dashboard_build = 10;
+  // Number of chats (processes) in the store.
+  int64 chat_count = 11;
+  // Git commit this build was made from ("dev" for a source checkout).
+  string commit = 12;
 }
 
 message TokenCostBreakdown {

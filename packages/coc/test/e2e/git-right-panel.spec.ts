@@ -153,7 +153,7 @@ test.describe('Git right-panel — GitPanelHeader refresh', () => {
             // Click refresh and wait for the commits endpoint to be called
             const [refreshResp] = await Promise.all([
                 page.waitForResponse(resp =>
-                    resp.url().includes('/git/commits') && resp.status() === 200,
+                    resp.url().includes('/rpc/coc.v1.GitService/ListCommits') && resp.status() === 200,
                 ),
                 page.getByTestId('git-refresh-btn').click(),
             ]);

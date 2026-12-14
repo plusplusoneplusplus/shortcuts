@@ -4,78 +4,28 @@
  * and committing are `GitService.Run` (`../rpc/git-service.ts`).
  */
 
-import { WorkingTreeService, BranchService, loadWorkingTreePatch } from '@plusplusoneplusplus/forge';
-import { NativeAddonLoadError } from '@plusplusoneplusplus/coc-native';
-import { internalError, badRequest, handleAPIError, notFound } from '../errors';
-import { gitCache } from '../git/git-cache';
-import { gitStatusToChar, patchContentResponse } from '../git/git-response';
-import {
-    WORKING_TREE_CONTENT_STAGES,
-    createWorkingTreeContentIO,
-    loadWorkingTreeFileContent,
-    resolveWorkingTreePath,
-} from '../git/working-tree-file-content';
-import type { WorkingTreeContentStage } from '../git/working-tree-file-content';
+import { WorkingTreeService } from '@plusplusoneplusplus/forge';
+import { gitReadOps } from '../git/git-read-ops';
 import { resolveWorkspaceOrFail, parseBodyOrReject } from '../shared/handler-utils';
 import { generateCommitMessage } from '../git/commit-message-generator';
 import { resolveDefaultModel } from '../preferences/repository';
 import { sendJSON } from '../core/api-handler';
 import type { ApiRouteContext } from './api-shared';
-import { createLocalPatchRoute, DIFF_LINE_LIMIT } from './api-shared';
+import { createLocalPatchRoute } from './api-shared';
 import { createRoute, asBool } from './route-utils';
 
 export function registerGitWorkingTreeRoutes(ctx: ApiRouteContext): void {
     const { routes, store, dataDir } = ctx;
     const workingTreeService = new WorkingTreeService();
-    const branchService = new BranchService();
+    const ops = gitReadOps();
 
-    // Cap the number of untracked files returned to keep the /git/changes payload
-    // bounded even when `git status --porcelain --untracked-files=all` expands a
-    // large untracked directory into thousands of lines. Staged/unstaged changes
-    // are inherently bounded by real edits and are never capped.
-    const MAX_UNTRACKED_FILES = 500;
-
-    function normalizeChanges(changes: Array<{ filePath: string; originalPath?: string; status: string; stage: string; repositoryRoot: string; repositoryName: string }>) {
-        return changes.map(c => ({
-            ...c,
-            status: gitStatusToChar(c.status),
-            ...(c.originalPath ? { oldPath: c.originalPath } : {}),
-        }));
-    }
-
-    // GET /api/workspaces/:id/git/changes — All working-tree changes + repo state
     routes.push(createRoute({
         method: 'GET',
         pattern: /^\/api\/workspaces\/([^/]+)\/git\/changes$/,
         handler: async ({ res, match, query }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-
-            const allChanges = await workingTreeService.getAllChanges(ws.rootPath, {
-                includeStats: true,
-                ...(asBool(query.refresh) ? { throwOnError: true } : {}),
-            });
-            const repoState = await branchService.getRepoState(ws.rootPath);
-
-            // Cap only the untracked entries. If there are more untracked files than
-            // MAX_UNTRACKED_FILES, sort by path for determinism and keep the first N;
-            // surface the full count so the UI can state how many were omitted.
-            const untracked = allChanges.filter(c => c.stage === 'untracked');
-            const nonUntracked = allChanges.filter(c => c.stage !== 'untracked');
-            const untrackedTotal = untracked.length;
-            const untrackedTruncated = untrackedTotal > MAX_UNTRACKED_FILES;
-            const keptUntracked = untrackedTruncated
-                ? [...untracked]
-                    .sort((a, b) => a.filePath.localeCompare(b.filePath))
-                    .slice(0, MAX_UNTRACKED_FILES)
-                : untracked;
-
-            const changes = [...nonUntracked, ...keptUntracked];
-            return {
-                changes: normalizeChanges(changes),
-                repoState,
-                ...(untrackedTruncated ? { untrackedTotal, untrackedTruncated: true } : {}),
-            };
+            return ops.changes(ws, { refresh: asBool(query.refresh) });
         },
     }));
 
@@ -114,23 +64,7 @@ export function registerGitWorkingTreeRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match, query, signal }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            const filePath = decodeURIComponent(match[2]);
-
-            const staged = query.stage === 'staged';
-            const full = query.full;
-
-            try {
-                const { content } = await loadWorkingTreePatch(ws.rootPath, staged ? 'staged' : 'unstaged', filePath, {
-                    contextLines: 99999, maxLines: full ? undefined : DIFF_LINE_LIMIT, signal,
-                });
-                return { ...patchContentResponse(content), path: filePath };
-            } catch (error) {
-                signal.throwIfAborted();
-                if (error instanceof NativeAddonLoadError) {
-                    return void handleAPIError(res, internalError(error.message));
-                }
-                return { diff: '', path: filePath };
-            }
+            return ops.workingTreeFileDiff(ws, decodeURIComponent(match[2]), query, signal);
         },
     }));
 
@@ -144,36 +78,7 @@ export function registerGitWorkingTreeRoutes(ctx: ApiRouteContext): void {
         handler: async ({ res, match, query }) => {
             const ws = await resolveWorkspaceOrFail(store, match, res);
             if (!ws) return;
-            const filePath = decodeURIComponent(match[2]);
-
-            const stage = query.stage as WorkingTreeContentStage | undefined;
-            if (!stage || !WORKING_TREE_CONTENT_STAGES.includes(stage)) {
-                return void handleAPIError(res, badRequest(`Invalid stage: expected one of ${WORKING_TREE_CONTENT_STAGES.join(', ')}`));
-            }
-            const absPath = resolveWorkingTreePath(ws.rootPath, filePath);
-            if (!absPath) {
-                return void handleAPIError(res, badRequest(`Path is outside the workspace: ${filePath}`));
-            }
-
-            const changes = await workingTreeService.getAllChanges(ws.rootPath);
-            const change = changes.find(c => c.stage === stage && resolveWorkingTreePath(ws.rootPath, c.filePath) === absPath);
-            if (!change) {
-                return void handleAPIError(res, notFound(`Working-tree change (${stage}) for ${filePath}`));
-            }
-            // Porcelain also carries staged rename metadata on an unstaged modification.
-            const baseAbsPath = change.originalPath && (stage === 'staged' || change.status === 'renamed' || change.status === 'copied')
-                ? resolveWorkingTreePath(ws.rootPath, change.originalPath) ?? absPath
-                : absPath;
-
-            try {
-                return await loadWorkingTreeFileContent(
-                    createWorkingTreeContentIO(ws.rootPath),
-                    { requestPath: filePath, absPath, baseAbsPath, repoRoot: ws.rootPath, stage },
-                    { service: gitCache, workspaceId: ws.id },
-                );
-            } catch (err: any) {
-                return void handleAPIError(res, badRequest('Failed to read working-tree file content: ' + (err?.message || 'unknown error')));
-            }
+            return ops.workingTreeFileContent(ws, decodeURIComponent(match[2]), query.stage);
         },
     }));
 }

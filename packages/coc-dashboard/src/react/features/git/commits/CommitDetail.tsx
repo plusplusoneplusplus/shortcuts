@@ -30,6 +30,7 @@ import type { DiffComment } from '../../../../comments/diff-comment-types';
 import type { AnyComment } from '../../../../comments/shared-comment-types';
 import type { GitCommitItem } from './CommitList';
 import { popOutOpened } from '../../../utils/popOutWindow';
+import { gitApi } from '../../../api/git';
 
 export interface CommitDetailProps {
     workspaceId: string;
@@ -142,7 +143,7 @@ function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, 
         commitPicker: commitPicker && {
             ...commitPicker,
             lookup: isGitCommitLookupEnabled()
-                ? sha => getGitReviewClient(workspaceId, routingTarget).git.getCommit(workspaceId, sha).then(toCommitItem)
+                ? sha => gitApi(getGitReviewClient(workspaceId, routingTarget)).getCommit(workspaceId, sha).then(toCommitItem)
                 : undefined,
         },
         commit, fileCount: fileList.length, actions,

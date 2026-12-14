@@ -1,5 +1,5 @@
 /**
- * Tests the REST API endpoints for per-message pin and archive on conversation turns.
+ * Tests per-message pin and archive (ChatService.UpdateMessage) and the pinned turns route.
  * Uses a real SqliteProcessStore for integration testing.
  */
 
@@ -11,6 +11,8 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
+import { Code } from '@connectrpc/connect';
+import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 
 // ============================================================================
 // HTTP helpers
@@ -141,65 +143,58 @@ describe('Turn Actions REST API', () => {
         });
     });
 
-    // ── Pin tests ──────────────────────────────────────────────────────
+    // ── Pin and archive over ChatService.UpdateMessage ─────────────────
 
-    describe('PATCH /api/processes/:id/turns/:turnIndex/pin', () => {
-        it('pins a turn and returns pinnedAt', async () => {
+    function rpc() {
+        return createCocClient(ChatService, createCocTransport({ baseUrl }));
+    }
+
+    describe('ChatService.UpdateMessage', () => {
+        it('pins a turn and answers the message with pinnedAt', async () => {
             await addProcessWithTurns('p1');
 
-            const res = await patchJSON(`${baseUrl}/api/processes/p1/turns/1/pin`, { pinned: true });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.id).toBe('p1');
-            expect(body.turnIndex).toBe(1);
-            expect(body.pinnedAt).toBeTruthy();
+            const { message } = await rpc().updateMessage({ message: { id: 't1', chatId: 'p1', pinned: true }, updateMask: { paths: ['pinned'] } });
+            expect(message?.id).toBe('t1');
+            expect(message?.pinned).toBe(true);
+            expect(message?.pinnedAt).toBeDefined();
+            expect(store.getPinnedTurns('p1').map(t => t.turnIndex)).toEqual([1]);
         });
 
-        it('unpins a turn when pinned: false', async () => {
+        it('unpins a turn', async () => {
             await addProcessWithTurns('p1');
             store.pinTurn('p1', 1, new Date().toISOString());
 
-            const res = await patchJSON(`${baseUrl}/api/processes/p1/turns/1/pin`, { pinned: false });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.pinnedAt).toBeNull();
+            const { message } = await rpc().updateMessage({ message: { id: 't1', chatId: 'p1', pinned: false }, updateMask: { paths: ['pinned'] } });
+            expect(message?.pinned).toBe(false);
+            expect(message?.pinnedAt).toBeUndefined();
+            expect(store.getPinnedTurns('p1')).toEqual([]);
         });
 
-        it('returns 404 for non-existent process', async () => {
-            const res = await patchJSON(`${baseUrl}/api/processes/nonexistent/turns/0/pin`, { pinned: true });
-            expect(res.status).toBe(404);
-        });
-    });
-
-    // ── Archive tests ──────────────────────────────────────────────────
-
-    describe('PATCH /api/processes/:id/turns/:turnIndex/archive', () => {
-        it('archives a turn', async () => {
+        it('archives and unarchives a turn', async () => {
             await addProcessWithTurns('p1');
 
-            const res = await patchJSON(`${baseUrl}/api/processes/p1/turns/0/archive`, { archived: true });
-            expect(res.status).toBe(200);
+            const archived = await rpc().updateMessage({ message: { id: 't0', chatId: 'p1', archived: true }, updateMask: { paths: ['archived'] } });
+            expect(archived.message?.archived).toBe(true);
+            expect((await store.getProcess('p1'))!.conversationTurns!.find(t => t.turnIndex === 0)?.archived).toBe(true);
 
-            const body = JSON.parse(res.body);
-            expect(body.archived).toBe(true);
+            const restored = await rpc().updateMessage({ message: { id: 't0', chatId: 'p1', archived: false }, updateMask: { paths: ['archived'] } });
+            expect(restored.message?.archived).toBe(false);
         });
 
-        it('unarchives a turn when archived: false', async () => {
+        it('answers NotFound for an unknown chat or message, InvalidArgument for other masks', async () => {
             await addProcessWithTurns('p1');
-            store.archiveTurn('p1', 0);
-
-            const res = await patchJSON(`${baseUrl}/api/processes/p1/turns/0/archive`, { archived: false });
-            expect(res.status).toBe(200);
-
-            const body = JSON.parse(res.body);
-            expect(body.archived).toBe(false);
+            await expect(rpc().updateMessage({ message: { id: 't0', chatId: 'nonexistent', pinned: true }, updateMask: { paths: ['pinned'] } }))
+                .rejects.toMatchObject({ code: Code.NotFound });
+            await expect(rpc().updateMessage({ message: { id: 't9', chatId: 'p1', pinned: true }, updateMask: { paths: ['pinned'] } }))
+                .rejects.toMatchObject({ code: Code.NotFound });
+            await expect(rpc().updateMessage({ message: { id: 't0', chatId: 'p1' }, updateMask: { paths: ['parts'] } }))
+                .rejects.toMatchObject({ code: Code.InvalidArgument });
         });
 
-        it('returns 404 for non-existent process', async () => {
-            const res = await patchJSON(`${baseUrl}/api/processes/nonexistent/turns/0/archive`, { archived: true });
-            expect(res.status).toBe(404);
+        it('no longer exposes the PATCH pin and archive routes', async () => {
+            await addProcessWithTurns('p1');
+            expect((await patchJSON(`${baseUrl}/api/processes/p1/turns/1/pin`, { pinned: true })).status).toBe(404);
+            expect((await patchJSON(`${baseUrl}/api/processes/p1/turns/1/archive`, { archived: true })).status).toBe(404);
         });
     });
 

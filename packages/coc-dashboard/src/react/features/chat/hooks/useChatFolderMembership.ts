@@ -15,6 +15,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { buildFolderIdByProcess } from '../chat-folder-tree';
+import { chatReads } from '../../../api/chatReads';
 
 /**
  * Matches the page-load summaries fetch in `ReposContext`, which caps at 5000
@@ -65,7 +66,7 @@ export function useChatFolderMembership(workspaceId: string | undefined, enabled
             return;
         }
         const epochAtFetch = overrideEpochRef.current;
-        client.processes.summaries({ workspace: workspaceId, limit: SUMMARY_LIMIT })
+        chatReads(client).summaries({ workspace: workspaceId, limit: SUMMARY_LIMIT })
             .then((res: { summaries?: unknown[] }) => {
                 if (!mountedRef.current) {return;}
                 setBaseMap(buildFolderIdByProcess(res?.summaries as any[]));

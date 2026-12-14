@@ -2,13 +2,9 @@ import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest';
 import {
     TokenManager,
     TOKEN_EXPIRY_MS,
-    generateWipeToken,
-    validateWipeToken,
-    resetWipeToken,
     generateImportToken,
     validateImportToken,
     resetImportToken,
-    wipeTokenManager,
     importTokenManager,
 } from '@plusplusoneplusplus/coc-server';
 
@@ -101,21 +97,13 @@ describe('TokenManager', () => {
     });
 });
 
-describe('Wipe/Import token wrappers', () => {
+describe('Import token wrappers', () => {
     beforeEach(() => {
-        resetWipeToken();
         resetImportToken();
     });
 
     afterEach(() => {
         vi.useRealTimers();
-    });
-
-    it('generateWipeToken / validateWipeToken work correctly', () => {
-        const wt = generateWipeToken();
-        expect(wt.token).toMatch(/^[0-9a-f]{32}$/);
-        expect(validateWipeToken(wt.token)).toBe(true);
-        expect(validateWipeToken(wt.token)).toBe(false); // consumed
     });
 
     it('generateImportToken / validateImportToken work correctly', () => {
@@ -125,39 +113,10 @@ describe('Wipe/Import token wrappers', () => {
         expect(validateImportToken(it.token)).toBe(false); // consumed
     });
 
-    it('resetWipeToken clears the wipe token', () => {
-        const wt = generateWipeToken();
-        resetWipeToken();
-        expect(validateWipeToken(wt.token)).toBe(false);
-    });
-
     it('resetImportToken clears the import token', () => {
         const it = generateImportToken();
         resetImportToken();
         expect(validateImportToken(it.token)).toBe(false);
-    });
-
-    it('wipe and import tokens are independent', () => {
-        const wt = generateWipeToken();
-        const it = generateImportToken();
-        expect(validateWipeToken(it.token)).toBe(false);
-        expect(validateImportToken(wt.token)).toBe(false);
-        // Original tokens still valid
-        expect(validateWipeToken(wt.token)).toBe(true);
-        expect(validateImportToken(it.token)).toBe(true);
-    });
-
-    it('wipeTokenManager and importTokenManager are separate instances', () => {
-        expect(wipeTokenManager).not.toBe(importTokenManager);
-        expect(wipeTokenManager).toBeInstanceOf(TokenManager);
-        expect(importTokenManager).toBeInstanceOf(TokenManager);
-    });
-
-    it('expired wipe token is rejected', () => {
-        vi.useFakeTimers();
-        const wt = generateWipeToken();
-        vi.advanceTimersByTime(TOKEN_EXPIRY_MS + 1);
-        expect(validateWipeToken(wt.token)).toBe(false);
     });
 
     it('expired import token is rejected', () => {

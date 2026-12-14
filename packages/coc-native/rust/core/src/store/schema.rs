@@ -7,10 +7,11 @@
 //! already upgraded, changes nothing.
 
 use super::schema_sql as sql;
+use super::search_index;
 use crate::sqlite::{Database, Error, Parameters, Result, Value};
 
 /// The schema every database is stamped with after [`initialize`].
-pub const SCHEMA_VERSION: i64 = 43;
+pub const SCHEMA_VERSION: i64 = 44;
 
 /// Oldest schema this build upgrades: databases written by CoC releases from
 /// 1 October 2026 (v3.5.x) onward. Older steps were squashed into the CREATE
@@ -60,6 +61,9 @@ pub fn schema_version(database: &Database) -> Result<i64> {
     }
 }
 
+/// How often the background thread checkpoints the process database's WAL.
+const WAL_CHECKPOINT_INTERVAL: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Apply PRAGMAs, create every table, index and trigger, run the migrations
 /// above [`MIN_SUPPORTED_SCHEMA_VERSION`], and stamp [`SCHEMA_VERSION`].
 ///
@@ -74,6 +78,9 @@ pub fn initialize(database: &Database) -> Result<()> {
     // limit the file stays at its high-water mark (1.4 GB seen in the field).
     database.pragma("journal_size_limit = 67108864")?;
     database.pragma("foreign_keys = ON")?;
+    // Checkpoints run on their own thread, never inside a commit that holds
+    // the writer the Node main thread's statements wait on.
+    database.checkpoint_in_background(WAL_CHECKPOINT_INTERVAL)?;
 
     let version_before = schema_version(database)?;
     if version_before < MIN_SUPPORTED_SCHEMA_VERSION
@@ -111,13 +118,15 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     ensure_column(database, "schedule_runs", "trigger", "TEXT NOT NULL DEFAULT 'cron'")?;
     ensure_column(database, "schedule_runs", "summary", "TEXT")?;
 
+    // Before v44 the search triggers indexed the hidden blocks of user turns.
+    if version_before < 44 {
+        database.exec(search_index::DROP_RAW_CONTENT_TRIGGERS)?;
+    }
     for statement in [
         sql::CRONS,
         sql::WAKEUPS,
         sql::CONVERSATION_SEARCH,
-        sql::CONVERSATION_SEARCH_AI,
         sql::CONVERSATION_SEARCH_AD,
-        sql::CONVERSATION_SEARCH_AU,
         sql::BASE_INDEXES,
         sql::COMMIT_CHAT_BINDINGS,
         sql::COMMIT_CHAT_BINDINGS_INDEX,
@@ -133,6 +142,8 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     ] {
         database.exec(statement)?;
     }
+    database.exec(&search_index::conversation_search_insert_trigger())?;
+    database.exec(&search_index::conversation_search_update_trigger())?;
 
     // Incremental migrations above the supported floor. Each step is
     // idempotent so fresh databases and upgrades share it.
@@ -157,6 +168,9 @@ fn migrate(database: &Database, version_before: i64) -> Result<()> {
     // back and the next start does it again.
     if version_before < 43 {
         database.exec(sql::MOVE_PROCESS_RESULTS)?;
+    }
+    if version_before < 44 {
+        database.exec(&search_index::reindex_user_turns_with_injected_blocks())?;
     }
 
     archive_baileys_mirrors(database)?;

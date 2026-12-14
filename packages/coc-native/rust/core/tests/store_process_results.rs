@@ -112,7 +112,7 @@ fn upgrading_from_v42_moves_stored_results_once() {
     }
     let database = Database::open(&path, false).unwrap();
     schema::initialize(&database).unwrap();
-    assert_eq!(schema::schema_version(&database).unwrap(), 43);
+    assert_eq!(schema::schema_version(&database).unwrap(), schema::SCHEMA_VERSION);
     assert_eq!(scalar(&database, "SELECT COUNT(*) FROM processes WHERE result IS NOT NULL OR structured_result IS NOT NULL"), Value::Integer(0));
     let row = process::get_process_row(&database, "p1").unwrap().unwrap();
     assert_eq!(

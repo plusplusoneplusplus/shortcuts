@@ -21,6 +21,8 @@ import {
     type ChatAutomationSummary,
 } from './chatAutomationModel';
 import { cronsApi, triggersApi } from '../../../api/chatAutomations';
+import { chatReads } from '../../../api/chatReads';
+import { chatSettings } from '../../../api/chatSettings';
 
 /** Polling backstop for missed socket events, while the window is visible. */
 const POLL_MS = 30_000;
@@ -84,7 +86,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
             read(triggersApi(client).list(ownerWorkspaceId), null as Trigger[] | null, 'PR watches'),
             // A usage-limit auto-retry lives on the chat's metadata (and needs wakeups).
             isCronEnabled()
-                ? Promise.resolve().then(() => client.processes.get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
+                ? Promise.resolve().then(() => chatReads(client).get(processId, { workspace: ownerWorkspaceId, exclude: 'conversation' })).catch(() => null)
                 : Promise.resolve(null),
         ]);
         if (seq !== sequence.current) return;
@@ -155,7 +157,7 @@ export async function runAutomationAction(
     if (item.source === 'usage-limit-retry') {
         if (!processId) throw new Error('A usage-limit retry needs its chat.');
         // "Resume" on a waiting retry means retry now; it has no pause.
-        if (action === 'remove') await client.processes.cancelUsageLimitRetry(processId);
+        if (action === 'remove') await chatSettings(client).cancelUsageLimitRetry(processId);
         else if (action === 'resume') await retryUsageLimitNow(processId, chatTargetForClient(client));
         return;
     }

@@ -36,6 +36,8 @@ import type { AgentSelectorProvider } from '../../utils/providerSelection';
 import type { LocalEffortTiersMap, LocalTierEntry, EffortTierKey } from '../../hooks/useProviderEffortTiers';
 import { ModalJobAiControls, useModalJobAiSelection } from '../../shared/ModalJobAiControls';
 import type { ImplementationRecord, ImplementTarget } from './ImplementPlanCard';
+import { canvasesApi } from '../../api/canvases';
+import { chatSettings } from '../../api/chatSettings';
 
 // ── Remote AI data helpers ─────────────────────────────────────────────
 
@@ -345,7 +347,7 @@ export function ImplementPlanLaunchDialog({
 
     async function readSourceCanvasContent(canvasId: string): Promise<string> {
         try {
-            const canvas = await sourceClient.canvases.get(workspaceId ?? '', canvasId);
+            const canvas = await canvasesApi(sourceClient).get(workspaceId ?? '', canvasId);
             return canvas.content;
         } catch (err) {
             throw new Error(
@@ -442,7 +444,7 @@ export function ImplementPlanLaunchDialog({
                     : [];
                 const implementations = [...prevImpls, record];
                 try {
-                    await sourceClient.processes.patchMetadata(sourceProcessId, {
+                    await chatSettings(sourceClient).patchMetadata(sourceProcessId, {
                         set: { implementations },
                     });
                     onRecordPersisted?.(record);

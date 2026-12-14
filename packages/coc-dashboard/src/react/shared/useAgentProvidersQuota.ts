@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
+import { providerQuotaApi } from '../api/providerQuota';
 import {
     resolveCloneRoute,
     subscribeCloneBaseUrl,
@@ -80,7 +81,7 @@ export function useAgentProvidersQuota(
         });
         try {
             const client = route.kind === 'remote' ? getCocClientFor(route.baseUrl) : getSpaCocClient();
-            const data = await client.admin.getAgentProvidersQuota(options.force ? { force: true } : undefined);
+            const data = await providerQuotaApi(client).getAgentProvidersQuota(options.force ? { force: true } : undefined);
             if (
                 !mountedRef.current
                 || requestGeneration !== requestGenerationRef.current

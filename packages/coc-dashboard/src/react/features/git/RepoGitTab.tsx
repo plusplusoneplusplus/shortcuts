@@ -61,6 +61,7 @@ import { clearGitAddressData, setGitAddressData } from '../repo-detail/unified-r
 import { RepoGitOverlays } from './repoGitTab/RepoGitOverlays';
 import type { GitContextMenuState, PersistedGitView, RightPanelView, SkillMenuContext } from './repoGitTab/types';
 import { viewIdentity } from './repoGitTab/selectionModel';
+import { gitApi } from '../../api/git';
 
 export { matchCommitsByIdentity } from './repoGitTab/commitIdentity';
 export { buildBranchRangeSkillPrompt } from './repoGitTab/gitPrompts';
@@ -415,7 +416,7 @@ function RepoGitTabView({ workspaceId, sourceSelectionId, repositorySelector, pu
             // If we're tracking a pull job, re-fetch its status on git-changed
             const pullJobId = actions.pullPoller.activeJobId();
             if (pullJobId) {
-                cloneClient.git.getOperation(workspaceId, pullJobId)
+                gitApi(cloneClient).getOperation(workspaceId, pullJobId)
                     .then((job: any) => {
                         if (job && job.status !== 'running') {
                             actions.stopPullPolling();

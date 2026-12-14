@@ -5,6 +5,8 @@ package coc.v1;
 import "coc/v1/common.proto";
 import "coc/v1/pull_request.proto";
 import "coc/v1/ralph.proto";
+import "coc/v1/turn.proto";
+import "coc/v1/queue.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
@@ -25,9 +27,18 @@ service ChatService {
   // StopChat cancels the turn that is running.
   rpc StopChat(StopChatRequest) returns (StopChatResponse);
   rpc ListMessages(ListMessagesRequest) returns (ListMessagesResponse);
+  // GetAttachment reads one attachment of a message with its bytes, for
+  // clients that listed or watched with omit_attachment_data.
+  rpc GetAttachment(GetAttachmentRequest) returns (GetAttachmentResponse);
   // SendMessage adds a user message; the reply arrives through WatchChat.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
+  // UpdateMessage pins or archives one message (masks "pinned", "archived").
+  rpc UpdateMessage(UpdateMessageRequest) returns (UpdateMessageResponse);
+  // DeleteMessage rewinds the chat to a user message: it and everything after
+  // it leave the chat and the provider session. Its text and images come back
+  // so a client can refill the composer. Files and git state are not reverted.
+  rpc DeleteMessage(DeleteMessageRequest) returns (DeleteMessageResponse);
   // DeleteQueuedMessage drops a message waiting for the current turn to end.
   rpc DeleteQueuedMessage(DeleteQueuedMessageRequest) returns (DeleteQueuedMessageResponse);
   // RetryLastTurn rewinds the last user message and sends it again.
@@ -36,7 +47,8 @@ service ChatService {
   rpc EditMessage(EditMessageRequest) returns (EditMessageResponse);
   // ForkChat copies a chat into a new one.
   rpc ForkChat(ForkChatRequest) returns (ForkChatResponse);
-  // RetryNow sends a chat that waits for a usage limit to reset right away.
+  // RetryNow sends a chat that waits for a usage limit to reset, or to resume
+  // a turn cut off by a server restart, right away.
   rpc RetryNow(RetryNowRequest) returns (RetryNowResponse);
   // ListCommands lists the composer's slash commands for a chat (or a new chat
   // in a project or repo): built-in commands, then the skills it can use.
@@ -56,6 +68,12 @@ service ChatService {
   rpc GetRalphSession(GetRalphSessionRequest) returns (GetRalphSessionResponse);
   rpc ListRalphSessions(ListRalphSessionsRequest) returns (ListRalphSessionsResponse);
   rpc RunRalphAction(RunRalphActionRequest) returns (RunRalphActionResponse);
+  // GetQueue reads a repo's queue (or every repo's): waiting and running
+  // chats, pause markers, stats and optionally history and per-repo counts.
+  rpc GetQueue(GetQueueRequest) returns (GetQueueResponse);
+  // UpdateQueue pauses, resumes, delays, clears or marks a queue. One waiting
+  // chat is moved, frozen or admitted with UpdateChat's queue.* paths.
+  rpc UpdateQueue(UpdateQueueRequest) returns (UpdateQueueResponse);
   // CompletePrompt suggests how to finish a prompt being typed (inline ghost
   // text), from the user's earlier prompts or, if enabled, a model. Answers
   // with an empty completion when nothing fits or promptAutocomplete is off.
@@ -141,10 +159,65 @@ message Chat {
   // The chat folder (in its repo or project) the chat is filed in; empty
   // when it is in none.
   string folder_id = 23;
+  // Set while the chat waits in (or runs from) its repo's queue.
+  QueueTask queue = 24;
+  // Free-form keys the apps keep on the chat (plan file, implementation runs,
+  // effort for the next turn...). Read on GetChat and UpdateChat; written with
+  // UpdateChat mask "metadata", which merges keys (a null value removes one).
+  // Reads carry every key but the private botControl binding; server-owned
+  // keys (workspaceId, botControl, autoCompact) are refused on write.
+  google.protobuf.Struct metadata = 25;
+  // Compacts the chat by itself once its context grows past a threshold.
+  // Read on GetChat; written with UpdateChat mask "auto_compact"
+  // (enabled + threshold_tokens) or "auto_compact.paused" (false resumes).
+  AutoCompact auto_compact = 26;
+  // Set while the chat waits to resume a turn the server's restart cut off.
+  // RetryNow sends it now; UpdateChat mask "restart_resume" with it unset
+  // cancels it.
+  RestartResume restart_resume = 27;
+  // The chat's Chat Pad (key/value rows and a note). Read on GetChat when the
+  // Chat Pad is on; written with UpdateChat mask "pad" (rows + note), checked
+  // against UpdateChatRequest.pad_revision.
+  ChatPad pad = 28;
   // Fields 24-34 are taken by other changes in flight; new fields start at 35.
   // Raw process data for a dashboard row. Set only when the request asks for
   // it (ListChatsRequest.include_detail).
   ChatListDetail detail = 35;
+}
+
+message AutoCompact {
+  bool enabled = 1;
+  // Compacts once the context passes this many tokens.
+  int64 threshold_tokens = 2;
+  // Set while auto-compact waits for a resume: "failures" or "unsupported".
+  string paused_reason = 3;
+  // Outcome of the last automatic compaction: succeeded, insufficient,
+  // failed, unsupported or cancelled; empty before the first.
+  string last_outcome = 4;
+  google.protobuf.Timestamp last_at = 5;
+  string last_error = 6;
+}
+
+message RestartResume {
+  // When the resume will be sent.
+  google.protobuf.Timestamp resume_at = 1;
+}
+
+message ChatPad {
+  repeated ChatPadRow rows = 1;
+  string note = 2;
+  // Bumped on every write.
+  int64 revision = 3;
+}
+
+message ChatPadRow {
+  // Empty on write for a new row.
+  string id = 1;
+  string key = 2;
+  string value = 3;
+  google.protobuf.Timestamp updated_at = 4;
+  // "ai" or "user".
+  string updated_by = 5;
 }
 
 // Raw process data behind a chat row, for clients (the dashboard) that show
@@ -179,6 +252,90 @@ message ChatListDetail {
   string parent_process_id = 18;
   // Raw chat mode string (ask, autopilot, plan, ralph, ...).
   string mode = 19;
+  // The AI-generated title (custom_title wins when set).
+  string generated_title = 20;
+  google.protobuf.Timestamp last_event_at = 21;
+  // Activity time list views sort and filter by.
+  google.protobuf.Timestamp activity_at = 22;
+  // Start of the latest assistant reply, for a row's status line.
+  string last_reply_preview = 23;
+  // What a running chat is doing now (its intent or current todo step).
+  string live_status = 24;
+  // The latest /compact run; unset when the chat never compacted.
+  ChatCompaction compaction = 25;
+  // The last Resolve / Reopen of a project thread.
+  ChatResolution resolution = 26;
+  // Unanswered questions waiting on the user.
+  int32 pending_question_count = 27;
+  // The repo or project workspace the chat runs in.
+  string workspace_id = 28;
+  optional double duration_ms = 29;
+  // The fields below are set by GetChat with CHAT_VIEW_FULL only.
+  string full_prompt = 30;
+  string result = 31;
+  ChatProviderSession active_provider_session = 32;
+  // Running token total of the whole chat.
+  TurnTokenUsage cumulative_token_usage = 33;
+  optional double token_limit = 34;
+  optional double current_tokens = 35;
+  optional double system_tokens = 36;
+  optional double tool_definitions_tokens = 37;
+  optional double conversation_tokens = 38;
+  string sdk_session_id = 39;
+  string backend = 40;
+  string working_directory = 41;
+  // A job's bounded progress/result excerpt (GetChatRequest.job_preview).
+  ChatJobPreview job_preview = 42;
+  // Every other field of the chat's process record (pending messages, group
+  // metadata, cost estimate, ...), keyed as the process stores them.
+  google.protobuf.Struct extra = 43;
+}
+
+message ChatCompaction {
+  // queued, running, completed, failed or cancelled.
+  string state = 1;
+  string task_id = 2;
+  // Raw status the chat returns to once compaction settles.
+  string prior_status = 3;
+  google.protobuf.Timestamp started_at = 4;
+  google.protobuf.Timestamp completed_at = 5;
+  string custom_instructions = 6;
+  optional double messages_removed = 7;
+  optional double tokens_removed = 8;
+  string error = 9;
+  string summary = 10;
+}
+
+message ChatResolution {
+  bool resolved = 1;
+  google.protobuf.Timestamp at = 2;
+}
+
+message ChatProviderSession {
+  string provider = 1;
+  string session_id = 2;
+  string segment_id = 3;
+  int32 first_turn_index = 4;
+  google.protobuf.Timestamp bound_at = 5;
+}
+
+message ChatJobPreview {
+  string excerpt = 1;
+  // progress, result, error or empty.
+  string source = 2;
+  google.protobuf.Timestamp updated_at = 3;
+}
+
+enum ChatView {
+  // Chat fields only.
+  CHAT_VIEW_UNSPECIFIED = 0;
+  // Chat.detail with every field (fields derived from the conversation, such
+  // as the cost estimate in extra, cover GetChatRequest.turns_limit latest
+  // turns, or all), and Chat.metadata.
+  CHAT_VIEW_FULL = 1;
+  // Chat.detail and Chat.metadata without anything read from the
+  // conversation: no full_prompt, result or derived fields. Cheapest.
+  CHAT_VIEW_RECORD = 2;
 }
 
 message ChatRalphInfo {
@@ -248,8 +405,11 @@ message Attachment {
   string name = 1;
   string mime_type = 2;
   int64 size_bytes = 3;
-  // The bytes, on send. On read, set for images only.
+  // The bytes, on send. On read, set for images only, unless the read asked
+  // for omit_attachment_data.
   bytes data = 4;
+  // On read: the attachment's id within its message, for GetAttachment.
+  string id = 5;
 }
 
 message Usage {
@@ -282,6 +442,15 @@ message Message {
   // chat, or the project chat writing to a thread); unset for messages a
   // person typed.
   RelatedChat related_chat = 9;
+  // The whole turn, for clients that render every timeline entry; set only
+  // when the request asked for MESSAGE_VIEW_FULL.
+  Turn turn = 15;
+  // Kept in the chat's pinned list (UpdateMessage mask "pinned").
+  bool pinned = 10;
+  // Collapsed out of the transcript (UpdateMessage mask "archived").
+  bool archived = 11;
+  // When it was pinned; unset when not pinned.
+  google.protobuf.Timestamp pinned_at = 12;
 }
 
 // The chat a message came from.
@@ -397,6 +566,19 @@ message ListChatsRequest {
   repeated string status_in = 12;
   // Fill Chat.detail on every row.
   bool include_detail = 13;
+  // Rows straight from the server's chat index across every workspace (repo
+  // chats included), newest activity first, filtered by status_in, type and
+  // archived and paged by offset and page_size; project_id is ignored.
+  bool all_workspaces = 14;
+  // Only chats of this raw process type (chat, ralph, ...).
+  string type = 15;
+  // Rows to skip, with all_workspaces.
+  int32 offset = 16;
+  // With all_workspaces: true = only archived chats, false = only
+  // unarchived ones, unset = both.
+  optional bool archived = 17;
+  // With all_workspaces: only this repo or project workspace's chats.
+  string workspace_id = 18;
 }
 
 message SearchChatsRequest {
@@ -405,10 +587,26 @@ message SearchChatsRequest {
   string project_id = 2;
   // Default 20, at most 100.
   int32 limit = 3;
+  // Every message that matched the full-text index, best first, instead of
+  // one result per chat; searches repo chats too. The filters below apply
+  // only in this mode, and each result's chat carries only id, title,
+  // created_at and detail (type, status, prompt_preview, workspace_id).
+  bool messages_only = 4;
+  // Only chats in this repo or project workspace.
+  string workspace_id = 5;
+  // Only chats whose raw process status is one of these.
+  repeated string status_in = 6;
+  // Only chats of this process type (chat, ralph, ...).
+  string type = 7;
+  google.protobuf.Timestamp since = 8;
+  google.protobuf.Timestamp until = 9;
+  int32 offset = 10;
 }
 
 message SearchChatsResponse {
   repeated ChatSearchResult results = 1;
+  // messages_only: every match, beyond this page.
+  int32 total = 2;
 }
 
 message ChatSearchResult {
@@ -419,20 +617,42 @@ message ChatSearchResult {
   string snippet = 3;
   // Where the query matched in the snippet.
   repeated TextRange highlights = 4;
+  // messages_only: the matched turn, its role (user or assistant) and the
+  // full-text rank (lower is better); the snippet keeps the index's <mark>
+  // tags in raw_snippet.
+  int32 turn_index = 5;
+  string role = 6;
+  double rank = 7;
+  string raw_snippet = 8;
 }
 
 message ListChatsResponse {
   // Pinned first, then most recently active.
   repeated Chat chats = 1;
   string next_page_token = 2;
+  // With all_workspaces: chats matching the filter before paging.
+  int32 total = 3;
 }
 
 message GetChatRequest {
   string id = 1;
+  ChatView view = 2;
+  // Also list the chats this one started (GetChatResponse.children).
+  bool include_children = 3;
+  // The repo or project the caller found the chat in; resolves a queued
+  // task's id to the chat it became. Empty = look everywhere.
+  string workspace_id = 4;
+  // Fill Chat.detail.job_preview instead of the full detail (a job row's
+  // bounded excerpt); needs workspace_id.
+  bool job_preview = 5;
+  // CHAT_VIEW_FULL: read only this many latest turns for derived fields; 0 = all.
+  int32 turns_limit = 6;
 }
 
 message GetChatResponse {
   Chat chat = 1;
+  // With include_children: the chats this one started, without metadata.
+  repeated Chat children = 2;
 }
 
 message CreateChatRequest {
@@ -468,8 +688,19 @@ message UpdateChatRequest {
   // response's chat has a new id and the other fields apply to the copy. To
   // switch models, pass model on the next SendMessage. This is the only way
   // to change these fields; for many chats, call it once per chat.
+  // A chat waiting in its queue also takes queue.position (0-based place),
+  // queue.priority (only "high", with queue.position 0: moves it to the top
+  // as high priority), queue.frozen (with queue.frozen_until) and
+  // queue.admitted.
+  // Also: metadata (merges keys; null removes), auto_compact,
+  // auto_compact.paused (false resumes a paused auto-compact), restart_resume
+  // (unset cancels a pending resume), usage_limit (unset cancels the pending
+  // usage-limit retry) and pad (replaces rows and note; see pad_revision).
   Chat chat = 1;
   google.protobuf.FieldMask update_mask = 2;
+  // With mask "pad": the revision the edit started from. A stale one fails
+  // with Aborted and the pad is left as it is; read it again with GetChat.
+  int64 pad_revision = 3;
 }
 
 message UpdateChatResponse {
@@ -484,6 +715,10 @@ message DeleteChatResponse {}
 
 message StopChatRequest {
   string id = 1;
+  // Marks a running chat failed at once (assumed stale) instead of asking
+  // its turn to stop; reason becomes its error.
+  bool force_fail = 2;
+  string reason = 3;
 }
 
 message StopChatResponse {
@@ -496,12 +731,43 @@ message ListMessagesRequest {
   // Pages go from newest to oldest; messages in a page are oldest first.
   string page_token = 3;
   // Cap on each tool call's output, in UTF-8 bytes. Unset = full output; 0 = no output.
+  // Also cuts each string in input_json to this size (input still more than four
+  // times the cap after that is dropped). page_size is clamped to 200.
   optional int32 tool_output_max_bytes = 4;
+  // MESSAGE_VIEW_FULL also sets Message.turn and lists display-only turns
+  // (such as the /compact notice).
+  MessageView view = 6;
+  // Send attachments without their bytes (id, name, type and size only);
+  // read the bytes with GetAttachment when they are shown.
+  bool omit_attachment_data = 9;
+  // Tools whose calls keep full input_json and output under
+  // tool_output_max_bytes. Matched by bare name: an MCP server prefix such as
+  // "mcp__coc_llm_tools__" or "coc_llm_tools-" is ignored on both sides.
+  repeated string keep_tool_names = 10;
+}
+
+message GetAttachmentRequest {
+  string chat_id = 1;
+  string message_id = 2;
+  // Attachment.id as a read returned it.
+  string attachment_id = 3;
+}
+
+message GetAttachmentResponse {
+  Attachment attachment = 1;
 }
 
 message ListMessagesResponse {
   repeated Message messages = 1;
   string next_page_token = 2;
+  // Turn index of the oldest message in this page; unset when the page is empty.
+  optional int32 oldest_turn_index = 3;
+  bool has_more = 4;
+  // Turns in the whole chat.
+  int32 total_turns = 5;
+  // Changes whenever older history is rewritten (rewind, edit), so a client
+  // holding older pages knows to reload them.
+  int64 history_revision = 6;
 }
 
 message SendMessageRequest {
@@ -531,6 +797,10 @@ message AnswerQuestionRequest {
   string answer = 3;
   // Or several at once, for questions asked together; used when set.
   repeated Answer answers = 4;
+  // The question batch these answers are for. When set, the answers go to that
+  // batch as given (skips, deferrals and partial sets included) instead of
+  // being checked against the chat's waiting questions.
+  string batch_id = 5;
 }
 
 message Answer {
@@ -539,6 +809,52 @@ message Answer {
   repeated string options = 2;
   // Typed text, for questions that allow it.
   string text = 3;
+  // Left unanswered on purpose.
+  bool skipped = 4;
+  // Put off until the asker gives more context (reason "needs-context").
+  bool deferred = 5;
+  // "needs-context" (with deferred) or "unavailable" (with skipped).
+  string reason = 6;
+  // What the asker should add, for a deferred answer.
+  string note = 7;
+  // For a sensitive input the client sent somewhere else instead of answering.
+  SensitiveInputReceipt receipt = 8;
+  // A yes/no answer given as a boolean.
+  optional bool yes = 9;
+}
+
+// What a client reports after it stored a sensitive input itself.
+message SensitiveInputReceipt {
+  bool ok = 1;
+  // ok: how many values were stored.
+  int32 count = 2;
+  // Not ok: "invalid-input" or "import-failed".
+  string reason = 3;
+}
+
+message UpdateMessageRequest {
+  // id and chat_id pick the message; pinned and archived carry the new values.
+  Message message = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateMessageResponse {
+  Message message = 1;
+}
+
+message DeleteMessageRequest {
+  string chat_id = 1;
+  // A user message's id.
+  string message_id = 2;
+}
+
+message DeleteMessageResponse {
+  // The deleted message's text and images, to refill the composer.
+  string text = 1;
+  repeated string images = 2;
+  // How many messages left the chat.
+  int32 messages_removed = 3;
+  Chat chat = 4;
 }
 
 message AnswerQuestionResponse {
@@ -577,6 +893,10 @@ message WatchChatRequest {
   string after_message_id = 2;
   // Cap on each tool call's output in sent messages and parts, as in ListMessagesRequest.
   optional int32 tool_output_max_bytes = 3;
+  // As in ListMessagesRequest: attachments without their bytes.
+  bool omit_attachment_data = 9;
+  // As in ListMessagesRequest: tools exempt from tool_output_max_bytes.
+  repeated string keep_tool_names = 10;
 }
 
 message WatchChatResponse {
@@ -687,10 +1007,27 @@ message CompactChatRequest {
   string chat_id = 1;
   // Optional focus for the summary.
   string instructions = 2;
+  // Cancel a compaction that is still queued instead; FailedPrecondition when
+  // none is queued.
+  bool cancel = 3;
+}
+
+enum CompactState {
+  COMPACT_STATE_UNSPECIFIED = 0;
+  // Waits for the running turn to end.
+  COMPACT_STATE_QUEUED = 1;
+  // Another compaction is already running.
+  COMPACT_STATE_RUNNING = 2;
+  COMPACT_STATE_COMPLETED = 3;
+  COMPACT_STATE_CANCELLED = 4;
 }
 
 message CompactChatResponse {
   Chat chat = 1;
+  CompactState state = 2;
+  // For COMPLETED: what the summary freed.
+  int32 messages_removed = 3;
+  int64 tokens_removed = 4;
 }
 
 message ListRecentPromptsRequest {

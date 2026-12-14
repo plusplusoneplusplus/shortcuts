@@ -1,3 +1,4 @@
+import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 /**
  * Validates that GET /api/processes/:id (and other routes) correctly resolve
  * processes when the client sends a queue_-prefixed ID but the process was
@@ -112,6 +113,12 @@ describe('Process ID resolution: queue_ prefix fallback', () => {
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
         });
+        registerChatSettingsTestRoutes(routes, ({
+            routes,
+            store,
+            dataDir: '/tmp/test-coc',
+            gitOpsStore: {} as any,
+        }) as any);
 
         const router = createRouter({ routes });
         server = http.createServer(router);

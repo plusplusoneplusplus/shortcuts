@@ -12,14 +12,14 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpaCocClient } from '../../api/cocClient';
+import { getServerInfo } from '../../api/server';
 import { getPageBuildId } from '../../utils/config';
 import { createServerUpdateMonitor, type ServerUpdateMonitor, type ServerUpdateState } from './serverUpdateMonitor';
 
 export const VISIBLE_CHECK_MIN_MS = 60_000;
 
 async function readServerBuildId(): Promise<string | undefined> {
-    const health = await getSpaCocClient().health.get();
-    return health?.dashboardBuild;
+    return (await getServerInfo(getSpaCocClient())).dashboardBuild;
 }
 
 export interface ServerUpdateNotice {

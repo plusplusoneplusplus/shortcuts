@@ -15,6 +15,7 @@ import { RunSkillPanel } from './RunSkillPanel';
 import type { SkillItem } from './RunSkillPanel';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { skillsApi } from '../api/skills';
+import { recordSkillUsage } from '../api/skillUsage';
 
 export interface FollowPromptDialogProps {
     wsId: string;
@@ -89,7 +90,7 @@ export function FollowPromptDialog({ wsId, taskPath, taskName, onClose }: Follow
             for (const name of skillNames) {
                 trackUsage(name);
                 if (selectedWsId) {
-                    getSpaCocClient().preferences.recordSkillUsage(selectedWsId, name).catch(() => { /* ignore */ });
+                    recordSkillUsage(getSpaCocClient(), selectedWsId, name).catch(() => { /* ignore */ });
                 }
             }
 

@@ -526,7 +526,7 @@ unknown percentages stay unknown. Collection, cache freshness and provider-selec
 thresholds belong to the quota cache and provider router. `compact` targets the quoted
 WhatsApp answer's chat or selected topic, or the bound Teams Sentinel,
 and calls `processes/compact-process.ts` `compactProcess` (shared with
-`POST /api/processes/:id/compact`). Busy compaction admits one durable queue operation
+`ChatService.CompactChat`). Busy compaction admits one durable queue operation
 through conversation admission, promoting earlier buffered messages first; later arrivals
 cannot steer across it. Idle compaction returns the provider result. Queued commands
 acknowledge admission and use the per-workspace job-notice ledger for completion,

@@ -174,24 +174,8 @@ describe('AdminPanel', () => {
         });
     });
 
-    it('wipe confirm calls DELETE with token', async () => {
-        mockFetch.mockImplementation((url: string, options?: any) => {
-            if (url.includes('/admin/data/wipe-token')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ token: 'abc' }),
-                });
-            }
-            if (url.includes('/admin/storage/status')) {
-                return Promise.resolve({
-                    ok: true,
-                    json: () => Promise.resolve({ backend: 'file', stats: { processes: 0, workspaces: 0 } }),
-                });
-            }
-            if (options?.method === 'DELETE') {
-                expect(url).toContain('confirm=abc');
-                return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-            }
+    it('wipe confirm calls AdminService.WipeData', async () => {
+        mockFetch.mockImplementation(() => {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         });
 
@@ -215,12 +199,10 @@ describe('AdminPanel', () => {
             fireEvent.click(screen.getByText('Confirm Wipe'));
         });
 
-        // Verify DELETE was called
-        const deleteCalls = mockFetch.mock.calls.filter(
-            ([_, opts]: [string, any]) => opts?.method === 'DELETE'
+        const wipeCalls = mockFetch.mock.calls.filter(
+            ([url]: [unknown]) => String(url).endsWith('/rpc/coc.v1.AdminService/WipeData')
         );
-        expect(deleteCalls.length).toBe(1);
-        expect(deleteCalls[0][0]).toContain('confirm=abc');
+        expect(wipeCalls.length).toBe(1);
     });
 
     it('renders the intent announcements toggle in the Appearance Chat Display group', async () => {

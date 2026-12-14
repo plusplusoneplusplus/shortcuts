@@ -2,7 +2,6 @@ import type { ChatStyle } from './common';
 
 export type AdminOutputFormat = 'table' | 'json' | 'csv' | 'markdown';
 export type AdminImportMode = 'replace' | 'merge';
-export type AdminStorageBackend = 'file' | 'sqlite';
 export type AdminConcreteAgentProvider = 'copilot' | 'codex' | 'claude' | 'opencode' | 'freehand';
 export type AdminDefaultProvider = AdminConcreteAgentProvider;
 
@@ -24,23 +23,6 @@ export interface AdminAutoProviderRoutingConfig {
 export interface AdminTokenResponse {
   token: string;
   expiresIn: number;
-}
-
-export interface AdminDataStatsResponse {
-  processCount?: number;
-  processes?: number;
-  totalBytes?: number;
-  diskUsage?: number;
-  deletedProcesses?: number;
-  deletedWorkspaces?: number;
-  deletedQueues?: number;
-  deletedSchedules?: number;
-  deletedGitOps?: number;
-  deletedRepoPreferences?: number;
-  deletedPreferences?: boolean;
-  preservedFiles?: string[];
-  errors?: string[];
-  [key: string]: unknown;
 }
 
 export interface AdminResolvedConfig {
@@ -327,11 +309,6 @@ export interface RuntimeDashboardConfig {
   bindAddress?: string;
 }
 
-export interface AdminVersionResponse {
-  version: string;
-  commit: string;
-}
-
 export interface AdminImportPreviewResponse {
   valid: boolean;
   error?: string;
@@ -354,32 +331,6 @@ export interface AdminImportResponse {
   importedRepoPreferenceFiles: number;
   errors: string[];
   [key: string]: unknown;
-}
-
-export interface AdminWipeResponse {
-  deletedProcesses: number;
-  deletedWorkspaces: number;
-  deletedQueues: number;
-  deletedSchedules: number;
-  deletedGitOps: number;
-  deletedRepoPreferences: number;
-  deletedPreferences: boolean;
-  preservedFiles: string[];
-  errors: string[];
-  [key: string]: unknown;
-}
-
-export interface AdminRestartResponse {
-  message: string;
-}
-
-export interface AdminStorageStatusResponse {
-  backend: AdminStorageBackend;
-  stats: {
-    processes: number;
-    workspaces: number;
-  };
-  dbPath?: string;
 }
 
 // ── Agent Providers types ──────────────────────────────────────────
@@ -434,7 +385,7 @@ export interface ProviderQuotaType {
   resetDate?: string;
 }
 
-/** Quota information for one provider returned by GET /api/agent-providers/quota. */
+/** Quota information for one provider (server quota cache; ProviderService.ListProviders `quota`). */
 export interface ProviderQuotaResult {
   id: AgentProviderId;
   quotaTypes: ProviderQuotaType[];
@@ -442,17 +393,11 @@ export interface ProviderQuotaResult {
   error?: string;
 }
 
-/** Response from GET /api/agent-providers/quota. */
+/** The server quota cache's answer (ProviderService.ListProviders `quota` on the wire). */
 export interface AgentProvidersQuotaResponse {
   providers: ProviderQuotaResult[];
   /** ISO 8601 timestamp for the cache refresh that produced this response, or null before any refresh. */
   lastUpdated: string | null;
-}
-
-/** Query options for GET /api/agent-providers/quota. */
-export interface AgentProvidersQuotaOptions {
-  /** Force a live provider refresh and update the server cache. */
-  force?: boolean;
 }
 
 /** Manual addition to the owning server's persistent browser approval list. */

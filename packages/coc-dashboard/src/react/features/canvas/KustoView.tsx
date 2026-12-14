@@ -3,7 +3,7 @@
  *
  * Renders a Kusto canvas: an editable KQL query, editable cluster/database
  * fields, a Run button that executes the query server-side (no AI turn) via
- * `POST /canvases/:id/run`, run status, and the result rows in the shared
+ * DocumentService `RunDocument`, run status, and the result rows in the shared
  * InteractiveTable. Results are CSV-exportable from the stored rows.
  *
  * The full Kusto state rides in the canvas `content` string as JSON, so this
@@ -25,6 +25,7 @@ import type {
 import { useCocClient } from '../../repos/cloneRouting';
 import { InteractiveTable, tableToCsv } from '../../shared/InteractiveTable';
 import { KustoChart, numericColumnNames, seriesColor } from './KustoChart';
+import { canvasesApi } from '../../api/canvases';
 
 export interface KustoViewProps {
     workspaceId: string;
@@ -244,7 +245,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
         setRunning(true);
         setRunError(null);
         try {
-            const saved = await client.canvases.run(workspaceId, canvas.id, {
+            const saved = await canvasesApi(client).run(workspaceId, canvas.id, {
                 query, clusterUrl, database,
             });
             onCanvasSaved?.(saved);
@@ -271,7 +272,7 @@ export function KustoView({ workspaceId, routingRef, canvas, onCanvasSaved, comp
             if (next) state.chartConfig = next;
             else delete state.chartConfig;
             try {
-                const saved = await client.canvases.save(workspaceId, canvas.id, {
+                const saved = await canvasesApi(client).save(workspaceId, canvas.id, {
                     content: JSON.stringify(state),
                     expectedRevision: canvas.revision,
                 });

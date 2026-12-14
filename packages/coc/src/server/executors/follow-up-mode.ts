@@ -17,6 +17,7 @@
  * and the UI badge plus execution use the same value.
  */
 
+import { getProcessInfo } from '@plusplusoneplusplus/forge';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { ChatMode } from '../tasks/task-types';
@@ -32,7 +33,7 @@ export async function resolveFollowUpMode(
     // terminal persisted mode overrides it.
     let persisted: ChatMode | undefined;
     try {
-        const proc = await store.getProcess(processId);
+        const proc = await getProcessInfo(store, processId);
         persisted = normalizeChatMode(proc?.metadata?.mode);
     } catch {
         // Treat an unreadable process as having no persisted mode.

@@ -1,6 +1,7 @@
 import type { AgentProviderId, QueueListResponse, QueueHistoryResponse, QueueTaskSummary } from '@plusplusoneplusplus/coc-client';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../api/cocClient';
+import { queueApi } from '../api/queue';
 
 const PROVIDER_IDS = new Set<AgentProviderId>(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
 const ACTIVE_STATUSES = new Set(['queued', 'running']);
@@ -114,8 +115,8 @@ export function collectDreamProviderActivity(
 
 export async function loadDreamProviderActivity(limit = 5, client: CocClient = getSpaCocClient()): Promise<AgentProviderWorkActivity[]> {
     const [queueData, historyData] = await Promise.all([
-        client.queue.list({ type: 'dream-run' }),
-        client.queue.history({ type: 'dream-run', limit }),
+        queueApi(client).list({ type: 'dream-run' }),
+        queueApi(client).history({ type: 'dream-run', limit }),
     ]);
     return collectDreamProviderActivity(queueData, historyData, limit);
 }

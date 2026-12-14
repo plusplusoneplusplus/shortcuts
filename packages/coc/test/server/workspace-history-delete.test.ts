@@ -9,6 +9,7 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
@@ -16,16 +17,19 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
+import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
 import { repoChatListRequest, isRepoChatListUrl } from '../helpers/repo-chat-list-rpc-request';
 
 // ============================================================================
 // HTTP helpers
 // ============================================================================
 
-function request(
+function requestHttp(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // The queue read/control routes are gone: run the old wire over ChatService.
+    if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options).then(r => Object.assign({ headers: {} }, r));}
     if (isRepoChatListUrl(url)) {return repoChatListRequest(url, options).then(r => ({ headers: {}, ...r })) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
@@ -357,4 +361,9 @@ describe('Workspace History Delete API', () => {
         expect(res.status).toBe(204);
         expect(await store.getProcess('proc/special')).toBeUndefined();
     });
-});
+});/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
+async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+}
+
+

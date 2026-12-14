@@ -31,6 +31,7 @@ import {
     chatHash,
     type QuickSwitcherResult,
 } from './quickSwitcherModel';
+import { chatReads } from '../../api/chatReads';
 
 const RECENT_CHAT_LIMIT = 200;
 const str = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
@@ -107,7 +108,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
 
     useEffect(() => {
         const controller = new AbortController();
-        getSpaCocClient().processes.summaries({ type: 'chat', archived: false, limit: RECENT_CHAT_LIMIT }, { signal: controller.signal })
+        chatReads(getSpaCocClient()).summaries({ type: 'chat', archived: false, limit: RECENT_CHAT_LIMIT }, { signal: controller.signal })
             .then(res => { if (!controller.signal.aborted) setChats(Array.isArray(res?.summaries) ? res.summaries.map(toChatInput).filter((c): c is QuickSwitcherChatInput => c !== null) : []); })
             .catch(err => { if (!controller.signal.aborted) setSummaryError(getSpaCocClientErrorMessage(err, 'Recent chats could not be loaded.')); })
             .finally(() => { if (!controller.signal.aborted) setSummaryLoading(false); });
@@ -118,7 +119,7 @@ export function QuickSwitcherDialog({ onClose }: { onClose: () => void }) {
         if (!fullText) return;
         const controller = new AbortController();
         const timer = window.setTimeout(() => {
-            getSpaCocClient().processes.search({ q: trimmedQuery, limit: 60 }, { signal: controller.signal })
+            chatReads(getSpaCocClient()).search({ q: trimmedQuery, limit: 60 }, { signal: controller.signal })
                 .then(page => {
                     if (!controller.signal.aborted) setSearchState({ query: trimmedQuery, results: onePerChat(page.results) });
                 })
