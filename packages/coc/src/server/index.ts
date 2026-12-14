@@ -899,6 +899,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getLocalBaseUrl: () => localBaseUrl,
         cronStore: cronInfra?.cronStore,
         cronExecutor: cronInfra?.cronExecutor,
+        wakeupStore: cronInfra?.wakeupStore,
+        wakeupExecutor: cronInfra?.wakeupExecutor,
         usageLimitRetryWakeups: cronInfra ? {
             enqueue: createEnqueueWakeup({ store: cronInfra.wakeupStore, executor: cronInfra.wakeupExecutor }),
             cancel: (wakeupId) => cronInfra!.wakeupExecutor.cancel(wakeupId),
@@ -915,8 +917,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         syncEngines,
         getTurnPerformanceStore: () => turnPerformanceInfra?.turnPerformanceStore,
         toolInventoryStore,
-        nativeCopilotSessionDbPath: options.nativeCopilotSessionDbPath,
-        nativeCopilotSessionStateDir: options.nativeCopilotSessionStateDir,
         setEnqueueChat: (fn) => { enqueueChatCapability = fn; },
         setSendMessage: (fn) => { sendMessageCapability = fn; },
         setBrowserControl: (getRuntime, state) => { getBrowserRuntime = getRuntime; browserState = state; },

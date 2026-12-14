@@ -1,6 +1,7 @@
 /**
  * A chat's own automations on AutomationService: its loops (crons the agent
- * started) and its pull request watches (CI auto-fix triggers). They live in
+ * started), its one-time wake-ups (the agent's scheduleWakeup tool) and its
+ * pull request watches (CI auto-fix triggers). They live in
  * their own stores; this maps them onto Automation and routes the verbs.
  */
 import { create } from '@bufbuild/protobuf';
@@ -19,18 +20,41 @@ import {
     type TriggerOpsContext,
 } from '../triggers/trigger-ops';
 import type { ConditionMonitorEvent, Trigger } from '../triggers/trigger-types';
+import type { WakeupStore } from '../cron/wakeup-store';
+import type { WakeupExecutor } from '../cron/wakeup-executor';
+import type { WakeupEntry } from '../cron/wakeup-types';
 
 export interface ChatAutomationDeps {
     crons?: CronOpsContext;
     triggers?: TriggerOpsContext;
+    wakeups?: { store: Pick<WakeupStore, 'getById' | 'getByWorkspace' | 'getPending'>; executor: Pick<WakeupExecutor, 'cancel'> };
 }
 
 const CRON = 'chat-cron:';
 const WATCH = 'chat-watch:';
+const WAKEUP = 'chat-wakeup:';
+
+/**
+ * Wake-ups CoC schedules for itself (usage-limit auto-retry, resume after a
+ * restart) rather than ones the agent asked for. They have their own surfaces.
+ */
+const INTERNAL_WAKEUP_PREFIXES = ['usage-retry_', 'restart-resume_'];
 
 /** Whether a decoded automation id's schedule part names a chat automation. */
 export function isChatAutomationKey(key: string): boolean {
-    return key.startsWith(CRON) || key.startsWith(WATCH);
+    return key.startsWith(CRON) || key.startsWith(WATCH) || key.startsWith(WAKEUP);
+}
+
+/** A wake-up the agent asked for (not CoC's own retries or resumes). */
+export function isAgentWakeup(wakeup: Pick<WakeupEntry, 'id'>): boolean {
+    return !INTERNAL_WAKEUP_PREFIXES.some(prefix => wakeup.id.startsWith(prefix));
+}
+
+/** The first line of a prompt, cut to fit a list row. */
+export function wakeupName(prompt: string): string {
+    const line = prompt.split('\n').map(l => l.trim()).find(Boolean) ?? '';
+    if (!line) {return 'Wake-up';}
+    return line.length > 80 ? `${line.slice(0, 79)}…` : line;
 }
 
 const ts = (value: string | null | undefined) => {
@@ -67,6 +91,31 @@ export function cronToAutomation(workspaceId: string, cron: CronEntry): Automati
             trigger: 'cron',
             startedAt: ts(cron.lastTickAt),
             chatId: cron.processId,
+        } : undefined,
+    });
+}
+
+export function wakeupToAutomation(workspaceId: string, wakeup: WakeupEntry): Automation {
+    const pending = wakeup.status === 'pending';
+    return create(AutomationSchema, {
+        id: encodeAutomationId(workspaceId, WAKEUP + wakeup.id),
+        name: wakeupName(wakeup.prompt),
+        ...place(workspaceId),
+        chatId: wakeup.processId,
+        triggers: [trigger({ case: 'once', value: { $typeName: 'coc.v1.OnceTrigger', firesAt: ts(wakeup.firesAt) } })],
+        action: { kind: AutomationActionKind.PROMPT, prompt: wakeup.prompt, model: wakeup.model ?? '' },
+        state: pending ? AutomationState.ACTIVE : AutomationState.STOPPED,
+        stateReason: pending ? '' : wakeup.status,
+        source: AutomationSource.USER,
+        createdAt: ts(wakeup.createdAt),
+        nextRunAt: pending ? ts(wakeup.firesAt) : undefined,
+        runCount: wakeup.status === 'fired' || wakeup.status === 'failed' ? 1 : 0,
+        lastRun: wakeup.firedAt ? {
+            status: wakeup.status === 'failed' ? AutomationRunStatus.FAILED : AutomationRunStatus.SUCCEEDED,
+            trigger: 'wakeup',
+            startedAt: ts(wakeup.firedAt),
+            chatId: wakeup.processId,
+            error: wakeup.failureReason ?? '',
         } : undefined,
     });
 }
@@ -109,8 +158,11 @@ export function createChatAutomations(deps: ChatAutomationDeps) {
         return deps.triggers;
     }
 
-    async function find(workspaceId: string, key: string, id: string): Promise<{ cron?: CronEntry; watch?: Trigger }> {
-        if (key.startsWith(CRON)) {
+    async function find(workspaceId: string, key: string, id: string): Promise<{ cron?: CronEntry; watch?: Trigger; wakeup?: WakeupEntry }> {
+        if (key.startsWith(WAKEUP)) {
+            const wakeup = deps.wakeups?.store.getById(key.slice(WAKEUP.length));
+            if (wakeup && wakeup.workspaceId === workspaceId && isAgentWakeup(wakeup)) {return { wakeup };}
+        } else if (key.startsWith(CRON)) {
             const cron = deps.crons ? await resolveCronForWorkspace(deps.crons, workspaceId, key.slice(CRON.length)) : null;
             if (cron) {return { cron };}
         } else {
@@ -120,7 +172,8 @@ export function createChatAutomations(deps: ChatAutomationDeps) {
         throw new ConnectError(`automation ${id} not found`, Code.NotFound);
     }
 
-    function toAutomation(workspaceId: string, found: { cron?: CronEntry; watch?: Trigger }): Automation {
+    function toAutomation(workspaceId: string, found: { cron?: CronEntry; watch?: Trigger; wakeup?: WakeupEntry }): Automation {
+        if (found.wakeup) {return wakeupToAutomation(workspaceId, found.wakeup);}
         return found.cron ? cronToAutomation(workspaceId, found.cron) : watchToAutomation(found.watch!)!;
     }
 
@@ -135,6 +188,14 @@ export function createChatAutomations(deps: ChatAutomationDeps) {
                     for (const cron of crons) {
                         const owner = ws ?? cron.workspaceId;
                         if (owner && (!chatId || cron.processId === chatId)) {out.push(cronToAutomation(owner, cron));}
+                    }
+                }
+                if (deps.wakeups) {
+                    // Only pending ones: a wake-up is done once it fires.
+                    const wakeups = ws ? deps.wakeups.store.getByWorkspace(ws).filter(w => w.status === 'pending') : deps.wakeups.store.getPending();
+                    for (const wakeup of wakeups) {
+                        const owner = ws ?? wakeup.workspaceId;
+                        if (owner && isAgentWakeup(wakeup) && (!chatId || wakeup.processId === chatId)) {out.push(wakeupToAutomation(owner, wakeup));}
                     }
                 }
                 if (deps.triggers) {
@@ -157,6 +218,7 @@ export function createChatAutomations(deps: ChatAutomationDeps) {
                 throw new ConnectError('a chat automation can only be set ACTIVE or PAUSED', Code.InvalidArgument);
             }
             const found = await find(workspaceId, key, id);
+            if (found.wakeup) {throw new ConnectError('a wake-up can only be cancelled', Code.FailedPrecondition);}
             const error = found.cron
                 ? (state === AutomationState.PAUSED ? pauseCron(cronsCtx(), found.cron) : resumeCron(cronsCtx(), found.cron))
                 : setTriggerStatus(watchesCtx(), found.watch!, state === AutomationState.PAUSED ? 'paused' : 'active');
@@ -166,6 +228,11 @@ export function createChatAutomations(deps: ChatAutomationDeps) {
 
         async remove(workspaceId: string, key: string, id: string): Promise<void> {
             const found = await find(workspaceId, key, id);
+            if (found.wakeup) {
+                // Already fired or cancelled: nothing left to stop.
+                deps.wakeups!.executor.cancel(found.wakeup.id);
+                return;
+            }
             if (found.cron) {cancelCron(cronsCtx(), found.cron);}
             else {deleteTrigger(watchesCtx(), found.watch!);}
         },

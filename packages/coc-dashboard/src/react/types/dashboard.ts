@@ -42,7 +42,7 @@ export type DashboardTab = 'processes' | 'repos' | 'reports' | 'stats' | 'admin'
 export const REPO_SUB_TAB_VALUES = [
     'chats', 'settings', 'tasks',
     'schedules', 'git', 'explorer', 'activity',
-     'terminal', 'notes', 'dreams', 'cli-sessions', 'copilot-sessions',
+     'terminal', 'notes', 'dreams',
     'today',
 ] as const;
 export type RepoSubTab = typeof REPO_SUB_TAB_VALUES[number];

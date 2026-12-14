@@ -48,7 +48,6 @@ vi.mock('../../../../src/react/utils/config', async importOriginal => ({
     isRalphEnabled: () => false,
     isCronEnabled: () => false,
     isSessionContextAttachmentsEnabled: () => false,
-    isNativeCliSessionsEnabled: () => false,
 }));
 
 vi.mock('../../../../src/react/utils/format', () => ({

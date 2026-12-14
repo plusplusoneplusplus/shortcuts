@@ -98,7 +98,6 @@ interface DashboardConfig {
     /** Whether the Effort Tiers selector (Very Low/Low/Medium/High) is enabled in the composer. Enabled by default. */
     effortLevelsEnabled?: boolean;
     /** Whether the read-only native CLI sessions tab is enabled (feature flag). */
-    nativeCliSessionsEnabled?: boolean;
     /** Whether the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab is shown. Default false (hidden). */
     showPlanDepTab?: boolean;
     /** Whether the remote-first dashboard shell is enabled (feature flag). */
@@ -476,10 +475,6 @@ export function isCronEnabled(): boolean {
 
 export function isDreamsEnabled(): boolean {
     return getConfig().dreamsEnabled === true;
-}
-
-export function isNativeCliSessionsEnabled(): boolean {
-    return getConfig().nativeCliSessionsEnabled === true;
 }
 
 /** Returns true when the deprecated Plans (Dep.) / Tasks (Dep.) sub-tab should be shown. */
