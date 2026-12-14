@@ -6,7 +6,6 @@ import {
     CocApiError,
     type CocClient,
     type CreateNoteNodeResponse,
-    type CreateNoteWithAIResponse,
     type NoteContentResponse,
     type NoteFileContentAtRevisionResponse,
     type NoteFileLogResponse,
@@ -34,12 +33,6 @@ import {
 import { translateSpaCocClientError } from '../../api/cocClient';
 import { notesGit } from '../../api/notesGit';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
-import { isCommitChatLensEnabled } from '../../utils/config';
-
-const INHERITED_LENS_CHAT_MODE = {
-    inherited: true,
-    source: 'features.commitChatLens',
-} as const;
 
 export type {
     CreateNoteNodeResponse,
@@ -135,15 +128,6 @@ export const createNotesApi = (client: (wsId: string) => CocClient) => {
 
         getFilePreview(wsId: string, filePath: string): Promise<NoteFilePreviewResponse> {
             return withSpaErrors(notesClient(wsId).previewFile(wsId, filePath));
-        },
-
-        createWithAI(wsId: string, prompt: string, chatTaskId?: string): Promise<CreateNoteWithAIResponse> {
-            return withSpaErrors(notesClient(wsId).createWithAI(
-                wsId,
-                prompt,
-                chatTaskId,
-                isCommitChatLensEnabled() ? INHERITED_LENS_CHAT_MODE : undefined,
-            ));
         },
 
         initializeGit(wsId: string): Promise<{ initialized: boolean }> {

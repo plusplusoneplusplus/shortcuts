@@ -2,7 +2,6 @@ export * from './admin';
 export * from './canvases';
 export * from './artifacts';
 export * from './common';
-export * from './db-browser';
 export * from './decisions';
 export * from './dreams';
 export * from './explorer';

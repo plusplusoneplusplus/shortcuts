@@ -16,6 +16,7 @@
 
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
+import * as path from 'path';
 import { createRouter } from '../../src/server/shared/router';
 import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
@@ -293,7 +294,7 @@ deleted file mode 100644
 
             expect(res.status).toBe(200);
             expect(res.run.success).toBe(true);
-            expect(mockDiscardChanges).toHaveBeenCalledWith(WORKSPACE_ROOT, 'src/staged-only.ts');
+            expect(mockDiscardChanges).toHaveBeenCalledWith(WORKSPACE_ROOT, path.join(WORKSPACE_ROOT, 'src/staged-only.ts'));
         });
 
         it('rejects a missing path', async () => {
@@ -381,7 +382,7 @@ deleted file mode 100644
 
             expect(res.status).toBe(200);
             expect(res.run.success).toBe(true);
-            expect(mockDeleteUntrackedFile).toHaveBeenCalledWith(WORKSPACE_ROOT, 'temp-untracked.log');
+            expect(mockDeleteUntrackedFile).toHaveBeenCalledWith(WORKSPACE_ROOT, path.join(WORKSPACE_ROOT, 'temp-untracked.log'));
         });
 
         it('rejects a missing path', async () => {
@@ -423,7 +424,7 @@ deleted file mode 100644
             expect(res.status).toBe(200);
             expect(res.run.fileCount).toBe(50);
             expect(res.run.errors).toHaveLength(0);
-            expect(mockStageFiles).toHaveBeenCalledWith(WORKSPACE_ROOT, manyFiles);
+            expect(mockStageFiles).toHaveBeenCalledWith(WORKSPACE_ROOT, manyFiles.map(f => path.join(WORKSPACE_ROOT, f)));
         });
 
         it('rejects paths that are not a list', async () => {

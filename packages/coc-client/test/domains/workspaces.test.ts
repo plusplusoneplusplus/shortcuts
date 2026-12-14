@@ -37,8 +37,6 @@ describe('WorkspacesClient', () => {
     await client.deleteHistory('repo/a', 'proc/1');
     await client.syncMyWork({ actionItems: ['Review PR'] });
     await client.generateMyWorkSummary();
-    await client.syncMyLife({ goals: ['Exercise'] });
-    await client.generateMyLifeSummary();
 
     expect(adapter.calls.map(c => c.path)).toEqual([
       '/workspaces',
@@ -60,8 +58,6 @@ describe('WorkspacesClient', () => {
       '/workspaces/repo%2Fa/history/proc%2F1',
       '/my-work/sync',
       '/my-work/generate-summary',
-      '/my-life/sync',
-      '/my-life/generate-summary',
     ]);
     expect(adapter.calls[3].options).toMatchObject({
       method: 'POST',
@@ -88,10 +84,6 @@ describe('WorkspacesClient', () => {
     expect(adapter.calls[17].options).toMatchObject({
       method: 'POST',
       body: { actionItems: ['Review PR'] },
-    });
-    expect(adapter.calls[19].options).toMatchObject({
-      method: 'POST',
-      body: { goals: ['Exercise'] },
     });
   });
 

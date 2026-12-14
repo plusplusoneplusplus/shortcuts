@@ -10,7 +10,7 @@ import type { SyncEngine, SyncStatus } from './sync-engine';
 import type { PerRepoPreferences } from '../preferences-handler';
 
 /** Valid workspace IDs that support sync. */
-const SYNC_WORKSPACE_IDS = new Set(['my_work', 'my_life']);
+const SYNC_WORKSPACE_IDS = new Set(['my_work']);
 
 export function registerSyncRoutes(
     routes: Route[],

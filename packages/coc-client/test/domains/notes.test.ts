@@ -80,9 +80,6 @@ describe('NotesClient', () => {
       attachments: [{ name: 'note.txt', mimeType: 'text/plain', size: 12, dataUrl: 'data:text/plain;base64,AA==' }],
       lensChat: { inherited: true, source: 'features.commitChatLens' },
     });
-    await client.createWithAI('repo/a', 'Create a note', 'chat-task-1', { inherited: true, source: 'features.commitChatLens' });
-    await client.listNoteEdits('process/1');
-    await client.undoNoteEdit('process/1', 'edit/1', { force: true });
     await client.getAutoCommitStatus('repo/a');
     await client.enableAutoCommit('repo/a');
     await client.disableAutoCommit('repo/a');
@@ -108,19 +105,6 @@ describe('NotesClient', () => {
           },
         },
       },
-      {
-        path: '/workspaces/repo%2Fa/notes/ai-create',
-        options: {
-          method: 'POST',
-          body: {
-            prompt: 'Create a note',
-            chatTaskId: 'chat-task-1',
-            lensChat: { inherited: true, source: 'features.commitChatLens' },
-          },
-        },
-      },
-      { path: '/processes/process%2F1/note-edits' },
-      { path: '/processes/process%2F1/note-edits/edit%2F1/undo', options: { method: 'POST', query: { force: true } } },
       { path: '/workspaces/repo%2Fa/notes/git/auto-commit/status' },
       { path: '/workspaces/repo%2Fa/notes/git/auto-commit', options: { method: 'POST', body: { intervalMs: 1_800_000 } } },
       { path: '/workspaces/repo%2Fa/notes/git/auto-commit', options: { method: 'DELETE' } },

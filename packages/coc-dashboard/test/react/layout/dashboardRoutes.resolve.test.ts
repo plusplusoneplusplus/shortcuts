@@ -338,16 +338,6 @@ describe('resolveDashboardRoute — retired wiki + admin', () => {
         expect(types.some(t => t.includes('WIKI'))).toBe(false);
     });
 
-    it('#admin/database resolves the database sub-tab but ignores the ?page query on initial resolve', () => {
-        // The router strips ?query before parsing, so page/sort/order default here;
-        // the live table reads them from location.hash directly.
-        const r = resolveDashboardRoute('#admin/database/processes?page=2&sort=id&order=desc', makeCtx());
-        expect(appActions({ effects: r.effects })).toEqual([
-            { type: 'SET_ACTIVE_TAB', tab: 'admin' },
-            { type: 'SET_ADMIN_SUB_TAB', tab: 'database' },
-            { type: 'SET_ADMIN_DB_DEEP_LINK', table: 'processes', page: 1, sort: null, order: null },
-        ]);
-    });
 });
 
 // ── applyRouteEffects ─────────────────────────────────────────────────────────

@@ -895,7 +895,7 @@ describe('AdminPanel', () => {
                                 showReportIntent: false, toolCompactness: 1,
                                 taskCardDensity: 'compact', historyGrouping: true,
                                 terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false }, myLife: { enabled: false },
+                                myWork: { enabled: false },
                                 chat: { followUpSuggestions: { enabled: true, count: 3 }, askUser: { enabled: true } },
                                 approvePermissions: false, mcpConfig: false, persist: true,
                                 ...extraResolved,
@@ -1039,7 +1039,6 @@ describe('AdminPanel', () => {
                                 terminal: { enabled: false },
                                 notes: { enabled: false },
                                 myWork: { enabled: false },
-                                myLife: { enabled: false },
                             },
                             sources: {},
                         }),
@@ -1789,7 +1788,7 @@ describe('AdminPanel', () => {
                     return Promise.resolve({
                         ok: true,
                         json: () => Promise.resolve({
-                            resolved: { terminal: { enabled: false }, notes: { enabled: false }, myWork: { enabled: false }, myLife: { enabled: false } },
+                            resolved: { terminal: { enabled: false }, notes: { enabled: false }, myWork: { enabled: false } },
                             sources: {},
                         }),
                     });
@@ -1830,7 +1829,7 @@ describe('AdminPanel', () => {
                         json: () => Promise.resolve({
                             resolved: {
                                 terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false }, myLife: { enabled: false },
+                                myWork: { enabled: false },
                                 servers: { enabled: false },
                             },
                             sources: {},
@@ -1875,7 +1874,7 @@ describe('AdminPanel', () => {
                         json: () => Promise.resolve({
                             resolved: {
                                 terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false }, myLife: { enabled: false },
+                                myWork: { enabled: false },
                                 features: { focusedDiff: false },
                             },
                             sources: {},
@@ -1926,7 +1925,7 @@ describe('AdminPanel', () => {
                         json: () => Promise.resolve({
                             resolved: {
                                 terminal: { enabled: false }, notes: { enabled: false },
-                                myWork: { enabled: false }, myLife: { enabled: false },
+                                myWork: { enabled: false },
                                 features: { commitChatLens: false },
                             },
                             sources: {},

@@ -70,7 +70,6 @@ export interface AdminResolvedConfig {
   terminal?: { enabled?: boolean };
   notes?: { enabled?: boolean };
   myWork?: { enabled?: boolean };
-  myLife?: { enabled?: boolean };
   pullRequests?: { enabled?: boolean; suggestions?: boolean; autoClassifyTeam?: boolean };
   servers?: { enabled?: boolean };
   dreams?: {
@@ -173,7 +172,6 @@ export interface AdminConfigUpdate {
   'serve.serverName'?: string | null;
   'terminal.enabled'?: boolean;
   'myWork.enabled'?: boolean;
-  'myLife.enabled'?: boolean;
   'pullRequests.enabled'?: boolean;
   'pullRequests.suggestions'?: boolean;
   'pullRequests.autoClassifyTeam'?: boolean;
@@ -227,7 +225,6 @@ export interface RuntimeDashboardConfig {
   features: {
     terminalEnabled: boolean;
     myWorkEnabled: boolean;
-    myLifeEnabled: boolean;
     pullRequestsEnabled: boolean;
     pullRequestsSuggestionsEnabled: boolean;
     pullRequestsAutoClassifyTeamEnabled: boolean;

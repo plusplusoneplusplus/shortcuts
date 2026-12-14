@@ -5,6 +5,7 @@
  * `GitOperationRunner`) directly. There are no per-op REST routes for writes.
  */
 
+import * as path from 'path';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -71,6 +72,13 @@ const required = (value: string, name: string) => {
     if (!value || !value.trim()) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
     return value;
 };
+
+/** `p` relative to `root` with `/`, when it lies under it; else `p` unchanged. */
+export function repoRelative(root: string, p: string): string {
+    if (!path.isAbsolute(p)) {return p.replace(/\\/g, '/');}
+    const rel = path.relative(root, p);
+    return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? rel.split(path.sep).join('/') : p;
+}
 
 /** Encodes a repo-relative path for a `/files/<path>/diff` route segment, keeping its slashes. */
 const filePath = (p: string) => p.split('/').map(encodeURIComponent).join('/');
@@ -176,6 +184,11 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             if (paths.some(p => !p.trim()) || ((op.case === 'discard' || op.case === 'deleteUntracked') && paths.length === 0)) {
                 throw new ConnectError('paths must be non-empty', Code.InvalidArgument);
             }
+            // Repo-relative (or absolute inside the repo) paths, made absolute
+            // here: the kernel reads a relative path against the server's cwd.
+            const resolved = paths.map(p => resolveWorkingTreePath(root, p));
+            if (resolved.some(p => !p)) {throw new ConnectError('Path is outside the workspace', Code.InvalidArgument);}
+            op.value.paths = resolved as string[];
         }
         switch (op.case) {
             case 'stage': {
@@ -422,6 +435,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                     };
                 });
             }
+            const ws = await workspace(req.repoId);
             const [branch, changes] = await Promise.all([
                 get<{ name: string; isDetached: boolean; detachedHash?: string; ahead: number; behind: number; trackingBranch?: string }>(`${git(req.repoId)}/branch-status`),
                 get<{ changes: ChangeJson[]; repoState?: { operation?: string }; untrackedTruncated?: boolean }>(`${git(req.repoId)}/changes`),
@@ -433,7 +447,10 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 upstream: branch.trackingBranch ?? '',
                 ahead: branch.ahead,
                 behind: branch.behind,
-                changes: changes.changes.map(toFileChange),
+                // The changes route answers absolute paths; the API's are repo-relative.
+                changes: changes.changes.map(c => toFileChange({
+                    ...c, filePath: repoRelative(ws.rootPath, c.filePath), oldPath: c.oldPath && repoRelative(ws.rootPath, c.oldPath),
+                })),
                 untrackedTruncated: changes.untrackedTruncated ?? false,
                 operation: operation && operation !== 'none' ? operation : '',
             };
@@ -495,10 +512,16 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
 
         async getCommit(req) {
             if (!/^[a-f0-9]{4,40}$/.test(req.sha)) {throw new ConnectError(`commit ${req.sha} not found`, Code.NotFound);}
-            const [commit, files] = await Promise.all([
+            // Both read at once, but the commit's own answer decides the error:
+            // the files route answers 400, not 404, for a commit it can't find.
+            const [commitRead, filesRead] = await Promise.allSettled([
                 get<CommitJson>(`${git(req.repoId)}/commits/${req.sha}`),
                 get<{ files: Array<{ path: string; oldPath?: string; status: string; additions?: number; deletions?: number }> }>(`${git(req.repoId)}/commits/${req.sha}/files`),
             ]);
+            if (commitRead.status === 'rejected') {throw commitRead.reason;}
+            if (filesRead.status === 'rejected') {throw filesRead.reason;}
+            const commit = commitRead.value;
+            const files = filesRead.value;
             return {
                 commit: toCommit(commit),
                 files: files.files.map(f => toFileChange({ filePath: f.path, oldPath: f.oldPath, status: f.status, stage: '', additions: f.additions, deletions: f.deletions })),

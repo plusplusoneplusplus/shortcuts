@@ -1,4 +1,4 @@
-import type { Octokit } from '@octokit/rest';
+import type { GitHubRestApi } from './rest-client';
 import type { IPullRequestsService } from '../providers/interfaces';
 import type {
     CheckStatus,
@@ -316,14 +316,15 @@ function mapGitHubThreadContext(c: GitHubComment): CommentThread['threadContext'
 
 /**
  * Skeleton GitHub adapter implementing `IPullRequestsService` via
- * the GitHub REST API (Octokit). Supports PAT and GitHub App tokens.
+ * the GitHub REST API (`GitHubRestApi`: Octokit's method surface on the native
+ * client). Supports PAT and GitHub App tokens.
  */
 export class GitHubPullRequestsAdapter implements IPullRequestsService {
     private readonly owner: string;
     private readonly repo: string;
 
     constructor(
-        private readonly octokit: Octokit,
+        private readonly octokit: GitHubRestApi,
         ownerRepo: { owner: string; repo: string },
     ) {
         this.owner = ownerRepo.owner;
@@ -515,7 +516,7 @@ export class GitHubPullRequestsAdapter implements IPullRequestsService {
     }
 
     async getDiff(_repositoryId: string, pullRequestId: number | string): Promise<string> {
-        const response = await (this.octokit as any).request(
+        const response = await this.octokit.request(
             'GET /repos/{owner}/{repo}/pulls/{pull_number}',
             {
                 owner: this.owner,

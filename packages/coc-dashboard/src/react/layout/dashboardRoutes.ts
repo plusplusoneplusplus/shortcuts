@@ -378,7 +378,7 @@ export function parseCopilotSection(hash: string): SettingsSection {
     return parseSettingsSection(hash);
 }
 
-export const VALID_ADMIN_SUB_TABS: Set<string> = new Set(['settings', 'providers', 'data', 'server', 'prompts', 'database', 'agents', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins']);
+export const VALID_ADMIN_SUB_TABS: Set<string> = new Set(['settings', 'providers', 'data', 'server', 'prompts', 'agents', 'whatsapp', 'browser', 'sandboxes', 'voice', 'plugins']);
 
 /** Container-only admin sub-tabs (not included in the base set). */
 const CONTAINER_ADMIN_SUB_TABS: Set<string> = new Set(['messaging']);
@@ -388,42 +388,6 @@ export function parseAdminSubTab(hash: string): AdminSubTab | null {
     if (parts[0] !== 'admin') return null;
     if (parts.length >= 2 && (VALID_ADMIN_SUB_TABS.has(parts[1]) || CONTAINER_ADMIN_SUB_TABS.has(parts[1]))) return parts[1] as AdminSubTab;
     return null;
-}
-
-export interface AdminDatabaseDeepLink {
-    table: string | null;
-    page: number;
-    sort: string | null;
-    order: 'asc' | 'desc' | null;
-}
-
-export function parseAdminDatabaseDeepLink(hash: string): AdminDatabaseDeepLink {
-    const defaults: AdminDatabaseDeepLink = { table: null, page: 1, sort: null, order: null };
-    const { segments: parts, query } = tokenizeHash(hash);
-    if (parts[0] !== 'admin' || parts[1] !== 'database') return defaults;
-    const table = parts[2] ? decodeSegment(parts[2]) : null;
-    if (!table) return defaults;
-
-    const params = new URLSearchParams(query || '');
-    const pageStr = params.get('page');
-    const page = pageStr ? Math.max(1, parseInt(pageStr, 10) || 1) : 1;
-    const sort = params.get('sort') ? decodeSegment(params.get('sort')!) : null;
-    const rawOrder = params.get('order');
-    const order: 'asc' | 'desc' | null = rawOrder === 'asc' || rawOrder === 'desc' ? rawOrder : null;
-
-    return { table, page, sort, order };
-}
-
-export function buildDbBrowserHash(table: string | null, page: number, sort: string | null, order: 'asc' | 'desc' | null): string {
-    if (!table) return 'admin/database';
-    const params = new URLSearchParams();
-    if (page > 1) params.set('page', String(page));
-    if (sort && order) {
-        params.set('sort', sort);
-        params.set('order', order);
-    }
-    const qs = params.toString();
-    return `admin/database/${encodeSegment(table)}${qs ? '?' + qs : ''}`;
 }
 
 // ── Route resolution ──────────────────────────────────────────────────────────
@@ -671,11 +635,6 @@ export function resolveDashboardRoute(rawHash: string, ctx: RouteContext): Route
     if (tab === 'admin') {
         const subTab = parseAdminSubTab('#' + hash);
         effects.push({ kind: 'app', action: { type: 'SET_ADMIN_SUB_TAB', tab: subTab ?? 'settings' } });
-        // Parse database deep-link: #admin/database/{table}?page=N&sort=col&order=asc|desc
-        if (subTab === 'database') {
-            const dbLink = parseAdminDatabaseDeepLink(hash);
-            effects.push({ kind: 'app', action: { type: 'SET_ADMIN_DB_DEEP_LINK', table: dbLink.table, page: dbLink.page, sort: dbLink.sort, order: dbLink.order } });
-        }
     }
 
     return { effects };

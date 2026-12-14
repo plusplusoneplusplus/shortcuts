@@ -14,7 +14,6 @@ import type { AIProcess, ConversationTurn, ProcessStore } from '@plusplusoneplus
 import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
-import { readNoteContent, appendNoteEditSnapshot, SNAPSHOT_SIZE_LIMIT } from './note-chat-executor';
 
 // ============================================================================
 // Cumulative token usage
@@ -132,57 +131,6 @@ export async function emitTurnTokenUsage(input: EmitTurnTokenUsageInput): Promis
         getLogger().debug(
             LogCategory.AI,
             `${logLabel} Failed to emit token usage event for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
-        );
-    }
-}
-
-// ============================================================================
-// Note edit snapshot
-// ============================================================================
-
-export interface CaptureNoteEditSnapshotInput {
-    store: ProcessStore;
-    processId: string;
-    dataDir: string;
-    workspaceId: string;
-    notePath: string;
-    /** Note content read before the turn ran. */
-    preEditContent: string;
-    /** Index of the assistant turn that produced the edit. */
-    turnIndex: number;
-    /** Log prefix so each path keeps its existing wording. */
-    logLabel: string;
-}
-
-/**
- * Persist an inline-diff snapshot when a note-chat turn changed the note.
- *
- * No-op when the note is unreadable or unchanged. Snapshots larger than
- * {@link SNAPSHOT_SIZE_LIMIT} on either side are recorded as `tooLarge` with
- * empty bodies so the conversation record stays bounded. Non-fatal by
- * contract: a failure here must never fail an otherwise-successful turn.
- */
-export async function captureNoteEditSnapshot(input: CaptureNoteEditSnapshotInput): Promise<void> {
-    const { store, processId, dataDir, workspaceId, notePath, preEditContent, turnIndex, logLabel } = input;
-    try {
-        const postEditContent = await readNoteContent(dataDir, workspaceId, notePath);
-        if (postEditContent === undefined || postEditContent === preEditContent) return;
-
-        const tooLarge = preEditContent.length > SNAPSHOT_SIZE_LIMIT
-            || postEditContent.length > SNAPSHOT_SIZE_LIMIT;
-        await appendNoteEditSnapshot(store, processId, {
-            editId: `${processId}-${turnIndex}`,
-            notePath,
-            preEditContent: tooLarge ? '' : preEditContent,
-            postEditContent: tooLarge ? '' : postEditContent,
-            timestamp: new Date().toISOString(),
-            turnIndex,
-            ...(tooLarge ? { tooLarge: true } : {}),
-        });
-    } catch (err) {
-        getLogger().debug(
-            LogCategory.AI,
-            `${logLabel} Failed to capture note edit snapshot for ${processId}: ${err instanceof Error ? err.message : String(err)}`,
         );
     }
 }
