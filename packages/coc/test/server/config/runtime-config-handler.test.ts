@@ -642,11 +642,11 @@ describe('AC-08: live-classified route registration', () => {
     it('canvas LLM tool visibility uses live getter (not startup boolean)', async () => {
         const routesSrc = await import('fs').then(fs =>
             fs.readFileSync(
-                require('path').resolve(__dirname, '../../../src/server/routes/api-workspace-routes.ts'),
+                require('path').resolve(__dirname, '../../../src/server/llm-tools/llm-tools-config-ops.ts'),
                 'utf-8',
             ),
         );
-        // Workspace routes should call getLiveFeatureFlags, not read a static flag off ctx.
+        // The LLM tools config (served by ExtensionService) should call getLiveFeatureFlags, not read a static flag off ctx.
         expect(routesSrc).toContain('getLiveFeatureFlags');
         expect(routesSrc).not.toMatch(/ctx\.excalidrawEnabled/);
     });
