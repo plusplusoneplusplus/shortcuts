@@ -67,9 +67,9 @@ const parsedFiles = parseDiffFileList(diffText);
 function makeSource(): DiffSource {
     return {
         label: 'PR #7',
-        fileDiffUrl: (p: string) => `/api/pr/7/diff/files/${p}`,
-        fullContextFileDiffUrl: (p: string) => `/api/pr/7/diff/files/${p}?fullContext=true`,
-        fullDiffUrl: () => '/api/pr/7/diff',
+        fetchFileDiff: vi.fn(),
+        supportsFullContext: true,
+        fetchFullDiff: vi.fn(),
         commentContext: (filePath: string) => ({
             repositoryId: 'ws-1', filePath, oldRef: 'pr-7-base', newRef: 'pr-7-head',
         }),
@@ -428,7 +428,7 @@ describe('PR shared navigator regressions', () => {
         expect(nav().querySelector('[data-file-path="src/new.ts"]')).toHaveAttribute('title', 'old/name.ts → src/new.ts');
         fireEvent.change(screen.getByRole('textbox'), { target: { value: 'old/name' } });
         expect(lastPanelProps.source.files).toEqual(['src/new.ts']);
-        expect(lastPanelProps.source.fileDiffUrl).toBe(source.fileDiffUrl);
+        expect(lastPanelProps.source.fetchFileDiff).toBe(source.fetchFileDiff);
         expect(lastPanelProps.source.commentContext).toBe(source.commentContext);
         expect(lastPanelProps.source.cacheKey).toBe(source.cacheKey);
         fireEvent.change(screen.getByRole('textbox'), { target: { value: '' } });

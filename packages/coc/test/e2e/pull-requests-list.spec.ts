@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedWorkspace, updateServerSettings } from './fixtures/seed';
-import { setupPrRoutes } from './fixtures/pr-mock';
+import { setupPrRoutes, toRpcPullRequest } from './fixtures/pr-mock';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { expandPrPanel, openPrPanel, prPanelHash } from './fixtures/pr-navigation';
 import {
@@ -328,7 +328,7 @@ test.describe('Pull Requests panel — list', () => {
         let fetchCount = 0;
         const prListPattern = (url: string) => {
             const parsed = new URL(url);
-            return parsed.pathname.startsWith('/api/origins/') && parsed.pathname.endsWith('/pull-requests');
+            return parsed.pathname === '/rpc/coc.v1.PullRequestService/ListPullRequests';
         };
 
         const routeCleanup = await setupPrRoutes(page, serverUrl, repoId, {
@@ -338,7 +338,7 @@ test.describe('Pull Requests panel — list', () => {
             fetchCount++;
             route.fulfill({
                 status: 200,
-                json: { pullRequests: [MOCK_PR_OPEN, ...MOCK_PR_LIST], fetchedAt: Date.now() },
+                json: { pullRequests: [MOCK_PR_OPEN, ...MOCK_PR_LIST].map(pr => toRpcPullRequest(pr, repoId)), fetchedAt: new Date().toISOString() },
             });
         });
         try {
@@ -377,14 +377,14 @@ test.describe('Pull Requests panel — list', () => {
         let fetchCount = 0;
         const prListPattern = (url: string) => {
             const parsed = new URL(url);
-            return parsed.pathname.startsWith('/api/origins/') && parsed.pathname.endsWith('/pull-requests');
+            return parsed.pathname === '/rpc/coc.v1.PullRequestService/ListPullRequests';
         };
 
         await page.route(prListPattern, (route) => {
             fetchCount++;
             route.fulfill({
                 status: 200,
-                json: { pullRequests: MOCK_PR_LIST, fetchedAt: Date.now() },
+                json: { pullRequests: MOCK_PR_LIST.map(pr => toRpcPullRequest(pr, repoId)), fetchedAt: new Date().toISOString() },
             });
         });
         try {

@@ -129,8 +129,7 @@ describe('FileDiffPanel — AI wiring and scroll', () => {
 
     const branchSource = {
         label: 'Branch diff',
-        fileDiffUrl: (fp: string) => `/workspaces/ws1/git/branch-range/files/${encodeURIComponent(fp)}/diff`,
-        fullDiffUrl: () => null,
+        fetchFileDiff: vi.fn(async () => ({ diff: DIFF_BODY.diff, truncated: false, totalLines: 0 })),
         commentContext: (fp: string) => ({ repositoryId: 'ws1', filePath: fp, oldRef: 'branch-base', newRef: 'branch-head' }),
         files: [],
         chat: null,

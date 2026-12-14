@@ -149,8 +149,8 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
         expect(mocks.request).toHaveBeenCalledWith('/repo-groups/group-coc');
         expect(mocks.gitInfo).not.toHaveBeenCalledWith('removed');
         expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledTimes(2);
-        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(GH_ORIGIN, { taskId: 't1' });
-        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith('gh_other_repo', { taskId: 't1' });
+        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith(GH_ORIGIN, expect.objectContaining({ taskId: 't1' }));
+        expect(mocks.pullRequests.listChatBindingsForOrigin).toHaveBeenCalledWith('gh_other_repo', expect.objectContaining({ taskId: 't1' }));
         expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', { workspaceId: 'member-a' });
         expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledWith('gh_other_repo', '42', { workspaceId: 'member-b' });
         expect(mocks.pullRequests.getChecksForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', { workspaceId: 'member-a' });
@@ -175,7 +175,7 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
         mocks.request.mockResolvedValue({ members: [{ workspaceId: 'member-a', stale: false }] });
         view.rerender(<ChatComposerPrChips workspaceId="group-coc" remoteUrl={null} taskId="t1" turns={turns} />);
         await view.findByText('Detected member PR');
-        expect(mocks.pullRequests.createChatBindingForOrigin).toHaveBeenCalledExactlyOnceWith(GH_ORIGIN, '42', 't1');
+        expect(mocks.pullRequests.createChatBindingForOrigin).toHaveBeenCalledExactlyOnceWith(GH_ORIGIN, '42', 't1', expect.objectContaining({ workspaceId: expect.any(String) }));
     });
 
     it.each([
@@ -194,7 +194,7 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
             workspaceId="remote-owner/ws1" remoteUrl={remoteUrl} taskId="native-task" />);
         await first.findByText('Created through native tool');
         expect(first.getAllByTestId('composer-pr-chip')).toHaveLength(1);
-        await waitFor(() => expect(mocks.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith(origin, String(number), 'native-task'));
+        await waitFor(() => expect(mocks.pullRequests.createChatBindingForOrigin).toHaveBeenCalledWith(origin, String(number), 'native-task', expect.objectContaining({ workspaceId: expect.any(String) })));
         expect(mocks.getCocClientForWorkspace).toHaveBeenCalledWith('remote-owner/ws1');
         expect(mocks.pullRequests.getForOrigin).toHaveBeenCalledWith(origin, String(number), { workspaceId: 'remote-owner/ws1' });
         first.unmount();
@@ -216,7 +216,7 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
         const view = render(<ChatComposerPrChips turns={[nativePrTurn(GH_URL, 42)]}
             workspaceId="remote-owner/ws1" remoteUrl={GH_REMOTE} taskId="t1" />);
         await view.findByText('Remote owner PR');
-        expect(ownerPrs.createChatBindingForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', 't1');
+        expect(ownerPrs.createChatBindingForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', 't1', expect.objectContaining({ workspaceId: expect.any(String) }));
         expect(mocks.pullRequests.listChatBindingsForOrigin).not.toHaveBeenCalled();
         expect(mocks.pullRequests.createChatBindingForOrigin).not.toHaveBeenCalled();
         expect(mocks.pullRequests.getForOrigin).not.toHaveBeenCalled();
@@ -587,7 +587,7 @@ describe('ChatComposerPrChips / usePrChatStatusItems', () => {
 
         await waitFor(() => expect(queryByTestId('composer-pr-chips')).toBeNull());
         await waitFor(() =>
-            expect(mocks.pullRequests.deleteChatBindingForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42'),
+            expect(mocks.pullRequests.deleteChatBindingForOrigin).toHaveBeenCalledWith(GH_ORIGIN, '42', expect.objectContaining({ workspaceId: expect.any(String) })),
         );
     });
 

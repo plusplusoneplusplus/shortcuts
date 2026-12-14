@@ -90,7 +90,7 @@ import { createChatAutomations } from './rpc/chat-automations';
 import { registerFileService } from './rpc/file-service';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { registerGitService } from './rpc/git-service';
-import { originIdResolver, registerPullRequestService } from './rpc/pull-request-service';
+import { registerPullRequestService } from './rpc/pull-request-service';
 import { registerWorkItemService } from './rpc/work-item-service';
 import { createMyWorkOps } from './workspaces/my-work-ops';
 import { registerSandboxService } from './rpc/sandbox-service';
@@ -1049,11 +1049,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         }));
         registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, notes: notesFileOps });
         registerGitService(router, { store, dataDir, getWsServer: () => wsServer, notesGitTimerManager, autoPullManager, ...rpcDeps.gitWrites });
-        registerPullRequestService(router, {
-            getLocalBaseUrl: () => localBaseUrl,
-            resolveOriginId: originIdResolver(repoTreeService, store),
-            actions: rpcDeps.pullRequestActions,
-        });
+        registerPullRequestService(router, { actions: rpcDeps.pullRequestActions });
         registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl, myWork: createMyWorkOps(dataDir) });
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });

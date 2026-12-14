@@ -265,8 +265,7 @@ function makeFileDiffHook(overrides: Record<string, unknown> = {}) {
 function makeBranchSource(overrides: Partial<DiffSource> = {}): DiffSource {
     return {
         label: 'Branch diff',
-        fileDiffUrl: (fp: string, full?: boolean) => `/ws/branch-range/files/${fp}/diff${full ? '?full=true' : ''}`,
-        fullDiffUrl: () => null,
+        fetchFileDiff: vi.fn(),
         commentContext: (fp: string) => ({ repositoryId: 'ws1', filePath: fp, oldRef: 'branch-base', newRef: 'branch-head' }),
         files: [],
         chat: null,
@@ -279,8 +278,8 @@ function makeBranchSource(overrides: Partial<DiffSource> = {}): DiffSource {
 function makeCommitSource(overrides: Partial<DiffSource> = {}): DiffSource {
     return {
         label: '',
-        fileDiffUrl: (fp: string, full?: boolean) => `/ws/commits/abc123/files/${fp}/diff${full ? '?full=true' : ''}`,
-        fullDiffUrl: () => '/ws/commits/abc123/diff',
+        fetchFileDiff: vi.fn(),
+        fetchFullDiff: vi.fn(),
         commentContext: (fp: string) => ({ repositoryId: 'ws1', filePath: fp, oldRef: 'abc123^', newRef: 'abc123' }),
         files: [],
         chat: { workspaceId: 'ws1', commitHash: 'abc123', commitMessage: 'fix: something' },
@@ -294,9 +293,9 @@ function makeCommitSource(overrides: Partial<DiffSource> = {}): DiffSource {
 function makePrSource(overrides: Partial<DiffSource> = {}): DiffSource {
     return {
         label: 'PR #42',
-        fileDiffUrl: (fp: string) => `/api/origins/gh_owner_repo/pull-requests/42/diff/files/${fp}?workspaceId=ws1&repoId=repo1`,
-        fullContextFileDiffUrl: (fp: string) => `/api/origins/gh_owner_repo/pull-requests/42/diff/files/${fp}?workspaceId=ws1&repoId=repo1&fullContext=true`,
-        fullDiffUrl: () => `/api/origins/gh_owner_repo/pull-requests/42/diff?workspaceId=ws1&repoId=repo1`,
+        fetchFileDiff: vi.fn(),
+        supportsFullContext: true,
+        fetchFullDiff: vi.fn(),
         commentContext: (fp: string) => ({ repositoryId: 'ws1', filePath: fp, oldRef: 'pr-42-base', newRef: 'pr-42-head' }),
         files: [],
         chat: null,
@@ -992,26 +991,18 @@ describe('FileDiffPanel', () => {
 
     // ── useFileDiff integration ──
 
-    it('passes correct URLs to useFileDiff for branch source', () => {
+    it('passes the source and file to useFileDiff for branch source', () => {
         const source = makeBranchSource();
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={source} />);
 
-        expect(mockUseFileDiff).toHaveBeenCalledWith(
-            '/ws/branch-range/files/src/foo.ts/diff',
-            '/ws/branch-range/files/src/foo.ts/diff?full=true',
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenCalledWith(source, 'src/foo.ts', false, 'ws1');
     });
 
-    it('passes null fullUrl to useFileDiff for commit source', () => {
+    it('never asks a commit source for full-file context', () => {
         const source = makeCommitSource();
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={source} />);
 
-        expect(mockUseFileDiff).toHaveBeenCalledWith(
-            '/ws/commits/abc123/files/src/foo.ts/diff',
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenCalledWith(source, 'src/foo.ts', false, 'ws1');
     });
 
     // ── Popup submit ──
@@ -1062,39 +1053,31 @@ describe('FileDiffPanel', () => {
 
     // ── Full-context diff toggle (AC-02) ──
 
-    it('shows full-context toggle button when source supports fullContextFileDiffUrl', () => {
+    it('shows full-context toggle button when source supports full context', () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makePrSource()} />);
 
         expect(screen.getByTestId('full-context-toggle-btn')).toBeTruthy();
     });
 
-    it('does not show full-context toggle button when source has no fullContextFileDiffUrl', () => {
+    it('does not show full-context toggle button when source has no full context', () => {
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={makeBranchSource()} />);
 
         expect(screen.queryByTestId('full-context-toggle-btn')).toBeNull();
     });
 
-    it('clicking full-context toggle fetches the full-context URL', async () => {
+    it('clicking full-context toggle asks for full-file context', async () => {
         const prSource = makePrSource();
         render(<FileDiffPanel workspaceId="ws1" filePath="src/foo.ts" source={prSource} />);
 
         // Before toggle: standard URL
-        expect(mockUseFileDiff).toHaveBeenLastCalledWith(
-            `/api/origins/gh_owner_repo/pull-requests/42/diff/files/src/foo.ts?workspaceId=ws1&repoId=repo1`,
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenLastCalledWith(prSource, 'src/foo.ts', false, 'ws1');
 
         await act(async () => {
             fireEvent.click(screen.getByTestId('full-context-toggle-btn'));
         });
 
         // After toggle: full-context URL
-        expect(mockUseFileDiff).toHaveBeenLastCalledWith(
-            `/api/origins/gh_owner_repo/pull-requests/42/diff/files/src/foo.ts?workspaceId=ws1&repoId=repo1&fullContext=true`,
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenLastCalledWith(prSource, 'src/foo.ts', true, 'ws1');
     });
 
     it('full-context toggle button shows active state when in full-context mode', async () => {
@@ -1134,21 +1117,13 @@ describe('FileDiffPanel', () => {
         await act(async () => {
             fireEvent.click(screen.getByTestId('full-context-toggle-btn'));
         });
-        expect(mockUseFileDiff).toHaveBeenLastCalledWith(
-            `/api/origins/gh_owner_repo/pull-requests/42/diff/files/src/foo.ts?workspaceId=ws1&repoId=repo1&fullContext=true`,
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenLastCalledWith(prSource, 'src/foo.ts', true, 'ws1');
 
         // Navigate to a different file
         rerender(<FileDiffPanel workspaceId="ws1" filePath="src/bar.ts" source={prSource} />);
 
         // Mode should reset — standard URL used again
-        expect(mockUseFileDiff).toHaveBeenLastCalledWith(
-            `/api/origins/gh_owner_repo/pull-requests/42/diff/files/src/bar.ts?workspaceId=ws1&repoId=repo1`,
-            null,
-            'ws1',
-        );
+        expect(mockUseFileDiff).toHaveBeenLastCalledWith(prSource, 'src/bar.ts', false, 'ws1');
     });
 
     // ── headerActions slot ──

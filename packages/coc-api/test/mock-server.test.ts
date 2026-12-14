@@ -549,6 +549,30 @@ describe('mock CoC server', () => {
         await expect(prs.setAutoMerge({ repoId: 'repo-shortcuts', number: 1300, enabled: true })).rejects.toMatchObject({ code: Code.FailedPrecondition });
         await expect(prs.getPullRequest({ repoId: 'repo-shortcuts', number: 9 })).rejects.toMatchObject({ code: Code.NotFound });
     });
+    it('keeps pull request chats, review progress and recently opened pull requests, and serves file sides', async () => {
+        const prs = client(PullRequestService);
+        const repoId = 'repo-shortcuts';
+        await prs.updatePullRequestChat({ repoId, number: 1316, chatId: 'chat-pr' });
+        expect((await prs.listPullRequestChats({ repoId, chatId: 'chat-pr' })).chats.map(c => [c.number, c.chatId])).toEqual([[1316, 'chat-pr']]);
+        expect((await prs.updatePullRequestChat({ repoId, number: 1316, archiveBoundChat: true })).archivedChatId).toBe('chat-pr');
+        expect((await prs.listPullRequestChats({ repoId, number: 1316 })).chats).toEqual([]);
+
+        const { progress: saved } = await prs.updateReviewProgress({ progress: { repoId, number: 1316, headSha: 'h1', reviewedFiles: ['a.ts'] } });
+        expect(saved?.updatedAt).toBeDefined();
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h1' })).progress?.reviewedFiles).toEqual(['a.ts']);
+        expect((await prs.getReviewProgress({ repoId, number: 1316, headSha: 'h2' })).progress?.reviewedFiles).toEqual([]);
+
+        await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1310, title: 'Older' } } });
+        await prs.updateRecentPullRequests({ repoId, change: { case: 'add', value: { number: 1316, title: 'Newest' } } });
+        expect((await prs.listRecentPullRequests({ repoId })).pullRequests.map(p => p.number)).toEqual([1316, 1310]);
+        expect((await prs.updateRecentPullRequests({ repoId, change: { case: 'remove', value: 1316 } })).pullRequests.map(p => p.number)).toEqual([1310]);
+
+        const path = 'packages/coc-api/src/index.ts';
+        const { sides } = await prs.getPullRequestDiff({ repoId, number: 1316, path, sides: true });
+        expect(sides?.path).toBe(path);
+        expect(sides?.head?.content).toContain('API_VERSION = 6');
+        expect(sides?.base?.content).toContain('API_VERSION = 5');
+    });
     it('lists, creates, updates, runs and deletes work items', async () => {
         const items = client(WorkItemService);
         const all = await items.listWorkItems({ repoId: 'repo-shortcuts' });

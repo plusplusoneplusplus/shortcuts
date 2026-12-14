@@ -3,6 +3,7 @@
  */
 
 import { getSpaCocClient } from '../../../api/cocClient';
+import { prReads } from '../../../api/pullRequests';
 
 export interface ReviewProgressDto {
     repoId: string;
@@ -25,7 +26,7 @@ export async function fetchReviewProgress(
     key: ReviewProgressClientKey,
     headSha: string,
 ): Promise<ReviewProgressDto> {
-    return await getSpaCocClient().pullRequests.getReviewProgressForOrigin(
+    return await prReads(getSpaCocClient()).getReviewProgressForOrigin(
         key.originId,
         key.prId,
         headSha,
@@ -42,7 +43,7 @@ export async function putReviewProgress(
         lastSelectedFile: string | null;
     },
 ): Promise<ReviewProgressDto> {
-    return await getSpaCocClient().pullRequests.saveReviewProgressForOrigin(
+    return await prReads(getSpaCocClient()).saveReviewProgressForOrigin(
         key.originId,
         key.prId,
         payload,
