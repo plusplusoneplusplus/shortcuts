@@ -24,7 +24,7 @@ import type { ScheduleManager } from '../schedule/schedule-manager';
 import type { RepoEventPoller } from '../schedule/repo-events/repo-event-poller';
 import { registerApiRoutes } from '../core/api-handler';
 import { registerQueueRoutes } from '../queue/queue-handler';
-import { claimProjectOrchestrator, prepareTaskForEnqueue } from './queue-enqueue';
+import { claimProjectOrchestrator, decodeChatPayloadAttachments, prepareTaskForEnqueue } from './queue-enqueue';
 import { enqueueViaBridge, validateAndParseTask } from './queue-shared';
 import type { QueueGlobalState } from './queue-shared';
 import { buildChatTaskSpec, type EnqueueChatFn, type SendMessageFn, type SendToConversationEffortTier, type SendToConversationRuntimeOptions } from '../llm-tools/send-to-conversation-tool';
@@ -464,6 +464,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             isAutoProviderRoutingActive,
             getEffortTiersForProvider,
         });
+        // Wire attachments (`dataUrl`) from in-process callers — send_message
+        // images, a sandbox thread's first message — become temp files like a
+        // composer upload. A no-op for payloads that carry none.
+        decodeChatPayloadAttachments(input.payload as Record<string, unknown>);
     };
     const enqueueWithResolvedDefaults = async (input: CreateTaskInput, admissionHeld = false): Promise<string> => {
         await prepareEnqueueTask(input);
