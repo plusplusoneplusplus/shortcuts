@@ -14,6 +14,8 @@ import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, t
 import { normalizeScheduleMode, parseScheduleCreateBody, parseScheduleUpdateBody } from '../schedule/schedule-request-parser';
 import { repoOnBlockError } from '../schedule/repo-schedule-on';
 import { isChatAutomationKey, type ChatAutomations } from './chat-automations';
+import { createDreamAutomations, DREAMS_AUTOMATION_KEY } from './dream-automations';
+import type { DreamOps } from '../dreams/dream-ops';
 
 export interface AutomationServiceDeps {
     dataDir: string;
@@ -22,6 +24,8 @@ export interface AutomationServiceDeps {
         | 'removeRepoSchedule' | 'triggerRun' | 'getRunHistory' | 'isRunning' | 'registerWorkspacePath'>;
     /** A chat's own loops and pull request watches. */
     chats?: ChatAutomations;
+    /** Dream cards and runs (ListDreamCards, UpdateDreamCard, RunAutomation on a dreams id). */
+    dreams?: DreamOps;
 }
 
 /** The workspace and schedule an automation id names; NotFound when it isn't one. */
@@ -117,6 +121,7 @@ const UPDATABLE = new Set(['name', 'triggers', 'action', 'state', 'on_failure_st
 /** AutomationService over the schedule manager: one automation = one schedule. */
 export function registerAutomationService(router: ConnectRouter, deps: AutomationServiceDeps): void {
     const { manager } = deps;
+    const dreams = createDreamAutomations(deps.dreams);
 
     async function ensureLoaded(workspaceId: string): Promise<void> {
         const ws = (await deps.store.getWorkspaces()).find(w => w.id === workspaceId);
@@ -272,6 +277,8 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
         },
 
         async runAutomation(req) {
+            const dreamsId = decodeAutomationId(req.id);
+            if (dreamsId?.scheduleId === DREAMS_AUTOMATION_KEY) {return dreams.run(dreamsId.workspaceId);}
             notForChats(req.id, 'run by hand');
             const { workspaceId, entry } = await find(req.id);
             let run: ScheduleRunRecord;
@@ -289,6 +296,9 @@ export function registerAutomationService(router: ConnectRouter, deps: Automatio
             const { workspaceId, entry } = await find(req.id);
             return { runs: manager.getRunHistory(workspaceId, entry.id).map(toAutomationRun) };
         },
+
+        listDreamCards: req => dreams.listDreamCards(req),
+        updateDreamCard: req => dreams.updateDreamCard(req),
     };
     router.service(AutomationService, impl);
 }

@@ -1,9 +1,17 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { create } from '@bufbuild/protobuf';
-import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import type { ConnectRouter } from '@connectrpc/connect';
-import { API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods } from '@plusplusoneplusplus/coc-api';
+import { create, fromJson, type MessageInitShape } from '@bufbuild/protobuf';
+import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect';
+import {
+    API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods,
+    type DistributionSchema, type GetTokenUsageResponseSchema, type GetTurnPerformanceResponseSchema, type TokenUsageSchema,
+} from '@plusplusoneplusplus/coc-api';
+import type { TokenUsageStatsResponse, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/forge';
+import { InvalidGroupByError, type StatsOps } from '../admin/stats-ops';
+
+type ForgeTokenUsage = TokenUsageStatsResponse['entries'][number]['dayTotal'];
+type ForgeDistribution = TurnPerformanceStatsResponse['groups'][number]['ttftMs'];
 
 export interface ServerServiceDeps {
     /** Current display name (configured server name or short host name). */
@@ -21,6 +29,8 @@ export interface ServerServiceDeps {
     dashboardBuild?: () => string;
     /** Number of chats (processes) in the store. */
     chatCount?: () => Promise<number>;
+    /** Token usage and turn performance aggregates. */
+    stats?: StatsOps;
 }
 
 /** The commit this build was made from ("dev" when build-info.ts was not generated). */
@@ -31,6 +41,69 @@ export function readBuildCommit(): string {
     } catch {
         return 'dev';
     }
+}
+
+const timestampOf = (iso: string) => {
+    const date = new Date(iso);
+    return timestampFromDate(Number.isFinite(date.getTime()) ? date : new Date());
+};
+
+export function toTokenUsageMessage(u: ForgeTokenUsage): MessageInitShape<typeof TokenUsageSchema> {
+    return {
+        inputTokens: BigInt(Math.round(u.inputTokens)),
+        outputTokens: BigInt(Math.round(u.outputTokens)),
+        cacheReadTokens: BigInt(Math.round(u.cacheReadTokens)),
+        cacheWriteTokens: BigInt(Math.round(u.cacheWriteTokens)),
+        totalTokens: BigInt(Math.round(u.totalTokens)),
+        turnCount: u.turnCount,
+        cost: u.cost,
+        actualUsdCost: u.actualUsdCost,
+        estimatedUsdCost: u.estimatedUsdCost,
+        displayedUsdCost: u.displayedUsdCost,
+        displayedUsdCostSource: u.displayedUsdCostSource ?? '',
+        costBreakdown: u.costBreakdown,
+        pricingSource: u.pricingSource ?? '',
+        pricingUnavailable: u.pricingUnavailable === true,
+        durationMs: u.duration !== undefined ? BigInt(Math.round(u.duration)) : undefined,
+    };
+}
+
+export function toTokenUsageResponse(r: TokenUsageStatsResponse): MessageInitShape<typeof GetTokenUsageResponseSchema> {
+    return {
+        days: r.entries.map(e => ({
+            date: e.date,
+            byModel: Object.fromEntries(Object.entries(e.byModel).map(([model, usage]) => [model, toTokenUsageMessage(usage)])),
+            total: toTokenUsageMessage(e.dayTotal),
+        })),
+        models: r.models,
+        generatedAt: timestampOf(r.generatedAt),
+        timeZone: r.timeZone ?? '',
+    };
+}
+
+const distributionOf = (d: ForgeDistribution): MessageInitShape<typeof DistributionSchema> => ({
+    p50: d.p50 ?? undefined, p90: d.p90 ?? undefined, p99: d.p99 ?? undefined,
+    mean: d.mean ?? undefined, min: d.min ?? undefined, max: d.max ?? undefined, n: d.n,
+});
+
+export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): MessageInitShape<typeof GetTurnPerformanceResponseSchema> {
+    return {
+        groups: r.groups.map(g => ({
+            key: Object.fromEntries(Object.entries(g.key).map(([dim, value]) => [dim, fromJson(ValueSchema, value)])),
+            turnCount: g.turnCount,
+            ttftMs: distributionOf(g.ttftMs),
+            tpsGeneration: distributionOf(g.tpsGeneration),
+            tpsWall: distributionOf(g.tpsWall),
+            outputTokens: BigInt(Math.round(g.outputTokens)),
+        })),
+        groupBy: r.groupBy,
+        days: r.days ?? undefined,
+        totalEvents: r.totalEvents,
+        excludedNonCompleted: r.excludedEvents.nonCompleted,
+        excludedNoFirstToken: r.excludedEvents.noFirstToken,
+        excludedNoTokenUsage: r.excludedEvents.noTokenUsage,
+        generatedAt: timestampOf(r.generatedAt),
+    };
 }
 
 /**
@@ -58,6 +131,21 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     commit: readBuildCommit(),
                 }),
             });
+        },
+        async getTokenUsage(req) {
+            if (!deps.stats) {throw new ConnectError('usage stats are not available on this server', Code.Unimplemented);}
+            return toTokenUsageResponse(await deps.stats.tokenUsage({ days: req.days || undefined, timeZone: req.timeZone || undefined }));
+        },
+        getTurnPerformance(req) {
+            if (!deps.stats) {throw new ConnectError('usage stats are not available on this server', Code.Unimplemented);}
+            try {
+                return toTurnPerformanceResponse(deps.stats.turnPerformance({
+                    days: req.days || undefined, groupBy: req.groupBy, firstTurnOnly: req.firstTurnOnly, processId: req.chatId || undefined,
+                }));
+            } catch (error) {
+                if (error instanceof InvalidGroupByError) {throw new ConnectError(error.message, Code.InvalidArgument);}
+                throw error;
+            }
         },
     });
 }

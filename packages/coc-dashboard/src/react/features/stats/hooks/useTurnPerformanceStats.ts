@@ -5,6 +5,7 @@ import type {
     TurnPerformanceStatsResponse,
 } from '@plusplusoneplusplus/coc-client';
 import { useAdminServer } from '../../../admin/adminTarget';
+import { usageStatsApi } from '../../../api/usageStats';
 
 // Params are primitives (not an options object) so callers can pass inline
 // values without retriggering the effect on every render.
@@ -30,7 +31,7 @@ export function useTurnPerformanceStats(
             const query: TurnPerformanceStatsQuery = { groupBy };
             if (days) query.days = days;
             if (firstTurnOnly) query.firstTurnOnly = true;
-            const result = await adminServer.client.stats.turnPerformance(query);
+            const result = await usageStatsApi(adminServer.client).turnPerformance(query);
             setData(result);
         } catch (e) {
             setError(String(e));
