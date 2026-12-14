@@ -65,7 +65,7 @@ import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
 import { registerAccountsRoutes } from '../accounts/accounts-routes';
 import { registerPluginRoutes } from '../plugins/plugin-routes';
-import { registerPrRoutes, warmPullRequestWorkspaceCache } from '../repos/pr-routes';
+import { registerPrRoutes, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { registerGenericClassificationRoutes } from '../repos/generic-classification-handler';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
@@ -302,6 +302,7 @@ export interface RpcRouteDeps {
     chatActions: ChatActions;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     chatAutomations: ChatAutomationDeps;
+    pullRequestActions: PullRequestActions;
 }
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
@@ -629,7 +630,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             && config.pullRequests?.autoClassifyTeam === true
             && config.features?.focusedDiff === true;
     };
-    registerPrRoutes(routes, dataDir, repoTreeService, store, resolvedAiService, {
+    const pullRequestActions = registerPrRoutes(routes, dataDir, repoTreeService, store, resolvedAiService, {
         store,
         bridge,
         prepareTaskForEnqueue: prepareEnqueueTask,
@@ -1615,6 +1616,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatUpdates,
             chatActions,
             chatAutomations,
+            pullRequestActions,
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
                 onProjectChanged: (workspaceId, action) => getWsServer()?.broadcastProcessEvent({

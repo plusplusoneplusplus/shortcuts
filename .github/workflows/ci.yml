@@ -268,17 +268,18 @@ jobs:
             packages/coc-native/skiff.darwin-*
             packages/coc-native/rust/target/debug/skiff
             packages/coc-native/rust/target/debug/skiff.exe
-          key: coc-native-bin-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
+          key: coc-native-bin-v4-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/rust/**', '!packages/coc-native/rust/target/**', 'packages/coc-native/sdks/skiff/**', '!packages/coc-native/sdks/skiff/target/**', 'packages/coc-native/scripts/**', 'packages/coc-native/src/native-bindings.ts', 'packages/coc-native/package.json', 'scripts/stage-native-binaries.mjs') }}
 
       # The SDK addon (auth, Teams, WhatsApp bindings) is a function of its own
-      # crate, the SDK submodules and its build script alone, so a change to
-      # CoC's Rust (or a bump of one SDK) rebuilds only what it touches.
+      # crate, the SDK submodules (not skiff, which the main key covers) and its
+      # build script alone, so a change to CoC's Rust (or a bump of one SDK)
+      # rebuilds only what it touches.
       - name: Reuse the SDK addon built from the same sources
         id: sdks-cache
         uses: actions/cache@v5
         with:
           path: packages/coc-native/coc-native-sdks.*.node
-          key: coc-native-sdks-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', 'packages/coc-native/scripts/build-native.mjs', 'packages/coc-native/scripts/build-native-sdks.mjs') }}
+          key: coc-native-sdks-bin-v1-${{ runner.os }}-${{ runner.arch }}-${{ steps.native-key.outputs.rustc }}-${{ hashFiles('packages/coc-native/sdks/**', '!packages/coc-native/sdks/addon/target/**', '!packages/coc-native/sdks/*/target/**', '!packages/coc-native/sdks/*/node/node_modules/**', '!packages/coc-native/sdks/skiff/**', 'packages/coc-native/scripts/build-native.mjs', 'packages/coc-native/scripts/build-native-sdks.mjs') }}
 
       # The N-API suite also depends on the TypeScript wrappers and the tests.
       # This marker records that the whole package, as it is now, already passed
@@ -297,7 +298,7 @@ jobs:
       - name: Build the debug browser helper
         if: steps.native-cache.outputs.cache-hit != 'true'
         shell: bash
-        run: cargo build --locked --manifest-path packages/coc-native/rust/Cargo.toml -p skiff
+        run: cargo build --locked --manifest-path packages/coc-native/sdks/skiff/Cargo.toml --target-dir packages/coc-native/rust/target
 
       - name: Install dependencies
         if: steps.native-cache.outputs.cache-hit != 'true' || steps.sdks-cache.outputs.cache-hit != 'true' || steps.native-tested.outputs.cache-hit != 'true'

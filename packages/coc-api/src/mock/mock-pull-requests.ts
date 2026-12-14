@@ -123,6 +123,9 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
             const checks = one(req.repoId, req.number).checks;
             return { checks, state: combined(checks) };
         },
+        listReviewers(req) {
+            return { reviewers: one(req.repoId, req.number).pullRequest.reviewers };
+        },
         listReviewThreads(req) {
             return { threads: one(req.repoId, req.number).threads };
         },

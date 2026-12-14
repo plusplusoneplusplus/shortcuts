@@ -4,10 +4,11 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import {
     AutoMergeState, CheckSchema, CheckState, Mergeability, PullRequestFilter, PullRequestSchema, PullRequestService,
     PullRequestState, ReviewThreadSchema, ReviewVote,
-    type Check, type Person, type PullRequest, type PullRequestCommit, type ReviewThread,
+    type Check, type Person, type PullRequest, type PullRequestCommit, type Reviewer, type ReviewThread,
 } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { resolvePullRequestStorageScope } from '../repos/pr-origin-scope';
+import { PullRequestRouteError, type PullRequestActions } from '../repos/pr-routes';
 import type { RepoTreeService } from '../repos/tree-service';
 import { checksState } from './chat-pull-requests';
 import { loopbackJson, loopbackText } from './loopback';
@@ -17,6 +18,23 @@ export interface PullRequestServiceDeps {
     getLocalBaseUrl: () => string;
     /** The origin id the pull request routes key a repo's pull requests by. */
     resolveOriginId: (repoId: string) => Promise<string>;
+    /** Commits, checks, reviewers, threads and auto-merge, read straight from the providers. */
+    actions?: PullRequestActions;
+}
+
+const ROUTE_ERROR_CODES: Record<number, Code> = {
+    400: Code.InvalidArgument, 401: Code.Unauthenticated, 403: Code.PermissionDenied, 404: Code.NotFound,
+    409: Code.FailedPrecondition, 501: Code.Unimplemented, 502: Code.Unavailable, 503: Code.Unavailable,
+};
+
+/** A provider or scope failure as a Connect error, the way the old routes answered it. */
+export function toConnectError(error: unknown): ConnectError {
+    if (error instanceof ConnectError) {return error;}
+    const message = error instanceof Error ? error.message : String(error);
+    if (error instanceof PullRequestRouteError) {return new ConnectError(message, ROUTE_ERROR_CODES[error.statusCode] ?? Code.Internal);}
+    if (/not found|404/i.test(message)) {return new ConnectError(message, Code.NotFound);}
+    if (/unauthori[sz]ed|401|authentication/i.test(message)) {return new ConnectError(message, Code.Unauthenticated);}
+    return new ConnectError(message, Code.Internal);
 }
 
 interface IdentityJson { id?: string | number; displayName?: string; login?: string; avatarUrl?: string }
@@ -28,15 +46,16 @@ interface PullRequestJson {
     mergeability?: { state?: string };
     autoMerge?: { enabled?: boolean; state?: string; mergeMethod?: string; blockedReason?: string };
 }
-interface CheckJson { id: string; name: string; group?: string; status: string; description?: string; detailsUrl?: string; startedAt?: string; completedAt?: string }
+interface ReviewerJson { identity?: IdentityJson; vote?: string; isRequired?: boolean }
+interface CheckJson { id: string; name: string; group?: string; status: string; source?: string; description?: string; detailsUrl?: string; startedAt?: string | Date; completedAt?: string | Date }
 interface CommitJson { id: string; shortId?: string; subject?: string; message?: string; author?: IdentityJson; authoredAt?: string; url?: string }
 interface ThreadJson {
-    id: string | number; status?: string;
+    id: string | number; status?: string; createdAt?: string | Date;
     comments?: { id: string | number; author?: IdentityJson; body?: string; createdAt?: string; url?: string }[];
     threadContext?: { filePath?: string; line?: number; startLine?: number; endLine?: number; side?: string };
 }
 
-const ts = (value: string | undefined) => {
+const ts = (value: string | Date | undefined) => {
     const date = value ? new Date(value) : undefined;
     return date && Number.isFinite(date.getTime()) ? timestampFromDate(date) : undefined;
 };
@@ -90,9 +109,7 @@ export function toPullRequest(pr: PullRequestJson, detail: boolean, repoId = '')
     });
     if (detail) {
         out.description = pr.description ?? '';
-        out.reviewers = (pr.reviewers ?? []).map(r => ({
-            $typeName: 'coc.v1.Reviewer' as const, person: person(r.identity), vote: VOTE[r.vote ?? ''] ?? ReviewVote.UNSPECIFIED, required: r.isRequired ?? false,
-        }));
+        out.reviewers = (pr.reviewers ?? []).map(toReviewer);
         out.mergeability = MERGEABILITY[pr.mergeability?.state ?? ''] ?? Mergeability.UNSPECIFIED;
         out.autoMerge = {
             $typeName: 'coc.v1.AutoMerge',
@@ -106,10 +123,15 @@ export function toPullRequest(pr: PullRequestJson, detail: boolean, repoId = '')
     return out;
 }
 
+export function toReviewer(r: ReviewerJson): Reviewer {
+    return { $typeName: 'coc.v1.Reviewer', person: person(r.identity), vote: VOTE[r.vote ?? ''] ?? ReviewVote.UNSPECIFIED, required: r.isRequired ?? false };
+}
+
 export function toCheck(c: CheckJson): Check {
     return create(CheckSchema, {
         id: c.id, name: c.name, group: c.group ?? '', state: CHECK[c.status] ?? CheckState.UNSPECIFIED,
         description: c.description ?? '', url: c.detailsUrl ?? '', startedAt: ts(c.startedAt), completedAt: ts(c.completedAt),
+        source: c.source ?? '',
     });
 }
 
@@ -123,6 +145,8 @@ export function toThread(t: ThreadJson): ReviewThread {
         startLine: start,
         endLine: ctx.endLine ?? ctx.line ?? start,
         onOldSide: ctx.side === 'left',
+        status: t.status ?? '',
+        createdAt: ts(t.createdAt),
         comments: (t.comments ?? []).map(c => ({
             id: String(c.id), author: person(c.author), body: c.body ?? '', createdAt: ts(c.createdAt), url: c.url ?? '',
         })),
@@ -156,6 +180,14 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
         return { path: `/api/origins/${encodeURIComponent(origin)}/pull-requests`, scope: `workspaceId=${encodeURIComponent(repoId)}` };
     };
     const get = <T>(pathname: string) => loopbackJson<T>(deps.getLocalBaseUrl(), pathname);
+    const act = async <T>(run: (actions: PullRequestActions) => Promise<T>): Promise<T> => {
+        if (!deps.actions) {throw new ConnectError('pull request actions are not available on this server', Code.Unimplemented);}
+        try {
+            return await run(deps.actions);
+        } catch (error) {
+            throw toConnectError(error);
+        }
+    };
     const one = async (repoId: string, number: number, suffix = '', query = '') => {
         const b = await base(repoId);
         return `${b.path}/${positive(number)}${suffix}?${b.scope}${query}`;
@@ -196,7 +228,7 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
         },
 
         async listPullRequestCommits(req) {
-            const result = await get<{ commits: CommitJson[] }>(await one(req.repoId, req.number, '/commits'));
+            const result = await act(a => a.commits(required(req.repoId, 'repo_id'), String(positive(req.number)))) as { commits: CommitJson[] };
             return {
                 commits: result.commits.map((c): PullRequestCommit => ({
                     $typeName: 'coc.v1.PullRequestCommit', sha: c.id, shortSha: c.shortId ?? c.id.slice(0, 7),
@@ -207,12 +239,17 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
         },
 
         async listPullRequestChecks(req) {
-            const result = await get<{ checks: CheckJson[] }>(await one(req.repoId, req.number, '/checks', req.refresh ? '&force=true' : ''));
+            const result = await act(a => a.checks(required(req.repoId, 'repo_id'), String(positive(req.number)), req.refresh)) as { checks: CheckJson[] };
             return { checks: result.checks.map(toCheck), state: checksState(result.checks.map(c => c.status)) };
         },
 
+        async listReviewers(req) {
+            const result = await act(a => a.reviewers(required(req.repoId, 'repo_id'), String(positive(req.number)), req.refresh)) as { reviewers: ReviewerJson[] };
+            return { reviewers: result.reviewers.map(toReviewer) };
+        },
+
         async listReviewThreads(req) {
-            const result = await get<{ threads: ThreadJson[] }>(await one(req.repoId, req.number, '/threads'));
+            const result = await act(a => a.threads(required(req.repoId, 'repo_id'), String(positive(req.number)))) as { threads: ThreadJson[] };
             return { threads: result.threads.map(toThread) };
         },
 
@@ -226,10 +263,7 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
         },
 
         async setAutoMerge(req) {
-            const b = await base(req.repoId);
-            await loopbackJson(deps.getLocalBaseUrl(), `${b.path}/${positive(req.number)}/auto-merge`, 'POST', {
-                workspaceId: req.repoId, enabled: req.enabled, ...(req.mergeMethod ? { mergeMethod: req.mergeMethod } : {}),
-            });
+            await act(a => a.setAutoMerge(required(req.repoId, 'repo_id'), String(positive(req.number)), req.enabled, req.mergeMethod || undefined));
             return {};
         },
     };

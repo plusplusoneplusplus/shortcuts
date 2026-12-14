@@ -6,7 +6,7 @@
  * the same queue_-prefix fallback) and returning the appended user-turn index.
  * The tool's `'steer'` delivery mode maps onto the service's `'immediate'`
  * mode — the service steers a running process, and queues the message when
- * the target's provider cannot steer (Codex, OpenCode, ACP) or no turn is live.
+ * the target's provider cannot steer (OpenCode, ACP) or no turn is live.
  */
 
 import { isQueueProcessId, toTaskId, type ProcessStore } from '@plusplusoneplusplus/forge';

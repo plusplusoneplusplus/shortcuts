@@ -1,16 +1,14 @@
 /**
  * Registers /api/origins/:originId/pull-requests/* endpoints.
  * Uses ProviderFactory to resolve the correct adapter per repo.
+ * Threads, reviewers, commits, checks and auto-merge are served by
+ * PullRequestService over the {@link PullRequestActions} this returns.
  *
  * GET  /api/origins/:originId/pull-requests          — list PRs through an explicit workspace
  * GET  /api/origins/:originId/pull-requests/:prId    — get single PR through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/:prId/threads    — get comment threads through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/:prId/reviewers  — get reviewers through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/:prId/commits    — get commits through an explicit workspace
  * GET  /api/origins/:originId/pull-requests/:prId/diff       — get unified diff through an explicit workspace
  * GET  /api/origins/:originId/pull-requests/:prId/diff/files/:path — get per-file diff through an explicit workspace
  * GET  /api/origins/:originId/pull-requests/:prId/files/:path/content — get both full-text sides through an explicit workspace
- * GET  /api/origins/:originId/pull-requests/:prId/checks     — get CI/check statuses through an explicit workspace
  * GET  /api/origins/:originId/pull-requests/recent-opened    — list recently opened PRs
  * POST /api/origins/:originId/pull-requests/recent-opened    — record a recently opened PR
  * DELETE /api/origins/:originId/pull-requests/recent-opened/:prNumber — remove stale recent PR
@@ -343,7 +341,7 @@ function makePrCoworkerCandidateCacheKey(
     return `${repoId}|${workspaceId}|${status}|${scope}|${normalizedQuery}`;
 }
 
-class PullRequestRouteError extends Error {
+export class PullRequestRouteError extends Error {
     constructor(
         readonly statusCode: number,
         message: string,
@@ -1234,6 +1232,19 @@ function isTeamAutoClassificationEnabled(options?: PullRequestAutoClassification
  * @param dataDir - CoC data directory (e.g. ~/.coc)
  * @param service - Shared RepoTreeService instance (singleton)
  */
+/**
+ * Pull request reads and writes for one repo's pull request, as PullRequestService
+ * serves them. `repoId` is the workspace (repo) id; errors are
+ * {@link PullRequestRouteError}s with an HTTP-like status.
+ */
+export interface PullRequestActions {
+    threads(repoId: string, prId: string): Promise<{ threads: unknown[] }>;
+    reviewers(repoId: string, prId: string, force?: boolean): Promise<{ reviewers: unknown[] }>;
+    commits(repoId: string, prId: string): Promise<{ commits: unknown[] }>;
+    checks(repoId: string, prId: string, force?: boolean): Promise<{ checks: unknown[] }>;
+    setAutoMerge(repoId: string, prId: string, enabled: boolean, mergeMethod?: string): Promise<void>;
+}
+
 export function registerPrRoutes(
     routes: Route[],
     dataDir: string,
@@ -1241,7 +1252,7 @@ export function registerPrRoutes(
     store?: ProcessStore,
     aiService?: ISDKService,
     autoClassification?: PullRequestAutoClassificationOptions,
-): void {
+): PullRequestActions {
     const svc = service ?? new RepoTreeService(dataDir, undefined, store);
     const reviewProgress = store ? new ReviewProgressStore(store.getDatabase(), dataDir) : undefined;
     const recentOpened = store ? new RecentOpenedPullRequestStore(store.getDatabase(), dataDir) : undefined;
@@ -1376,15 +1387,14 @@ export function registerPrRoutes(
         }
     }
 
-    async function sendPullRequestThreads(
-        res: Parameters<Route['handler']>[1],
-        options: { repoId: string; prId: string; repo: RepoInfo; cacheScopeId: string },
-    ): Promise<void> {
+    type PrReadOptions = { repoId: string; prId: string; repo: RepoInfo; cacheScopeId: string; force?: boolean };
+
+    async function loadPullRequestThreads(options: PrReadOptions): Promise<{ threads: unknown[] }> {
         const cacheKey = makePrSubCacheKey(options.cacheScopeId, options.prId);
         const cached = prThreadsCache.get(cacheKey);
         if (cached && cached.expiresAt > Date.now()) {
             console.debug(`[pr-threads-cache] hit key=${cacheKey}`);
-            return sendJson(res, cached.data);
+            return cached.data as { threads: unknown[] };
         }
 
         const prSvc = await serviceForRepo(options.repo);
@@ -1392,19 +1402,16 @@ export function registerPrRoutes(
         const result = { threads };
         prThreadsCache.set(cacheKey, { data: result, expiresAt: Date.now() + PR_THREADS_TTL_MS });
         console.debug(`[pr-threads-cache] set key=${cacheKey}`);
-        sendJson(res, result);
+        return result;
     }
 
-    async function sendPullRequestReviewers(
-        res: Parameters<Route['handler']>[1],
-        options: { repoId: string; prId: string; repo: RepoInfo; cacheScopeId: string; force?: boolean },
-    ): Promise<void> {
+    async function loadPullRequestReviewers(options: PrReadOptions): Promise<{ reviewers: unknown[] }> {
         const cacheKey = makePrSubCacheKey(options.cacheScopeId, options.prId);
         if (options.force) {
             prReviewersCache.delete(cacheKey);
             console.debug(`[pr-reviewers-cache] bypass key=${cacheKey}`);
         }
-        const result = await readThroughPrCache({
+        return await readThroughPrCache({
             cache: prReviewersCache,
             key: cacheKey,
             label: 'pr-reviewers-cache',
@@ -1414,37 +1421,30 @@ export function registerPrRoutes(
                 const prSvc = await serviceForRepo(options.repo);
                 return { reviewers: await prSvc.getReviewers(options.repoId, options.prId) };
             },
-        });
-        sendJson(res, result);
+        }) as { reviewers: unknown[] };
     }
 
-    async function sendPullRequestCommits(
-        res: Parameters<Route['handler']>[1],
-        options: { repoId: string; prId: string; repo: RepoInfo; cacheScopeId: string },
-    ): Promise<void> {
+    async function loadPullRequestCommits(options: PrReadOptions): Promise<{ commits: unknown[] }> {
         const cacheKey = makePrSubCacheKey(options.cacheScopeId, options.prId);
         const cached = prCommitsCache.get(cacheKey);
         if (cached && cached.expiresAt > Date.now()) {
             console.debug(`[pr-commits-cache] hit key=${cacheKey}`);
-            return sendJson(res, cached.data);
+            return cached.data as { commits: unknown[] };
         }
 
         const prSvc = await serviceForRepo(options.repo);
         if (typeof prSvc.getCommits !== 'function') {
-            return sendJson(res, { commits: [] });
+            return { commits: [] };
         }
 
         const commits = await prSvc.getCommits(options.repoId, options.prId);
         const result = { commits };
         prCommitsCache.set(cacheKey, { data: result, expiresAt: Date.now() + PR_COMMITS_TTL_MS });
         console.debug(`[pr-commits-cache] set key=${cacheKey}`);
-        sendJson(res, result);
+        return result;
     }
 
-    async function sendPullRequestChecks(
-        res: Parameters<Route['handler']>[1],
-        options: { repoId: string; prId: string; repo: RepoInfo; cacheScopeId: string; force?: boolean },
-    ): Promise<void> {
+    async function loadPullRequestChecks(options: PrReadOptions): Promise<{ checks: unknown[] }> {
         const cacheKey = makePrSubCacheKey(options.cacheScopeId, options.prId);
         if (options.force) {
             // Smart-poll / manual refresh asks for fresh check statuses, bypassing
@@ -1452,7 +1452,7 @@ export function registerPrRoutes(
             prChecksCache.delete(cacheKey);
             console.debug(`[pr-checks-cache] bypass key=${cacheKey}`);
         }
-        const result = await readThroughPrCache({
+        return await readThroughPrCache({
             cache: prChecksCache,
             key: cacheKey,
             label: 'pr-checks-cache',
@@ -1462,8 +1462,7 @@ export function registerPrRoutes(
                 const prSvc = await serviceForRepo(options.repo);
                 return { checks: typeof prSvc.getChecks === 'function' ? await prSvc.getChecks(options.repoId, options.prId) : [] };
             },
-        });
-        sendJson(res, result);
+        }) as { checks: unknown[] };
     }
 
     async function loadPullRequestFileDiff(
@@ -2004,145 +2003,8 @@ export function registerPrRoutes(
     });
 
     // -- Origin-scoped provider PR subresources -------------------------------
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/threads$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { repoId, repo, storageScope } = scopeResult.value;
-                await sendPullRequestThreads(res, {
-                    repoId,
-                    prId,
-                    repo,
-                    cacheScopeId: storageScope.storageOriginId,
-                });
-            } catch (err) {
-                sendProviderBackedPrRouteError(res, err);
-            }
-        },
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/reviewers$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { repoId, repo, storageScope } = scopeResult.value;
-                const force = url.parse(req.url ?? '', true).query.force === 'true';
-                await sendPullRequestReviewers(res, {
-                    repoId,
-                    prId,
-                    repo,
-                    cacheScopeId: storageScope.storageOriginId,
-                    force,
-                });
-            } catch (err) {
-                sendProviderBackedPrRouteError(res, err);
-            }
-        },
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/commits$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { repoId, repo, storageScope } = scopeResult.value;
-                await sendPullRequestCommits(res, {
-                    repoId,
-                    prId,
-                    repo,
-                    cacheScopeId: storageScope.storageOriginId,
-                });
-            } catch (err) {
-                sendProviderBackedPrRouteError(res, err);
-            }
-        },
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/checks$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-                const scopeResult = await resolveOriginPrRepoScope(req, undefined, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { repoId, repo, storageScope } = scopeResult.value;
-                const force = url.parse(req.url ?? '', true).query.force === 'true';
-                await sendPullRequestChecks(res, {
-                    repoId,
-                    prId,
-                    repo,
-                    cacheScopeId: storageScope.storageOriginId,
-                    force,
-                });
-            } catch (err) {
-                sendProviderBackedPrRouteError(res, err);
-            }
-        },
-    });
-
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/origins\/([^/]+)\/pull-requests\/([^/]+)\/auto-merge$/,
-        handler: async (req, res, match) => {
-            try {
-                const originId = parseOriginId(match![1]);
-                if (!originId) return send400(res, 'originId must be a non-empty string');
-                const prId = decodeURIComponent(match![2]);
-
-                let raw: unknown;
-                try {
-                    raw = await readJsonBody<unknown>(req);
-                } catch {
-                    return send400(res, 'Invalid JSON body');
-                }
-
-                if (!raw || typeof raw !== 'object') return send400(res, 'Body must be an object');
-                const body = raw as Record<string, unknown>;
-                if (typeof body.enabled !== 'boolean') return send400(res, '`enabled` must be a boolean');
-
-                const scopeResult = await resolveOriginPrRepoScope(req, raw, originId, svc, store);
-                if (!scopeResult.ok) return sendOriginPrRepoScopeError(res, scopeResult);
-                const { repoId, repo } = scopeResult.value;
-
-                const prSvc = await serviceForRepo(repo);
-                if (typeof prSvc.setAutoMerge !== 'function') {
-                    return sendJson(res, { error: 'not-supported' }, 501);
-                }
-
-                await prSvc.setAutoMerge(
-                    repoId,
-                    prId,
-                    body.enabled,
-                    typeof body.mergeMethod === 'string' && body.mergeMethod ? { mergeMethod: body.mergeMethod } : undefined,
-                );
-
-                return sendJson(res, { enabled: body.enabled });
-            } catch (err) {
-                sendProviderBackedPrRouteError(res, err);
-            }
-        },
-    });
+    // Threads, reviewers, commits, checks and auto-merge go over PullRequestService
+    // (the returned PullRequestActions); the file and diff routes stay for now.
 
     routes.push({
         method: 'GET',
@@ -2288,5 +2150,31 @@ export function registerPrRoutes(
             }
         },
     });
+
+
+    /** The repo and storage scope a pull request of `repoId` is read under. */
+    async function readOptions(repoId: string, prId: string, force?: boolean): Promise<PrReadOptions> {
+        if (!repoId) {throw new PullRequestRouteError(400, 'repo_id is required');}
+        if (!prId) {throw new PullRequestRouteError(400, 'number is required');}
+        const repo = await svc.resolveRepo(repoId);
+        if (!repo) {throw new PullRequestRouteError(404, `Repo ${repoId} not found`);}
+        const storageScope = await resolvePrStorageScopeForRoute(svc, store, repoId, repoId, repo);
+        return { repoId, prId, repo, cacheScopeId: storageScope.storageOriginId, ...(force ? { force } : {}) };
+    }
+
+    return {
+        threads: async (repoId, prId) => loadPullRequestThreads(await readOptions(repoId, prId)),
+        reviewers: async (repoId, prId, force) => loadPullRequestReviewers(await readOptions(repoId, prId, force)),
+        commits: async (repoId, prId) => loadPullRequestCommits(await readOptions(repoId, prId)),
+        checks: async (repoId, prId, force) => loadPullRequestChecks(await readOptions(repoId, prId, force)),
+        async setAutoMerge(repoId, prId, enabled, mergeMethod) {
+            const { repo } = await readOptions(repoId, prId);
+            const prSvc = await serviceForRepo(repo);
+            if (typeof prSvc.setAutoMerge !== 'function') {
+                throw new PullRequestRouteError(501, 'Auto-merge is not supported for this repository');
+            }
+            await prSvc.setAutoMerge(repoId, prId, enabled, mergeMethod ? { mergeMethod } : undefined);
+        },
+    };
 
 }

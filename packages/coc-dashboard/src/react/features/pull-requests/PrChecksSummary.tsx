@@ -8,7 +8,7 @@
  * check-status handling. `PrChecksAndReadiness` imports {@link checkStatusLabel}
  * from here; the chat card renders {@link PrChecksCompact}. Both reuse
  * {@link checkStatusClass} from `pr-derived-data` and the rows produced by
- * `buildCheckRowsFromChecks` (the existing `/checks` endpoint adapter) — no new
+ * `buildCheckRowsFromChecks` (the existing checks adapter) — no new
  * check transform or copy-pasted status logic is introduced.
  */
 import { cn } from '../../ui';

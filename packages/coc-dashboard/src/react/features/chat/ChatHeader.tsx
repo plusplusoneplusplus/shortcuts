@@ -58,8 +58,6 @@ export interface ChatHeaderProps {
     createdFiles: { filePath: string }[];
     pinnedFile: { filePath: string } | undefined;
     onBack?: () => void;
-    /** A link shown before the title, as "<label> / <title>". */
-    crumb?: { label: string; href: string };
     variant: 'inline' | 'floating';
     isPopOut: boolean;
     loading: boolean;
@@ -278,7 +276,6 @@ export function ChatHeader({
     createdFiles,
     pinnedFile,
     onBack,
-    crumb,
     variant,
     isPopOut,
     loading,
@@ -417,15 +414,6 @@ export function ChatHeader({
                     >
                         ← Back
                     </button>
-                )}
-                {crumb && (
-                    <>
-                        <a href={crumb.href} data-testid="chat-header-crumb"
-                            className="max-w-[40%] flex-shrink truncate text-sm text-[#616161] no-underline hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:text-white">
-                            {crumb.label}
-                        </a>
-                        <span aria-hidden="true" className="flex-shrink-0 text-sm text-[#c4c4c4] dark:text-[#5a5a5a]">/</span>
-                    </>
                 )}
                 <span
                     className={cn(
