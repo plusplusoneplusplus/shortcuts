@@ -35,6 +35,7 @@ import {
 import { NoteChatBindingStore } from '../notes/note-chat-binding-store';
 import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-bindings-handler';
 import { isChatPayload, isDreamRunPayload, isInheritedLensChatMode, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
+import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';
 import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
@@ -586,7 +587,19 @@ export async function prepareTaskForEnqueue(
         normalizeOrchestratorRequest(payload as unknown as ChatPayload);
     }
     await resolveDefaultProviderForTask(input, ctx);
+    const explicitModel = typeof input.config.model === 'string' && input.config.model.length > 0;
+    const explicitEffort = input.config.reasoningEffort;
     resolveEffortTierConfig(input, ctx);
+    const tier = (input.config as { afterEffortTier?: unknown }).afterEffortTier;
+    // Auto provider routing leaves the model unset until execution.
+    if (!explicitModel && isEffortTierKey(tier) && input.config.model) {
+        const provider = resolveChatProvider(payload.provider) ?? ctx.getDefaultProvider?.() ?? 'copilot';
+        const selected = await availableEffortTier(provider, tier, {
+            model: input.config.model, reasoningEffort: input.config.reasoningEffort,
+        }, explicitEffort);
+        input.config.model = selected.model;
+        (input.config as { reasoningEffort?: string }).reasoningEffort = selected.reasoningEffort ?? undefined;
+    }
 }
 
 /**

@@ -459,6 +459,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const [openId, setOpenId] = usePanelThread();
     const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
     const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
+    const [restarted, setRestarted] = useState<{ selectionId: string; item: ThreadItem; workspaceId: string } | null>(null);
     useEffect(() => { setOpenArtifact(null); }, [scopeSelection(scope), taskId]); // eslint-disable-line react-hooks/exhaustive-deps
     useEffect(() => setOpenMeta(null), [openId]);
     const project = scope.kind === 'project' ? scope.project : null;
@@ -500,7 +501,16 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
     });
 
-    const open = openId ? rows.find(i => i.id === openId) ?? null : null;
+    const pendingRestart = restarted?.selectionId === selection ? restarted : null;
+    const open = openId ? rows.find(i => i.id === openId) ?? (pendingRestart?.item.id === openId ? pendingRestart.item : null) : null;
+    const openWorkspace = taskWorkspaceId(chats, openId, pendingRestart?.item.id === openId ? pendingRestart.workspaceId : scopeWorkspace(scope));
+    const openProcess = (id: string) => {
+        if (!open) return;
+        const nextId = open.linkId ? `sandbox:${open.linkId}:${id}` : id;
+        setRestarted({ selectionId: selection, item: { id: nextId, linkId: open.linkId, title: open.title, processId: id, state: 'queued', subtitle: '' }, workspaceId: openWorkspace });
+        setOpenId(nextId);
+        if (open.linkId) sandbox.reload();
+    };
     const back = () => setOpenId(null);
     const local = !baseUrl;
     const markRead = (id: string, read: boolean) => {
@@ -548,9 +558,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 {/* The panel shows the main chat's tabs, so an embedded thread keeps its own surfaces. */}
                 <UnifiedPanelHostProvider host={null}>
                     {open.linkId && project
-                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded onHeaderMetadataChange={setOpenMeta} />
-                        : <ChatDetail key={open.id} taskId={open.id} workspaceId={taskWorkspaceId(chats, open.id, scopeWorkspace(scope))}
-                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
+                        ? <RemoteChatPane key={open.id} project={project} linkId={open.linkId} processId={open.processId} embedded onHeaderMetadataChange={setOpenMeta} onOpenProcess={openProcess} />
+                        : <ChatDetail key={open.id} taskId={open.id} workspaceId={openWorkspace}
+                            sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={openProcess} standalone hideHeader onHeaderMetadataChange={setOpenMeta} fileLinksCover />}
                 </UnifiedPanelHostProvider>
             </div>
         </div>
@@ -1013,7 +1023,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
                         : taskId
                         ? <>
                             {scope.kind === 'project' && scope.project.kind === 'repo' && <RepoBackBar project={scope.project} />}
-                            <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} />
+                            <ChatDetail key={`${selection}|${taskId}|${chatWorkspace}`} taskId={taskId} workspaceId={chatWorkspace} sourceBaseUrl={baseUrl} sourceSelectionId={selection} onOpenProcess={id => { window.location.hash = chatHash(selection, id); }} />
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'
                         ? <OrchestratorPane project={scope.project} menu={projectMenu} />

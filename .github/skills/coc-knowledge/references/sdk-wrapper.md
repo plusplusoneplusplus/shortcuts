@@ -373,6 +373,13 @@ All `sendMessage()` implementations return `effectiveModel?: string` in `IInvoca
 3. `PerRepoPreferences.defaultModel` (repo-wide default)
 4. CLI default (`undefined`)
 
+Automatic effort-tier choices use the destination provider's model catalog at enqueue
+(or at execution for Auto provider routing). `available-effort-tier.ts` rejects missing,
+disabled or effort-incompatible choices and tries that provider's built-in mapping for
+the same tier, then a catalog model supporting that tier's effort. No compatible
+model or an unreadable catalog produces an actionable error. Explicit model selections
+stay authoritative; provider settings stay unchanged.
+
 Variant models with a `capabilities.family` base are sent to the SDK as base model + resolved reasoning effort (`model-reasoning.ts`).
 
 ### Reasoning capability and selection
