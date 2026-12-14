@@ -818,6 +818,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
         getRalphSession: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
         listRalphSessions: () => ({ sessions: [] }),
         runRalphAction: (req) => { throw new ConnectError(`Ralph session ${req.sessionId} not found`, Code.NotFound); },
+        // Ralph is off on the mock: capabilities say so, every start is refused.
+        startRalph: (req) => {
+            if (req.kind.case === 'capabilities') return { capabilities: { grilling: false, approvedStart: false, version: 1 } };
+            throw new ConnectError('Ralph is disabled on the mock server', Code.FailedPrecondition);
+        },
         watchChats(req, context) {
             const sent = new Set<string>();
             const send = (c: Chat): WatchChatsResponse => { sent.add(c.id); return { event: { case: 'chat', value: c } } as WatchChatsResponse; };

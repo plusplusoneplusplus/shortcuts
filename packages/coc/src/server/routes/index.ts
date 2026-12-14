@@ -116,10 +116,6 @@ import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/wo
 import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { SshConnector } from '../servers/ssh-connector';
-import { registerRalphRoutes } from './queue-ralph-routes';
-import { registerRalphPromoteRoutes } from './ralph-promote-routes';
-import { registerRalphLaunchRoutes } from './ralph-launch-routes';
-import { registerRalphGrillingApprovalRoutes } from './ralph-grilling-approval-routes';
 import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-state';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
@@ -1291,16 +1287,13 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         ? () => opts.runtimeConfigService!.config.features?.gitWorktreeExecution ?? false
         : () => opts.resolvedConfig?.features?.gitWorktreeExecution ?? false;
 
-    registerRalphGrillingApprovalRoutes(routes, { dataDir, store, getRalphEnabled, bridge,
+    const ralphSessions = createRalphSessionOps({
+        bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer, getRalphEnabled, getGitWorktreeExecutionEnabled,
         onExecutionAdmitted: async (workspaceId, processId) => {
             await delegatedJobResults.reconcileExecutionOwner(workspaceId, processId);
             await remoteResults.restore();
         },
     });
-    registerRalphRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getGitWorktreeExecutionEnabled, getRalphEnabled });
-    registerRalphPromoteRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    const ralphSessions = createRalphSessionOps({ bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
-    registerRalphLaunchRoutes(routes, { bridge: bridgeWithResolvedDefaults, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
 
     // Git worktree management routes (AC-06 cleanup): list + non-destructive
     // cleanup of CoC-created worktrees, scoped per workspace.

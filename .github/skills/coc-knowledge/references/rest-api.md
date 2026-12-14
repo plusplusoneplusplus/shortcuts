@@ -31,7 +31,7 @@ Flag-gated domains return unavailable/not-found behavior when the flag is off; s
 
 ### Worktree opt-in
 
-Execution routes (`/execute`, `/api/ralph-launch`, `/api/processes/:id/ralph-start`) accept `worktree: { enabled: true, baseRef? }` when `features.gitWorktreeExecution` is on. Omitting it keeps in-place execution; a malformed value returns `400`. See [Git Worktrees](#git-worktrees).
+Execution routes (`/execute`) and `ChatService.StartRalph` (launch, interview) accept `worktree: { enabled: true, baseRef? }` when `features.gitWorktreeExecution` is on. Omitting it keeps in-place execution; a malformed value returns `400`. See [Git Worktrees](#git-worktrees).
 
 ## Connect RPC (`/rpc/*`)
 
@@ -210,7 +210,6 @@ Disabled-by-default `features.gitWorktreeExecution`. The target server creates i
 | POST | `/api/processes/:id/message` | Follow-up with delivery/AI/style overrides. `deliveryMode: 'immediate'` steers a running turn whatever the style (the style applies on the next real turn); response `delivery: 'steered' \| 'queued'` reports whether the live turn accepted it or it was buffered/enqueued (also `delivered` on the `message-queued` SSE event). Provider switch requires idle (`409 PROVIDER_SWITCH_REQUIRES_IDLE`); cancelled chats require strict resumable SDK binding (`409 SESSION_NOT_RESUMABLE`), never fresh fallback |
 | POST | `/api/processes/:id/move` | Body `{ workspaceId }`. Copies the chat into that workspace (transcript and title, no provider session, working directory = the workspace's `rootPath`), archives the source with `metadata.movedToProcessId`/`movedToWorkspaceId`, and broadcasts `process-added`. Unknown process/workspace → `404`; same workspace or bot-controlled → `400`; running/queued → `409`. Client: `processes.move`. Used by the Projects shell's Context tab |
 | POST | `/api/processes/:id/note` | Retarget Notes chat; normalized relative path must remain in workspace notes root and bound section (`400` otherwise). See [spa/notes.md](spa/notes.md) |
-| POST | `/api/processes/:id/promote-to-ralph` | Promote a completed ask-mode chat to a Ralph session ([ralph.md](ralph.md)) |
 | PATCH | `/api/processes/:id/pin` | Pin/unpin process |
 | PATCH | `/api/processes/:id/archive` | Archive/unarchive |
 | PATCH | `/api/processes/:id/resolve` | Projects look: `{resolved}` stores `metadata.threadResolution = {resolved, at: now}` (summaries carry it as `resolution`); a chat with activity after a Resolve shows its live stage again. `400` missing flag, `404` unknown chat |
@@ -262,10 +261,7 @@ All launch/continue/resume bodies take [Provider overrides](#provider-overrides)
 
 | Method | Path | Description |
 |--------|------|-------------|
-| POST | `/api/processes/:id/ralph-start/approval` | Source-owned native cross-target approval reservation and admitted execution acknowledgment; stable request identity, goal revision validation |
-| GET | `/api/ralph-launch/capabilities` | Version-1 native grilling and approved-Start support; availability follows `ralph.enabled` |
-| POST | `/api/processes/:id/ralph-start` | Explicit Start after grilling; managed interviews require goalRevision; optional worktree created before queue admission, reused for iterations/resume/final-check |
-| POST | `/api/ralph-launch` | Optional entryPoint grill/execute (omitted means direct execute); native approved launches accept stable requestId; optional goal `folderPath`, execution `workingDirectory` (defaults via `workspaceId`), custom `title` (trimmed, 80 chars), target-server worktree opt-in |
+| RPC | `coc.v1.ChatService/StartRalph` (oneof `launch`, `interview`, `approval`, `promote`, `capabilities`) | Ralph launch (entry point grill/execute, stable request_id, folder_path, working_directory, title, worktree opt-in), explicit Start after grilling (goal_revision required for managed interviews), cross-target approval reservation + admitted receipt, promote a finished ask chat, version-1 capabilities (follow `ralph.enabled`). Replaces the old `/api/ralph-launch*`, `/ralph-start*`, `/promote-to-ralph` REST routes; remote launches fall back to them only on a plain 404. Dashboard: `api/ralphStart.ts` |
 | RPC | `coc.v1.ChatService/GetRalphSession`, `ListRalphSessions` (`awaiting_input_only` = attention count), `RunRalphAction` (continue, new_loop, resume, input, stop, submit_pr, set_max_iterations) | Ralph session journal/progress/files/resume defaults and actions; op errors map 400 → InvalidArgument, 404 → NotFound, 409 → FailedPrecondition. Dashboard: `api/ralphSessions.ts`; old REST shapes via coc-api `createRalphFacade` |
 
 ## Dreams
