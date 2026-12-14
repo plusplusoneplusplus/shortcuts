@@ -11,6 +11,7 @@ import { getGitReviewClient } from '../diff/diffSource';
 import type { DiffComment } from '../../../../comments/diff-comment-types';
 import type { UpdateDiffCommentRequest } from './useDiffComments';
 import { useReviewComments } from './useReviewComments';
+import { commentsApi } from '../../../api/comments';
 
 // ============================================================================
 // Return type
@@ -75,7 +76,7 @@ export function useAllCommitComments(wsId: string, hash: string, routingTarget?:
     const resolveWithAI = useCallback(async (userContext?: string, skills?: string[]) => {
         setResolving(true);
         try {
-            const response = await cloneClient.comments.resolve(wsId, 'diff', undefined, {
+            const response = await commentsApi(cloneClient).resolve(wsId, 'diff', undefined, {
                 oldRef: `${hash}^`,
                 newRef: hash,
                 ...(userContext ? { userContext } : {}),
@@ -97,7 +98,7 @@ export function useAllCommitComments(wsId: string, hash: string, routingTarget?:
         if (!comment) return;
         setAiLoadingIds(prev => new Set(prev).add(id));
         try {
-            const response = await cloneClient.comments.resolve(wsId, 'diff', undefined, {
+            const response = await commentsApi(cloneClient).resolve(wsId, 'diff', undefined, {
                 oldRef: comment.context.oldRef,
                 newRef: comment.context.newRef,
                 filePath: comment.context.filePath,

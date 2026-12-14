@@ -52,7 +52,7 @@ import { registerVoiceRoutes } from '../voice/voice-routes';
 import { registerAdminRoutes } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
-import { registerCommentRoutes } from '../comments/comment-routes';
+import { registerCommentRoutes, type CommentOps } from '../comments/comment-routes';
 import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { registerQuickAskAnswerRoutes } from '../processes/chat-sidenotes/quick-ask-answer-handler';
@@ -65,7 +65,7 @@ import { registerInstructionRoutes } from '../skills/instruction-handler';
 import { registerProviderRoutes } from '../providers/provider-routes';
 import { registerAccountsRoutes } from '../accounts/accounts-routes';
 import { registerPluginRoutes } from '../plugins/plugin-routes';
-import { registerPrRoutes, warmPullRequestWorkspaceCache } from '../repos/pr-routes';
+import { registerPrRoutes, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { registerGenericClassificationRoutes } from '../repos/generic-classification-handler';
 import { registerLogsRoutes } from '../logging/logs-routes';
 import { RepoTreeService } from '../repos/tree-service';
@@ -149,10 +149,9 @@ import { registerNativeCliSessionRoutes } from './native-cli-session-routes';
 import { registerDecisionRoutes } from '../decisions/decision-routes';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
-import { registerCronRoutes } from '../cron/cron-handler';
 import type { CronStore } from '../cron/cron-store';
 import type { CronExecutor, CronEventEmit } from '../cron/cron-executor';
-import { registerTriggerRoutes } from '../triggers/trigger-handler';
+import type { ChatAutomationDeps } from '../rpc/chat-automations';
 import { createPrRepairOwnerValidator } from '../triggers/pr-repair-owner';
 import { createProcessWorkspaceResolver } from '../processes/process-workspace-resolver';
 import type { TriggerStore } from '../triggers/trigger-store';
@@ -292,7 +291,22 @@ export interface RegisterRoutesOptions {
     notesSearchService: NotesSearchService;
 }
 
-export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: { projects: ProjectServiceDeps; providers?: ProviderServiceDeps; chatUpdates: ChatUpdates; chatActions: ChatActions; preferences: Omit<SettingServiceDeps, 'runtimeConfig'> } } {
+/**
+ * Dependencies the Connect RPC services need from the REST route setup.
+ * One field per line so parallel PRs adding services don't conflict.
+ */
+export interface RpcRouteDeps {
+    projects: ProjectServiceDeps;
+    providers?: ProviderServiceDeps;
+    chatUpdates: ChatUpdates;
+    chatActions: ChatActions;
+    preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
+    chatAutomations: ChatAutomationDeps;
+    comments: CommentOps;
+    pullRequestActions: PullRequestActions;
+}
+
+export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
     const {
         store, bridge, queueFacade, scheduleManager, repoEventPoller,
         notesGitTimerManager,
@@ -617,7 +631,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             && config.pullRequests?.autoClassifyTeam === true
             && config.features?.focusedDiff === true;
     };
-    registerPrRoutes(routes, dataDir, repoTreeService, store, resolvedAiService, {
+    const pullRequestActions = registerPrRoutes(routes, dataDir, repoTreeService, store, resolvedAiService, {
         store,
         bridge,
         prepareTaskForEnqueue: prepareEnqueueTask,
@@ -810,7 +824,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerTurnActionRoutes(routes, store as any, getWsServer);
     registerProcessHistoryRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
     registerWorkspaceHistoryRoutes(routes, store, bridge);
-    registerCommentRoutes(routes, [
+    const commentOps = registerCommentRoutes(routes, [
         createTaskCommentKind(dataDir, bridge, store),
         createDiffCommentKind(dataDir, bridge, store, getWsServer),
         createNoteCommentKind(dataDir, store, bridge),
@@ -852,25 +866,23 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // trigger create verification).
     const resolveProcessWorkspaceId = createProcessWorkspaceResolver(bridge, store);
 
-    if (opts.cronStore && opts.cronExecutor) {
-        registerCronRoutes(routes, {
+    // A chat's loops (crons) and pull request watches (triggers) are served by
+    // AutomationService; these are the contexts it works with.
+    const chatAutomations: ChatAutomationDeps = {
+        crons: opts.cronStore && opts.cronExecutor ? {
             store: opts.cronStore,
             executor: opts.cronExecutor,
             emit: opts.cronEmit,
             resolveWorkspaceId: resolveProcessWorkspaceId,
-        });
-    }
-
-    // Trigger routes (generic event → action framework).
-    if (opts.triggerStore && opts.triggerManager) {
-        registerTriggerRoutes(routes, {
+        } : undefined,
+        triggers: opts.triggerStore && opts.triggerManager ? {
             store: opts.triggerStore,
             manager: opts.triggerManager,
             emit: opts.triggerEmit,
             resolveWorkspaceId: resolveProcessWorkspaceId,
             validatePrOwner: createPrRepairOwnerValidator(store, resolveProcessWorkspaceId),
-        });
-    }
+        } : undefined,
+    };
 
     // MCP OAuth routes (feature-flagged via mcpOauth.enabled)
     if (opts.mcpOauthManager) {
@@ -1019,7 +1031,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         enabled: () => true,
         run: async () => { await reconcileChats(); },
     });
-    registerRepoGroupRoutes(routes, store, dataDir, {
+    sendToConversationRuntime.projectMembership = registerRepoGroupRoutes(routes, store, dataDir, {
         onProjectsChanged: () => { void reconcileChats(); },
         getWsServer,
         repoTreeService,
@@ -1604,6 +1616,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         rpc: {
             chatUpdates,
             chatActions,
+            chatAutomations,
+            comments: commentOps,
+            pullRequestActions,
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
                 onProjectChanged: (workspaceId, action) => getWsServer()?.broadcastProcessEvent({

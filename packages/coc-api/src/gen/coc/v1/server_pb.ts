@@ -12,7 +12,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/server.proto.
  */
 export const file_coc_v1_server: GenFile = /*@__PURE__*/
-  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyIsoBCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgSEAoIZGF0YV9kaXIYByABKAkSGAoQY29uZmlnX2ZpbGVfcGF0aBgIIAEoCTJRCg1TZXJ2ZXJTZXJ2aWNlEkAKCUdldFNlcnZlchIYLmNvYy52MS5HZXRTZXJ2ZXJSZXF1ZXN0GhkuY29jLnYxLkdldFNlcnZlclJlc3BvbnNlYgZwcm90bzM", [file_google_protobuf_timestamp]);
+  fileDesc("ChNjb2MvdjEvc2VydmVyLnByb3RvEgZjb2MudjEiEgoQR2V0U2VydmVyUmVxdWVzdCIzChFHZXRTZXJ2ZXJSZXNwb25zZRIeCgZzZXJ2ZXIYASABKAsyDi5jb2MudjEuU2VydmVyItsBCgZTZXJ2ZXISDAoEbmFtZRgBIAEoCRIPCgd2ZXJzaW9uGAIgASgJEhAKCGlkZW50aXR5GAMgASgJEi4KCnN0YXJ0ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhMKC2FwaV92ZXJzaW9uGAUgASgFEh4KFnVzYWdlX2xpbWl0X2F1dG9fcmV0cnkYBiABKAgSEAoIZGF0YV9kaXIYByABKAkSGAoQY29uZmlnX2ZpbGVfcGF0aBgIIAEoCRIPCgdtZXRob2RzGAkgAygJMlEKDVNlcnZlclNlcnZpY2USQAoJR2V0U2VydmVyEhguY29jLnYxLkdldFNlcnZlclJlcXVlc3QaGS5jb2MudjEuR2V0U2VydmVyUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.GetServerRequest
@@ -77,9 +77,8 @@ export type Server = Message<"coc.v1.Server"> & {
   startedAt?: Timestamp | undefined;
 
   /**
-   * Version of the /rpc API this server serves. Bumped whenever a service or
-   * RPC is added, so clients can tell which features a server supports
-   * without parsing the CoC version.
+   * Version of the /rpc API this server serves. Frozen: to tell what a server
+   * supports, check `methods` for the RPC you need instead.
    *
    * @generated from field: int32 api_version = 5;
    */
@@ -106,6 +105,15 @@ export type Server = Message<"coc.v1.Server"> & {
    * @generated from field: string config_file_path = 8;
    */
   configFilePath: string;
+
+  /**
+   * Every RPC this server serves, as "coc.v1.ChatService/ListChats". A client
+   * checks for the method it needs; servers older than this field leave it
+   * empty, so fall back to api_version there.
+   *
+   * @generated from field: repeated string methods = 9;
+   */
+  methods: string[];
 };
 
 /**

@@ -49,6 +49,7 @@ import {
     mergeConsecutiveContentItems,
     rewriteLargePrompt,
     toQueueProcessId,
+    USER_STOP_INTERRUPTION_REASON,
 } from '@plusplusoneplusplus/forge';
 import { toForwardSlashes } from '@plusplusoneplusplus/coc-core/platform/path-utils';
 import { advanceActiveProviderSession, activeProviderSessionUpdate, turnProviderAttribution, resolveRecordedProvider } from '../processes/active-provider-session';
@@ -1506,7 +1507,7 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                             turnIndex,
                             timeline: partial.timeline,
                             interrupted: true,
-                            interruptionReason: errorMsg,
+                            interruptionReason: turnAbort.signal.aborted ? USER_STOP_INTERRUPTION_REASON : errorMsg,
                             ...(partial.suggestions ? { suggestions: partial.suggestions } : {}),
                             ...turnProviderAttribution(taskProvider, turnSegmentId),
                         }),

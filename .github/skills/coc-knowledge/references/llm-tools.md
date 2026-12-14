@@ -226,7 +226,7 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   maps to `deliveryMode: "steer"` (immediate), `"queue"` to `enqueue`. Omitted, it steers
   unless the follow-up sets `mode`, `model` or `effortTier` (those need a fresh turn, so it
   queues): `processes/follow-up-delivery.ts`, shared with the /mcp `send_message`. A steer
-  into a provider that cannot steer (Codex, OpenCode, ACP) is buffered as a pending message;
+  into a provider that cannot steer (OpenCode, ACP) is buffered as a pending message;
   an idle target starts a turn either way. Results carry `delivery: steered | queued`, and
   the capability emits the same SSE delivery events as `POST /message`. `delivery` without
   `thread`, and `repos`/`server` with `thread`, are errors.
@@ -751,6 +751,17 @@ Installed extensions use the same owner seam for direct catalog and handler oper
 with complete results and internal SDK-backed MCP transport. Their executable catalog
 and access restrictions are defined in [extension tools](spa/canvas.md#extension-tools).
 
+### add_project_repo
+
+Orchestrator-only (`executors/chat-turn-context-builder.ts`, when
+`runtime.projectMembership` is set); the project id is bound by the server. It
+resolves `workspaceId` with `send_message`'s `resolveCreateTarget` (local id or repo
+name; remote repos are rejected) and calls `addMember` on the `RepoGroupMembership`
+that `registerRepoGroupRoutes` returns. That shares the `PATCH /api/repo-groups/:id`
+save, broadcast and chat-reconcile path, so `updateRepoGroup` validates the member
+(registered, not a group); `addMember` rejects existing members. It returns the
+resolved member list. It only adds members: no removal, no new repo registration.
+
 ## Supporting Modules
 
 | File | Description |
@@ -788,7 +799,8 @@ sub-agent built-ins to `excludedTools` (Copilot excludes them; Claude passes the
 `disallowedTools`; Codex has no per-tool switch and relies on the read-only prompt),
 drops `browser`, `create_pull_request`, `cron`, `pad_set`, canvas actions, Kusto
 commands, `mcp_call` and `run_tool_script`, skips extension session tools, and adds
-`project_threads` plus orchestrator guidance. Its turns keep their model but always run at
+`project_threads`, `update_project_instructions` and `add_project_repo` (see
+[add_project_repo](#add_project_repo)) plus orchestrator guidance. Its turns keep their model but always run at
 that model's lowest reasoning effort (`resolveChatTurnPolicy` `lowestEffort`; a model
 with no known levels runs at its own default), whatever the composer sends. Its
 composer and the Project settings orchestrator row show `ORCHESTRATOR_EFFORT_NOTE`

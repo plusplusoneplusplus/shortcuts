@@ -54,7 +54,10 @@ describe('native Notes capability at server startup', () => {
                 'module.exports.initializeProcessDatabase = real.initializeProcessDatabase;\n' +
                 'module.exports.processSchemaInfo = real.processSchemaInfo;\n' +
                 'module.exports.NativeQueueStoreHandle = real.NativeQueueStoreHandle;\n' +
-                'module.exports.NativeTaskGroupStoreHandle = real.NativeTaskGroupStoreHandle;\n');
+                'module.exports.NativeTaskGroupStoreHandle = real.NativeTaskGroupStoreHandle;\n' +
+                'module.exports.validateCronExpression = real.validateCronExpression;\n' +
+                'module.exports.nextCronTimeMs = real.nextCronTimeMs;\n' +
+                'module.exports.describeCronExpression = real.describeCronExpression;\n');
         process.env.COC_NATIVE_PATH = addonPath;
         resetNativeAddonCache();
         return addonPath;

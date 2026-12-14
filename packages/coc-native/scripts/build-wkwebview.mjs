@@ -3,6 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { ensureSubmodule } from './submodules.mjs';
+
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TARGET_ARCH = { 'aarch64-apple-darwin': 'arm64', 'x86_64-apple-darwin': 'x64' };
 
@@ -17,7 +19,11 @@ export function supportsWkWebView(platform = process.platform, arch = process.ar
 
 export function buildWkWebView({ profile = 'release', target = process.env.CARGO_BUILD_TARGET } = {}) {
     if (!supportsWkWebView() || (target && !TARGET_ARCH[target])) return;
-    const args = ['build', '--manifest-path', path.join('rust', 'Cargo.toml'), '-p', 'skiff'];
+    ensureSubmodule(packageRoot, path.join('sdks', 'skiff'));
+    // skiff lives in its own repo (submodule sdks/skiff) with its own lockfile;
+    // it builds into rust/target so CI's cached debug helper path stays put.
+    const args = ['build', '--locked', '--manifest-path', path.join('sdks', 'skiff', 'Cargo.toml'),
+        '--target-dir', path.join('rust', 'target')];
     if (profile === 'release') args.push('--release');
     if (target) args.push('--target', target);
     execFileSync('cargo', args, { cwd: packageRoot, stdio: 'inherit' });

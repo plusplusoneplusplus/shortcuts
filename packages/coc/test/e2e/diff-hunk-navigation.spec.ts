@@ -150,7 +150,7 @@ async function setupMocks(
 
     // Stub the diff comment list so CommitDetail doesn't show comment errors
     await page.route(
-        (url: string) => new URL(url).pathname.endsWith('/comments') && new URL(url).searchParams.get('kind') === 'diff',
+        (url: string) => new URL(url).pathname.endsWith('/rpc/coc.v1.CommentService/ListComments'),
         (route) =>
             route.fulfill({
                 status: 200,

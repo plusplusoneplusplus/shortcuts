@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
+import { prReads } from '../../../api/pullRequests';
 import { getWorkspaceIdFromSelectionId, parseRemoteCloneKey, buildRemoteCloneKey } from '../../../repos/cloneIdentity';
 import type { RepoGroupDetails } from '../../../repos/repoGroupService';
 import { resolveCanonicalOriginId } from '../../../repos/originScope';
@@ -238,8 +239,8 @@ function loadPrCommits(repoId: string, originId: string, prId: string, repositor
     const cacheKey = `${repoId}:${repositoryWorkspaceId}:${originId}:${prId}`;
     const cached = prCommitsCache.get(cacheKey);
     if (cached) return cached;
-    const pending = getCocClientForWorkspace(repoId)
-        .pullRequests.getCommitsForOrigin(originId, prId, { workspaceId: repositoryWorkspaceId })
+    const pending = prReads(getCocClientForWorkspace(repoId))
+        .getCommitsForOrigin(originId, prId, { workspaceId: repositoryWorkspaceId })
         .then(body => ((body.commits ?? []) as PrCommitLike[]))
         .catch((err: unknown) => {
             prCommitsCache.delete(cacheKey);
@@ -408,8 +409,8 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     ),
                 );
             }
-            return getCocClientForWorkspace(repoId)
-                .pullRequests.getReviewersForOrigin(association.originId, association.prId, {
+            return prReads(getCocClientForWorkspace(repoId))
+                .getReviewersForOrigin(association.originId, association.prId, {
                     workspaceId: association.workspaceId ?? repoId,
                     ...(force ? { force: true } : {}),
                 })
@@ -534,8 +535,8 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
                     ),
                 );
             }
-            return getCocClientForWorkspace(repoId)
-                .pullRequests.getChecksForOrigin(association.originId, association.prId, {
+            return prReads(getCocClientForWorkspace(repoId))
+                .getChecksForOrigin(association.originId, association.prId, {
                     workspaceId: association.workspaceId ?? repoId,
                     ...(force ? { force: true } : {}),
                 })

@@ -1,0 +1,68 @@
+/**
+ * Live parity between the server's native cron functions and the TypeScript
+ * they replaced, which coc-client still ships for the browser.
+ *
+ * coc-native's `rust/core/tests/cron.rs` pins a fixed golden corpus; this
+ * draws random expressions and instants and switches `process.env.TZ`
+ * (which Node applies to `Date` and `Intl` immediately), so a drift in either
+ * implementation, or between the binary's tz database and Node's, shows here.
+ */
+
+import { afterAll, describe, expect, it } from 'vitest';
+import * as ts from '@plusplusoneplusplus/coc-client';
+import { describeCron, nextCronTime, validateCronExpression } from '../../src/server/schedule/schedule-manager';
+
+const ZONES = ['UTC', 'America/New_York', 'Europe/London', 'Australia/Lord_Howe', 'Asia/Kolkata', 'America/Santiago'];
+const FIELD_PARTS = [
+    ['*', '*/5', '*/15', '0', '30', '0,30', '10-20', '0-59/7', '59', '5/10', '-0'],
+    ['*', '*/2', '*/6', '0', '1', '2', '9', '9,17', '1-3', '0-23/5', '23'],
+    ['*', '1', '15', '29', '31', '1-7', '1,15', '*/10'],
+    ['*', '1', '2', '3', '6', '10', '11', '12', '3,10,11', '*/3'],
+    ['*', '0', '1', '5', '6', '1-5', '0,6', '7'],
+];
+
+function seeded(seed: number): () => number {
+    let state = seed >>> 0;
+    return () => {
+        state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
+        return state / 2 ** 32;
+    };
+}
+
+const savedTz = process.env.TZ;
+afterAll(() => {
+    if (savedTz === undefined) delete process.env.TZ;
+    else process.env.TZ = savedTz;
+});
+
+describe('native cron parity with coc-client cron-utils', () => {
+    it.each(ZONES)('nextCronTime matches in %s', zone => {
+        process.env.TZ = zone;
+        const random = seeded(zone.length * 7919);
+        const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)];
+        const from = Date.UTC(2024, 0, 1);
+        const span = Date.UTC(2027, 0, 1) - from;
+        for (let i = 0; i < 300; i++) {
+            const expr = FIELD_PARTS.map(pick).join(' ');
+            const after = new Date(from + Math.floor(random() * span));
+            const expected = ts.nextCronTime(expr, after);
+            expect(nextCronTime(expr, after)?.getTime() ?? null, `${zone} ${expr} after ${after.toISOString()}`)
+                .toBe(expected?.getTime() ?? null);
+        }
+    });
+
+    it('describeCron and validation match', () => {
+        const random = seeded(42);
+        const pick = <T,>(items: readonly T[]) => items[Math.floor(random() * items.length)];
+        for (let i = 0; i < 500; i++) {
+            const fields = FIELD_PARTS.map(pick);
+            const expr = fields.slice(0, 3 + Math.floor(random() * 4)).join(' ');
+            expect(describeCron(expr), expr).toBe(ts.describeCron(expr));
+            let expected: string | null = null;
+            try { ts.parseCron(expr); } catch (error) { expected = (error as Error).message; }
+            let actual: string | null = null;
+            try { validateCronExpression(expr); } catch (error) { actual = (error as Error).message; }
+            expect(actual, expr).toBe(expected);
+        }
+    });
+});

@@ -65,11 +65,28 @@ message ApiTrigger {
   google.protobuf.Timestamp created_at = 1;
 }
 
+// A chat's repeating follow-up (the agent's loop tool): every interval_ms
+// until the automation's expires_at. Chat automations only; read-only.
+message IntervalTrigger {
+  int64 interval_ms = 1;
+}
+
+// Watches one pull request for the chat that owns it and sends the chat a fix
+// when checks fail (and, with fix_conflicts, when it has merge conflicts).
+// Chat automations only.
+message PullRequestTrigger {
+  string origin_id = 1;
+  string pr_id = 2;
+  bool fix_conflicts = 3;
+}
+
 message AutomationTrigger {
   oneof kind {
     CronTrigger cron = 1;
     RepoEventTrigger repo_event = 2;
     ApiTrigger api = 3;
+    IntervalTrigger interval = 4;
+    PullRequestTrigger pull_request = 5;
   }
 }
 
@@ -148,6 +165,16 @@ message Automation {
   google.protobuf.Timestamp next_run_at = 12;
   // Read-only: the latest run, unset when it has never run.
   AutomationRun last_run = 13;
+  // Set for a chat's own automations (its loops and pull request watches):
+  // the chat they post into. repo_id or project_id is the chat's workspace.
+  string chat_id = 14;
+  // Read-only: when a chat automation stops by itself.
+  google.protobuf.Timestamp expires_at = 15;
+  // Read-only: why it is paused or stopped, e.g. "expired", "merged", or the
+  // pause reason. Empty while active.
+  string state_reason = 16;
+  // Read-only: how many times a chat loop has run.
+  int32 run_count = 17;
 }
 
 message ListAutomationsRequest {
@@ -159,6 +186,10 @@ message ListAutomationsRequest {
   bool project_only = 3;
   // Leave out last_run (one history read per automation).
   bool skip_last_run = 4;
+  // Only this chat's automations.
+  string chat_id = 5;
+  // Also list chats' own automations (left out unless chat_id is set).
+  bool include_chats = 6;
 }
 
 message ListAutomationsResponse {
@@ -180,6 +211,12 @@ message CreateAutomationRequest {
   // name, triggers (cron and repo events; api is read-only), action, state,
   // on_failure_stop. Everything else is ignored.
   Automation automation = 3;
+  // A pull request watch for this chat: automation.triggers holds one
+  // pull_request trigger, and repo_id or project_id is the chat's workspace.
+  string chat_id = 4;
+  // With chat_id: send the chat one fix for the current failed checks now,
+  // without keeping a watch.
+  bool run_once = 5;
 }
 
 message CreateAutomationResponse {
@@ -189,6 +226,7 @@ message CreateAutomationResponse {
 message UpdateAutomationRequest {
   // automation.id is required. Paths: name, triggers (replaces cron and repo
   // events; api is kept), action (whole action), state, on_failure_stop.
+  // Chat automations take only state (ACTIVE or PAUSED).
   Automation automation = 1;
   google.protobuf.FieldMask update_mask = 2;
 }

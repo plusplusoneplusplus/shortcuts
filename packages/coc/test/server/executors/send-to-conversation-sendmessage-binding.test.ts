@@ -157,7 +157,7 @@ describe('send_to_conversation post-mode delivery binding (real ProcessMessageDe
         expect(events).toEqual(expect.arrayContaining(['message-queued', 'message-steering']));
     });
 
-    it('queues the steer when the provider cannot steer (Codex, OpenCode, ACP) and reports it as queued', async () => {
+    it('queues the steer when the provider cannot steer (OpenCode, ACP) and reports it as queued', async () => {
         const bridge = {
             enqueue: vi.fn(async () => 'task-x'),
             findTaskByProcessId: vi.fn(() => ({ status: 'running' })),

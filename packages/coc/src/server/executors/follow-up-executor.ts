@@ -45,7 +45,7 @@ import {
 } from '@plusplusoneplusplus/coc-core';
 import { getModelContextWindow, resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { resolveReasoningSelection } from '@plusplusoneplusplus/coc-shared';
-import { mergeConsecutiveContentItems } from '@plusplusoneplusplus/forge';
+import { mergeConsecutiveContentItems, USER_STOP_INTERRUPTION_REASON } from '@plusplusoneplusplus/forge';
 import { buildConversationHandoff, conversationHandoffOmittedHistory } from './conversation-handoff';
 import { resolveContinuationMode } from './continuation-mode';
 import { suppressesPlanSaveGuidance } from './auto-folder-utils';
@@ -955,7 +955,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                         timestamp: new Date(),
                         turnIndex,
                         timeline: partial.hasPartial ? partial.timeline : [],
-                        ...(partial.hasPartial ? { interrupted: true, interruptionReason: errorMsg } : {}),
+                        ...(partial.hasPartial ? { interrupted: true, interruptionReason: turnAbort.signal.aborted ? USER_STOP_INTERRUPTION_REASON : errorMsg } : {}),
                         ...(partial.hasPartial && partial.suggestions ? { suggestions: partial.suggestions } : {}),
                         ...(turnSource ? { turnSource } : {}),
                         ...turnProviderAttribution(sessionProvider, turnSegmentId),
