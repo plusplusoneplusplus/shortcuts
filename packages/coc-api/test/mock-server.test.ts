@@ -181,6 +181,9 @@ describe('mock CoC server', () => {
         const threads = await chats.listChats({ projectId: 'proj-coc', kinds: [ChatKind.THREAD] });
         expect(threads.chats.map(c => c.id)).not.toContain('chat-coc-old');
         expect(threads.chats.every(c => c.kind === ChatKind.THREAD)).toBe(true);
+        const pinned = await chats.listChats({ pinnedOnly: true, includeDone: true });
+        expect(pinned.chats.length).toBeGreaterThan(0);
+        expect(pinned.chats.every(c => c.pinned && !c.projectId)).toBe(true);
         const global = await chats.listChats({});
         expect(global.chats[0].id).toBe('chat-global-1');
     });
