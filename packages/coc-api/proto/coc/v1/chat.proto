@@ -243,8 +243,13 @@ message ChatJobPreview {
 enum ChatView {
   // Chat fields only.
   CHAT_VIEW_UNSPECIFIED = 0;
-  // Chat.detail with every field, and Chat.metadata.
+  // Chat.detail with every field (fields derived from the conversation, such
+  // as the cost estimate in extra, cover GetChatRequest.turns_limit latest
+  // turns, or all), and Chat.metadata.
   CHAT_VIEW_FULL = 1;
+  // Chat.detail and Chat.metadata without anything read from the
+  // conversation: no full_prompt, result or derived fields. Cheapest.
+  CHAT_VIEW_RECORD = 2;
 }
 
 message ChatRalphInfo {
@@ -545,6 +550,8 @@ message GetChatRequest {
   // Fill Chat.detail.job_preview instead of the full detail (a job row's
   // bounded excerpt); needs workspace_id.
   bool job_preview = 5;
+  // CHAT_VIEW_FULL: read only this many latest turns for derived fields; 0 = all.
+  int32 turns_limit = 6;
 }
 
 message GetChatResponse {

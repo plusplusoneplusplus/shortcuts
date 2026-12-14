@@ -293,15 +293,16 @@ export function createChatReadsFacade(chats: Client<typeof ChatService>) {
         /** `GET /api/processes/:id`. */
         async get(id: string, query: ChatReadsGetQuery = {}, options: ChatReadsCallOptions = {}) {
             const exclude = list(query.exclude);
+            const light = exclude.includes('conversation');
             const { chat, children } = await chats.getChat({
-                id, view: ChatView.FULL, workspaceId: query.workspace ?? '',
+                id, view: light ? ChatView.RECORD : ChatView.FULL, turnsLimit: query.turnsLimit ?? 0, workspaceId: query.workspace ?? '',
                 includeChildren: list(query.include).includes('children'), jobPreview: query.preview === true,
             }, { signal: options.signal });
             const process = processFromChat(chat!);
             if (query.preview) {return { process, children: [], total: 0 };}
             let history: { oldestTurnIndex: number | null; hasMore: boolean; totalTurns: number; historyRevision: number } | undefined;
-            if (exclude.includes('conversation')) {
-                delete process.fullPrompt; delete process.result; delete process.structuredResult;
+            if (light) {
+                // The record view has no prompt, result or structured result already.
             } else if (query.turnsLimit !== undefined) {
                 const page = await chats.listMessages({ chatId: chat!.id, pageSize: query.turnsLimit, view: MessageView.FULL }, { signal: options.signal });
                 process.conversationTurns = turnsOf(page.messages, exclude);

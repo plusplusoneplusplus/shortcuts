@@ -61,19 +61,22 @@ export function createChatReadRpc(deps: ChatReadRpcDeps) {
 
     /** True when GetChat needs the read ops rather than the light path. */
     function wantsDetail(req: GetChatRequest): boolean {
-        return req.view === ChatView.FULL || req.includeChildren || req.jobPreview || !!req.workspaceId;
+        return req.view === ChatView.FULL || req.view === ChatView.RECORD || req.includeChildren || req.jobPreview || !!req.workspaceId;
     }
 
     async function getChat(req: GetChatRequest): Promise<{ chat: Chat; children: Chat[] }> {
+        const full = req.view === ChatView.FULL;
         const detail = await connect(() => reads.get(req.id, {
             workspaceId: req.workspaceId || undefined,
-            exclude: ['conversation'],
+            // Only the full view reads the conversation (for the prompt, result and cost estimate).
+            ...(full ? {} : { exclude: ['conversation'] }),
+            ...(full && req.turnsLimit > 0 ? { history: { limit: Math.min(req.turnsLimit, 200) } } : {}),
             includeChildren: req.includeChildren,
             preview: req.jobPreview,
         }));
         if (!detail) {throw new ConnectError(`chat ${req.id} not found`, Code.NotFound);}
         return {
-            chat: fullChat(detail.process, req.view === ChatView.FULL || req.jobPreview),
+            chat: fullChat(detail.process, full || req.view === ChatView.RECORD || req.jobPreview),
             children: detail.children.map(child => fullChat(child, true)),
         };
     }

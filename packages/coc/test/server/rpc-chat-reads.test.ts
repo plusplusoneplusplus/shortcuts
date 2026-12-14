@@ -82,7 +82,8 @@ describe('ChatService full reads match the old process read routes', () => {
             if (!process) {return undefined;}
             const all = (turns.get(id) ?? []).filter(t => options.beforeTurnIndex === undefined || t.turnIndex < options.beforeTurnIndex);
             const page = options.limit ? all.slice(-options.limit) : all;
-            return { process, page: { turns: page, oldestTurnIndex: page[0]?.turnIndex ?? null, hasMore: page.length < all.length, totalTurns: all.length, historyRevision: 7 } };
+            // The real store returns the process with only the page's turns.
+            return { process: { ...process, conversationTurns: page }, page: { turns: page, oldestTurnIndex: page[0]?.turnIndex ?? null, hasMore: page.length < all.length, totalTurns: all.length, historyRevision: 7 } };
         },
         getProcessSummaries: async (filter: ProcessFilter = {}) => {
             const all = [...processes.values()].filter(p => matches(p, filter)).map(entryOf);
@@ -123,7 +124,7 @@ describe('ChatService full reads match the old process read routes', () => {
         const handler = createRpcHandler(router => {
             registerChatService(router, { dataDir: '/nonexistent', store, getLocalBaseUrl: () => 'http://127.0.0.1:1', searchWarmupMs: -1, reads });
         });
-        server = http.createServer((req, res) => { void handler(req, res).then(handled => { if (!handled) {res.writeHead(404).end();} }); });
+        server = http.createServer((req, res) => { if (!handler(req, res)) {res.writeHead(404).end();} });
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
         facade = createChatReadsFacade(createCocClient(ChatService, createCocTransport({ baseUrl })));
