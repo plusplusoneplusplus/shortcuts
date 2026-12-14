@@ -15,7 +15,7 @@ import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService } from '../../src/server/rpc/project-service';
 import { createRepoGroup, readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
 import { getProjectRepoClones, resetProjectRepoClonesForTests } from '../../src/server/workspaces/project-context';
-import { resetAccountsServicesForTests } from '../../src/server/accounts/accounts-service';
+import { getAccountsService, resetAccountsServicesForTests } from '../../src/server/accounts/accounts-service';
 import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';
 
 const GH = 'https://github.com/acme/app.git';
@@ -116,6 +116,31 @@ describe('Connect RPC: project context', () => {
         expect(await code(api.updateContextItem({ projectId, item: { id: 'x' }, updateMask: { paths: [] } }))).toBe(Code.InvalidArgument);
         expect(await code(api.listRemoteRepos({ source: { case: 'github', value: {} } }))).toBe(Code.FailedPrecondition);
         expect(await code(api.listRemoteRepos({}))).toBe(Code.InvalidArgument);
+    });
+
+    it('lists GitHub repos for a connected account, with an exact owner/repo lookup', async () => {
+        await getAccountsService(dataDir).store.update((file, secrets) => {
+            file.accounts.push({ id: 'github:github.com:octo', provider: 'github', host: 'github.com', login: 'octo', source: 'device', addedAt: '2026-01-01T00:00:00Z' } as never);
+            file.defaults['github.com'] = 'octo';
+            secrets['github:github.com:octo'] = 'gh-token';
+        });
+        fetchMock.mockImplementation(async (u: string) => {
+            if (u.startsWith('https://api.github.com/user/repos')) {
+                return response(200, [
+                    { full_name: 'octo/app', clone_url: 'https://github.com/octo/app.git', html_url: 'https://github.com/octo/app', default_branch: 'main', private: true },
+                    { full_name: 'octo/site', clone_url: 'https://github.com/octo/site.git' },
+                ]);
+            }
+            if (u === 'https://api.github.com/repos/other/lib') return response(200, { full_name: 'other/lib', clone_url: 'https://github.com/other/lib.git' });
+            return response(404, { message: 'Not Found' });
+        });
+        const github = (query: string) => api.listRemoteRepos({ source: { case: 'github', value: { query } } });
+        const all = (await github('')).entries;
+        expect(all.map(e => e.name)).toEqual(['octo/app', 'octo/site']);
+        expect(all[0]).toMatchObject({ kind: ContextKind.GITHUB, url: 'https://github.com/octo/app.git', webUrl: 'https://github.com/octo/app', defaultBranch: 'main', private: true });
+        expect(fetchMock.mock.calls[0][1].headers.Authorization).toBe('Bearer gh-token');
+        expect((await github('site')).entries.map(e => e.name)).toEqual(['octo/site']);
+        expect((await github('other/lib')).entries.map(e => e.name)).toEqual(['other/lib']);
     });
 
     it('lists Azure DevOps organizations, projects and repos', async () => {

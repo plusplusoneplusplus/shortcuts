@@ -1,4 +1,5 @@
 import { buildApiUrl, CocApiError, CocClient, CocNetworkError, type CocRequestOptions, type QueryPrimitive } from '@plusplusoneplusplus/coc-client';
+import { ConnectError } from '@connectrpc/connect';
 import { getApiBase } from '../utils/config';
 
 /**
@@ -150,6 +151,10 @@ export function getSpaCocClientErrorMessage(error: unknown, fallback: string): s
     }
     if (error instanceof CocNetworkError && error.cause instanceof Error) {
         return error.cause.message || fallback;
+    }
+    // RPC errors: the server's own words, without the "[code]" prefix.
+    if (error instanceof ConnectError) {
+        return error.rawMessage || fallback;
     }
     if (error instanceof Error) {
         return error.message || fallback;
