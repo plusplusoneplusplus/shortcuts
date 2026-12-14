@@ -36,6 +36,8 @@ export interface ServerListRow {
     sandboxes?: ServerSandboxSummary;
     /** Why `sandboxes` is missing. */
     error?: string;
+    /** Where the calling project's new threads run (its "Run chats on"); chat tool only. */
+    projectDefault?: true;
 }
 
 export interface ServerListOptions {
@@ -123,4 +125,5 @@ export const LIST_REMOTE_SERVERS_DESCRIPTION =
     + 'Each row has `id`, `name`, `kind`, `connection` (`online` | `connecting` | `not-connected` | `offline`) and, when the server answered, '
     + '`sandboxes`: `state` (`ok`, or why a new sandbox would be refused: `full`, `low-disk`, `hosting-off`), `slots` (max, active, preparing, parked), '
     + '`perRepo` limits and usage, `disk` in GB, `cachedRepos` (repos already cloned there start faster) and `signIns` per Git host '
-    + '(a server that is not signed in to a repo\'s host cannot clone it). `error` says why `sandboxes` is missing. Read-only.';
+    + '(a server that is not signed in to a repo\'s host cannot clone it). `error` says why `sandboxes` is missing. '
+    + 'From a project chat, `projectDefault: true` marks the server the project\'s threads run on by default. Read-only.';
