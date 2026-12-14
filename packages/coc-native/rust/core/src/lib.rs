@@ -10,6 +10,7 @@
 pub mod ado;
 pub mod content_search;
 pub mod dangerous_command;
+pub mod devtunnel;
 pub mod git;
 pub mod github;
 pub mod mcp_oauth;
