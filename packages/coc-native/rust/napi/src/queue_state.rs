@@ -1,19 +1,21 @@
-//! N-API binding for the task queue's scheduling state: one
-//! `NativeTaskQueueStateHandle` per forge `TaskQueueManager`.
+//! N-API binding for the task queue's scheduling state and repository gates:
+//! one `NativeTaskQueueStateHandle` per forge `TaskQueueManager`.
 //!
 //! Synchronous, like the TypeScript it replaced. Mutators answer whether
 //! anything changed, so the manager emits its events only then. Queues are
 //! the same projection the queue scheduler takes; instants are
-//! epoch-millisecond `f64`s; a scope is `all` or `autopilot`.
+//! epoch-millisecond `f64`s; a scope is `all` or `autopilot`. Gates cross as
+//! [`RepoGateRecord`]s, whose `keys` carry the JavaScript object's own keys
+//! in order; the TypeScript wrapper rebuilds the object from them.
 
 use coc_native_core::queue_scheduler::{DelayScope, PickMode};
-use coc_native_core::queue_state::{QueueStateSnapshot, TaskQueueState};
+use coc_native_core::queue_state::{
+    GateField, PrGateProgress, QueueStateSnapshot, RepoGate, RepoGateUpdate, TaskQueueState,
+};
 use napi::Result;
 use napi_derive::napi;
 
-use crate::queue_scheduler::{
-    entries, invalid, QueueSchedulerEntry, QueueSchedulerGate, QueueSchedulerSweep,
-};
+use crate::queue_scheduler::{entries, invalid, QueueSchedulerEntry, QueueSchedulerSweep};
 
 fn scope(name: &str) -> Result<DelayScope> {
     DelayScope::from_name(name).ok_or_else(|| invalid(format!("unknown task delay scope '{name}'")))
@@ -95,9 +97,126 @@ impl From<QueueStateSnapshotDto> for QueueStateSnapshot {
     }
 }
 
+/// Known key names, in the order given; unknown names are dropped.
+fn gate_keys(keys: Vec<String>) -> Vec<GateField> {
+    keys.iter().filter_map(|k| GateField::from_name(k)).collect()
+}
+
+/// A repository gate: forge's `RepoGateState` (`PrGateChainMetadata` plus
+/// the implement task). `keys` lists the object's own keys in order; a key
+/// may be listed without a value, as one assigned `undefined` is.
+#[napi(object)]
+pub struct RepoGateRecord {
+    pub keys: Vec<String>,
+    pub chain_id: String,
+    /// The chain's first task, whose execution defines the PR commit range.
+    pub implement_task_id: String,
+    pub implement_process_id: Option<String>,
+    /// `pr-submit` for the server-created PR-submit task.
+    pub task_kind: Option<String>,
+    pub baseline_sha: Option<String>,
+    pub end_sha: Option<String>,
+    pub commit_shas: Option<Vec<String>>,
+    /// `commits-recorded` or `no-commits`.
+    pub outcome: Option<String>,
+    /// `pending`, `submitted` or `failed`.
+    pub submission_status: Option<String>,
+    pub pr_url: Option<String>,
+    pub pr_number: Option<f64>,
+    pub reason: Option<String>,
+}
+
+/// A partial gate merged like `Object.assign`: the keys it names, in order,
+/// and their values; a named key without a value clears the field. The chain
+/// and implement task are not updated.
+#[napi(object)]
+pub struct RepoGateUpdateRecord {
+    pub keys: Vec<String>,
+    pub implement_process_id: Option<String>,
+    pub task_kind: Option<String>,
+    pub baseline_sha: Option<String>,
+    pub end_sha: Option<String>,
+    pub commit_shas: Option<Vec<String>>,
+    pub outcome: Option<String>,
+    pub submission_status: Option<String>,
+    pub pr_url: Option<String>,
+    pub pr_number: Option<f64>,
+    pub reason: Option<String>,
+}
+
+/// One repository's gate.
+#[napi(object)]
+pub struct RepoGateEntry {
+    pub repo_id: String,
+    pub gate: RepoGateRecord,
+}
+
+impl From<&RepoGate> for RepoGateRecord {
+    fn from(g: &RepoGate) -> Self {
+        let p = g.progress.clone();
+        Self {
+            keys: g.keys.iter().map(|k| k.name().to_owned()).collect(),
+            chain_id: g.chain_id.clone(),
+            implement_task_id: g.implement_task_id.clone(),
+            implement_process_id: p.implement_process_id,
+            task_kind: p.task_kind,
+            baseline_sha: p.baseline_sha,
+            end_sha: p.end_sha,
+            commit_shas: p.commit_shas,
+            outcome: p.outcome,
+            submission_status: p.submission_status,
+            pr_url: p.pr_url,
+            pr_number: p.pr_number,
+            reason: p.reason,
+        }
+    }
+}
+
+impl From<RepoGateRecord> for RepoGate {
+    fn from(r: RepoGateRecord) -> Self {
+        Self {
+            chain_id: r.chain_id,
+            implement_task_id: r.implement_task_id,
+            progress: PrGateProgress {
+                implement_process_id: r.implement_process_id,
+                task_kind: r.task_kind,
+                baseline_sha: r.baseline_sha,
+                end_sha: r.end_sha,
+                commit_shas: r.commit_shas,
+                outcome: r.outcome,
+                submission_status: r.submission_status,
+                pr_url: r.pr_url,
+                pr_number: r.pr_number,
+                reason: r.reason,
+            },
+            keys: gate_keys(r.keys),
+        }
+    }
+}
+
+impl From<RepoGateUpdateRecord> for RepoGateUpdate {
+    fn from(r: RepoGateUpdateRecord) -> Self {
+        Self {
+            progress: PrGateProgress {
+                implement_process_id: r.implement_process_id,
+                task_kind: r.task_kind,
+                baseline_sha: r.baseline_sha,
+                end_sha: r.end_sha,
+                commit_shas: r.commit_shas,
+                outcome: r.outcome,
+                submission_status: r.submission_status,
+                pr_url: r.pr_url,
+                pr_number: r.pr_number,
+                reason: r.reason,
+            },
+            keys: gate_keys(r.keys),
+        }
+    }
+}
+
 /// The scheduling state of one task queue: pauses, cooldowns, drain mode,
-/// paused repositories and busy conversations. Task objects, gate records and
-/// pause reasons stay with the manager.
+/// paused repositories, busy conversations and repository gates. Task
+/// objects and pause reasons stay with the manager.
 #[napi]
 pub struct NativeTaskQueueStateHandle {
     inner: TaskQueueState,
@@ -122,13 +241,13 @@ impl NativeTaskQueueStateHandle {
         self.inner.snapshot().into()
     }
 
-    /// Replace everything with `snapshot`.
+    /// Replace the scheduling state with `snapshot`; the gates stay.
     #[napi]
     pub fn restore(&mut self, snapshot: QueueStateSnapshotDto) {
-        self.inner = TaskQueueState::from_snapshot(snapshot.into());
+        self.inner.restore(snapshot.into());
     }
 
-    /// Back to a fresh queue's state.
+    /// Back to a fresh queue's state, gates included.
     #[napi]
     pub fn reset(&mut self) {
         self.inner.reset();
@@ -299,12 +418,11 @@ impl NativeTaskQueueStateHandle {
     }
 
     /// The index of the item that runs next, or `null`. `mode` is `peek` or
-    /// `dequeue`; `repoGates` are the active implement-plan gates.
+    /// `dequeue`; the state's gates hold back other chains' tasks.
     #[napi]
     pub fn pick_next(
         &self,
         queue: Vec<QueueSchedulerEntry>,
-        repo_gates: Vec<QueueSchedulerGate>,
         mode: String,
         now: f64,
     ) -> Result<Option<u32>> {
@@ -313,8 +431,76 @@ impl NativeTaskQueueStateHandle {
             "dequeue" => PickMode::Dequeue,
             other => return Err(invalid(format!("unknown pick mode '{other}'"))),
         };
-        let gates = repo_gates.into_iter().map(|g| (g.repo_id, g.chain_id)).collect();
-        Ok(self.inner.pick_next(&entries(queue), gates, mode, now).map(|i| i as u32))
+        Ok(self.inner.pick_next(&entries(queue), mode, now).map(|i| i as u32))
+    }
+
+    /// A copy of the repository's gate, or `null`.
+    #[napi]
+    pub fn repo_gate(&self, repo_id: String) -> Option<RepoGateRecord> {
+        self.inner.gates().get(&repo_id).map(Into::into)
+    }
+
+    #[napi]
+    pub fn has_repo_gate(&self, repo_id: String) -> bool {
+        self.inner.gates().get(&repo_id).is_some()
+    }
+
+    /// Every gate, in activation order.
+    #[napi]
+    pub fn repo_gates(&self) -> Vec<RepoGateEntry> {
+        let entries = self.inner.gates().entries();
+        entries
+            .iter()
+            .map(|(repo_id, g)| RepoGateEntry { repo_id: repo_id.clone(), gate: g.into() })
+            .collect()
+    }
+
+    /// Put a persisted gate in place; a repository that has one keeps its
+    /// position.
+    #[napi]
+    pub fn restore_repo_gate(&mut self, repo_id: String, gate: RepoGateRecord) {
+        self.inner.gates_mut().restore(&repo_id, gate.into());
+    }
+
+    /// Gate the repository for `chainId`, unless it has a gate or an id is
+    /// empty. The new gate, or `null`.
+    #[napi]
+    pub fn activate_repo_gate(
+        &mut self,
+        repo_id: String,
+        chain_id: String,
+        implement_task_id: String,
+    ) -> Option<RepoGateRecord> {
+        let gate = self.inner.gates_mut().activate(&repo_id, &chain_id, &implement_task_id);
+        gate.as_ref().map(Into::into)
+    }
+
+    /// Merge `update` into the gate when it is `chainId`'s and, given
+    /// `implementTaskId`, that task's. The merged gate, or `null` when none
+    /// matched.
+    #[napi]
+    pub fn update_repo_gate(
+        &mut self,
+        repo_id: String,
+        chain_id: String,
+        implement_task_id: Option<String>,
+        update: RepoGateUpdateRecord,
+    ) -> Option<RepoGateRecord> {
+        let gates = self.inner.gates_mut();
+        let gate = gates.update(&repo_id, &chain_id, implement_task_id.as_deref(), &update.into());
+        gate.as_ref().map(Into::into)
+    }
+
+    /// Remove the repository's gate if `chainId` (when given) is its chain.
+    /// The released gate, or `null`.
+    #[napi]
+    pub fn release_repo_gate(
+        &mut self,
+        repo_id: String,
+        chain_id: Option<String>,
+    ) -> Option<RepoGateRecord> {
+        let gate = self.inner.gates_mut().release(&repo_id, chain_id.as_deref());
+        gate.as_ref().map(Into::into)
     }
 
     /// Which timed pauses and freezes expired by `now`. Nothing is applied.
