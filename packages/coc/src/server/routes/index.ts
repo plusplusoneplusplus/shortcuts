@@ -60,6 +60,8 @@ import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import { registerCanvasExtensionRoutes } from '../canvas-extensions/routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 import { createSkillOps } from '../skills/skill-ops';
+import { createMcpConfigOps } from './mcp-config-ops';
+import { createMcpExtensions } from '../rpc/mcp-extensions';
 import { registerMemoryRoutes } from '../memory/memory-routes';
 import { registerRepoRoutes } from '../repos/repo-routes';
 import { registerInstructionRoutes } from '../skills/instruction-handler';
@@ -1570,7 +1572,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatAutomations,
             comments: commentOps,
             pullRequestActions,
-            extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }) },
+            extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })) },
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
                 onProjectChanged: (workspaceId, action) => {
