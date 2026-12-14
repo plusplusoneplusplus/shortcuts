@@ -19,6 +19,7 @@ import { isGitWorktreeExecutionEnabled } from '../../utils/config';
 import { cloneApiBase } from '../../repos/cloneRegistry';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
+import { workItemsApi } from '../../api/workItems';
 import { recordSkillUsage } from '../../api/skillUsage';
 
 type WorkItemExecutionMode = 'one-shot' | 'ralph';
@@ -105,7 +106,7 @@ export function WorkItemExecuteDialog({
         setSubmitting(true);
         setError(null);
         try {
-            await cloneClient.workItems.executeForOrigin(workItemOriginId, workItemId, {
+            await workItemsApi(cloneClient).executeForOrigin(workItemOriginId, workItemId, {
                 ...(allowExecutionModeSelection ? { executionMode } : {}),
                 skillNames,
                 ...(aiSelection.resolved.provider ? { provider: aiSelection.resolved.provider } : {}),

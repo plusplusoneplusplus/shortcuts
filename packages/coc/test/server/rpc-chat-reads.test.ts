@@ -1,0 +1,187 @@
+/**
+ * Chat reads over ChatService answer the same data as the old
+ * `/api/processes` read routes: the coc-api facade rebuilds each REST answer
+ * from the RPC answer, and these tests compare it with what the shared read
+ * ops (which the REST routes still return) give for the same store.
+ */
+
+import * as http from 'http';
+import type { AddressInfo } from 'net';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ChatService, createChatReadsFacade, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import type { AIProcess, ConversationTurn, ProcessFilter, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
+import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { registerChatService } from '../../src/server/rpc/chat-service';
+import { createChatReadOps } from '../../src/server/processes/chat-read-ops';
+
+const REPO = 'ws-repo-1';
+const at = (minute: number) => new Date(Date.UTC(2026, 11, 14, 10, minute));
+
+function richTurns(): ConversationTurn[] {
+    const call = {
+        id: 'call-1', name: 'bash', status: 'running' as const, startTime: at(1), args: { command: 'ls', nested: { a: [1, 2] } },
+        permissionRequest: { kind: 'shell', timestamp: at(1), resource: 'ls' },
+    };
+    const done = { ...call, status: 'completed' as const, endTime: at(2), result: 'a.ts\nb.ts', progressMessage: undefined,
+        permissionResult: { approved: true, timestamp: at(1) }, approvalOutcome: 'approve-once' as const };
+    return [
+        {
+            turnIndex: 0, role: 'user', content: '<coc-chat-mode>ask</coc-chat-mode>\nList files', timestamp: at(0), timeline: [],
+            images: ['data:image/png;base64,AAAA'], mode: 'ask', model: 'gpt-x', provider: 'copilot', segmentId: 'seg-1',
+            chatModeContext: '<coc-chat-mode>ask</coc-chat-mode>', optimisticId: 'opt-1', sdkEventId: 'evt-1',
+            turnSource: { source: 'cron', cronId: 'c1' },
+        },
+        {
+            turnIndex: 1, role: 'assistant', content: 'Here they are.', timestamp: at(1),
+            timeline: [
+                { type: 'content', timestamp: at(1), content: 'Here ' },
+                { type: 'tool-start', timestamp: at(1), toolCall: call },
+                { type: 'tool-complete', timestamp: at(2), toolCall: done },
+                { type: 'steering', timestamp: at(2), steeringId: 's1', contentOffset: 5, timelineIndex: 2, eventOffset: 1 },
+                { type: 'compaction', timestamp: at(2), compaction: { id: 'k1', phase: 'completed', trigger: 'threshold', tokensBefore: 1000, tokensAfter: 200 } },
+                { type: 'goal-check', timestamp: at(3), goalCheck: { id: 'goal-1', round: 1, phase: 'met', reason: 'done' } },
+                { type: 'content', timestamp: at(3), content: 'they are.' },
+            ],
+            toolCalls: [done],
+            suggestions: ['Show more'],
+            tokenUsage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 1, cacheWriteTokens: 0, totalTokens: 15, turnCount: 1, duration: 1200, displayedUsdCost: 0.01, displayedUsdCostSource: 'estimated', costBreakdown: { inputUsd: 0.005, cachedInputUsd: 0, cacheWriteUsd: 0, outputUsd: 0.005 } },
+            interrupted: true, interruptionReason: 'Stopped by user', pinnedAt: at(5), archived: true,
+        },
+        { turnIndex: 2, role: 'assistant', content: 'Compacted.', timestamp: at(4), timeline: [], displayOnly: true, compactionSummary: 'summary' },
+    ] as ConversationTurn[];
+}
+
+describe('ChatService full reads match the old process read routes', () => {
+    const processes = new Map<string, AIProcess>();
+    const turns = new Map<string, ConversationTurn[]>();
+    let server: http.Server;
+    let facade: ReturnType<typeof createChatReadsFacade>;
+    let reads: ReturnType<typeof createChatReadOps>;
+
+    function entryOf(p: AIProcess): ProcessIndexEntry {
+        return {
+            id: p.id, workspaceId: String(p.metadata?.workspaceId ?? ''), status: p.status, type: p.type, startTime: p.startTime.toISOString(),
+            endTime: p.endTime?.toISOString(), promptPreview: p.promptPreview, title: p.title, customTitle: p.customTitle, error: p.error,
+            parentProcessId: p.parentProcessId, lastMessagePreview: p.lastMessagePreview, pinnedAt: p.pinnedAt, archived: p.archived,
+            lastEventAt: p.lastEventAt?.toISOString(), activityAt: (p.lastEventAt ?? p.startTime).toISOString(),
+            lastReplyPreview: 'Here they are.', liveStatus: 'Listing', mode: 'ask', sessionCategory: 'chat', folderId: 'f1', pendingAskUserCount: 1,
+            duration: 60_000, resolution: { resolved: true, at: at(9).toISOString() },
+            compaction: { state: 'completed', priorStatus: 'completed', startedAt: at(4).toISOString(), completedAt: at(5).toISOString(), tokensRemoved: 800 },
+        };
+    }
+
+    const matches = (p: AIProcess, f: ProcessFilter = {}) => (!f.workspaceId || p.metadata?.workspaceId === f.workspaceId)
+        && (!f.status || (Array.isArray(f.status) ? f.status : [f.status]).includes(p.status))
+        && (!f.type || p.type === f.type) && (!f.parentProcessId || p.parentProcessId === f.parentProcessId)
+        && (f.archived === undefined || !!p.archived === f.archived);
+
+    const store = {
+        getProcess: async (id: string) => processes.get(id),
+        getProcessHistory: async (id: string, _ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
+            const process = processes.get(id);
+            if (!process) {return undefined;}
+            const all = (turns.get(id) ?? []).filter(t => options.beforeTurnIndex === undefined || t.turnIndex < options.beforeTurnIndex);
+            const page = options.limit ? all.slice(-options.limit) : all;
+            // The real store returns the process with only the page's turns.
+            return { process: { ...process, conversationTurns: page }, page: { turns: page, oldestTurnIndex: page[0]?.turnIndex ?? null, hasMore: page.length < all.length, totalTurns: all.length, historyRevision: 7 } };
+        },
+        getProcessSummaries: async (filter: ProcessFilter = {}) => {
+            const all = [...processes.values()].filter(p => matches(p, filter)).map(entryOf);
+            return { entries: filter.limit === 0 ? [] : all.slice(filter.offset ?? 0, (filter.offset ?? 0) + (filter.limit ?? all.length)), total: all.length };
+        },
+        getAllProcesses: async (filter: ProcessFilter = {}) => [...processes.values()].filter(p => matches(p, filter))
+            .slice(filter.offset ?? 0, (filter.offset ?? 0) + (filter.limit ?? 1000)),
+        getProcessCount: async () => processes.size,
+        searchConversations: async (q: string) => ({
+            results: [{ processId: 'p1', turnIndex: 1, role: 'assistant', snippet: `Here <mark>${q}</mark>`, rank: -2.5, processTitle: 'Listing files',
+                promptPreview: 'List files', processStatus: 'completed', processType: 'chat', workspaceId: REPO, startTime: at(0).toISOString() }],
+            total: 1,
+        }),
+        getWorkspaces: async () => [{ id: REPO }],
+    } as unknown as ProcessStore;
+
+    beforeAll(async () => {
+        processes.set('p1', {
+            id: 'p1', type: 'chat', promptPreview: 'List files', fullPrompt: 'List files please', status: 'completed', startTime: at(0), endTime: at(5),
+            result: 'done', title: 'Listing files', customTitle: 'My chat', lastMessagePreview: 'they are.', lastEventAt: at(5), pinnedAt: at(6).toISOString(),
+            sdkSessionId: 'sdk-1', backend: 'copilot-sdk', workingDirectory: '/repo', tokenLimit: 1000, currentTokens: 400,
+            cumulativeTokenUsage: { inputTokens: 10, outputTokens: 5, cacheReadTokens: 1, cacheWriteTokens: 0, totalTokens: 15, turnCount: 1 },
+            activeProviderSession: { provider: 'copilot', sessionId: 'sdk-1', segmentId: 'seg-1', firstTurnIndex: 0, boundAt: at(0).toISOString() },
+            pendingMessages: [{ id: 'm1', content: 'later', createdAt: at(4).toISOString() }],
+            pendingAskUser: [{ batchId: 'b', questionId: 'q1', question: 'Go?', type: 'yes-no', turnIndex: 1 }],
+            groupMetadata: { kind: 'x' }, structuredResult: '{"a":1}',
+            metadata: { workspaceId: REPO, mode: 'ask', provider: 'copilot', nested: { deep: [1, 'two', null] } },
+            conversationTurns: richTurns(),
+        } as unknown as AIProcess);
+        turns.set('p1', richTurns());
+        processes.set('p2', {
+            id: 'p2', type: 'chat', promptPreview: 'Child', fullPrompt: 'Child', status: 'running', startTime: at(2), parentProcessId: 'p1',
+            metadata: { workspaceId: REPO },
+        } as unknown as AIProcess);
+        turns.set('p2', []);
+
+        reads = createChatReadOps({ store });
+        const handler = createRpcHandler(router => {
+            registerChatService(router, { dataDir: '/nonexistent', store, getLocalBaseUrl: () => 'http://127.0.0.1:1', searchWarmupMs: -1, reads });
+        });
+        server = http.createServer((req, res) => { if (!handler(req, res)) {res.writeHead(404).end();} });
+        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
+        const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+        facade = createChatReadsFacade(createCocClient(ChatService, createCocTransport({ baseUrl })));
+    });
+
+    afterAll(async () => {
+        await new Promise<void>(resolve => server.close(() => resolve()));
+    });
+
+    const asJson = (value: unknown) => JSON.parse(JSON.stringify(value));
+
+    it('get with a history page', async () => {
+        const expected = asJson(await reads.get('p1', { workspaceId: REPO, history: { limit: 2 } }));
+        const actual = await facade.get('p1', { workspace: REPO, turnsLimit: 2 });
+        expect(actual).toEqual(expected);
+        expect(actual.process.conversationTurns).toHaveLength(2);
+        expect(actual.history).toEqual({ oldestTurnIndex: 1, hasMore: true, totalTurns: 3, historyRevision: 7 });
+    });
+
+    it('get with every turn', async () => {
+        expect(await facade.get('p1')).toEqual(asJson(await reads.get('p1')));
+    });
+
+    it('get without the conversation, with children', async () => {
+        const expected = asJson(await reads.get('p1', { exclude: ['conversation'], includeChildren: true }));
+        const actual = await facade.get('p1', { exclude: 'conversation', include: 'children' });
+        expect(actual).toEqual(expected);
+        expect(actual.children.map(c => c.id)).toEqual(['p2']);
+    });
+
+    it('a missing chat is not found', async () => {
+        await expect(facade.get('nope')).rejects.toThrow(/not found/);
+    });
+
+    it('listTurns pages older turns', async () => {
+        expect(await facade.listTurns('p1', { beforeTurnIndex: 2, limit: 1 })).toEqual(asJson(await reads.turns('p1', undefined, { beforeTurnIndex: 2, limit: 1 })));
+        expect(await facade.listTurns('p1', {})).toEqual(asJson(await reads.turns('p1', undefined, { limit: 200 })));
+    });
+
+    it('summaries across every workspace, filtered and paged', async () => {
+        expect(await facade.summaries({ limit: 10 })).toEqual(asJson(await reads.summaries({ limit: 10 })));
+        expect(await facade.summaries({ status: ['running'], workspace: REPO, limit: 5 }))
+            .toEqual(asJson(await reads.summaries({ status: ['running'], workspaceId: REPO, limit: 5 })));
+        const paged = await facade.summaries({ limit: 1, offset: 1 });
+        expect(paged).toMatchObject({ total: 2, limit: 1, offset: 1 });
+        expect(paged.summaries).toHaveLength(1);
+    });
+
+    it('search returns every full-text hit', async () => {
+        expect(await facade.search({ q: 'files', limit: 5 })).toEqual(asJson(await reads.search('files', { limit: 5 })));
+        expect(await facade.search({ q: '  ' })).toMatchObject({ results: [], total: 0, query: '' });
+    });
+
+    it('list returns full processes without the conversation', async () => {
+        const res = await facade.list({ workspace: REPO, limit: 10 });
+        expect(res.total).toBe(2);
+        expect(res.processes.map(p => p.id).sort()).toEqual(['p1', 'p2']);
+        expect(res.processes.find(p => p.id === 'p1')).toEqual(asJson((await reads.get('p1', { exclude: ['conversation'] }))!.process));
+    });
+});

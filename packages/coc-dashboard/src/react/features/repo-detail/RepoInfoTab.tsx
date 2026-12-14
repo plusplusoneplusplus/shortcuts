@@ -9,6 +9,7 @@ import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getRepoPreferences } from '../../api/repoPreferences';
 import { formatRelativeTime } from '../../utils/format';
 import { tasksFiles } from '../../api/tasksFiles';
+import { chatReads } from '../../api/chatReads';
 
 interface RepoInfoTabProps {
     repo: RepoData;
@@ -87,7 +88,7 @@ export function RepoInfoTab({ repo }: RepoInfoTabProps) {
 
     useEffect(() => {
         setLoadingProcesses(true);
-        getSpaCocClient().processes.list({ workspace: ws.id, limit: 10 })
+        chatReads(getSpaCocClient()).list({ workspace: ws.id, limit: 10 })
             .then(res => setProcesses(res?.processes || []))
             .catch(() => setProcesses([]))
             .finally(() => setLoadingProcesses(false));

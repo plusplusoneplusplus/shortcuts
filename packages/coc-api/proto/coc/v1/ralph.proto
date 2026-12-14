@@ -1,0 +1,145 @@
+syntax = "proto3";
+
+package coc.v1;
+
+import "google/protobuf/struct.proto";
+
+// Ralph sessions: a goal loop run as a chain of chat iterations in one repo,
+// with its journal (session.json + progress.md). Served by ChatService
+// (GetRalphSession, ListRalphSessions, RunRalphAction).
+
+message RalphSession {
+  string id = 1;
+  string repo_id = 2;
+  // grilling, executing, awaiting-input or complete.
+  string phase = 3;
+  int32 current_iteration = 4;
+  int32 max_iterations = 5;
+  string original_goal = 6;
+  // Why a complete session ended: RALPH_COMPLETE, CAP_REACHED, NO_SIGNAL, ...
+  string terminal_reason = 7;
+  // A Ralph task for this session is still queued or running.
+  bool has_in_flight_task = 8;
+  // The whole journal record (session.json: iterations, loops, final checks,
+  // submits, worktree, pending input, human inputs), as stored.
+  // GetRalphSession only.
+  google.protobuf.Struct record = 9;
+  // progress.md parsed per iteration. GetRalphSession only.
+  repeated RalphProgressSection sections = 10;
+  // Raw files of the session folder. GetRalphSession only.
+  repeated RalphSessionFile files = 11;
+  // The AI the last iteration ran with, to prefill Resume. GetRalphSession only.
+  RalphAiSelection resume_defaults = 12;
+}
+
+message RalphProgressSection {
+  int32 iteration = 1;
+  string signal = 2;
+  string timestamp = 3;
+  string body = 4;
+}
+
+message RalphSessionFile {
+  string name = 1;
+  string content = 2;
+}
+
+// Which AI runs the next iterations; empty fields keep the session's choice.
+message RalphAiSelection {
+  string provider = 1;
+  string model = 2;
+  string reasoning_effort = 3;
+  string effort_tier = 4;
+  bool auto_provider_routing = 5;
+}
+
+message GetRalphSessionRequest {
+  string repo_id = 1;
+  string session_id = 2;
+}
+
+message GetRalphSessionResponse {
+  RalphSession session = 1;
+}
+
+message ListRalphSessionsRequest {
+  string repo_id = 1;
+  // Only sessions waiting for the user's answer (phase awaiting-input).
+  bool awaiting_input_only = 2;
+}
+
+message ListRalphSessionsResponse {
+  // Summary fields only (no record, sections, files or resume defaults).
+  repeated RalphSession sessions = 1;
+}
+
+// Extend a session that hit its cap or stopped without a signal.
+message RalphContinue {
+  // 0 = the repo's default.
+  int32 additional_iterations = 1;
+  RalphAiSelection ai = 2;
+}
+
+// Start a new goal loop in a session that reached RALPH_COMPLETE.
+message RalphNewLoop {
+  string new_goal = 1;
+  // 0 = the repo's default.
+  int32 additional_iterations = 2;
+}
+
+// Re-enqueue a session stuck executing with no task in flight.
+message RalphResume {
+  RalphAiSelection ai = 1;
+}
+
+message RalphAnswer {
+  // One value, or several for a multi-select question.
+  repeated string values = 1;
+  bool multi = 2;
+}
+
+// Answer the question batch of a session awaiting input.
+message RalphInput {
+  // Index-aligned with the pending questions.
+  repeated RalphAnswer answers = 1;
+  string note = 2;
+  RalphAiSelection ai = 3;
+}
+
+// Stop a session waiting for input (ends USER_STOPPED).
+message RalphStop {}
+
+// Open a pull request with a complete session's commits.
+message RalphSubmitPr {}
+
+message RalphSetMaxIterations {
+  int32 max_iterations = 1;
+}
+
+message RunRalphActionRequest {
+  string repo_id = 1;
+  string session_id = 2;
+  oneof action {
+    RalphContinue continue = 3;
+    RalphNewLoop new_loop = 4;
+    RalphResume resume = 5;
+    RalphInput input = 6;
+    RalphStop stop = 7;
+    RalphSubmitPr submit_pr = 8;
+    RalphSetMaxIterations set_max_iterations = 9;
+  }
+}
+
+message RunRalphActionResponse {
+  // The queued task for the next iteration or the PR submit; empty for stop
+  // and set_max_iterations.
+  string task_id = 1;
+  int32 next_iteration = 2;
+  int32 max_iterations = 3;
+  // new_loop: the loop started.
+  int32 loop_index = 4;
+  // submit_pr: the submit record's index.
+  int32 submit_index = 5;
+  // The session after the action (summary fields only).
+  RalphSession session = 6;
+}

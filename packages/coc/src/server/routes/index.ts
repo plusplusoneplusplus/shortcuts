@@ -3,6 +3,7 @@
  * `createExecutionServer` only deals with infrastructure setup.
  */
 
+import { createChatReadOps, type ChatReadOps } from '../processes/chat-read-ops';
 import { EnvironmentStore } from '../environments/environment-store';
 import { getOrCreateServerIdentity } from '../servers/server-identity';
 import * as fs from 'fs';
@@ -116,19 +117,13 @@ import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
 import type { SshConnector } from '../servers/ssh-connector';
 import { registerRalphRoutes } from './queue-ralph-routes';
-import { registerRalphSessionRoutes } from './ralph-session-routes';
-import { registerRalphContinueRoutes } from './ralph-continue-routes';
-import { registerRalphMaxIterationsRoutes } from './ralph-max-iterations-routes';
-import { registerRalphNewLoopRoutes } from './ralph-new-loop-routes';
 import { registerRalphPromoteRoutes } from './ralph-promote-routes';
 import { registerRalphLaunchRoutes } from './ralph-launch-routes';
 import { registerRalphGrillingApprovalRoutes } from './ralph-grilling-approval-routes';
+import { createRalphSessionOps, type RalphSessionOps } from '../ralph/ralph-session-ops';
 import { prepareRalphGrilling } from '../ralph/grilling-state';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
-import { registerRalphResumeRoutes } from './ralph-resume-routes';
-import { registerRalphInputRoutes } from './ralph-input-routes';
-import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
 import type { GitServiceDeps } from '../rpc/git-service';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
@@ -198,7 +193,7 @@ import type { ContainerAgentInfo } from '../container-sessions/container-session
 import type { ResolveDefaultProviderOptions } from './queue-shared';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { ActiveWorkspaceBackgroundRefresher } from '../dashboard/active-workspace-background-refresher';
-import { registerWorkItemArea, wireWorkItemTaskCompletion } from './work-item-wiring';
+import { registerWorkItemArea, wireWorkItemTaskCompletion, type WorkItemOps } from './work-item-wiring';
 import { registerDreamArea } from './dream-wiring';
 import type { DreamOps } from '../dreams/dream-ops';
 
@@ -290,6 +285,7 @@ export interface RpcRouteDeps {
     providers?: ProviderServiceDeps;
     chatUpdates: ChatUpdates;
     chatActions: ChatActions;
+    ralphSessions: RalphSessionOps;
     chatSettings: ChatSettingsOps;
     turnActions: TurnActions;
     repoChatHistory: RepoChatHistoryOps;
@@ -300,6 +296,8 @@ export interface RpcRouteDeps {
     chatGroups: TaskGroupService;
     extensions: ExtensionServiceDeps;
     tasks: TasksFileOps;
+    workItems: WorkItemOps;
+    chatReads: ChatReadOps;
     queue: QueueOps;
     admin: AdminDataOps;
     dreams: DreamOps;
@@ -1299,15 +1297,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     });
     registerRalphRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getGitWorktreeExecutionEnabled, getRalphEnabled });
-    registerRalphSessionRoutes(routes, { dataDir, store, bridge: bridgeWithResolvedDefaults });
-    registerRalphContinueRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphMaxIterationsRoutes(routes, { dataDir });
-    registerRalphNewLoopRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
     registerRalphPromoteRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
+    const ralphSessions = createRalphSessionOps({ bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
     registerRalphLaunchRoutes(routes, { bridge: bridgeWithResolvedDefaults, dataDir, store, getGitWorktreeExecutionEnabled, getRalphEnabled });
-    registerRalphResumeRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
-    registerRalphInputRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir, getWsServer });
-    registerRalphSubmitRoutes(routes, { bridge: bridgeWithResolvedDefaults, store, dataDir });
 
     // Git worktree management routes (AC-06 cleanup): list + non-destructive
     // cleanup of CoC-created worktrees, scoped per workspace.
@@ -1465,7 +1457,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Work item routes
     const workItemArea = registerWorkItemArea({
-        routes,
         config: opts,
         store,
         bridge,
@@ -1529,6 +1520,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         startupReady: Promise.all([remoteResultsReady, remoteReturnReady]).then(() => undefined),
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
+            chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             dreams: dreamOps,
@@ -1536,6 +1528,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             promptSuggestions,
             chatUpdates,
             chatActions,
+            ralphSessions,
             chatSettings,
             turnActions,
             repoChatHistory,
@@ -1543,6 +1536,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             comments: commentOps,
             tasks: taskOps,
             pullRequestActions,
+            workItems: workItemArea.ops,
             queue: queueOps,
             chatGroups: taskGroupService,
             extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })), llmTools: createLlmToolExtensions(createLlmToolsConfigOps({ store, dataDir, cronEnabled: opts.resolvedConfig?.cron?.enabled ?? false, getLiveFeatureFlags })) },

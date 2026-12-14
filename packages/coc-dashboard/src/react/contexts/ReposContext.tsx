@@ -61,6 +61,7 @@ import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 
 import type { RepoData } from '../repos/repoGrouping';
 import type { AggregatedRemoteWorkspaces, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
+import { ralphSessions } from '../api/ralphSessions';
 import { repoGitApi, repoGitApiAt } from '../api/repoGit';
 
 type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconnect' | 'manual-refresh';
@@ -202,7 +203,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 const client = isRemoteWorkspace(repo.workspace)
                     ? getCocClientFor(repo.workspace.baseUrl)
                     : getCocClientFor();
-                const { count } = await client.workspaces.ralphAttention(repo.workspace.id);
+                const { count } = await ralphSessions(client).ralphAttention(repo.workspace.id);
                 if (attentionRequestsRef.current[key] === request) {
                     setRalphAttentionCounts(prev => ({ ...prev, [key]: count }));
                 }

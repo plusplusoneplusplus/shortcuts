@@ -1042,7 +1042,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             stats: rpcDeps.stats,
         });
         const projectRpc = registerProjectService(router, rpcDeps.projects);
-        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, chatSettings: rpcDeps.chatSettings, turnActions: rpcDeps.turnActions, repoChatHistory: rpcDeps.repoChatHistory, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, chatGroups: rpcDeps.chatGroups, queue: rpcDeps.queue });
+        const chatRpc = registerChatService(router, { dataDir, store, getLocalBaseUrl: () => localBaseUrl, pullRequests: createChatPullRequests({ store, dataDir }), chatUpdates: rpcDeps.chatUpdates, chatActions: rpcDeps.chatActions, ralphSessions: rpcDeps.ralphSessions, chatSettings: rpcDeps.chatSettings, turnActions: rpcDeps.turnActions, repoChatHistory: rpcDeps.repoChatHistory, skills: rpcDeps.extensions.skills, promptSuggestions: rpcDeps.promptSuggestions, chatGroups: rpcDeps.chatGroups, reads: rpcDeps.chatReads, queue: rpcDeps.queue });
         registerDocumentService(router, { store, canvases: canvasMutations, notes: notesFileOps });
         registerAutomationService(router, { dataDir, store, manager: scheduleManager, chats: createChatAutomations(rpcDeps.chatAutomations), dreams: rpcDeps.dreams });
         const messagingRpc = registerMessagingService(router, teamsChats);
@@ -1052,7 +1052,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         registerFileService(router, { getLocalBaseUrl: () => localBaseUrl, tasks: rpcDeps.tasks, notes: notesFileOps });
         registerGitService(router, { store, dataDir, getWsServer: () => wsServer, notesGitTimerManager, autoPullManager, ...rpcDeps.gitWrites });
         registerPullRequestService(router, { actions: rpcDeps.pullRequestActions });
-        registerWorkItemService(router, { getLocalBaseUrl: () => localBaseUrl, myWork: createMyWorkOps(dataDir) });
+        registerWorkItemService(router, { ops: rpcDeps.workItems, myWork: createMyWorkOps(dataDir) });
         registerSandboxService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerRemoteServerService(router, { getLocalBaseUrl: () => localBaseUrl });
         registerAdminService(router, { getLocalBaseUrl: () => localBaseUrl, admin: rpcDeps.admin });

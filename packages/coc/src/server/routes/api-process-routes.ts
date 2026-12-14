@@ -5,26 +5,22 @@
  */
 
 import * as url from 'url';
-import { projectRalphGrillingMetadata } from '../ralph/grilling-state';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import type {
     ProcessStore,
-    ProcessFilter,
     AIProcess,
     AIProcessStatus,
     CreateTaskInput,
-    QueuedTask,
-    SearchFilter,
     PendingMessage,
 } from '@plusplusoneplusplus/forge';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
-import { deserializeProcess, PASTE_THRESHOLD, isQueueProcessId, toTaskId, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { deserializeProcess, PASTE_THRESHOLD, isQueueProcessId } from '@plusplusoneplusplus/forge';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { Route } from '../types';
 import {
-    sendJSON, parseBody, parseQueryParams, parseIncludeFields, stripExcludedFields,
+    sendJSON, parseBody, parseQueryParams, parseIncludeFields,
 } from '../core/api-handler';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { handleAPIError, missingFields, notFound, badRequest, internalError, APIError } from '../errors';
@@ -36,12 +32,10 @@ import { prependSelectedSkillsDirective } from '../executors/prompt-builder';
 import { recordedChatStyle } from '../executors/chat-style-prompt';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
-import { isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
 import {
     normalizeChatMode,
     normalizeChatModeOrDefault,
     resolveChatProvider,
-    serializeCommitChatMetadata,
 } from '../tasks/task-types';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
 import type { ChatProvider } from '../tasks/task-types';
@@ -55,15 +49,14 @@ import {
 import type { FollowUpMessageInput } from '../processes/process-message-delivery-service';
 import type { ApiRouteContext } from './api-shared';
 import { createRoute, asString } from './route-utils';
-import { buildMetadataProcess, buildJobPreviewProcess } from '../processes/process-metadata-read-model';
 import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-bindings-handler';
 import { getNotesRoot } from '../notes/notes-paths';
 import { readActiveProviderSession } from '../processes/active-provider-session';
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { pendingMessageTask } from '../processes/queued-pending-message';
-import { projectProcessBotControl, projectProcessIndexBotControl } from '../processes/bot-control-read-model';
 import { parseChatHistoryQuery, readChatHistory } from '../processes/chat-history-read-model';
+import { createChatReadOps, resolveProcess } from '../processes/chat-read-ops';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
 
@@ -74,105 +67,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/**
- * Synthesize a minimal AIProcess from a QueuedTask.
- * Used when a process record hasn't been created yet — either because the
- * task is still queued, or because the queue executor has marked the task
- * `running` but hasn't yet persisted the AIProcess to the store. Mapping the
- * task's actual status (queued/running) avoids a race where SPA polling
- * receives a synthesized `queued` process for a task that is already running
- * and gets stuck in the PendingTaskInfoPanel.
- */
-function queuedTaskToProcess(task: QueuedTask): AIProcess {
-    const prompt = task.displayName
-        ?? (task.payload as any)?.prompt as string | undefined
-        ?? '';
-    // QueueStatus is a subset of AIProcessStatus (no 'cancelling'), so a direct
-    // assignment satisfies the synthesised AIProcess shape.
-    const status: AIProcessStatus = task.status;
-    const payload = task.payload as any;
-    return {
-        id: toQueueProcessId(task.id),
-        type: task.type || 'chat',
-        status,
-        promptPreview: prompt.slice(0, 57) + (prompt.length > 57 ? '...' : ''),
-        fullPrompt: prompt,
-        startTime: new Date(task.createdAt),
-        title: task.displayName,
-        workingDirectory: task.folderPath ?? payload?.workingDirectory,
-        // Mirror the metadata the real process record will carry (see
-        // process-lifecycle-runner) so the SPA can resolve the chat mode
-        // before the executor starts — without it, a freshly enqueued
-        // autopilot chat renders its composer in the default ask mode.
-        metadata: {
-            type: task.type || 'chat',
-            queueTaskId: task.id,
-            mode: normalizeChatMode(payload?.mode),
-            workspaceId: payload?.workspaceId,
-            ...(payload?.context?.browserMode === true ? { browserMode: true } : {}),
-            ...(task.botControl && task.type === 'chat' && payload?.kind === 'chat'
-                && task.repoId && payload.workspaceId === task.repoId && !payload.processId
-                ? { botControl: task.botControl }
-                : {}),
-            // Carried here too so the i menu names the commit while the chat is
-            // still queued, instead of gaining the row only once it starts.
-            commitChat: serializeCommitChatMetadata(task.payload),
-            // Same reason as `mode` above: the composer (and the i menu) must
-            // show the style the run will actually use, not Default, while the
-            // task is still queued.
-            ...(isChatStyle(payload?.chatStyle) ? { chatStyle: payload.chatStyle as ChatStyle } : {}),
-        },
-    };
-}
-
-/**
- * Resolve a process by ID with a fallback for mismatched `queue_` prefixes.
- *
- * Forked processes (and other non-queue-created processes) have bare UUID IDs,
- * but the SPA may prefix them with `queue_` (the standard convention for
- * queue-created processes). This helper tries the given ID first, then falls
- * back to the bare ID (prefix stripped) or the prefixed ID, so lookups succeed
- * regardless of whether the caller added or omitted the `queue_` prefix.
- */
-async function resolveProcess(
-    store: ProcessStore,
-    id: string,
-    workspaceId?: string,
-): Promise<AIProcess | undefined> {
-    const proc = await store.getProcess(id, workspaceId);
-    if (proc) return !workspaceId || proc.metadata?.workspaceId === workspaceId ? proc : undefined;
-    // Fallback: try the bare ID if the given ID has the queue_ prefix
-    if (isQueueProcessId(id)) {
-        const bareId = toTaskId(id);
-        const bare = await store.getProcess(bareId, workspaceId);
-        return !workspaceId || bare?.metadata?.workspaceId === workspaceId ? bare : undefined;
-    }
-    return undefined;
-}
-
 export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
     const { routes, store, bridge, dataDir, getWsServer } = ctx;
-    const projectProcess = (proc: AIProcess) => projectProcessBotControl(
-        proc, ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true,
-    );
+    const reads = createChatReadOps({
+        store, bridge, dataDir, botControlEnabled: () => ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true,
+    });
+    const projectProcess = reads.project;
 
 
     // GET /api/processes/summaries — Lightweight index-only process list (no file I/O per process)
     routes.push(createRoute({
         method: 'GET',
         pattern: '/api/processes/summaries',
-        handler: async ({ req, res }) => {
-            if (!store.getProcessSummaries) {
-                return void handleAPIError(res, badRequest('Summaries not supported by this store'));
-            }
-            const filter = parseQueryParams(req.url || '/');
-            const limit = filter.limit ?? 100;
-            const offset = filter.offset ?? 0;
-            const paginatedFilter: ProcessFilter = { ...filter, limit, offset };
-            const { entries, total } = await store.getProcessSummaries(paginatedFilter);
-            const enabled = ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true;
-            return { summaries: entries.map(entry => projectProcessIndexBotControl(entry, enabled)), total, limit, offset };
-        },
+        handler: async ({ req }) => reads.summaries(parseQueryParams(req.url || '/')),
     }));
 
     // GET /api/processes — List processes with filtering + pagination
@@ -197,25 +104,7 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
                 return { process: projectProcess(match) };
             }
 
-            const filter = parseQueryParams(req.url || '/');
-            const countFilter: ProcessFilter = { ...filter };
-            delete countFilter.limit;
-            delete countFilter.offset;
-            // limit 0: only the COUNT(*). Without it the store built every
-            // matching summary (last-reply previews and all) just to count
-            // them: 30-45 s for `limit=4` on a 7 GB database.
-            const total = store.getProcessSummaries
-                ? (await store.getProcessSummaries({ ...countFilter, limit: 0 })).total
-                : await store.getProcessCount(countFilter);
-
-            const limit = filter.limit ?? 100;
-            const offset = filter.offset ?? 0;
-            const paginatedFilter: ProcessFilter = { ...filter, limit, offset };
-            const processes = await store.getAllProcesses(paginatedFilter);
-            const responseProcesses = (filter.exclude
-                ? processes.map(p => stripExcludedFields(p, filter.exclude))
-                : processes).map(projectProcess);
-            return { processes: responseProcesses, total, limit, offset };
+            return reads.list(parseQueryParams(req.url || '/'));
         },
     }));
 
@@ -303,29 +192,9 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         pattern: '/api/processes/search',
         handler: async ({ req, res }) => {
             const parsed = url.parse(req.url || '/', true);
-            const q = typeof parsed.query.q === 'string' ? parsed.query.q.trim() : '';
-
-            if (!q) {
-                return { results: [], total: 0, query: '' };
-            }
-
-            if (!store.searchConversations) {
-                return void handleAPIError(res, badRequest('Full-text search not supported by this store backend'));
-            }
-
-            const filter = parseQueryParams(req.url || '/');
-            const searchFilter: SearchFilter = {
-                workspaceId: filter.workspaceId,
-                status: filter.status,
-                type: filter.type,
-                since: filter.since,
-                until: filter.until,
-                limit: filter.limit ?? 50,
-                offset: filter.offset ?? 0,
-            };
-
-            const { results, total } = await store.searchConversations(q, searchFilter);
-            return { results, total, query: q, limit: searchFilter.limit, offset: searchFilter.offset };
+            const q = typeof parsed.query.q === 'string' ? parsed.query.q : '';
+            const result = await reads.search(q, parseQueryParams(req.url || '/'));
+            return result.query ? result : { results: [], total: 0, query: '' };
         },
     }));
 
@@ -350,48 +219,9 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         handler: async ({ req, res, match }) => {
             const query = new URL(req.url || '/', 'http://localhost').searchParams;
             const options = parseChatHistoryQuery(query);
-            const result = await readChatHistory(store, decodeURIComponent(match[1]),
-                parseQueryParams(req.url || '/').workspaceId, options);
-            if (!result) return void handleAPIError(res, notFound('Process'));
-            return result.page;
-        },
-    }));
-
-    // GET /api/processes/:id/output — Persisted conversation output
-    routes.push(createRoute({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)\/output$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                // If the process ID is a queue-derived ID and the task is still queued,
-                // return empty output instead of 404.
-                if (isQueueProcessId(id) && bridge) {
-                    try {
-                        const task = bridge.getTask?.(toTaskId(id));
-                        if (task) {
-                            return { content: '', format: 'markdown' };
-                        }
-                    } catch { /* toTaskId may throw if prefix is wrong — fall through */ }
-                }
-                return void handleAPIError(res, notFound('Process'));
-            }
-            const filePath = proc.rawStdoutFilePath;
-            if (!filePath) {
-                return void handleAPIError(res, notFound('Conversation output'));
-            }
-            try {
-                await fs.promises.access(filePath);
-                const content = await fs.promises.readFile(filePath, 'utf-8');
-                return { content, format: 'markdown' };
-            } catch (err: any) {
-                if (err.code === 'ENOENT') {
-                    return void handleAPIError(res, notFound('Conversation output'));
-                }
-                return void handleAPIError(res, internalError('Failed to read conversation output'));
-            }
+            const page = await reads.turns(decodeURIComponent(match[1]), parseQueryParams(req.url || '/').workspaceId, options);
+            if (!page) return void handleAPIError(res, notFound('Process'));
+            return page;
         },
     }));
 
@@ -403,60 +233,18 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         method: 'GET',
         pattern: /^\/api\/processes\/([^/]+)$/,
         handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
             const filter = parseQueryParams(req.url || '/');
-            const include = parseIncludeFields(req.url || '/');
             const query = new URL(req.url || '/', 'http://localhost').searchParams;
             const preview = query.get('preview') === 'true';
-            if (preview && !filter.workspaceId) return void handleAPIError(res, badRequest('workspace is required for job previews'));
-            // Job previews are a bounded projection of their own; they never page history.
-            const paging = !preview && query.has('turnsLimit');
-            const history = paging
-                ? await readChatHistory(store, id, filter.workspaceId, parseChatHistoryQuery(query, true))
-                : undefined;
-            const proc = paging ? history?.process : await resolveProcess(store, id, filter.workspaceId);
-            const historyMetadata = history ? {
-                oldestTurnIndex: history.page.oldestTurnIndex,
-                hasMore: history.page.hasMore,
-                totalTurns: history.page.totalTurns,
-                historyRevision: history.page.historyRevision,
-            } : undefined;
-            if (!proc) {
-                // Synthesize a response for queued tasks that don't yet have a process record
-                if (isQueueProcessId(id) && bridge) {
-                    const task = bridge.getTask?.(toTaskId(id));
-                    if (task && (!filter.workspaceId || task.repoId === filter.workspaceId)) {
-                        const synthetic = queuedTaskToProcess(task);
-                        const result = preview ? buildJobPreviewProcess(synthetic) : filter.exclude ? stripExcludedFields(synthetic, filter.exclude) : synthetic;
-                        return { process: projectProcess(result), children: [], total: 0,
-                            ...(paging ? { history: { oldestTurnIndex: null, hasMore: false, totalTurns: 0, historyRevision: 0 } } : {}),
-                        };
-                    }
-                }
-                return void handleAPIError(res, notFound('Process'));
-            }
-            if (preview) return { process: buildJobPreviewProcess(proc), children: [], total: 0 };
-            const projected = dataDir ? await projectRalphGrillingMetadata(proc, dataDir) : proc;
-            const result = projectProcess(filter.exclude ? stripExcludedFields(projected, filter.exclude) : buildMetadataProcess(projected));
-
-            if (!include.has('children')) {
-                return { process: result, children: [], total: 0, ...(historyMetadata ? { history: historyMetadata } : {}) };
-            }
-
-            // Embed children using the same logic the deleted /children route used
-            const childFilter: ProcessFilter = {
-                ...filter,
-                parentProcessId: proc.id,
-            };
-            if (!childFilter.exclude) {
-                childFilter.exclude = ['conversation'];
-            }
-            const children = await store.getAllProcesses(childFilter);
-            const responseChildren = (childFilter.exclude
-                ? children.map(p => stripExcludedFields(p, childFilter.exclude))
-                : children).map(projectProcess);
-
-            return { process: result, children: responseChildren, total: children.length, ...(historyMetadata ? { history: historyMetadata } : {}) };
+            const detail = await reads.get(decodeURIComponent(match[1]), {
+                workspaceId: filter.workspaceId,
+                exclude: filter.exclude,
+                includeChildren: parseIncludeFields(req.url || '/').has('children'),
+                history: !preview && query.has('turnsLimit') ? parseChatHistoryQuery(query, true) : undefined,
+                preview,
+            });
+            if (!detail) return void handleAPIError(res, notFound('Process'));
+            return detail;
         },
     }));
 

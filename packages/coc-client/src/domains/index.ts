@@ -13,7 +13,7 @@ export { QueueClient, type QueueRetryOptions } from './queue';
 export { SchedulesClient } from './schedules';
 export { ServersClient } from './servers';
 export { TasksClient } from './tasks';
-export { WorkItemsClient } from './work-items';
+export type { WorkItemsApi, WorkItemOriginScopeOptions, WorkItemConcreteWorkspaceOptions } from './work-items';
 export { WorkspacesClient } from './workspaces';
 export type {
     MyWorkTask, MyWorkTasks, MyWorkTaskPatch, AddMyWorkTaskInput,
