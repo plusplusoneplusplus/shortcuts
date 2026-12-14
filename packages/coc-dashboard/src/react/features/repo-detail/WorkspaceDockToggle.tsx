@@ -344,9 +344,9 @@ export function WorkspaceDockToggle({ workspaceId }: { workspaceId: string }) {
             aria-keyshortcuts={mac ? 'Meta+\\' : 'Control+\\'}
             title={`${label}; ${mac ? '⌘' : 'Ctrl+'}\\ shows/hides right panel`}
             className={cn(
-                'inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0969da]',
+                'inline-flex h-7 w-7 items-center justify-center rounded-md border transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#5b4bdb]',
                 isOpen
-                    ? 'border-[#0969da]/40 bg-[#ddf4ff] text-[#0969da] dark:bg-[#3794ff]/20 dark:text-[#79c0ff]'
+                    ? 'border-[#5b4bdb]/40 bg-[#eeecfc] text-[#5b4bdb] dark:bg-[#8577f5]/20 dark:text-[#79c0ff]'
                     : 'border-[#d0d7de] bg-white text-[#656d76] hover:bg-[#f6f8fa] dark:border-[#3c3c3c] dark:bg-[#1e1e1e] dark:text-[#999] dark:hover:bg-[#2a2a2a]',
             )}
         >

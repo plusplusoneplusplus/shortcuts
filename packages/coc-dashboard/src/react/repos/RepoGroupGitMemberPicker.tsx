@@ -269,12 +269,12 @@ export function RepoGroupGitMemberPicker({
                     // Borderless: reads as the first segment of the header's `repo / branch` breadcrumb.
                     'inline-flex h-6 min-w-0 max-w-[10rem] items-center gap-1 rounded px-1',
                     'bg-transparent text-xs text-[#1e1e1e] dark:text-[#cccccc]',
-                    'hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4]/50',
+                    'hover:bg-black/[0.06] dark:hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb]/50',
                     'disabled:cursor-not-allowed disabled:opacity-50',
                     open && 'bg-black/[0.06] dark:bg-white/[0.08]',
                 )}
             >
-                <span className="text-[#0078d4] dark:text-[#3794ff]"><RepoIcon /></span>
+                <span className="text-[#5b4bdb] dark:text-[#8577f5]"><RepoIcon /></span>
                 <span className="min-w-0 truncate font-medium" data-testid="repo-group-git-member-label">
                     {selectedLabel}
                 </span>
@@ -308,7 +308,7 @@ export function RepoGroupGitMemberPicker({
                         <span className="text-[10px] text-[#848484] dark:text-[#999]">{selectable.length} available</span>
                     </div>
                     {members.length >= 5 && (
-                        <label className="mx-2 mb-1.5 flex h-7 items-center gap-1.5 rounded border border-[#d0d0d0] bg-[#f7f7f7] px-2 focus-within:border-[#0078d4] focus-within:ring-1 focus-within:ring-[#0078d4]/30 dark:border-[#454545] dark:bg-[#1f1f1f]">
+                        <label className="mx-2 mb-1.5 flex h-7 items-center gap-1.5 rounded border border-[#d0d0d0] bg-[#f7f7f7] px-2 focus-within:border-[#5b4bdb] focus-within:ring-1 focus-within:ring-[#5b4bdb]/30 dark:border-[#454545] dark:bg-[#1f1f1f]">
                             <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" className="h-3 w-3 shrink-0 text-[#848484]">
                                 <path d="M11.4 10.7l3.1 3.1-.7.7-3.1-3.1a5.5 5.5 0 11.7-.7zM7 11.5A4.5 4.5 0 107 2a4.5 4.5 0 000 9.5z" />
                             </svg>
@@ -362,10 +362,10 @@ export function RepoGroupGitMemberPicker({
                                         member.stale
                                             ? 'cursor-not-allowed text-[#999] opacity-65 dark:text-[#777]'
                                             : 'cursor-pointer hover:bg-[#f0f4f8] dark:hover:bg-[#2a3440]',
-                                        atCursor && !member.stale && 'bg-[#0078d4]/10 dark:bg-[#0078d4]/25',
+                                        atCursor && !member.stale && 'bg-[#5b4bdb]/10 dark:bg-[#5b4bdb]/25',
                                     )}
                                 >
-                                    <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#0078d4] dark:text-[#3794ff]">
+                                    <span aria-hidden="true" className="w-3 shrink-0 text-center font-semibold text-[#5b4bdb] dark:text-[#8577f5]">
                                         {isSelected ? '✓' : ''}
                                     </span>
                                     <span className="shrink-0 text-[#616161] dark:text-[#999]"><RepoIcon /></span>

@@ -91,7 +91,7 @@ export function WorktreeChip({
                 <span aria-hidden="true">🌳</span>
                 <span>Worktree</span>
             </span>
-            <span className="font-mono text-[#0078d4] dark:text-[#3794ff]" data-testid={`${testId}-branch`}>
+            <span className="font-mono text-[#5b4bdb] dark:text-[#8577f5]" data-testid={`${testId}-branch`}>
                 {worktree.branch}
             </span>
             <span data-testid={`${testId}-base`}>
@@ -112,7 +112,7 @@ export function WorktreeChip({
                 type="button"
                 onClick={copyPath}
                 data-testid={`${testId}-copy-path`}
-                className="max-w-[16rem] truncate font-mono text-[#57606a] hover:text-[#0078d4] hover:underline dark:text-[#999] dark:hover:text-[#3794ff]"
+                className="max-w-[16rem] truncate font-mono text-[#57606a] hover:text-[#5b4bdb] hover:underline dark:text-[#999] dark:hover:text-[#8577f5]"
                 title="Copy worktree path"
             >
                 {copied ? 'Copied!' : worktree.path}

@@ -95,7 +95,7 @@ describe('SideBySideDiffViewer — basic rendering', () => {
         const { container } = render(<SideBySideDiffViewer diff={TWO_HUNK_DIFF} />);
         const hdr = container.querySelector<HTMLElement>('[data-hunk-header]')!;
         expect(hdr.className).toContain('bg-[#dbedff]');
-        expect(hdr.className).toContain('text-[#0550ae]');
+        expect(hdr.className).toContain('text-[#4a3bcc]');
     });
 });
 

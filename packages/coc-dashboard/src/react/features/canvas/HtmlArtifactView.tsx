@@ -49,7 +49,7 @@ export function HtmlArtifactView({ source, sourceHtml, title }: HtmlArtifactView
     const tab = (value: typeof surface, label: string) => (
         <button
             type="button"
-            className={`px-2 py-0.5 text-[11px] ${surface === value ? 'bg-[#0078d4] text-white' : 'text-[#616161] dark:text-[#cccccc]'}`}
+            className={`px-2 py-0.5 text-[11px] ${surface === value ? 'bg-[#5b4bdb] text-white' : 'text-[#616161] dark:text-[#cccccc]'}`}
             onClick={() => setSurface(value)}
             data-testid={`html-artifact-${value}`}
         >

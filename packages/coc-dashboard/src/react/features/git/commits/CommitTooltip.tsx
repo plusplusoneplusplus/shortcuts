@@ -87,7 +87,7 @@ export function CommitTooltip({ commit, anchorRect, onMouseEnter, onMouseLeave, 
                 <div>Author: <strong className="text-[#1e1e1e] dark:text-[#ccc]">{commit.author}</strong>{commit.authorEmail && <span className="ml-1 text-[#616161] dark:text-[#999]">&lt;{commit.authorEmail}&gt;</span>}</div>
                 <div>Date: {formattedDate}</div>
                 <div className="flex items-center gap-1">
-                    Hash: <span className="font-mono text-[#0078d4] dark:text-[#3794ff]">{commit.hash.substring(0, 8)}</span>
+                    Hash: <span className="font-mono text-[#5b4bdb] dark:text-[#8577f5]">{commit.hash.substring(0, 8)}</span>
                     <Button variant="secondary" size="sm" onClick={handleCopyHash} data-testid="tooltip-copy-hash-btn">
                         {copied ? 'Copied!' : 'Copy'}
                     </Button>

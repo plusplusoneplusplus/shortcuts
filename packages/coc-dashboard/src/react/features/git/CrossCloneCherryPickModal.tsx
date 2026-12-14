@@ -225,7 +225,7 @@ export function CrossCloneCherryPickModal({
                     </button>
                     <button
                         type="button"
-                        className="px-3 py-1.5 text-xs rounded bg-[#0078d4] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#106ebe]"
+                        className="px-3 py-1.5 text-xs rounded bg-[#5b4bdb] text-white disabled:opacity-50 disabled:cursor-not-allowed hover:bg-[#4a3bcc]"
                         onClick={() => { void handleApply(); }}
                         disabled={!canApply}
                     >

@@ -106,7 +106,7 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
         <ul aria-label="Outgoing commit history" aria-busy={loading} onScroll={gestures.dismissTooltip}
             className="max-h-48 overflow-y-auto overscroll-contain min-w-0" data-testid="rail-outgoing-list">
             {commits.map(commit => <li key={commit.hash}>
-                <button type="button" className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-1 text-left hover:bg-[#f0f0f0] focus-visible:outline focus-visible:outline-[#007acc] dark:hover:bg-[#2a2d2e]"
+                <button type="button" className="flex w-full min-w-0 items-center gap-1.5 rounded px-1 py-1 text-left hover:bg-[#f0f0f0] focus-visible:outline focus-visible:outline-[#5b4bdb] dark:hover:bg-[#2a2d2e]"
                     aria-label={`Open commit ${commit.shortHash}: ${commit.subject}`}
                     onMouseEnter={isTouchOnly() ? undefined : event => gestures.handleRowMouseEnter(commit, event)}
                     onMouseLeave={() => { if (focusWithin.current !== document.activeElement) gestures.handleRowMouseLeave(); }}
@@ -122,7 +122,7 @@ function OutgoingHistory({ client, workspaceId, ahead, onOpen, onRetry }: {
         </div>}
         {!loading && !error && total === 0 && <div role="status" className="text-[11px] text-[#656d76] dark:text-[#aaa]">No outgoing commits.</div>}
         {!error && total !== undefined && commits.length < total && <button type="button" disabled={loading}
-            className="mt-1 text-[11px] text-[#1878c8] focus-visible:outline dark:text-[#3794ff]"
+            className="mt-1 text-[11px] text-[#5b4bdb] focus-visible:outline dark:text-[#8577f5]"
             onClick={() => setSkip(commits.length)}>Load more outgoing commits ({commits.length} of {total})</button>}
         {hovered && gestures.tooltipAnchorRect && <CommitTooltip commit={hovered} anchorRect={gestures.tooltipAnchorRect}
             fixupEntry={fixupEntry} targetGroup={targetGroup} groupColor={colorSlot === undefined ? undefined : colors[colorSlot]}

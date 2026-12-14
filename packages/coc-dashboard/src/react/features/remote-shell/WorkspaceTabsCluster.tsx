@@ -237,7 +237,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
             );
         }
         if (key === 'tasks' && (repo.taskCount || 0) > 0) {
-            return <span {...tid('subbar-tasks-badge')} className="ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#0078d4] text-white px-1 rounded-full">{repo.taskCount}</span>;
+            return <span {...tid('subbar-tasks-badge')} className="ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[17px] text-[10px] font-mono bg-[#5b4bdb] text-white px-1 rounded-full">{repo.taskCount}</span>;
         }
         return null;
     };
@@ -256,7 +256,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                 className={
                     'relative inline-flex items-center gap-1.5 h-[26px] px-2.5 rounded-md text-[13px] whitespace-nowrap shrink-0 transition-colors ' +
                     (isActive
-                        ? 'font-bold text-[#0969da] dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#0969da] dark:shadow-[inset_0_-2px_0_#3794ff]'
+                        ? 'font-bold text-[#5b4bdb] dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#5b4bdb] dark:shadow-[inset_0_-2px_0_#8577f5]'
                         : 'font-semibold text-[#656d76] dark:text-[#999] hover:text-[#1f2328] dark:hover:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]')
                 }
             >
@@ -330,12 +330,12 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                                 selectClone(selectionId);
                             }}
                             className={
-                                'inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md border text-[12.5px] whitespace-nowrap shrink-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0078d4] ' +
+                                'inline-flex items-center gap-1.5 h-[26px] px-2 rounded-md border text-[12.5px] whitespace-nowrap shrink-0 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#5b4bdb] ' +
                                 (isSel
-                                    ? 'border-[#0969da] dark:border-[#3794ff] bg-[#ddf4ff] dark:bg-[#3794ff]/15 text-[#0969da] dark:text-[#79c0ff] font-semibold'
+                                    ? 'border-[#5b4bdb] dark:border-[#8577f5] bg-[#eeecfc] dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#79c0ff] font-semibold'
                                     : isOffline
                                         ? 'border-[#d0d7de] dark:border-[#3c3c3c] text-[#656d76] dark:text-[#999] opacity-50 grayscale cursor-not-allowed'
-                                        : 'border-[#d0d7de] dark:border-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] hover:border-[#0078d4] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]')
+                                        : 'border-[#d0d7de] dark:border-[#3c3c3c] text-[#1f2328] dark:text-[#cccccc] hover:border-[#5b4bdb] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]')
                             }
                         >
                             <span className="inline-block w-2 h-2 rounded-full flex-shrink-0" style={{ background: cloneStatusColor(st, getRepoHashColor(c.workspace, getHostname() ?? 'local')) }} aria-hidden />
@@ -404,7 +404,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                         className={
                             'inline-flex items-center justify-center h-[26px] px-2 rounded-md text-[15px] leading-none transition-colors ' +
                             (overflowActive
-                                ? 'font-bold text-[#0969da] dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#0969da] dark:shadow-[inset_0_-2px_0_#3794ff]'
+                                ? 'font-bold text-[#5b4bdb] dark:text-[#79c0ff] shadow-[inset_0_-2px_0_#5b4bdb] dark:shadow-[inset_0_-2px_0_#8577f5]'
                                 : 'text-[#656d76] dark:text-[#999] hover:text-[#1f2328] dark:hover:text-[#cccccc] hover:bg-[#f6f8fa] dark:hover:bg-[#2a2a2a]')
                         }
                     >
@@ -429,7 +429,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                                         className={
                                             'w-full text-left flex items-center px-2 py-2 rounded-md text-[12.5px] transition-colors ' +
                                             (isActive
-                                                ? 'bg-[#ddf4ff] dark:bg-[#3794ff]/15 text-[#0969da] dark:text-[#79c0ff] font-semibold'
+                                                ? 'bg-[#eeecfc] dark:bg-[#8577f5]/15 text-[#5b4bdb] dark:text-[#79c0ff] font-semibold'
                                                 : 'text-[#1e1e1e] dark:text-[#cccccc] hover:bg-black/[0.04] dark:hover:bg-white/[0.06]')
                                         }
                                     >
@@ -502,7 +502,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                             {isRemoteRepo(infoRepo) ? (
                                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#8250df]/12 text-[#8250df] dark:bg-[#a371f7]/15 dark:text-[#a371f7]">Remote</span>
                             ) : (
-                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#ddf4ff] dark:bg-[#3794ff]/20 text-[#0969da] dark:text-[#79c0ff]">Local</span>
+                                <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-[#eeecfc] dark:bg-[#8577f5]/20 text-[#5b4bdb] dark:text-[#79c0ff]">Local</span>
                             )}
                         </div>
                     </div>

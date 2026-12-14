@@ -13,11 +13,11 @@ export function StatusBadge({ status, isRunning }: { status: string; isRunning: 
     if (isRunning) {
         return (
             <span
-                className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-[#ddf4ff] dark:bg-blue-900/40 text-[#0969da] dark:text-blue-300 border border-[#b6e3ff] dark:border-blue-700/60"
+                className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full font-medium leading-4 bg-[#eeecfc] dark:bg-blue-900/40 text-[#5b4bdb] dark:text-blue-300 border border-[#cdc7f8] dark:border-blue-700/60"
                 aria-label="Status: Running"
                 data-testid="status-badge"
             >
-                <span className="w-1.5 h-1.5 rounded-full bg-[#0969da] dark:bg-blue-400 animate-pulse inline-block" />
+                <span className="w-1.5 h-1.5 rounded-full bg-[#5b4bdb] dark:bg-blue-400 animate-pulse inline-block" />
                 Running
             </span>
         );

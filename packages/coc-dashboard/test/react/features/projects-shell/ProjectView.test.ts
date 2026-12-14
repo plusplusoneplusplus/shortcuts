@@ -93,7 +93,7 @@ describe('isThreadResolved', () => {
         expect(threadStage(item('working'))).toBe('working');
         expect(threadStage(item('queued'))).toBe('working');
         expect(threadStage(item('needs-you'))).toBe('waiting');
-        expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('waiting');
+        expect(threadStage(item('failed', '2026-12-12T03:00:00Z'))).toBe('failed');
         expect(threadStage(item('done', '2026-12-12T03:00:00Z'))).toBe('idle');
         expect(threadStage({ ...item('done', '2026-12-12T03:00:00Z'), pullRequests: [{}] })).toBe('review');
         // Merged or closed PRs leave nothing to review: the thread is Idle.
@@ -106,7 +106,7 @@ describe('isThreadResolved', () => {
         expect(itemStage({ state: 'done' })).toBe('idle');
         expect(itemStage({ state: 'done', pullRequests: [{}] })).toBe('review');
         expect(itemStage({ state: 'done', resolved: true })).toBe('resolved');
-        expect(itemStage({ state: 'failed' })).toBe('waiting');
+        expect(itemStage({ state: 'failed' })).toBe('failed');
     });
 
     it('drops only chats someone marked resolved from Recents', () => {
@@ -274,7 +274,8 @@ describe('groupThreads', () => {
 
     it('groups by stage in a fixed order and drops empty groups', () => {
         expect(groupThreads(items, '').map(g => [g.label, g.items.map(i => i.id)])).toEqual([
-            ['Waiting on you', ['c2', 'c3']],
+            ['Failed', ['c2']],
+            ['Waiting on you', ['c3']],
             ['Working', ['t1']],
             ['Idle', ['c1']],
         ]);

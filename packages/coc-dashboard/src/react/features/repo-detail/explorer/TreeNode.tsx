@@ -178,8 +178,8 @@ export function TreeNode({
                         : 'hover:bg-[#f0f0f0] dark:hover:bg-[#2a2d2e]',
                     // Keyboard focus is VS Code's inset outline; with a selection
                     // under it the row also takes the focused-selection colour.
-                    isFocused && 'outline outline-1 -outline-offset-1 outline-[#0090f1] dark:outline-[#0078d4]',
-                    isFocused && selected && 'bg-[#cce3fd] dark:bg-[#04395e]',
+                    isFocused && 'outline outline-1 -outline-offset-1 outline-[#0090f1] dark:outline-[#5b4bdb]',
+                    isFocused && selected && 'bg-[#cce3fd] dark:bg-[#2b2752]',
                     toneClass ?? 'text-[#1e1e1e] dark:text-[#cccccc]',
                 )}
                 style={{ paddingLeft: getTreeNodePaddingLeft(depth) }}
