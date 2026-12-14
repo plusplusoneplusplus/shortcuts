@@ -8,7 +8,7 @@
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import type { Client } from '@connectrpc/connect';
 import type { ChatService } from './gen/coc/v1/chat_pb';
-import type { ChatFolder, ChatGroup, ChatList, PinnedItem, ProjectService } from './gen/coc/v1/project_pb';
+import type { ChatFolder, ChatGroupPlacement, ChatList, PinnedItem, ProjectService } from './gen/coc/v1/project_pb';
 
 export interface ChatFolderRecord {
     id: string;
@@ -36,7 +36,7 @@ function folderRecord(f: ChatFolder): ChatFolderRecord {
     return { id: f.id, name: f.name, color: f.color, sortIndex: f.sortIndex, createdAt: iso(f.createdAt), updatedAt: iso(f.updatedAt) };
 }
 
-const pinRecord = (g: ChatGroup): GroupPinRecord => ({ type: g.type, groupId: g.id, pinnedAt: iso(g.pinnedAt) });
+const pinRecord = (g: ChatGroupPlacement): GroupPinRecord => ({ type: g.type, groupId: g.id, pinnedAt: iso(g.pinnedAt) });
 
 function seenMap(list: ChatList | undefined): Record<string, string> {
     return Object.fromEntries(Object.entries(list?.readAt ?? {}).map(([id, at]) => [id, iso(at)]));
@@ -69,21 +69,21 @@ export function createChatListFacade(projects: Client<typeof ProjectService>, ch
             return { deleted: true, unfiled: res.unfiledChatIds, unfiledGroups: res.unfiledGroups.map(g => chatGroupKey(g.type, g.id)) };
         },
         async listGroupFolders(scopeId: string): Promise<{ groups: Record<string, string>; assignments: GroupFolderRecord[] }> {
-            const filed = (await projects.listChatGroups({ scopeId })).groups.filter(g => g.folderId);
+            const filed = (await projects.listChatGroupPlacements({ scopeId })).groups.filter(g => g.folderId);
             return {
                 groups: Object.fromEntries(filed.map(g => [chatGroupKey(g.type, g.id), g.folderId])),
                 assignments: filed.map(g => ({ type: g.type, groupId: g.id, folderId: g.folderId, updatedAt: '' })),
             };
         },
         async setGroupFolder(scopeId: string, type: string, groupId: string, folderId: string | null): Promise<{ type: string; groupId: string; folderId: string | null }> {
-            const res = await projects.updateChatGroup({ scopeId, group: { type, id: groupId, folderId: folderId ?? '' }, updateMask: { paths: ['folder_id'] } });
+            const res = await projects.updateChatGroupPlacement({ scopeId, group: { type, id: groupId, folderId: folderId ?? '' }, updateMask: { paths: ['folder_id'] } });
             return { type, groupId, folderId: res.group?.folderId || null };
         },
         async listGroupPins(scopeId: string): Promise<{ pins: GroupPinRecord[] }> {
-            return { pins: (await projects.listChatGroups({ scopeId })).groups.filter(g => g.pinnedAt).map(pinRecord) };
+            return { pins: (await projects.listChatGroupPlacements({ scopeId })).groups.filter(g => g.pinnedAt).map(pinRecord) };
         },
         async pinGroup(scopeId: string, type: string, groupId: string, pinned: boolean): Promise<{ pin: GroupPinRecord | null }> {
-            const res = await projects.updateChatGroup({
+            const res = await projects.updateChatGroupPlacement({
                 scopeId,
                 group: { type, id: groupId, ...(pinned ? { pinnedAt: timestampFromDate(new Date()) } : {}) },
                 updateMask: { paths: ['pinned'] },

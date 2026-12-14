@@ -5,6 +5,7 @@
  */
 
 import { isRestoredRoute } from '../../layout/restoredRoute';
+import { latestConversationRun } from './latestConversationRun';
 import { useState, useEffect, useMemo, useCallback, useRef, useContext, cloneElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { DockedStatusFooter } from '../../layout/DockedStatusFooter';
@@ -318,11 +319,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
 
     /** Match a task against selectedTaskId which may be a processId (queue_xxx). */
     function findBySelectedId(tasks: any[], selectedId: string): any | undefined {
-        return tasks.find((t: any) =>
-            t.id === selectedId ||
-            t.processId === selectedId ||
-            (!isQueueProcessId(t.id) && toQueueProcessId(t.id) === selectedId)
-        );
+        return latestConversationRun(tasks, selectedId);
     }
 
     // Track the selected task object for detail pane routing
@@ -1116,8 +1113,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     // panel (mobile, or hosts such as My Work) the workflow pane stays in main.
     const panelHost = useUnifiedPanelHost();
     const ralphInPanel = !isMobile && panelHost !== null;
-    const findListTask = useCallback((id: string) => [...mergedRunning, ...queued, ...mergedHistory]
-        .find(t => t.id === id || t.processId === id || toQueueProcessId(t.id) === id), [mergedRunning, queued, mergedHistory]);
+    const findListTask = useCallback((id: string) => latestConversationRun([...mergedRunning, ...queued, ...mergedHistory], id), [mergedRunning, queued, mergedHistory]);
     const openRalphPanelTab = useCallback((sessionId: string, chatId: string | null) => {
         if (!panelHost) return;
         openRalphSessionPanelTab(panelHost.workspaceId, {

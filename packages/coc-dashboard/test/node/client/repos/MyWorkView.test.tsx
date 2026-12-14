@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, act } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 
 // ── Mocks ──────────────────────────────────────────────────────────────────
 
@@ -24,14 +24,7 @@ vi.mock('../../../../src/react/contexts/AppContext', () => ({
     }),
 }));
 
-const repositoryServiceMocks = vi.hoisted(() => ({
-    syncMyWork: vi.fn(),
-    generateMyWorkSummary: vi.fn(),
-}));
-
-vi.mock('../../../../src/react/repos/repositoryService', () => ({
-    ...repositoryServiceMocks,
-}));
+vi.mock('../../../../src/react/repos/repositoryService', () => ({}));
 
 vi.mock('../../../../src/react/ui', () => ({
     cn: (...args: any[]) => args.filter(Boolean).join(' '),
@@ -140,8 +133,6 @@ describe('MyWorkView', () => {
         mockTodayViewEnabled = false;
         mockIsMobile = false;
         mockDispatch.mockClear();
-        repositoryServiceMocks.syncMyWork.mockResolvedValue({ actionItemCount: 0, followUpCount: 0 });
-        repositoryServiceMocks.generateMyWorkSummary.mockResolvedValue({ path: 'Weekly/summary.md' });
         location.hash = '';
     });
 
@@ -447,19 +438,15 @@ describe('MyWorkView', () => {
             expect(tabs).toEqual(['notes', 'activity', 'git', 'more']);
         });
 
-        it('lists both header actions in the ··· sheet and runs them', async () => {
+        it('offers no header actions in the ··· sheet', () => {
             mockIsMobile = true;
             renderView();
 
             fireEvent.click(screen.getByTestId('mobile-tab-more-btn'));
             const sheet = screen.getByTestId('mobile-tab-more-sheet');
-            expect(sheet.textContent).toContain('Sync Work IQ');
-            expect(sheet.textContent).toContain('Generate Summary');
-
-            await act(async () => {
-                fireEvent.click(screen.getByTestId('mobile-tab-action-0'));
-            });
-            expect(repositoryServiceMocks.syncMyWork).toHaveBeenCalledTimes(1);
+            expect(sheet.textContent).not.toContain('Sync Work IQ');
+            expect(sheet.textContent).not.toContain('Generate Summary');
+            expect(screen.queryByTestId('mobile-tab-action-0')).toBeNull();
         });
 
     });

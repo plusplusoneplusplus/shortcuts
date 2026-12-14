@@ -9,15 +9,15 @@ import { create } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    ChatFolderSchema, ChatGroupSchema, ChatListSchema, PinnedItemSchema,
-    type ChatFolder, type ChatGroup, type PinnedItem, type ProjectService,
+    ChatFolderSchema, ChatGroupPlacementSchema, ChatListSchema, PinnedItemSchema,
+    type ChatFolder, type ChatGroupPlacement, type PinnedItem, type ProjectService,
 } from '@plusplusoneplusplus/coc-api';
 import type { ChatFolder as FolderRecord } from '../processes/chat-folders';
 import { ChatListError, type ChatGroupState, type ChatListOps, type PinOrderEntry } from '../processes/chat-list-ops';
 import { parseGroupFolderKey } from '../processes/group-folder-store';
 
 type ChatListMethods = Pick<ServiceImpl<typeof ProjectService>,
-    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroups' | 'updateChatGroup' | 'getChatList' | 'updateChatList'>;
+    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroupPlacements' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList'>;
 
 const ts = (iso: string | undefined) => (iso ? timestampFromDate(new Date(iso)) : undefined);
 
@@ -25,8 +25,8 @@ function toFolder(f: FolderRecord): ChatFolder {
     return create(ChatFolderSchema, { id: f.id, name: f.name, color: f.color, sortIndex: f.sortIndex, createdAt: ts(f.createdAt), updatedAt: ts(f.updatedAt) });
 }
 
-function toGroup(g: ChatGroupState): ChatGroup {
-    return create(ChatGroupSchema, { type: g.type, id: g.groupId, pinnedAt: ts(g.pinnedAt), folderId: g.folderId ?? '' });
+function toGroup(g: ChatGroupState): ChatGroupPlacement {
+    return create(ChatGroupPlacementSchema, { type: g.type, id: g.groupId, pinnedAt: ts(g.pinnedAt), folderId: g.folderId ?? '' });
 }
 
 function checkMask(paths: readonly string[] | undefined, allowed: readonly string[]): string[] {
@@ -84,14 +84,14 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
                 unfiledChatIds: unfiled,
                 unfiledGroups: unfiledGroups.flatMap(key => {
                     const parsed = parseGroupFolderKey(key);
-                    return parsed ? [create(ChatGroupSchema, { type: parsed.type, id: parsed.groupId })] : [];
+                    return parsed ? [create(ChatGroupPlacementSchema, { type: parsed.type, id: parsed.groupId })] : [];
                 }),
             };
         }),
 
-        listChatGroups: req => guard(async () => ({ groups: (await need().listGroups(req.scopeId)).map(toGroup) })),
+        listChatGroupPlacements: req => guard(async () => ({ groups: (await need().listGroups(req.scopeId)).map(toGroup) })),
 
-        updateChatGroup: req => guard(async () => {
+        updateChatGroupPlacement: req => guard(async () => {
             const paths = checkMask(req.updateMask?.paths, ['pinned', 'folder_id']);
             const input = req.group;
             if (!input?.type || !input.id) {throw new ConnectError('group.type and group.id are required', Code.InvalidArgument);}
@@ -116,7 +116,7 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
                 const result = await need().setPinOrder(req.scopeId, entries);
                 for (const c of result.chats) {pinned.push(create(PinnedItemSchema, { item: { case: 'chatId', value: c.id }, pinnedAt: ts(c.pinnedAt) }));}
                 for (const g of result.groups) {
-                    pinned.push(create(PinnedItemSchema, { item: { case: 'group', value: create(ChatGroupSchema, { type: g.type, id: g.groupId }) }, pinnedAt: ts(g.pinnedAt) }));
+                    pinned.push(create(PinnedItemSchema, { item: { case: 'group', value: create(ChatGroupPlacementSchema, { type: g.type, id: g.groupId }) }, pinnedAt: ts(g.pinnedAt) }));
                 }
             }
             if (paths.includes('read_at')) {

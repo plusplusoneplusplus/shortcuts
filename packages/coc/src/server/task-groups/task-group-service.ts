@@ -6,7 +6,7 @@
  * Feature orchestrators call this service at the same code points where they
  * update their own run/session stores; the registry stores the relationship
  * and a normalized summary only. The dashboard reads it through
- * `GET /api/workspaces/:id/task-groups`.
+ * `ChatService.ListChatGroups`.
  *
  * When the process store is not SQLite-backed (legacy file backend), the
  * registry lives in an in-memory database: linkage still works within the

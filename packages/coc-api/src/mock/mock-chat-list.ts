@@ -3,12 +3,12 @@ import { timestampFromDate, timestampNow, type Timestamp } from '@bufbuild/proto
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import type { Chat } from '../gen/coc/v1/chat_pb';
 import {
-    ChatFolderSchema, ChatGroupSchema, ChatListSchema, PinnedItemSchema,
-    type ChatFolder, type ChatGroup, type PinnedItem, type ProjectService,
+    ChatFolderSchema, ChatGroupPlacementSchema, ChatListSchema, PinnedItemSchema,
+    type ChatFolder, type ChatGroupPlacement, type PinnedItem, type ProjectService,
 } from '../gen/coc/v1/project_pb';
 
 type ChatListMethods = Pick<ServiceImpl<typeof ProjectService>,
-    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroups' | 'updateChatGroup' | 'getChatList' | 'updateChatList'>;
+    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroupPlacements' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList'>;
 
 const COLORS = ['purple', 'green', 'amber', 'blue', 'red', 'pink'];
 const FOLDER_TYPES = ['ralph-session', 'spawned-tree'];
@@ -22,7 +22,7 @@ const MAX_PIN_ORDER = 500;
  */
 export function createMockChatList(chats: () => Chat[]): ChatListMethods {
     const folders = new Map<string, ChatFolder[]>();
-    const groups = new Map<string, ChatGroup[]>();
+    const groups = new Map<string, ChatGroupPlacement[]>();
     const readAt = new Map<string, Timestamp>();
     let next = 1;
 
@@ -93,10 +93,10 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
             const unfiledGroups = groupList(s).filter(g => g.folderId === req.id);
             for (const g of unfiledGroups) {g.folderId = '';}
             groups.set(s, groupList(s).filter(g => g.folderId || g.pinnedAt));
-            return { unfiledChatIds, unfiledGroups: unfiledGroups.map(g => create(ChatGroupSchema, { type: g.type, id: g.id })) };
+            return { unfiledChatIds, unfiledGroups: unfiledGroups.map(g => create(ChatGroupPlacementSchema, { type: g.type, id: g.id })) };
         },
-        listChatGroups: (req) => ({ groups: groupList(scope(req.scopeId)) }),
-        updateChatGroup: (req) => {
+        listChatGroupPlacements: (req) => ({ groups: groupList(scope(req.scopeId)) }),
+        updateChatGroupPlacement: (req) => {
             const s = scope(req.scopeId);
             const input = req.group;
             if (!input?.type || !input.id) {throw new ConnectError('group.type and group.id are required', Code.InvalidArgument);}
@@ -104,7 +104,7 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
             const unknown = paths.filter(p => !['pinned', 'folder_id'].includes(p));
             if (paths.length === 0 || unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ') || 'nothing'}`, Code.InvalidArgument);}
             let g = groupList(s).find(x => x.type === input.type && x.id === input.id);
-            if (!g) {g = create(ChatGroupSchema, { type: input.type, id: input.id }); groupList(s).push(g);}
+            if (!g) {g = create(ChatGroupPlacementSchema, { type: input.type, id: input.id }); groupList(s).push(g);}
             if (paths.includes('pinned')) {g.pinnedAt = input.pinnedAt ? timestampNow() : undefined;}
             if (paths.includes('folder_id')) {
                 if (input.folderId) {
@@ -113,7 +113,7 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
                 }
                 g.folderId = input.folderId;
             }
-            const result = create(ChatGroupSchema, { ...g });
+            const result = create(ChatGroupPlacementSchema, { ...g });
             groups.set(s, groupList(s).filter(x => x.folderId || x.pinnedAt));
             return { group: result };
         },
@@ -141,7 +141,7 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
                     }
                 });
                 for (const g of groupList(s).filter(x => x.pinnedAt)) {
-                    pinned.push(create(PinnedItemSchema, { item: { case: 'group', value: create(ChatGroupSchema, { type: g.type, id: g.id }) }, pinnedAt: g.pinnedAt }));
+                    pinned.push(create(PinnedItemSchema, { item: { case: 'group', value: create(ChatGroupPlacementSchema, { type: g.type, id: g.id }) }, pinnedAt: g.pinnedAt }));
                 }
             }
             if (paths.includes('read_at')) {

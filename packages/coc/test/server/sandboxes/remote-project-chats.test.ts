@@ -488,9 +488,8 @@ describe('remote project chats', () => {
         let reporting: RemoteProjectChats;
         const ORCHESTRATOR = 'queue_orchestrator';
 
-        beforeEach(() => {
-            reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
-            reporting = new RemoteProjectChats({
+        function createReporting() {
+            return new RemoteProjectChats({
                 dataDir: localData,
                 store: localStore,
                 remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0,
@@ -499,6 +498,11 @@ describe('remote project chats', () => {
                 serverIdentity: 'local-identity',
                 reportRun,
             });
+        }
+
+        beforeEach(() => {
+            reportRun = vi.fn(async (_report: ThreadRunReport) => ({ state: 'reported' as const }));
+            reporting = createReporting();
         });
 
         async function startThread(parentProcessId: string | null = ORCHESTRATOR) {
@@ -565,6 +569,108 @@ describe('remote project chats', () => {
             await finishRun(sandbox.workspaceId, 'Partial work', '2026-12-14T01:00:00.000Z', 'failed', 'Usage limit reached');
             await reporting.report();
             expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Usage limit reached', summary: 'Partial work' });
+        });
+
+        it('reports only the final message of a run with several assistant messages and prior history', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Previous run result', '2026-12-14T00:00:00.000Z');
+            await finishRun(sandbox.workspaceId, "I'll inventory...", '2026-12-14T01:00:00.000Z');
+            const process = (await hostStore.getProcess('queue_task-1'))!;
+            const timestamp = new Date('2026-12-14T01:00:00.000Z');
+            const progress = 'Cleanup progress. '.repeat(1000);
+            await hostStore.updateProcess(process.id, { conversationTurns: [...process.conversationTurns!,
+                { role: 'assistant', content: 'Checking parked sandboxes.', timestamp, turnIndex: 4, timeline: [] },
+                { role: 'assistant', content: progress + 'Removed three parked sandboxes.', timestamp, turnIndex: 5,
+                    timeline: [
+                        { type: 'content', content: progress, timestamp },
+                        { type: 'tool-complete', timestamp },
+                        { type: 'content', content: 'Removed three parked sandboxes.', timestamp },
+                    ] },
+            ] });
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'completed', summary: 'Removed three parked sandboxes.' });
+        });
+
+        it('reports a tool-only failed follow-up without reusing the previous reply or preview', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Previous run result', '2026-12-14T00:00:00.000Z');
+            await finishRun(sandbox.workspaceId, '', '2026-12-14T01:00:00.000Z', 'failed', 'Tool failed');
+            await reporting.report();
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'failed', reason: 'Tool failed', summary: '' });
+        });
+
+        it.each(['running', 'completed'] as const)('waits when another run is %s between the listing and result read', async status => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Done', '2026-12-14T01:00:00.000Z');
+            const getHistory = hostStore.getProcessHistory;
+            const original = getHistory.getMockImplementation()!;
+            getHistory.mockImplementationOnce(async (...args) => {
+                await hostStore.updateProcess('queue_task-1', { status, endTime: new Date('2026-12-14T01:30:00.000Z') });
+                return original(...args);
+            });
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            await finishRun(sandbox.workspaceId, 'Next run done', '2026-12-14T02:00:00.000Z');
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ summary: 'Next run done', key: 'run:completed:2026-12-14T02:00:00.000Z' });
+        });
+
+        it.each(['precision mismatch', 'read failure'])('falls back once after three reads across a restart: %s', async failure => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Listed result', '2026-12-14T01:00:00.123Z');
+            const getHistory = hostStore.getProcessHistory;
+            const original = getHistory.getMockImplementation()!;
+            getHistory.mockImplementation(async (...args) => {
+                if (failure === 'read failure') throw new Error('Result unavailable');
+                const history = await original(...args);
+                return { ...history!, process: { ...history!.process, endTime: new Date('2026-12-14T01:00:00.000Z') } };
+            });
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            reporting = createReporting();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({
+                outcome: 'completed', summary: 'Listed result', key: 'run:completed:2026-12-14T01:00:00.123Z',
+                reason: expect.stringContaining('listed run preview'),
+            });
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect((await reporting.list(groupId))[0]).not.toHaveProperty('reportReadRetry');
+        });
+
+        it('counts failed reads separately for each run and preserves its terminal outcome', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Previous result', '2026-12-14T01:00:00.000Z');
+            hostStore.getProcessHistory.mockRejectedValue(new Error('Result unavailable'));
+            await reporting.report();
+            await reporting.report();
+            await finishRun(sandbox.workspaceId, '', '2026-12-14T02:00:00.000Z', 'failed');
+            await reporting.report();
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({
+                outcome: 'failed', key: 'run:failed:2026-12-14T02:00:00.000Z',
+                reason: expect.stringContaining('Could not verify'),
+            });
+        });
+
+        it('uses a successful result read without a preview fallback after transient read failures', async () => {
+            const { sandbox } = await startThread();
+            await finishRun(sandbox.workspaceId, 'Final reply', '2026-12-14T01:00:00.000Z');
+            hostStore.getProcessHistory.mockRejectedValueOnce(new Error('Result unavailable'));
+            await reporting.report();
+            expect(reportRun).not.toHaveBeenCalled();
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ summary: 'Final reply' });
+            expect(reportRun.mock.calls[0][0]).not.toHaveProperty('reason');
         });
 
         it('does not watch threads no chat started, or links made before reporting existed', async () => {
