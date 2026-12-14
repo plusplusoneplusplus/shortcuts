@@ -150,10 +150,17 @@ const EMPTY_AGGREGATE: AggregatedRemoteWorkspaces = {
  * `registerCloneBaseUrls` does for routing.
  */
 let remoteWorkspaceSnapshot: RemoteWorkspaceInfo[] = [];
+/** Last aggregated remote project (repo-group) rows; kept apart from repos. */
+let remoteGroupWorkspaceSnapshot: RemoteWorkspaceInfo[] = [];
 
 /** The most recently aggregated remote workspaces (empty when none/flag off). */
 export function getRemoteWorkspacesSnapshot(): RemoteWorkspaceInfo[] {
     return remoteWorkspaceSnapshot;
+}
+
+/** The most recently aggregated remote projects (repo groups), online and cached. */
+export function getRemoteGroupWorkspacesSnapshot(): RemoteWorkspaceInfo[] {
+    return remoteGroupWorkspaceSnapshot;
 }
 
 /** True when a remote workspace (carries a `remote` marker / `baseUrl`). */
@@ -381,6 +388,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
         // Registry unavailable: nothing to aggregate. Local flow is unaffected.
         registerCloneBaseUrls([]);
         remoteWorkspaceSnapshot = [];
+        remoteGroupWorkspaceSnapshot = [];
         return EMPTY_AGGREGATE;
     }
 
@@ -431,6 +439,7 @@ export async function aggregateRemoteWorkspaces(): Promise<AggregatedRemoteWorks
 
     // Publish the same list for non-React resolution (see the snapshot doc above).
     remoteWorkspaceSnapshot = workspaces;
+    remoteGroupWorkspaceSnapshot = groupWorkspaces;
 
     return { sources, workspaces, groupWorkspaces, gitInfo, warnings };
 }
