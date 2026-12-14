@@ -425,9 +425,9 @@ test.describe('BranchRangeOverview — large patches', () => {
         await expect(page.getByTestId('diff-find-count')).toHaveText('No results');
 
         const fullRequest = page.waitForRequest(request => {
-            const url = new URL(request.url());
-            return url.pathname.includes('/branch-range/files/') && url.pathname.endsWith('/diff')
-                && url.searchParams.get('full') === 'true';
+            if (!new URL(request.url()).pathname.endsWith('/rpc/coc.v1.GitService/Diff')) { return false; }
+            const body = JSON.parse(request.postData() ?? '{}');
+            return body.path === 'src/big.ts' && body.full === true && body.compare !== undefined;
         });
         await page.getByTestId('load-full-diff-btn').click();
         await fullRequest;
@@ -455,9 +455,9 @@ test.describe('BranchRangeOverview — base mode toggle', () => {
         expect(requestedBases[0]).toBe('default-branch');
 
         const upstreamPatch = page.waitForRequest(request => {
-            const url = new URL(request.url());
-            return url.pathname.includes('/branch-range/files/') && url.pathname.endsWith('/diff')
-                && url.searchParams.get('base') === 'upstream';
+            if (!new URL(request.url()).pathname.endsWith('/rpc/coc.v1.GitService/Diff')) { return false; }
+            const body = JSON.parse(request.postData() ?? '{}');
+            return Boolean(body.path) && body.compare === 'COMPARE_BASE_UPSTREAM';
         });
         await baseSelect.selectOption('upstream');
         await upstreamPatch;
