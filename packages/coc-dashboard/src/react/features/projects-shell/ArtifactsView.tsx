@@ -15,6 +15,7 @@ import { CanvasPanel } from '../canvas/CanvasPanel';
 import { artifactKindLabel, sortArtifacts } from './ArtifactStrip';
 import { timeAgo } from './ProjectView';
 import { ARTIFACTS_HASH, GLOBAL_WORKSPACE_ID, artifactHash, chatHash, type ArtifactRef } from './projectsModel';
+import { artifactsApi } from '../../api/canvases';
 
 /** A workspace whose artifacts the page lists: Global, or a local project or repo. */
 export interface ArtifactSource { workspaceId: string; selectionId: string; name: string }
@@ -22,7 +23,7 @@ export interface ArtifactSource { workspaceId: string; selectionId: string; name
 export interface ListedArtifact { artifact: ArtifactSummary; source: ArtifactSource }
 
 /** Every source's artifacts, newest first. A source the server refuses is skipped. */
-export async function loadAllArtifacts(sources: readonly ArtifactSource[], list = (ws: string) => getSpaCocClient().artifacts.list(ws)): Promise<ListedArtifact[]> {
+export async function loadAllArtifacts(sources: readonly ArtifactSource[], list = (ws: string) => artifactsApi(getSpaCocClient()).list(ws)): Promise<ListedArtifact[]> {
     const lists = await Promise.all(sources.map(source => list(source.workspaceId).then(items => ({ source, items }), () => ({ source, items: [] as ArtifactSummary[] }))));
     const bySource = new Map<ArtifactSummary, ArtifactSource>();
     for (const { source, items } of lists) for (const item of items) bySource.set(item, source);

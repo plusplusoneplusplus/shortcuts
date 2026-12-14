@@ -327,7 +327,7 @@ test.describe('Pending Task InfoPanel', () => {
         }
     });
 
-    test('Move to Top button calls POST /api/queue/:id/move-to-top', async ({ page, serverUrl, mockAI }) => {
+    test('Move to Top button moves the chat to the top over ChatService', async ({ page, serverUrl, mockAI }) => {
         const { wsId, cleanup } = await makeWorkspace(serverUrl, 'pending-3');
         let resolveFirst!: (v: unknown) => void;
         const firstTaskPromise = new Promise((r) => { resolveFirst = r; });
@@ -349,14 +349,16 @@ test.describe('Pending Task InfoPanel', () => {
             await gotoQueueTask(page, serverUrl, wsId, secondTask.id as string);
             await expect(page.locator('.pending-task-info')).toBeVisible({ timeout: 5_000 });
 
-            // Intercept POST /move-to-top
+            // Intercept ChatService.UpdateChat moving the chat to the top of its queue
             let moveTopCalled = false;
-            await page.route(`**/api/queue/${secondTask.id}/move-to-top`, async (route) => {
+            await page.route('**/rpc/coc.v1.ChatService/UpdateChat', async (route) => {
+                const body = route.request().postDataJSON() as { chat?: { id?: string }; updateMask?: string };
+                if (body.chat?.id !== `queue_${secondTask.id}` || !String(body.updateMask).includes('queue.position')) {return route.continue();}
                 moveTopCalled = true;
                 await route.fulfill({
                     status: 200,
                     contentType: 'application/json',
-                    body: JSON.stringify({ moved: true }),
+                    body: JSON.stringify({ chat: { id: `queue_${secondTask.id}` } }),
                 });
             });
 

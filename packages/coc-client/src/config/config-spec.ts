@@ -919,6 +919,15 @@ export const CONFIG_SPEC = {
         }),
         /** Auto agent provider routing in Admin -> AI Provider. Disabled by default. */
         autoAgentProviderRouting: bool({ default: false, runtime: 'restartRequired', runtimeFlag: 'autoAgentProviderRoutingEnabled' }),
+        /** Teams chats in the Messages view (live watch, local store, desktop alerts). On by default. */
+        teamsMessages: bool({
+            default: true, runtime: 'live',
+            ui: {
+                tab: 'teamsMessages', group: 'teamsMessages', order: 10, label: 'Enable Messages',
+                hint: 'Show your Teams chats in the Messages view, with desktop notifications and the unread badge. Turn off to stop all Teams chat syncing and live updates right away. The Teams channel bridge, @coc own commands and reactions below have their own settings.',
+                testId: 'toggle-teams-messages-enabled',
+            },
+        }),
         teamsBridgeObservability: bool({
             default: false, runtime: 'live', runtimeFlag: 'teamsBridgeObservabilityEnabled',
             ui: {

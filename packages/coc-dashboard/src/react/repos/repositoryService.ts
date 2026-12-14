@@ -21,6 +21,8 @@ import { isContainerMode, getRawApiBase } from '../utils/config';
 import { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getUserPreferences, patchUserPreferences } from '../api/settings';
 import { chatReads } from '../api/chatReads';
+import { queueApi } from '../api/queue';
+import { repoGitApi } from '../api/repoGit';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
     // In container mode, always fetch the aggregated workspace list from the
@@ -129,11 +131,11 @@ export function getWorkspaceSummary(workspaceId: string): Promise<WorkspaceSumma
 }
 
 export function getWorkspaceGitInfo(workspaceId: string): Promise<GitInfoResponse> {
-    return getCocClientForWorkspace(workspaceId).workspaces.gitInfo(workspaceId);
+    return repoGitApi(getCocClientForWorkspace(workspaceId)).gitInfo(workspaceId);
 }
 
 export function getWorkspaceGitInfoBatch(workspaceIds: string[], signal?: AbortSignal, trigger = 'initial-topology-load'): Promise<GitInfoBatchResponse> {
-    return getSpaCocClient().workspaces.gitInfoBatch(workspaceIds, { signal, trigger });
+    return repoGitApi(getSpaCocClient()).gitInfoBatch(workspaceIds, { signal, trigger });
 }
 
 export interface RemoteWorkspaceTargetSource {
@@ -171,7 +173,7 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
         });
         const workspaces = normalizeWorkspacesResponse(await remoteClient.workspaces.list());
         const gitInfoResults = workspaces.length > 0
-            ? (await remoteClient.workspaces.gitInfoBatch(workspaces.map(workspace => workspace.id))).results ?? {}
+            ? (await repoGitApi(remoteClient).gitInfoBatch(workspaces.map(workspace => workspace.id))).results ?? {}
             : {};
 
         return {
@@ -195,7 +197,7 @@ export function listProcessSummaries(limit = 5000): Promise<ProcessSummariesResp
 }
 
 export function listQueueRepos(): Promise<QueueReposResponse> {
-    return getSpaCocClient().queue.repos();
+    return queueApi(getSpaCocClient()).repos();
 }
 
 export function getGlobalPreferences(): Promise<GlobalPreferences> {

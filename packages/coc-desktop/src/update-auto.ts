@@ -1,5 +1,6 @@
 /** Electron-free "Auto Update: When Idle" scheduler and idle check. */
 import type { ServerHandle } from './server-controller';
+import { readQueueCounts } from './queue-counts';
 import type { ReleaseInfo, UpdateCheckResult } from './update-check';
 import type { UpdateCoordinator, UpdateStartOptions } from './update-coordinator';
 
@@ -35,25 +36,10 @@ export async function isAppIdle(options: AppIdleOptions): Promise<boolean> {
     try {
         const signal = AbortSignal.timeout(10_000);
         // No repo filter: the restart affects every registered workspace.
-        const response = await (options.fetchFn ?? globalThis.fetch)(
-            new URL('/api/queue', server.url).href,
-            { signal, redirect: 'error' },
-        );
-        if (!response.ok) {
-            await response.body?.cancel();
-            return false;
-        }
-        const queue: unknown = await response.json();
-        if (!queue || typeof queue !== 'object'
-            || !('running' in queue) || !Array.isArray(queue.running)
-            || !('queued' in queue) || !Array.isArray(queue.queued)) {
-            return false;
-        }
-        // Pause markers hold a queue position but are not work.
-        const queued = queue.queued.filter((item: unknown) =>
-            !(item && typeof item === 'object' && 'kind' in item && item.kind === 'pause-marker'));
+        const counts = await readQueueCounts(server.url, signal, options.fetchFn);
+        if (!counts) return false;
         // User input may resume while the queue request is in flight.
-        return queue.running.length === 0 && queued.length === 0 && userIsIdle();
+        return counts.running === 0 && counts.queued === 0 && userIsIdle();
     } catch {
         // Unknown work must not be treated as an idle server.
         return false;

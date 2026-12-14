@@ -5,7 +5,6 @@
  */
 
 import * as url from 'url';
-import type * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
@@ -14,7 +13,6 @@ import type {
     AIProcess,
     AIProcessStatus,
     CreateTaskInput,
-    GenericProcessMetadata,
     PendingMessage,
 } from '@plusplusoneplusplus/forge';
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
@@ -25,8 +23,8 @@ import {
     sendJSON, parseBody, parseQueryParams, parseIncludeFields,
 } from '../core/api-handler';
 import type { QueueExecutorBridge } from '../core/api-handler';
-import { handleAPIError, missingFields, notFound, badRequest, conflict, internalError, APIError } from '../errors';
-import { handleProcessStream, emitPendingMessageAdded, emitPadUpdated } from '../streaming/sse-handler';
+import { handleAPIError, missingFields, notFound, badRequest, internalError, APIError } from '../errors';
+import { handleProcessStream, emitPendingMessageAdded } from '../streaming/sse-handler';
 import { saveImagesToTempFiles, isImageDataUrl } from '../core/image-utils';
 import { processMessageAttachments } from '../core/attachment-utils';
 import { parseBodyOrReject } from '../shared/handler-utils';
@@ -51,19 +49,12 @@ import {
 import type { FollowUpMessageInput } from '../processes/process-message-delivery-service';
 import type { ApiRouteContext } from './api-shared';
 import { createRoute, asString } from './route-utils';
-import { ChatPadStore, PadValidationError, type ReplacePadInput } from '../pad/pad-store';
-import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
-import { textareaAnswerError } from '@plusplusoneplusplus/coc-client';
-import { parseSensitiveInputReceipt } from '../llm-tools/ask-user-tool';
 import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-bindings-handler';
 import { getNotesRoot } from '../notes/notes-paths';
 import { readActiveProviderSession } from '../processes/active-provider-session';
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { pendingMessageTask } from '../processes/queued-pending-message';
-import { cancelQueuedCompaction, compactProcess } from '../processes/compact-process';
-import { parseAutoCompactSettings, resumeAutoCompact, saveAutoCompactSettings } from '../processes/auto-compact';
-import { cancelConversation } from '../processes/cancel-conversation';
 import { parseChatHistoryQuery, readChatHistory } from '../processes/chat-history-read-model';
 import { createChatReadOps, resolveProcess } from '../processes/chat-read-ops';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
@@ -72,73 +63,8 @@ import { resolveChatEnvironmentVariables } from '../environments/chat-environmen
 /** Valid AIProcessStatus values for validation. */
 const VALID_STATUSES: Set<string> = new Set(['queued', 'running', 'cancelling', 'completed', 'failed', 'cancelled']);
 
-/** Terminal statuses that cannot be cancelled. */
-const TERMINAL_STATUSES: Set<string> = new Set(['completed', 'failed', 'cancelled']);
-
-type AskUserRouteAnswer = {
-    questionId?: unknown;
-    answer?: unknown;
-    skipped?: unknown;
-    deferred?: unknown;
-    reason?: unknown;
-    note?: unknown;
-    receipt?: unknown;
-};
-
-function normalizeAskUserRouteAnswer(answer: AskUserRouteAnswer): AskUserAnswerInput {
-    const questionId = answer.questionId as string;
-    if (answer.skipped === true) {
-        return { questionId, skipped: true, ...(answer.reason === 'unavailable' ? { reason: 'unavailable' as const } : {}) };
-    }
-    if (answer.deferred === true) {
-        const note = typeof answer.note === 'string' ? answer.note.trim() : '';
-        return {
-            questionId,
-            skipped: false,
-            deferred: true,
-            reason: 'needs-context',
-            ...(note ? { note } : {}),
-        };
-    }
-    if (answer.receipt !== undefined) {
-        // Rebuilt from the parsed fields so nothing beyond ok/count/reason
-        // travels past the route.
-        return { questionId, skipped: false, receipt: parseSensitiveInputReceipt(answer.receipt)! };
-    }
-    return {
-        questionId,
-        answer: answer.answer as AskUserAnswerValue,
-        skipped: false,
-    };
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
     return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-function parseMetadataPatch(
-    value: unknown,
-): { set: Record<string, unknown>; unset: string[] } | { error: string } {
-    if (!isRecord(value)) {
-        return { error: 'metadataPatch must be an object' };
-    }
-
-    const setValue = value.set;
-    const unsetValue = value.unset;
-    const set = setValue === undefined ? {} : setValue;
-    if (!isRecord(set)) {
-        return { error: 'metadataPatch.set must be an object when provided' };
-    }
-
-    if (unsetValue !== undefined && !Array.isArray(unsetValue)) {
-        return { error: 'metadataPatch.unset must be an array of field names when provided' };
-    }
-    const unset = unsetValue === undefined ? [] : unsetValue;
-    if (unset.some(item => typeof item !== 'string' || item.trim().length === 0)) {
-        return { error: 'metadataPatch.unset must contain only non-empty field names' };
-    }
-
-    return { set, unset };
 }
 
 export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
@@ -148,50 +74,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
     });
     const projectProcess = reads.project;
 
-    // Pad ownership comes from the resolved process, never from a client-supplied
-    // storage path. Use the canonical ID so queue_ aliases share one pad.
-    const padStore = dataDir ? new ChatPadStore(store.getDatabase(), dataDir) : undefined;
-    const resolvePadTarget = async (req: http.IncomingMessage, res: http.ServerResponse, rawId: string) => {
-        if (!padStore || ctx.getLiveFeatureFlags?.().chatPadEnabled !== true) {
-            handleAPIError(res, new APIError(404, 'Chat Pad is disabled.', 'CHAT_PAD_DISABLED'));
-            return undefined;
-        }
-        const proc = await resolveProcess(store, decodeURIComponent(rawId), parseQueryParams(req.url || '/').workspaceId);
-        if (!proc || !proc.metadata?.workspaceId) {
-            handleAPIError(res, notFound('Process'));
-            return undefined;
-        }
-        return { processId: proc.id, workspaceId: proc.metadata.workspaceId };
-    };
-    routes.push(createRoute({
-        method: 'GET', pattern: /^\/api\/processes\/([^/]+)\/pad$/,
-        handler: async ({ req, res, match }) => {
-            const target = await resolvePadTarget(req, res, match[1]);
-            if (!target) return;
-            return padStore!.getPad(target.workspaceId, target.processId);
-        },
-    }));
-    routes.push(createRoute({
-        method: 'PUT', pattern: /^\/api\/processes\/([^/]+)\/pad$/,
-        handler: async ({ req, res, match }) => {
-            const target = await resolvePadTarget(req, res, match[1]);
-            if (!target) return;
-            const body = await parseBodyOrReject(req, res);
-            if (res.headersSent) return;
-            try {
-                const result = padStore!.replacePad(target.workspaceId, target.processId, body as ReplacePadInput);
-                if (!result.ok) {
-                    sendJSON(res, 409, { error: 'Chat Pad has changed. Reload before saving.', code: 'revision-conflict', ...result.pad });
-                    return;
-                }
-                emitPadUpdated(store, target.processId, { ...result.pad, editor: 'user', changedRowIds: [] });
-                return result.pad;
-            } catch (error) {
-                if (error instanceof PadValidationError) return void handleAPIError(res, badRequest(error.message));
-                throw error;
-            }
-        },
-    }));
 
     // GET /api/processes/summaries — Lightweight index-only process list (no file I/O per process)
     routes.push(createRoute({
@@ -366,7 +248,8 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
         },
     }));
 
-    // PATCH /api/processes/:id — Partial update
+    // PATCH /api/processes/:id — Raw field writes (status, result, error, endTime,
+    // structuredResult, sdkSessionId, conversationTurns) for imports and test seeding.
     routes.push(createRoute({
         method: 'PATCH',
         pattern: /^\/api\/processes\/([^/]+)$/,
@@ -384,11 +267,9 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             const body = await parseBodyOrReject(req, res);
             if (body === null) return;
 
-            if ('botControl' in body || (isRecord(body.metadata) && 'botControl' in body.metadata)) {
-                return void handleAPIError(res, badRequest('Bot control is managed by integration bindings'));
-            }
-            if (body.metadata !== undefined && body.metadataPatch !== undefined) {
-                return void handleAPIError(res, badRequest('metadata and metadataPatch cannot be provided together'));
+            // Titles and metadata change through ChatService.UpdateChat.
+            if (body.customTitle !== undefined || body.metadata !== undefined || body.metadataPatch !== undefined || 'botControl' in body) {
+                return void handleAPIError(res, badRequest('customTitle and metadata change through ChatService.UpdateChat'));
             }
 
             const updates: Partial<AIProcess> = {};
@@ -397,421 +278,15 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             if (body.error !== undefined) { updates.error = body.error; }
             if (body.endTime !== undefined) { updates.endTime = new Date(body.endTime); }
             if (body.structuredResult !== undefined) { updates.structuredResult = body.structuredResult; }
-            if (body.metadata !== undefined) { updates.metadata = body.metadata; }
-            if (body.metadataPatch !== undefined) {
-                const parsed = parseMetadataPatch(body.metadataPatch);
-                if ('error' in parsed) {
-                    return void handleAPIError(res, badRequest(parsed.error));
-                }
-                if ('botControl' in parsed.set || parsed.unset.includes('botControl')) {
-                    return void handleAPIError(res, badRequest('Bot control is managed by integration bindings'));
-                }
-                if ('autoCompact' in parsed.set || parsed.unset.includes('autoCompact')) {
-                    return void handleAPIError(res, badRequest('Auto-compact is managed by its own endpoint'));
-                }
-                if ('browserMode' in parsed.set && typeof parsed.set.browserMode !== 'boolean') {
-                    return void handleAPIError(res, badRequest('browserMode must be a boolean'));
-                }
-                if (parsed.set.browserMode === true
-                    && (ctx.getLiveFeatureFlags?.().browserControlEnabled !== true
-                        || typeof existing.metadata?.workspaceId !== 'string'
-                        || (ctx.dataDir && readEffectiveDisabledLlmTools(ctx.dataDir, existing.metadata?.workspaceId as string).includes('browser')))) {
-                    return void handleAPIError(res, badRequest('Browser control is disabled'));
-                }
-                const nextMetadata: Record<string, unknown> = { ...(existing.metadata ?? {}) };
-                for (const [key, value] of Object.entries(parsed.set)) {
-                    nextMetadata[key] = value;
-                }
-                for (const key of parsed.unset) {
-                    delete nextMetadata[key];
-                }
-                updates.metadata = nextMetadata as AIProcess['metadata'];
-            }
-            if (updates.metadata !== undefined && existing.metadata?.botControl !== undefined) {
-                if (!isRecord(updates.metadata)
-                    || (updates.metadata.workspaceId !== undefined
-                        && updates.metadata.workspaceId !== existing.metadata.workspaceId)) {
-                    return void handleAPIError(res, badRequest('Cannot change a bot-controlled conversation workspace'));
-                }
-                updates.metadata = {
-                    ...updates.metadata,
-                    workspaceId: existing.metadata.workspaceId,
-                    botControl: existing.metadata.botControl,
-                };
-            }
-            // Full metadata replacement keeps server-owned auto-compact state.
-            if (updates.metadata !== undefined && body.metadataPatch === undefined && isRecord(updates.metadata)) {
-                const next = { ...updates.metadata } as Record<string, unknown>;
-                for (const key of ['autoCompact']) {
-                    if (existing.metadata?.[key] !== undefined) next[key] = existing.metadata[key];
-                    else delete next[key];
-                }
-                updates.metadata = next as AIProcess['metadata'];
-            }
             if (body.sdkSessionId !== undefined) { updates.sdkSessionId = body.sdkSessionId; }
             if (body.conversationTurns !== undefined) { updates.conversationTurns = body.conversationTurns; }
-            if (body.customTitle !== undefined) {
-                const raw = body.customTitle;
-                if (raw !== null && typeof raw !== 'string') {
-                    return void handleAPIError(res, badRequest('customTitle must be a string or null'));
-                }
-                const trimmed = typeof raw === 'string' ? raw.trim() : '';
-                if (trimmed.length > 80) {
-                    return void handleAPIError(res, badRequest('customTitle exceeds 80 characters'));
-                }
-                updates.customTitle = trimmed;
-            }
-
             await store.updateProcess(existing.id, updates);
-
-            // Sync queue task displayName when the user-set custom title changes.
-            if (updates.customTitle !== undefined && isQueueProcessId(existing.id) && bridge) {
-                const displayName = updates.customTitle || existing.title || existing.promptPreview || existing.id;
-                bridge.updateTaskDisplayName?.(existing.id, displayName, { customTitle: updates.customTitle });
-            }
 
             const updated = await store.getProcess(existing.id, wsId);
             return { process: updated ? projectProcess(updated) : undefined };
             });
         },
     }));
-
-    // DELETE /api/processes/:id — Remove a single process
-    // @deprecated — does not clean up in-memory queue state or child processes.
-    // Prefer DELETE /api/workspaces/:id/history/:processId instead.
-    routes.push(createRoute({
-        method: 'DELETE',
-        pattern: /^\/api\/processes\/([^/]+)$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const existing = await resolveProcess(store, id, wsId);
-            if (!existing) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-            await store.removeProcess(existing.id);
-            res.writeHead(204);
-            res.end();
-        },
-    }));
-
-    // POST /api/processes/:id/cancel — Cancel a running process
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/cancel$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const result = await cancelConversation(store, bridge, id, wsId);
-            if (!result.cancelled) {
-                throw new APIError(409, `Process is already in terminal state: ${result.status}`, 'CONFLICT');
-            }
-            const updated = await store.getProcess(result.processId, wsId);
-            return { ...result, process: updated ? projectProcess(updated) : undefined };
-        },
-    }));
-
-    // POST /api/processes/:id/compact — Compact (summarize) the live conversation
-    // to shrink the model's context-window usage on the NEXT turn (AC-04).
-    //
-    // Unlike /rewind, this is non-destructive to CoC's stored transcript: the
-    // provider session's history is summarized in place, but CoC's
-    // conversation_turns are retained and a display-only result is appended.
-    // Busy conversations admit one durable task after already admitted turns.
-    //
-    // Body (optional): { customInstructions?: string } — focuses the summary.
-    //
-    // Guards:
-    //   - unknown process                          → 404
-    //   - process has no SDK session               → 400
-    //   - provider does not support compaction     → 422 COMPACT_UNSUPPORTED
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/compact$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, id, wsId);
-            if (!proc) {
-                return void handleAPIError(res, notFound('Process'));
-            }
-
-            // Optional { customInstructions?: string } body. parseBody resolves {}
-            // for an empty body; only invalid JSON rejects (sends its own 400).
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const customInstructions = typeof body.customInstructions === 'string' ? body.customInstructions : undefined;
-            try {
-                return (await compactProcess(store, proc, customInstructions, bridge)).result;
-            } catch (err) {
-                return void handleAPIError(res, err);
-            }
-        },
-    }));
-
-    routes.push(createRoute({
-        method: 'DELETE', pattern: /^\/api\/processes\/([^/]+)\/compact$/,
-        handler: async ({ req, res, match }) => {
-            const proc = await resolveProcess(store, decodeURIComponent(match[1]), parseQueryParams(req.url || '/').workspaceId);
-            if (!proc) return void handleAPIError(res, notFound('Process'));
-            if (!bridge || !await cancelQueuedCompaction(store, proc, bridge)) {
-                return void handleAPIError(res, new APIError(409, 'Compaction is no longer queued.', 'COMPACTION_NOT_QUEUED'));
-            }
-            return { cancelled: true };
-        },
-    }));
-
-    // PUT /api/processes/:id/auto-compact — Save a chat's auto-compact setting
-    // ({ enabled, thresholdTokens }). Any chat mode; Refrain job chats follow
-    // their job and reject (422). The workspace query scopes the write to the
-    // owning workspace. Saving never compacts — the server checks usage after
-    // each persisted response.
-    routes.push(createRoute({
-        method: 'PUT', pattern: /^\/api\/processes\/([^/]+)\/auto-compact$/,
-        handler: async ({ req, res, match }) => {
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, decodeURIComponent(match[1]), wsId);
-            if (!proc) return void handleAPIError(res, notFound('Process'));
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-            const settings = parseAutoCompactSettings(body);
-            if (typeof settings === 'string') return void handleAPIError(res, badRequest(settings));
-            const autoCompact = await saveAutoCompactSettings(store, proc.id, proc.metadata?.workspaceId, settings);
-            if (!autoCompact) return void handleAPIError(res, notFound('Process'));
-            return { autoCompact };
-        },
-    }));
-
-    // POST /api/processes/:id/auto-compact/resume — Clear a paused auto-compact
-    // state on any chat, including Refrain job chats. The next persisted
-    // response re-evaluates; nothing compacts now.
-    routes.push(createRoute({
-        method: 'POST', pattern: /^\/api\/processes\/([^/]+)\/auto-compact\/resume$/,
-        handler: async ({ req, res, match }) => {
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const proc = await resolveProcess(store, decodeURIComponent(match[1]), wsId);
-            if (!proc) return void handleAPIError(res, notFound('Process'));
-            const autoCompact = await resumeAutoCompact(store, proc.id, proc.metadata?.workspaceId);
-            if (!autoCompact) return void handleAPIError(res, new APIError(409, 'Auto-compact is not configured for this chat.', 'AUTO_COMPACT_NOT_CONFIGURED'));
-            return { autoCompact };
-        },
-    }));
-
-    // POST /api/processes/:id/turns/:turnIndex/rewind — Rewind a conversation to
-    // an earlier user turn.
-    //
-    // Chat history only: the target user turn and everything after it are dropped
-    // from BOTH the provider session (via the provider's native rewind primitive)
-    // AND the CoC conversation_turns store (hard delete). The removed user
-    // message's text + images are returned so the client can repopulate the
-    // composer for edit/resend. Files, git state, and code edits made during the
-    // removed turns are NEVER reverted, on any provider.
-    //
-    // Per-provider mechanics (all native — nothing is emulated here):
-    //   - copilot  → `history.truncate`, in place, same session id
-    //   - opencode → staged revert (files:false), in place, same session id
-    //   - claude   → `forkSession`, which yields a NEW session id; it is swapped
-    //                onto this same process (no forked CoC chat) and the previous
-    //                id is appended to `metadata.rewindHistory` for recovery
-    //   - codex    → no primitive exists; its service throws and we return 409
-    //
-    // Guards (all surface typed errors the SPA shows as a toast):
-    //   - provider must support rewind             → 409 REWIND_UNSUPPORTED
-    //   - conversation must be idle (no queued work) → 409 CONVERSATION_NOT_IDLE
-    //   - target must be a user turn carrying a
-    //     captured sdkEventId anchor               → 400 TURN_NOT_REWINDABLE
-    //   - unknown process / turn index             → 404
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/turns\/(\d+)\/rewind$/,
-        handler: async (req, res, match) => {
-            const id = decodeURIComponent(match![1]);
-            const turnIndex = parseInt(match![2], 10);
-            const wsId = parseQueryParams(req.url || '/').workspaceId;
-            const initialProc = await resolveProcess(store, id, wsId);
-            if (!initialProc) {
-                return handleAPIError(res, notFound('Process'));
-            }
-
-            return processOperationAdmission.runExclusive(initialProc.id, async () => {
-            let reservationStartedAt: string | undefined;
-            try {
-            const proc = await resolveProcess(store, initialProc.id, wsId);
-            if (!proc) {
-                return handleAPIError(res, notFound('Process'));
-            }
-
-            const activeBinding = readActiveProviderSession(proc);
-            const provider = activeBinding.provider as ChatProvider;
-
-            // Idle guard: only a settled conversation with no buffered work can be
-            // rewound. A running/queued/cancelling status — or any pending message
-            // waiting to drain — would race the truncation.
-            if (!TERMINAL_STATUSES.has(proc.status) || (proc.pendingMessages?.length ?? 0) > 0) {
-                return handleAPIError(res, new APIError(409, 'Conversation must be idle (not running, queued, or streaming) to rewind.', 'CONVERSATION_NOT_IDLE'));
-            }
-
-            // Locate the target turn by its turnIndex value (not array position) so
-            // a prior truncation or any gap is handled correctly.
-            const target = (proc.conversationTurns ?? []).find(t => t.turnIndex === turnIndex);
-            if (!target) {
-                return handleAPIError(res, notFound('Turn'));
-            }
-            if (target.role !== 'user') {
-                return handleAPIError(res, new APIError(400, 'Only user turns can be rewound to.', 'TURN_NOT_REWINDABLE'));
-            }
-            if (
-                proc.activeProviderSession
-                && (
-                    target.turnIndex < activeBinding.firstTurnIndex
-                    || (target.segmentId != null && target.segmentId !== activeBinding.segmentId)
-                    || (target.provider != null && target.provider !== activeBinding.provider)
-                )
-            ) {
-                return handleAPIError(res, new APIError(
-                    409,
-                    'This turn belongs to an earlier provider session. Cross-provider rewind is not available yet.',
-                    'CROSS_PROVIDER_REWIND_UNAVAILABLE',
-                ));
-            }
-            if (!target.sdkEventId) {
-                return handleAPIError(res, new APIError(400, 'This turn has no captured rewind anchor and cannot be rewound (legacy or pre-fork turn).', 'TURN_NOT_REWINDABLE'));
-            }
-            if (!activeBinding.sessionId) {
-                return handleAPIError(res, new APIError(400, 'Conversation has no SDK session to rewind.', 'TURN_NOT_REWINDABLE'));
-            }
-            if (!store.truncateConversationTurns) {
-                return handleAPIError(res, badRequest('Rewind not supported by this store'));
-            }
-
-            // Rewind the provider session FIRST. Only on success do we hard-delete
-            // the CoC turns — so we never drop CoC history while the provider
-            // session still remembers it (the reverse would resurrect removed turns
-            // on the next resume).
-            const { sdkServiceRegistry, isRewindUnsupportedError } = await import('@plusplusoneplusplus/coc-agent-sdk');
-            const sdkService = sdkServiceRegistry.get(provider);
-            // A provider with no registered service — or one whose service predates
-            // rewind — is unsupported, not a server fault: same typed 409 codex gets
-            // from its own thrown error.
-            if (!sdkService || typeof sdkService.rewindSession !== 'function') {
-                return handleAPIError(res, new APIError(409, `Rewind is not supported for provider '${provider}'.`, 'REWIND_UNSUPPORTED'));
-            }
-            const priorStatus = proc.status;
-            const baseMetadata = (proc.metadata ?? { type: proc.type ?? 'chat' }) as GenericProcessMetadata;
-            const startedAt = new Date().toISOString();
-            const rewindReservation = { state: 'running', priorStatus, startedAt, turnIndex };
-            await store.updateProcess(proc.id, {
-                status: 'running',
-                metadata: {
-                    ...baseMetadata,
-                    rewind: rewindReservation,
-                },
-            });
-            reservationStartedAt = startedAt;
-            let rewound: { newSessionId?: string } | undefined;
-            try {
-                rewound = await sdkService.rewindSession(activeBinding.sessionId, target.sdkEventId);
-            } catch (err: any) {
-                if (isRewindUnsupportedError(err)) {
-                    return handleAPIError(res, new APIError(409, err?.message || 'Rewind is not supported for this conversation.', 'REWIND_UNSUPPORTED'));
-                }
-                return handleAPIError(res, internalError(`Failed to rewind SDK session: ${err?.message || err}`));
-            }
-
-            // Fork-style providers (claude) hand back a NEW session id. Swap it onto
-            // THIS process in place — same chat, same id — and keep the pre-rewind
-            // id in metadata so the orphaned original session (still on disk) can be
-            // found again for recovery or debugging. Best-effort: the provider
-            // history is already forked, so a metadata write failure must not fail
-            // the rewind.
-            const newSessionId = rewound?.newSessionId;
-            if (newSessionId && newSessionId !== activeBinding.sessionId) {
-                const priorSessionId = activeBinding.sessionId;
-                try {
-                    const prior = Array.isArray((proc.metadata as any)?.rewindHistory)
-                        ? (proc.metadata as any).rewindHistory
-                        : [];
-                    await store.updateProcess(proc.id, {
-                        sdkSessionId: newSessionId,
-                        metadata: {
-                            ...(proc.metadata ?? {}),
-                            rewind: rewindReservation,
-                            rewindHistory: [
-                                ...prior,
-                                { previousSessionId: priorSessionId, newSessionId, turnIndex, rewoundAt: new Date().toISOString() },
-                            ],
-                        } as any,
-                    });
-                } catch (err: any) {
-                    console.warn(`[rewind] Failed to persist forked session id for ${proc.id}: ${err?.message || err}`);
-                }
-            }
-
-            // SDK history is already gone. Hard-delete the CoC turns at/after the
-            // target. A failure here leaves the stores inconsistent (SDK ahead);
-            // surface it (handleAPIError logs the 500) — the SDK truncation is
-            // irreversible, so we do not try to roll it back.
-            let result;
-            try {
-                result = await store.truncateConversationTurns(proc.id, turnIndex);
-            } catch (err: any) {
-                return handleAPIError(res, internalError(`SDK history was truncated but CoC turns could not be removed: ${err?.message || err}`));
-            }
-            if (!result) {
-                return handleAPIError(res, notFound('Process'));
-            }
-
-            // Invalidate the warm client so the next send resumes the truncated
-            // session from a cold client rather than a warm one whose in-memory
-            // session view is now stale. Best-effort — never fails the rewind.
-            try {
-                await sdkService.evictWarm?.({ warmKey: proc.id });
-            } catch {
-                /* best-effort cache invalidation */
-            }
-
-            // Notify open viewers so they refresh the (now shorter) conversation.
-            getWsServer?.()?.broadcastProcessEvent({
-                type: 'turn-rewound',
-                processId: proc.id,
-                turnIndex,
-                turnsRemoved: result.removed.length,
-            });
-
-            sendJSON(res, 200, {
-                restored: {
-                    content: target.content,
-                    ...(target.images && target.images.length > 0 ? { images: target.images } : {}),
-                },
-                turnsRemoved: result.removed.length,
-            });
-            } finally {
-                if (reservationStartedAt) {
-                    const current = await store.getProcess(initialProc.id, wsId);
-                    const rewind = current?.metadata?.rewind as {
-                        state?: string;
-                        priorStatus?: AIProcessStatus;
-                        startedAt?: string;
-                    } | undefined;
-                    if (
-                        current
-                        && rewind?.state === 'running'
-                        && rewind.startedAt === reservationStartedAt
-                    ) {
-                        const metadata = { ...(current.metadata ?? {}) };
-                        delete metadata.rewind;
-                        await store.updateProcess(current.id, {
-                            status: rewind.priorStatus && TERMINAL_STATUSES.has(rewind.priorStatus)
-                                ? rewind.priorStatus
-                                : 'completed',
-                            metadata: metadata as GenericProcessMetadata,
-                        });
-                    }
-                }
-            }
-            });
-        },
-    });
 
     // POST /api/processes/:id/note — Retarget a Notes chat at a different note
     //
@@ -1175,89 +650,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
             });
         },
     });
-
-    // ------------------------------------------------------------------
-    // Ask-user response endpoint
-    // ------------------------------------------------------------------
-
-    // POST /api/processes/:id/ask-user-response — Answer or skip a pending ask-user question batch
-    routes.push(createRoute({
-        method: 'POST',
-        pattern: /^\/api\/processes\/([^/]+)\/ask-user-response$/,
-        handler: async ({ req, res, match }) => {
-            const id = decodeURIComponent(match[1]);
-
-            const body = await parseBodyOrReject(req, res);
-            if (body === null) return;
-
-            if (!body.batchId || typeof body.batchId !== 'string') {
-                return void handleAPIError(res, missingFields(['batchId']));
-            }
-            if (!Array.isArray(body.answers) || body.answers.length === 0) {
-                return void handleAPIError(res, missingFields(['answers']));
-            }
-            const answers = body.answers as AskUserRouteAnswer[];
-            for (const answer of answers) {
-                if (!answer.questionId || typeof answer.questionId !== 'string') {
-                    return void handleAPIError(res, missingFields(['answers[].questionId']));
-                }
-                if (answer.deferred !== undefined && typeof answer.deferred !== 'boolean') {
-                    return void handleAPIError(res, badRequest('answers[].deferred must be boolean'));
-                }
-                if (answer.reason !== undefined && answer.reason !== 'needs-context' && answer.reason !== 'unavailable') {
-                    return void handleAPIError(res, badRequest('answers[].reason must be "needs-context" or "unavailable" when provided'));
-                }
-                if (answer.reason === 'unavailable' && answer.skipped !== true) {
-                    return void handleAPIError(res, badRequest('Unavailable answers require skipped=true'));
-                }
-                if (answer.note !== undefined && typeof answer.note !== 'string') {
-                    return void handleAPIError(res, badRequest('answers[].note must be a string'));
-                }
-                if (answer.skipped === true && answer.deferred === true) {
-                    return void handleAPIError(res, badRequest('answers[] cannot be both skipped and deferred'));
-                }
-                if (answer.deferred === true && answer.reason !== 'needs-context') {
-                    return void handleAPIError(res, badRequest('Deferred answers require reason "needs-context"'));
-                }
-                if (answer.reason === 'needs-context' && answer.deferred !== true) {
-                    return void handleAPIError(res, badRequest('Need-more-context answers require deferred=true'));
-                }
-                if (answer.receipt !== undefined) {
-                    if (answer.skipped === true || answer.deferred === true || answer.answer !== undefined) {
-                        return void handleAPIError(res, badRequest('answers[].receipt cannot be combined with answer, skipped or deferred'));
-                    }
-                    if (!parseSensitiveInputReceipt(answer.receipt)) {
-                        return void handleAPIError(res, badRequest('answers[].receipt must be { ok: true, count } or { ok: false, reason }'));
-                    }
-                }
-                if (answer.skipped !== true && answer.deferred !== true && answer.answer === undefined && answer.receipt === undefined) {
-                    return void handleAPIError(res, missingFields(['answers[].answer']));
-                }
-            }
-
-            if (!bridge) {
-                return void handleAPIError(res, notFound('Bridge not available'));
-            }
-
-            const process = await resolveProcess(store, id);
-            const questions = process?.pendingAskUser?.filter(question => question.batchId === body.batchId) ?? [];
-            for (const answer of answers) {
-                if (answer.skipped === true || answer.deferred === true) continue;
-                if (questions.some(question => question.questionId === answer.questionId && question.type === 'textarea')) {
-                    const error = textareaAnswerError(answer.answer);
-                    if (error) return void handleAPIError(res, badRequest(error));
-                }
-            }
-
-            const resolved = await bridge.answerAskUserQuestions?.(id, body.batchId as string, answers.map(normalizeAskUserRouteAnswer)) ?? false;
-
-            if (!resolved) {
-                return void handleAPIError(res, notFound('Question batch not found or already answered'));
-            }
-
-            return { ok: true };
-        },
-    }));
 
     // ------------------------------------------------------------------
     // Pending messages endpoints

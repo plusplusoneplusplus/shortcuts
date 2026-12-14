@@ -105,7 +105,7 @@ export const PR_STATE_COLORS: Record<PrChipState, string> = {
     closed: 'text-[#cf222e] dark:text-[#f85149]',
 };
 
-const PR_BADGE_COLORS: Record<PrChipState, string> = {
+export const PR_BADGE_COLORS: Record<PrChipState, string> = {
     open: 'bg-[#e6f4ea] dark:bg-[#1a7f37]/20',
     draft: 'bg-[#eaeef2] dark:bg-[#6e7781]/20',
     merged: 'bg-[#efe7fb] dark:bg-[#8250df]/20',

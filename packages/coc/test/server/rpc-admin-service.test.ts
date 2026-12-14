@@ -2,6 +2,8 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { AdminService, LogLevel, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import type { AdminDataOps } from '../../src/server/admin/admin-data-ops';
+import type { WipeResult } from '../../src/server/storage/data-wiper';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerAdminService } from '../../src/server/rpc/admin-service';
 
@@ -14,10 +16,24 @@ describe('Connect RPC: AdminService', () => {
     let restServer: http.Server;
     let rpcServer: http.Server;
     let baseUrl: string;
+    let restarts: number;
+    let wiped: boolean;
+
+    const WIPE: WipeResult = {
+        deletedProcesses: 4, deletedWorkspaces: 2, deletedQueues: 1, deletedSchedules: 0, deletedGitOps: 3,
+        deletedRepoPreferences: 1, deletedPreferences: true, preservedFiles: ['config.yaml'], errors: [],
+    };
+    const admin: Pick<AdminDataOps, 'stats' | 'wipe' | 'restart'> = {
+        stats: async () => ({ wipe: WIPE, backend: 'sqlite', dbPath: '/data/processes.db' }),
+        wipe: async () => { wiped = true; return WIPE; },
+        restart: () => { restarts += 1; },
+    };
 
     beforeEach(async () => {
         routes = {};
         requests = [];
+        restarts = 0;
+        wiped = false;
         restServer = http.createServer((req, res) => {
             let body = '';
             req.on('data', c => { body += c; });
@@ -31,7 +47,7 @@ describe('Connect RPC: AdminService', () => {
         });
         await new Promise<void>(resolve => restServer.listen(0, '127.0.0.1', resolve));
         const restUrl = `http://127.0.0.1:${(restServer.address() as AddressInfo).port}`;
-        const handleRpc = createRpcHandler(router => registerAdminService(router, { getLocalBaseUrl: () => restUrl }));
+        const handleRpc = createRpcHandler(router => registerAdminService(router, { getLocalBaseUrl: () => restUrl, admin }));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
@@ -58,8 +74,18 @@ describe('Connect RPC: AdminService', () => {
             [LogLevel.ERROR, 'queue', 's1', 'boom'], [LogLevel.WARN, 'queue', '', 'boom soon'],
         ]);
         expect(entries[0].fields).toEqual({ taskId: 't1' });
-        routes['POST /api/admin/restart'] = { json: { message: 'Server is restarting...' } };
         await client().restartServer({});
-        expect(requests.at(-1)).toMatchObject({ method: 'POST', url: '/api/admin/restart' });
+        expect(restarts).toBe(1);
+    });
+
+    it('sizes and wipes runtime data', async () => {
+        const stats = await client().getDataStats({});
+        expect(stats.backend).toBe('sqlite');
+        expect(stats.dbPath).toBe('/data/processes.db');
+        expect(stats.stats).toMatchObject({ processes: 4n, workspaces: 2n, queues: 1n, gitOps: 3n, preferences: true, preservedFiles: ['config.yaml'] });
+        expect(wiped).toBe(false);
+        const { deleted } = await client().wipeData({});
+        expect(wiped).toBe(true);
+        expect(deleted?.repoPreferences).toBe(1n);
     });
 });

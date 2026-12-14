@@ -12,6 +12,7 @@ import { useWorkspacesWithRemoteOptional } from '../repos/workspacesWithRemote';
 import { ExcalidrawPreview } from './ExcalidrawPreview';
 import { useKustoEmbedGroup } from './KustoEmbedGroup';
 import { readCachedCanvas, rememberCanvas } from '../features/canvas/canvasRecordCache';
+import { canvasesApi } from '../api/canvases';
 
 export interface CanvasEmbedProps {
     workspaceId: string;
@@ -132,7 +133,7 @@ function CanvasEmbedContent({ workspaceId, canvasId, disclosureState }: CanvasEm
         setCanvas(readCachedCanvas(workspaceId, canvasId));
         setError(null);
 
-        client.canvases.get(workspaceId, canvasId)
+        canvasesApi(client).get(workspaceId, canvasId)
             .then(loaded => {
                 if (cancelled) return;
                 rememberCanvas(workspaceId, loaded);

@@ -3,18 +3,7 @@ import { WorkspacesClient } from '../../src';
 import { createMockAdapter } from './helpers';
 
 describe('WorkspacesClient', () => {
-  it('serializes fresh status reads for one repository and a member batch', async () => {
-    const adapter = createMockAdapter({});
-    const client = new WorkspacesClient(adapter);
-    await client.gitInfo('repo/a', { refresh: true });
-    await client.gitInfoBatch(['repo/a', 'repo/b'], { refresh: true, trigger: 'manual-refresh' });
-    expect(adapter.calls).toEqual([
-      { path: '/workspaces/repo%2Fa/git-info', options: { query: { refresh: true } } },
-      { path: '/git-info/batch', options: { method: 'POST', body: { workspaceIds: ['repo/a', 'repo/b'], refresh: true, trigger: 'manual-refresh' }, signal: undefined } },
-    ]);
-  });
-
-  it('calls workspace list, registration, discovery, git info, and my-work routes', async () => {
+  it('calls workspace list, registration, discovery, and instruction routes', async () => {
     const adapter = createMockAdapter({});
     const client = new WorkspacesClient(adapter);
 
@@ -25,8 +14,6 @@ describe('WorkspacesClient', () => {
     await client.discover('C:\\repos');
     await client.browseFolders('C:\\repos', { showHidden: true });
     await client.summary('repo/a', { showArchived: true });
-    await client.gitInfo('repo/a');
-    await client.gitInfoBatch(['repo/a', 'repo/b']);
     await client.getInstructions('repo/a');
     await client.updateInstruction('repo/a', 'ask', { content: 'Ask carefully' });
     await client.deleteInstruction('repo/a', 'ask');
@@ -39,8 +26,6 @@ describe('WorkspacesClient', () => {
       '/workspaces/discover',
       '/fs/browse',
       '/workspaces/repo%2Fa/summary',
-      '/workspaces/repo%2Fa/git-info',
-      '/git-info/batch',
       '/workspaces/repo%2Fa/instructions',
       '/workspaces/repo%2Fa/instructions/ask',
       '/workspaces/repo%2Fa/instructions/ask',
@@ -53,25 +38,19 @@ describe('WorkspacesClient', () => {
     expect(adapter.calls[5].options?.query).toEqual({ path: 'C:\\repos', showHidden: true });
     expect(adapter.calls[6].options?.query).toEqual({ showArchived: true });
     expect(adapter.calls[8].options).toMatchObject({
-      method: 'POST',
-      body: { workspaceIds: ['repo/a', 'repo/b'] },
-    });
-    expect(adapter.calls[10].options).toMatchObject({
       method: 'PUT',
       body: { content: 'Ask carefully' },
     });
-    expect(adapter.calls[11].options).toMatchObject({ method: 'DELETE' });
+    expect(adapter.calls[9].options).toMatchObject({ method: 'DELETE' });
   });
 
   it('encodes workspace IDs with special characters once', async () => {
     const adapter = createMockAdapter({});
     const client = new WorkspacesClient(adapter);
 
-    await client.gitInfo('repo/a space/雪%done');
     await client.updateInstruction('repo/a space/雪%done', 'plan', { content: 'Plan' });
 
     expect(adapter.calls.map(c => c.path)).toEqual([
-      '/workspaces/repo%2Fa%20space%2F%E9%9B%AA%25done/git-info',
       '/workspaces/repo%2Fa%20space%2F%E9%9B%AA%25done/instructions/plan',
     ]);
   });

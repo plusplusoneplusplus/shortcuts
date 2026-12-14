@@ -18,6 +18,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerCanvasRoutes } from '../../../src/server/canvas/canvas-routes';
+import { registerCanvasWireRoutes } from '../../helpers/canvas-wire-routes';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-update-notifier';
 import type { Route } from '../../../src/server/types';
@@ -84,7 +85,7 @@ describe('canvas update fanout', () => {
         emitProcessEvent = vi.fn();
         const processStore = { emitProcessEvent } as unknown as ProcessStore;
         const routes: Route[] = [];
-        registerCanvasRoutes(
+        registerCanvasWireRoutes(routes, registerCanvasRoutes(
             routes,
             dataDir,
             () => ({ broadcastProcessEvent } as unknown as ProcessWebSocketServer),
@@ -92,7 +93,7 @@ describe('canvas update fanout', () => {
             () => true,
             undefined,
             () => true,
-        );
+        ));
         handler = createRouter({ routes, spaHtml: '' });
     });
 

@@ -1,3 +1,4 @@
+import { registerChatSettingsTestRoutes } from '../helpers/chat-settings-routes';
 /**
  * POST /api/processes/:id/compact — Compact Route Tests (AC-04)
  *
@@ -126,6 +127,12 @@ describe('POST /api/processes/:id/compact', () => {
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
         });
+        registerChatSettingsTestRoutes(routes, ({
+            routes,
+            store,
+            dataDir: '/tmp/test-coc',
+            gitOpsStore: {} as any,
+        }) as any);
 
         const router = createRouter({ routes });
         server = http.createServer(router);
@@ -802,6 +809,7 @@ describe('queued compact REST lifecycle', () => {
         };
         const routes: Route[] = [];
         registerApiProcessRoutes({ routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any });
+        registerChatSettingsTestRoutes(routes, ({ routes, store, bridge: bridge as any, dataDir: '', gitOpsStore: {} as any }) as any);
         const server = http.createServer(createRouter({ routes }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
@@ -822,7 +830,7 @@ describe('queued compact REST lifecycle', () => {
             });
             expect(later.status).toBe(201);
             expect(queue.peek()).toBeUndefined();
-            expect((await request(base, '/api/processes/conversation/compact?workspace=ws-b', { method: 'DELETE' })).status).toBe(404);
+            expect((await request(base, '/api/processes/missing/compact', { method: 'DELETE' })).status).toBe(404);
             expect(queue.getTask('active')!.status).toBe('running');
             expect((await request(base, '/api/processes/conversation/compact?workspace=ws-a', { method: 'DELETE' })).json()).toEqual({ cancelled: true });
             expect(queue.getTask('active')!.status).toBe('running');

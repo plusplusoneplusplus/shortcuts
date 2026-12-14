@@ -22,6 +22,7 @@ import {
     type RailGitRead,
     type RepoRailGitInput,
 } from './railGitModel';
+import { repoGitApi } from '../../api/repoGit';
 import { gitApi } from '../../api/git';
 
 const IDLE: RailGitRead<never> = { loading: true, failed: false };
@@ -136,8 +137,8 @@ export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerO
         }
         setState(prev => ({ key: ownerKey, value: { read: { ...(prev.key === ownerKey ? prev.value.read : IDLE), loading: true } } }));
         const [batch] = await Promise.allSettled([reportErrors
-            ? client.workspaces.gitInfoBatch(ids, { refresh: true, trigger: 'manual-refresh' })
-            : client.workspaces.gitInfoBatch(ids)]);
+            ? repoGitApi(client).gitInfoBatch(ids, { refresh: true, trigger: 'manual-refresh' })
+            : repoGitApi(client).gitInfoBatch(ids)]);
         const failed = batch.status === 'fulfilled' ? ids.filter(id => !batch.value.results?.[id]) : ids;
         if (current === generation.current) {
             setState(prev => prev.key !== ownerKey ? prev : {

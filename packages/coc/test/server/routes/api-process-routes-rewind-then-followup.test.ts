@@ -15,6 +15,7 @@
  * assert the session the follow-up actually resumes.
  */
 
+import { registerTurnActionTestRoutes } from '../helpers/turn-actions-routes';
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../../src/server/shared/router';
@@ -165,6 +166,7 @@ describe('rewind then follow-up: the resumed session is the post-rewind one', ()
             dataDir: '/tmp/test-coc',
             gitOpsStore: {} as any,
         });
+        registerTurnActionTestRoutes(routes, { store });
 
         const router = createRouter({ routes });
         server = http.createServer(router);

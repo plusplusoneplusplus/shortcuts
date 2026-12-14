@@ -21,6 +21,12 @@ export interface RepoGroupGitMemberPickerProps {
     onSelect: (memberId: string) => void;
     gitInfo: RepoGroupMemberGitInfo;
     selectRef?: Ref<HTMLButtonElement>;
+    /**
+     * Replaces the trigger's repo name and badges: the chip row's "all
+     * repositories" button shows "+N" hidden members, or only its chevron.
+     * The list itself is unchanged.
+     */
+    triggerLabel?: string;
 }
 
 interface PickerPosition {
@@ -67,22 +73,27 @@ export function BranchIcon() {
     );
 }
 
-export function RepoGroupMemberGitStatus({ memberId, gitInfo }: { memberId: string; gitInfo: RepoGroupMemberGitInfo }) {
+export function RepoGroupMemberGitStatus({ memberId, gitInfo, inheritColor = false }: {
+    memberId: string;
+    gitInfo: RepoGroupMemberGitInfo;
+    /** Draw the badges in the surrounding text colour (on a filled chip). */
+    inheritColor?: boolean;
+}) {
     const info = gitInfo[memberId];
     if (!info?.isGitRepo) {
         return null;
     }
     return (
-        <span className="ml-auto flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums">
+        <span className="ml-auto flex shrink-0 items-center gap-1 font-mono text-[10px] tabular-nums" data-testid={`repo-group-git-member-status-${memberId}`}>
             {info.dirty && (
                 <span
-                    className="h-1.5 w-1.5 rounded-full bg-[#b86400] dark:bg-[#d19a66]"
+                    className={inheritColor ? 'h-1.5 w-1.5 rounded-full bg-current' : 'h-1.5 w-1.5 rounded-full bg-[#b86400] dark:bg-[#d19a66]'}
                     title="Uncommitted changes"
                     aria-label="Uncommitted changes"
                 />
             )}
-            {(info.ahead ?? 0) > 0 && <span className="text-[#16825d] dark:text-[#4ec9b0]">↑{info.ahead}</span>}
-            {(info.behind ?? 0) > 0 && <span className="text-[#c42b1c] dark:text-[#f48771]">↓{info.behind}</span>}
+            {(info.ahead ?? 0) > 0 && <span className={inheritColor ? undefined : 'text-[#16825d] dark:text-[#4ec9b0]'}>↑{info.ahead}</span>}
+            {(info.behind ?? 0) > 0 && <span className={inheritColor ? undefined : 'text-[#c42b1c] dark:text-[#f48771]'}>↓{info.behind}</span>}
         </span>
     );
 }
@@ -93,6 +104,7 @@ export function RepoGroupGitMemberPicker({
     onSelect,
     gitInfo,
     selectRef,
+    triggerLabel,
 }: RepoGroupGitMemberPickerProps) {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -261,8 +273,8 @@ export function RepoGroupGitMemberPicker({
                 aria-expanded={open}
                 aria-controls={open ? listboxId : undefined}
                 aria-activedescendant={members.length < 5 ? activeOptionId : undefined}
-                aria-label={`Member repository: ${selectedLabel}`}
-                title={selected?.rootPath || selectedLabel}
+                aria-label={triggerLabel !== undefined ? `All repositories (current: ${selectedLabel})` : `Member repository: ${selectedLabel}`}
+                title={triggerLabel !== undefined ? 'All repositories' : selected?.rootPath || selectedLabel}
                 onClick={() => open ? close() : openPicker()}
                 data-testid="repo-group-git-member-trigger"
                 className={cn(
@@ -274,11 +286,11 @@ export function RepoGroupGitMemberPicker({
                     open && 'bg-black/[0.06] dark:bg-white/[0.08]',
                 )}
             >
-                <span className="text-[#5b4bdb] dark:text-[#8577f5]"><RepoIcon /></span>
+                {triggerLabel === undefined && <span className="text-[#5b4bdb] dark:text-[#8577f5]"><RepoIcon /></span>}
                 <span className="min-w-0 truncate font-medium" data-testid="repo-group-git-member-label">
-                    {selectedLabel}
+                    {triggerLabel ?? selectedLabel}
                 </span>
-                {selected && <RepoGroupMemberGitStatus memberId={selected.workspaceId} gitInfo={gitInfo} />}
+                {selected && triggerLabel === undefined && <RepoGroupMemberGitStatus memberId={selected.workspaceId} gitInfo={gitInfo} />}
                 <svg viewBox="0 0 8 6" fill="none" aria-hidden="true" className="h-1.5 w-2 shrink-0 opacity-60">
                     <path d="M1 1l3 3 3-3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>

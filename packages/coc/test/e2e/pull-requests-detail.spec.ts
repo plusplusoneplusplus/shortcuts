@@ -10,6 +10,7 @@ import { MOCK_PR_CHECKS, MOCK_PR_DIFF, MOCK_PR_OPEN, MOCK_PR_THREADS } from './f
 import { setupPrRoutes } from './fixtures/pr-mock';
 import { gotoWorkspace } from './fixtures/remote-shell';
 import { openPrPanel, prPanelHash } from './fixtures/pr-navigation';
+import { routeRepoGit } from './fixtures/repo-git-rpc';
 
 /** Enable the Pull Requests feature flag on the running server. */
 async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
@@ -20,28 +21,11 @@ async function enablePullRequestsFeature(serverUrl: string): Promise<void> {
 }
 
 /**
- * Mock the `git-info` endpoints so the SPA treats the seeded workspace as a
+ * Fake the repo's git summary (ProjectService.ListRepos) so the SPA treats the seeded workspace as a
  * real git repo for the owner-specific Pull Requests resource.
  */
 async function mockGitInfo(page: any, wsId: string): Promise<void> {
-    await page.route(
-        (url: string) => new URL(url).pathname === '/api/git-info/batch',
-        (route: any) => route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-                results: { [wsId]: { isGitRepo: true, branch: 'main', dirty: false } },
-            }),
-        }),
-    );
-    await page.route(
-        (url: string) => new URL(url).pathname.endsWith(`/workspaces/${wsId}/git-info`),
-        (route: any) => route.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({ isGitRepo: true, branch: 'main', dirty: false }),
-        }),
-    );
+    await routeRepoGit(page, wsId, { branch: 'main' });
 }
 
 /** Detail content and tab navigation inside the compact workspace PR panel. */

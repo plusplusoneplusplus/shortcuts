@@ -1,6 +1,7 @@
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { DashboardChatQuery, DashboardChatSearchResult } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor } from '../../api/cocClient';
+import { getServerInfo } from '../../api/server';
 import { getDashboardTopology } from './topology';
 import { loadDashboardChatCache, saveDashboardChatCache } from './chat-cache';
 import { chatReads } from '../../api/chatReads';
@@ -44,7 +45,7 @@ export async function searchDashboardChats(query: DashboardChatQuery, signal: Ab
     const client = getCocClientFor(route.baseUrl);
     const verify = async () => {
         current();
-        const health = await client.health.get({ signal });
+        const health = await getServerInfo(client, { signal, fields: 'identity' });
         current();
         if (health.serverIdentity !== target.serverIdentity) throw unavailable();
     };

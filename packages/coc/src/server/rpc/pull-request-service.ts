@@ -2,23 +2,15 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    AutoMergeState, CheckSchema, CheckState, Mergeability, PullRequestFilter, PullRequestSchema, PullRequestService,
-    PullRequestState, ReviewThreadSchema, ReviewVote,
-    type Check, type Person, type PullRequest, type PullRequestCommit, type Reviewer, type ReviewThread,
+    AutoMergeState, CheckSchema, CheckState, Mergeability, PullRequestAccessErrorSchema, PullRequestFilter, PullRequestSchema,
+    PullRequestService, PullRequestState, RecentPullRequestSchema, ReviewProgressSchema, ReviewThreadSchema, ReviewVote,
+    type Check, type Person, type PullRequest, type PullRequestCommit, type PullRequestFileSide, type Reviewer, type ReviewThread,
 } from '@plusplusoneplusplus/coc-api';
-import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { resolvePullRequestStorageScope } from '../repos/pr-origin-scope';
 import { PullRequestRouteError, type PullRequestActions } from '../repos/pr-routes';
-import type { RepoTreeService } from '../repos/tree-service';
 import { checksState } from './chat-pull-requests';
-import { loopbackJson, loopbackText } from './loopback';
 
 export interface PullRequestServiceDeps {
-    /** This server's own REST base URL; every call goes through its pull request routes. */
-    getLocalBaseUrl: () => string;
-    /** The origin id the pull request routes key a repo's pull requests by. */
-    resolveOriginId: (repoId: string) => Promise<string>;
-    /** Commits, checks, reviewers, threads and auto-merge, read straight from the providers. */
+    /** Everything the service reads and writes, from createPullRequestActions. */
     actions?: PullRequestActions;
 }
 
@@ -31,7 +23,15 @@ const ROUTE_ERROR_CODES: Record<number, Code> = {
 export function toConnectError(error: unknown): ConnectError {
     if (error instanceof ConnectError) {return error;}
     const message = error instanceof Error ? error.message : String(error);
-    if (error instanceof PullRequestRouteError) {return new ConnectError(message, ROUTE_ERROR_CODES[error.statusCode] ?? Code.Internal);}
+    if (error instanceof PullRequestRouteError) {
+        const body = (error.body ?? {}) as { error?: string; detected?: string; remoteUrl?: string; host?: string; login?: string };
+        const details = error.statusCode === 401 && body.error
+            ? [{ desc: PullRequestAccessErrorSchema, value: {
+                reason: body.error, detected: body.detected ?? '', remoteUrl: body.remoteUrl ?? '', host: body.host ?? '', login: body.login ?? '',
+            } }]
+            : undefined;
+        return new ConnectError(message, ROUTE_ERROR_CODES[error.statusCode] ?? Code.Internal, undefined, details);
+    }
     if (/not found|404/i.test(message)) {return new ConnectError(message, Code.NotFound);}
     if (/unauthori[sz]ed|401|authentication/i.test(message)) {return new ConnectError(message, Code.Unauthenticated);}
     return new ConnectError(message, Code.Internal);
@@ -42,7 +42,8 @@ interface PullRequestJson {
     number: number; title: string; description?: string; author?: IdentityJson; sourceBranch?: string; targetBranch?: string;
     status?: string; isDraft?: boolean; createdAt?: string; updatedAt?: string; url?: string; labels?: string[];
     reviewers?: { identity?: IdentityJson; vote?: string; isRequired?: boolean }[];
-    headSha?: string; baseSha?: string;
+    headSha?: string; baseSha?: string; id?: string | number; mergedAt?: string | Date; closedAt?: string | Date;
+    diffStats?: { additions?: number; deletions?: number; changedFiles?: number };
     mergeability?: { state?: string };
     autoMerge?: { enabled?: boolean; state?: string; mergeMethod?: string; blockedReason?: string };
 }
@@ -54,6 +55,11 @@ interface ThreadJson {
     comments?: { id: string | number; author?: IdentityJson; body?: string; createdAt?: string; url?: string }[];
     threadContext?: { filePath?: string; line?: number; startLine?: number; endLine?: number; side?: string };
 }
+
+const iso = (value: unknown) => {
+    const date = typeof value === 'string' && value ? new Date(value) : undefined;
+    return date && Number.isFinite(date.getTime()) ? timestampFromDate(date) : undefined;
+};
 
 const ts = (value: string | Date | undefined) => {
     const date = value ? new Date(value) : undefined;
@@ -106,6 +112,10 @@ export function toPullRequest(pr: PullRequestJson, detail: boolean, repoId = '')
         number: pr.number, url, title: pr.title, state: state(pr), repo: repoOf(url), author: person(pr.author),
         sourceBranch: pr.sourceBranch ?? '', targetBranch: pr.targetBranch ?? '',
         createdAt: ts(pr.createdAt), updatedAt: ts(pr.updatedAt), labels: pr.labels ?? [], repoId,
+        providerId: pr.id === undefined ? '' : String(pr.id), mergedAt: ts(pr.mergedAt), closedAt: ts(pr.closedAt),
+        diffStats: pr.diffStats
+            ? { additions: pr.diffStats.additions ?? 0, deletions: pr.diffStats.deletions ?? 0, changedFiles: pr.diffStats.changedFiles ?? 0 }
+            : undefined,
     });
     if (detail) {
         out.description = pr.description ?? '';
@@ -153,16 +163,6 @@ export function toThread(t: ThreadJson): ReviewThread {
     });
 }
 
-/** Resolves a repo id to the origin id its pull requests are stored under, as the pull request routes do. */
-export function originIdResolver(repos: Pick<RepoTreeService, 'resolveRepo'>, store: ProcessStore): (repoId: string) => Promise<string> {
-    return async repoId => {
-        const repo = await repos.resolveRepo(repoId);
-        if (!repo) {throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);}
-        const scope = await resolvePullRequestStorageScope({ workspaceId: repoId, repoId, remoteUrl: repo.remoteUrl, rootPath: repo.localPath, processStore: store });
-        return scope.storageOriginId;
-    };
-}
-
 const required = (value: string, name: string) => {
     if (!value) {throw new ConnectError(`${name} is required`, Code.InvalidArgument);}
     return value;
@@ -173,13 +173,25 @@ const positive = (value: number) => {
     return value;
 };
 
+interface FileSideJson { content?: string; ref?: string; exists?: boolean }
+interface FileContentJson { path?: string; fileName?: string; language?: string; base?: FileSideJson; head?: FileSideJson; binary?: boolean; tooLarge?: boolean }
+interface ReviewProgressJson { repoId?: string; headSha?: string; reviewedFiles?: string[]; visitedFiles?: string[]; lastSelectedFile?: string | null; updatedAt?: string }
+interface RecentJson { repoId?: string; number: number; title?: string; webUrl?: string; openedAt?: string }
+
+const side = (s: FileSideJson | undefined): PullRequestFileSide => ({
+    $typeName: 'coc.v1.PullRequestFileSide', ref: s?.ref ?? '', content: s?.content ?? '', exists: s?.exists ?? false,
+});
+
+const progressOf = (repoId: string, number: number, p: ReviewProgressJson) => create(ReviewProgressSchema, {
+    repoId, number, headSha: p.headSha ?? '', reviewedFiles: p.reviewedFiles ?? [], visitedFiles: p.visitedFiles ?? [],
+    lastSelectedFile: p.lastSelectedFile ?? '', updatedAt: iso(p.updatedAt),
+});
+
+const recentOf = (repoId: string) => (r: RecentJson) => create(RecentPullRequestSchema, {
+    repoId: r.repoId || repoId, number: r.number, title: r.title ?? '', url: r.webUrl ?? '', openedAt: iso(r.openedAt),
+});
+
 export function createPullRequestService(deps: PullRequestServiceDeps): ServiceImpl<typeof PullRequestService> {
-    /** `/api/origins/<origin>/pull-requests` for a repo, plus its `workspaceId` query. */
-    const base = async (repoId: string) => {
-        const origin = await deps.resolveOriginId(required(repoId, 'repo_id'));
-        return { path: `/api/origins/${encodeURIComponent(origin)}/pull-requests`, scope: `workspaceId=${encodeURIComponent(repoId)}` };
-    };
-    const get = <T>(pathname: string) => loopbackJson<T>(deps.getLocalBaseUrl(), pathname);
     const act = async <T>(run: (actions: PullRequestActions) => Promise<T>): Promise<T> => {
         if (!deps.actions) {throw new ConnectError('pull request actions are not available on this server', Code.Unimplemented);}
         try {
@@ -188,47 +200,44 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
             throw toConnectError(error);
         }
     };
-    const one = async (repoId: string, number: number, suffix = '', query = '') => {
-        const b = await base(repoId);
-        return `${b.path}/${positive(number)}${suffix}?${b.scope}${query}`;
-    };
+    const pr = (number: number) => String(positive(number));
 
     return {
         async listPullRequests(req) {
-            const b = await base(req.repoId);
+            const repoId = required(req.repoId, 'repo_id');
             const size = Math.min(req.pageSize > 0 ? req.pageSize : 25, 100);
             const skip = Number.parseInt(req.pageToken || '0', 10) || 0;
             const filter = FILTER[req.filter] ?? 'open';
-            // Providers list merged and closed together, and the route filters titles
+            // Providers list merged and closed together, and the list filters titles
             // after paging, so those filters read the newest 100 and page here.
             const local = req.query !== '' || filter === 'merged' || filter === 'closed';
-            const q = new URLSearchParams({
-                workspaceId: req.repoId, status: local && filter !== 'open' ? (filter === 'all' ? 'all' : 'closed') : filter,
-                scope: req.mine ? 'mine' : 'all', top: String(local ? 100 : size + 1), skip: String(local ? 0 : skip),
-            });
-            if (req.refresh) {q.set('force', 'true');}
-            const result = await get<{ pullRequests: PullRequestJson[] }>(`${b.path}?${q}`);
-            let all = result.pullRequests.map(pr => toPullRequest(pr, false, req.repoId));
-            if (filter === 'merged') {all = all.filter(pr => pr.state === PullRequestState.MERGED);}
-            if (filter === 'closed') {all = all.filter(pr => pr.state === PullRequestState.CLOSED);}
+            const result = await act(a => a.list(repoId, {
+                status: local && filter !== 'open' ? (filter === 'all' ? 'all' : 'closed') : filter,
+                scope: req.mine ? 'mine' : 'all', top: local ? 100 : size + 1, skip: local ? 0 : skip, force: req.refresh,
+            }));
+            let all = (result.pullRequests as PullRequestJson[]).map(p => toPullRequest(p, false, repoId));
+            if (filter === 'merged') {all = all.filter(p => p.state === PullRequestState.MERGED);}
+            if (filter === 'closed') {all = all.filter(p => p.state === PullRequestState.CLOSED);}
             if (req.query) {
                 const needle = req.query.toLowerCase();
-                all = all.filter(pr => pr.title.toLowerCase().includes(needle));
+                all = all.filter(p => p.title.toLowerCase().includes(needle));
             }
             const page = local ? all.slice(skip, skip + size + 1) : all;
             return {
                 pullRequests: page.slice(0, size),
                 nextPageToken: page.length > size ? String(skip + size) : '',
+                fetchedAt: result.fetchedAt ? timestampFromDate(new Date(result.fetchedAt)) : undefined,
             };
         },
 
         async getPullRequest(req) {
-            const pr = await get<PullRequestJson>(await one(req.repoId, req.number, '', req.refresh ? '&force=true' : ''));
-            return { pullRequest: toPullRequest(pr, true, req.repoId) };
+            const repoId = required(req.repoId, 'repo_id');
+            const found = await act(a => a.get(repoId, pr(req.number), req.refresh));
+            return { pullRequest: toPullRequest(found as unknown as PullRequestJson, true, repoId) };
         },
 
         async listPullRequestCommits(req) {
-            const result = await act(a => a.commits(required(req.repoId, 'repo_id'), String(positive(req.number)))) as { commits: CommitJson[] };
+            const result = await act(a => a.commits(required(req.repoId, 'repo_id'), pr(req.number))) as { commits: CommitJson[] };
             return {
                 commits: result.commits.map((c): PullRequestCommit => ({
                     $typeName: 'coc.v1.PullRequestCommit', sha: c.id, shortSha: c.shortId ?? c.id.slice(0, 7),
@@ -239,32 +248,101 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
         },
 
         async listPullRequestChecks(req) {
-            const result = await act(a => a.checks(required(req.repoId, 'repo_id'), String(positive(req.number)), req.refresh)) as { checks: CheckJson[] };
+            const result = await act(a => a.checks(required(req.repoId, 'repo_id'), pr(req.number), req.refresh)) as { checks: CheckJson[] };
             return { checks: result.checks.map(toCheck), state: checksState(result.checks.map(c => c.status)) };
         },
 
         async listReviewers(req) {
-            const result = await act(a => a.reviewers(required(req.repoId, 'repo_id'), String(positive(req.number)), req.refresh)) as { reviewers: ReviewerJson[] };
+            const result = await act(a => a.reviewers(required(req.repoId, 'repo_id'), pr(req.number), req.refresh)) as { reviewers: ReviewerJson[] };
             return { reviewers: result.reviewers.map(toReviewer) };
         },
 
         async listReviewThreads(req) {
-            const result = await act(a => a.threads(required(req.repoId, 'repo_id'), String(positive(req.number)))) as { threads: ThreadJson[] };
+            const result = await act(a => a.threads(required(req.repoId, 'repo_id'), pr(req.number))) as { threads: ThreadJson[] };
             return { threads: result.threads.map(toThread) };
         },
 
-        async getPullRequestDiff(req) {
-            if (req.path) {
-                const file = req.path.split('/').map(encodeURIComponent).join('/');
-                const result = await get<{ diff?: string }>(await one(req.repoId, req.number, `/diff/files/${file}`));
-                return { diff: result.diff ?? '' };
+        async getPullRequestDiff(req, ctx) {
+            const repoId = required(req.repoId, 'repo_id');
+            if (req.sides) {
+                const c = await act(a => a.fileContent(repoId, pr(req.number), required(req.path, 'path'))) as FileContentJson;
+                return {
+                    diff: '',
+                    sides: {
+                        $typeName: 'coc.v1.PullRequestFileSides', path: c.path ?? req.path, fileName: c.fileName ?? '', language: c.language ?? '',
+                        base: side(c.base), head: side(c.head), binary: c.binary ?? false, tooLarge: c.tooLarge ?? false,
+                    },
+                };
             }
-            return { diff: await loopbackText(deps.getLocalBaseUrl(), await one(req.repoId, req.number, '/diff')) };
+            if (req.path) {
+                const r = await act(a => a.fileDiff(repoId, pr(req.number), req.path, req.fullContext, ctx.signal));
+                return { diff: r.diff, fullContextUnavailable: r.fullContextUnavailable === true, fullContextUnavailableReason: r.fullContextUnavailableReason ?? '' };
+            }
+            return { diff: await act(a => a.diff(repoId, pr(req.number), ctx.signal)) };
         },
 
         async setAutoMerge(req) {
-            await act(a => a.setAutoMerge(required(req.repoId, 'repo_id'), String(positive(req.number)), req.enabled, req.mergeMethod || undefined));
+            await act(a => a.setAutoMerge(required(req.repoId, 'repo_id'), pr(req.number), req.enabled, req.mergeMethod || undefined));
             return {};
+        },
+
+        async listPullRequestChats(req) {
+            const repoId = required(req.repoId, 'repo_id');
+            const bindings = await act(a => a.listChats(repoId, {
+                ...(req.chatId ? { chatId: req.chatId } : {}), ...(req.number ? { prId: String(req.number) } : {}),
+            }));
+            return {
+                chats: Object.entries(bindings)
+                    .filter(([number]) => /^\d+$/.test(number))
+                    .map(([number, b]) => ({ $typeName: 'coc.v1.PullRequestChat' as const, number: Number(number), chatId: b.taskId, createdAt: iso(b.createdAt) })),
+            };
+        },
+
+        async updatePullRequestChat(req) {
+            const repoId = required(req.repoId, 'repo_id');
+            if (req.archiveBoundChat) {
+                if (req.chatId) {throw new ConnectError('archive_bound_chat unbinds; leave chat_id empty', Code.InvalidArgument);}
+                return { archivedChatId: (await act(a => a.startFreshChat(repoId, pr(req.number)))) ?? '' };
+            }
+            await act(a => a.setChat(repoId, pr(req.number), req.chatId));
+            return { archivedChatId: '' };
+        },
+
+        async getReviewProgress(req) {
+            const repoId = required(req.repoId, 'repo_id');
+            const p = await act(a => a.getReviewProgress(repoId, pr(req.number), required(req.headSha, 'head_sha'))) as ReviewProgressJson;
+            return { progress: progressOf(repoId, req.number, p) };
+        },
+
+        async updateReviewProgress(req) {
+            const p = req.progress;
+            if (!p) {throw new ConnectError('progress is required', Code.InvalidArgument);}
+            const repoId = required(p.repoId, 'progress.repo_id');
+            const saved = await act(a => a.saveReviewProgress(repoId, pr(p.number), {
+                headSha: required(p.headSha, 'progress.head_sha'), reviewedFiles: p.reviewedFiles, visitedFiles: p.visitedFiles,
+                lastSelectedFile: p.lastSelectedFile || null,
+            })) as ReviewProgressJson;
+            return { progress: progressOf(repoId, p.number, saved) };
+        },
+
+        async listRecentPullRequests(req) {
+            const repoId = required(req.repoId, 'repo_id');
+            return { pullRequests: (await act(a => a.listRecent(repoId)) as RecentJson[]).map(recentOf(repoId)) };
+        },
+
+        async updateRecentPullRequests(req) {
+            const repoId = required(req.repoId, 'repo_id');
+            let entries: unknown[];
+            if (req.change.case === 'add') {
+                const add = req.change.value;
+                entries = await act(a => a.recordRecent(repoId, { number: add.number, title: add.title, ...(add.url ? { webUrl: add.url } : {}) }));
+            } else if (req.change.case === 'remove') {
+                const number = req.change.value;
+                entries = await act(a => a.removeRecent(repoId, number));
+            } else {
+                throw new ConnectError('add or remove is required', Code.InvalidArgument);
+            }
+            return { pullRequests: (entries as RecentJson[]).map(recentOf(repoId)) };
         },
     };
 }

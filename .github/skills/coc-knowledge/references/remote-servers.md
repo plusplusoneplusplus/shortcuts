@@ -123,8 +123,8 @@ running server and returned by the API:
 | `lastChecked` | Last runtime state or health check timestamp |
 | `lastError` | Last connector error, if any |
 
-Health checks call `GET /api/health`, `GET /api/admin/version`, and `GET /api/admin/config`
-(optional display hostname). With no effective local endpoint, health is offline and the error
+Health checks call `ServerService.GetServer` (name, version, commit, identity, chat count,
+start time for uptime); restart is `AdminService.RestartServer`. With no effective local endpoint, health is offline and the error
 surfaces the underlying connector failure (auth, missing CLI, readiness timeout).
 
 Direct URL servers have no managed connector, so their `status` is the last health-probe result

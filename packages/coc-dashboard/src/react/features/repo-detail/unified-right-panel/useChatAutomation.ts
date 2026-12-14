@@ -22,6 +22,7 @@ import {
 } from './chatAutomationModel';
 import { cronsApi, triggersApi } from '../../../api/chatAutomations';
 import { chatReads } from '../../../api/chatReads';
+import { chatSettings } from '../../../api/chatSettings';
 
 /** Polling backstop for missed socket events, while the window is visible. */
 const POLL_MS = 30_000;
@@ -156,7 +157,7 @@ export async function runAutomationAction(
     if (item.source === 'usage-limit-retry') {
         if (!processId) throw new Error('A usage-limit retry needs its chat.');
         // "Resume" on a waiting retry means retry now; it has no pause.
-        if (action === 'remove') await client.processes.cancelUsageLimitRetry(processId);
+        if (action === 'remove') await chatSettings(client).cancelUsageLimitRetry(processId);
         else if (action === 'resume') await retryUsageLimitNow(processId, chatTargetForClient(client));
         return;
     }

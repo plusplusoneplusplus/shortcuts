@@ -388,6 +388,13 @@ export interface ProcessStore {
     addProcess(process: AIProcess): Promise<void>;
     updateProcess(id: string, updates: Partial<AIProcess>): Promise<void>;
     getProcess(id: string, workspaceId?: string): Promise<AIProcess | undefined>;
+    /**
+     * The process without its conversation turns, full prompt or result: one
+     * small row instead of the whole transcript. For callers that only need
+     * status, title, metadata, pending questions and the like. Optional; use
+     * {@link getProcessInfo} to fall back to {@link getProcess}.
+     */
+    getProcessInfo?(id: string, workspaceId?: string): Promise<AIProcess | undefined>;
     /** Exact workspace ownership when supplied; exclusive cursor, chronological page. */
     getProcessHistory(id: string, workspaceId?: string, options?: ProcessHistoryOptions): Promise<{ process: AIProcess; page: ConversationTurnsPage } | undefined>;
     getAllProcesses(filter?: ProcessFilter): Promise<AIProcess[]>;
@@ -734,4 +741,20 @@ export interface ProcessStore {
         upToTurnIndex?: number,
         options?: ForkProcessOptions,
     ): Promise<AIProcess>;
+}
+
+/**
+ * A process without its turns, prompt or result when the store can read just
+ * that (SQLite), else the whole process. Use it wherever only status, title,
+ * metadata or pending questions are read: a full read of a long chat is
+ * megabytes, and these run several times per turn.
+ */
+export function getProcessInfo(
+    store: Pick<ProcessStore, 'getProcess' | 'getProcessInfo'>,
+    id: string,
+    workspaceId?: string,
+): Promise<AIProcess | undefined> {
+    return typeof store.getProcessInfo === 'function'
+        ? store.getProcessInfo(id, workspaceId)
+        : store.getProcess(id, workspaceId);
 }

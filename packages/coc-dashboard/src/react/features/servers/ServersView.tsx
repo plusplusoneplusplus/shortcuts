@@ -12,6 +12,7 @@ import {
 } from '../../utils/serverRegistry';
 import { useRemoteServerHealth } from '../../hooks/useRemoteServerHealth';
 import { getHostname } from '../../utils/config';
+import { getServerInfo } from '../../api/server';
 import { useAdminServer } from '../../admin/adminTarget';
 import { Button, Dialog } from '../../ui';
 import { ServerCard, formatUptime, timeAgo, type ServerCardHealth } from './ServerCard';
@@ -705,10 +706,7 @@ export function ServersView() {
             const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
             try {
                 const client = adminServer.client;
-                const [health, ver] = await Promise.all([
-                    client.health.get({ signal: controller.signal }),
-                    client.admin.getVersion({ signal: controller.signal }),
-                ]);
+                const health = await getServerInfo(client, { signal: controller.signal });
                 clearTimeout(timer);
                 if (cancelled) { return; }
                 setLocalHealth(prev => ({
@@ -716,7 +714,7 @@ export function ServersView() {
                     status: 'online',
                     uptime: typeof health?.uptime === 'number' ? health.uptime : undefined,
                     processCount: typeof health?.processCount === 'number' ? health.processCount : undefined,
-                    version: typeof ver?.version === 'string' ? ver.version : undefined,
+                    version: health.version,
                     lastChecked: Date.now(),
                     error: undefined,
                 }));
