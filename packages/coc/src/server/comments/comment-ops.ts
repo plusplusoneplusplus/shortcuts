@@ -1,34 +1,18 @@
 /**
- * One REST route family for every comment kind.
- *
- *   GET    /api/workspaces/:ws/comments?kind=&key=          comments on one target (no key: whole workspace, where the kind supports it)
- *   POST   /api/workspaces/:ws/comments?kind=&key=          create (diff comments: no key, the target comes from the body)
- *   GET    /api/workspaces/:ws/comments/counts?kind=        comment counts per target
- *   GET    /api/workspaces/:ws/comments/totals?kind=        kind-specific totals (diff: per commit)
- *   POST   /api/workspaces/:ws/comments/resolve?kind=&key=  start a Resolve with AI chat
- *   GET    /api/workspaces/:ws/comments/:id?kind=&key=      one comment
- *   PATCH  /api/workspaces/:ws/comments/:id?kind=&key=      update
- *   DELETE /api/workspaces/:ws/comments/:id?kind=&key=      delete
- *   POST   /api/workspaces/:ws/comments/:id/replies?kind=&key=
- *   PATCH  /api/workspaces/:ws/comments/:id/replies/:replyId?kind=&key=   edit reply text
- *   DELETE /api/workspaces/:ws/comments/:id/replies/:replyId?kind=&key=
- *   POST   /api/workspaces/:ws/comments/:id/ask-ai?kind=&key=
+ * Comment operations for every comment kind, served by CommentService
+ * (`rpc/comment-service.ts`).
  *
  * A target is `(kind, key)`: `key` is the target's natural id (a task file
- * path, a diff storage key, a note path, ...); extra query parameters (a notes
- * `root`) reach the kind through {@link CommentTarget}. Each kind plugs in a
- * {@link CommentKindHandler} that reads and writes a target's comment list,
- * creates a comment from a request body, prompts Ask AI and starts Resolve
- * with AI. Everything else (validation, CRUD, replies, the Ask AI round trip,
- * change events) lives here once, as operations on that list.
+ * path, a diff storage key, a note path, ...); extra target parameters (a
+ * notes `root`) reach the kind through {@link CommentTarget}. Each kind plugs
+ * in a {@link CommentKindHandler} that reads and writes a target's comment
+ * list, creates a comment from a request body, prompts Ask AI and starts
+ * Resolve with AI. Everything else (validation, CRUD, replies, the Ask AI
+ * round trip, change events) lives here once, as operations on that list.
  */
 
-import type * as http from 'http';
 import * as crypto from 'crypto';
-import { sendJSON, sendError } from '../core/api-handler';
-import { parseBodyOrReject } from '../shared/handler-utils';
 import { invokeOneShotAI } from '../core/one-shot-ai';
-import type { Route } from '../types';
 import { isValidWorkspaceId, type BaseComment, type BaseReply } from '../tasks/comments/base-comments-manager';
 
 /** What changed, for a kind's change notification. */
@@ -88,30 +72,12 @@ export interface CommentKindHandler<C extends BaseComment> {
     onChange?(target: CommentTarget, change: CommentChange<C>): void;
 }
 
-const ID = '([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})';
-const WS = '([a-zA-Z0-9_-]+)';
-const base = `^\\/api\\/workspaces\\/${WS}\\/comments`;
-const collectionPattern = new RegExp(`${base}$`);
-const countsPattern = new RegExp(`${base}\\/counts$`);
-const totalsPattern = new RegExp(`${base}\\/totals$`);
-const resolvePattern = new RegExp(`${base}\\/resolve$`);
-const itemPattern = new RegExp(`${base}\\/${ID}$`);
-const repliesPattern = new RegExp(`${base}\\/${ID}\\/replies$`);
-const replyPattern = new RegExp(`${base}\\/${ID}\\/replies\\/${ID}$`);
-const askAiPattern = new RegExp(`${base}\\/${ID}\\/ask-ai$`);
-
 const DEFAULT_QUESTION = 'Please explain this section and suggest improvements.';
-/** Fields a PATCH may not change. */
+/** Fields an update may not change. */
 const IMMUTABLE_FIELDS = ['id', 'createdAt', 'replies'];
 
 function isError<T>(result: CommentResult<T>): result is { error: string; status?: number } {
     return !!result && typeof result === 'object' && 'error' in result && typeof (result as any).error === 'string';
-}
-
-/** Send a handler failure: a {@link CommentRequestError}'s own status, else 500 with `fallback`. */
-function sendFailure(res: http.ServerResponse, err: unknown, fallback: string): void {
-    if (err instanceof CommentRequestError) sendError(res, err.status, err.message);
-    else sendError(res, 500, fallback);
 }
 
 /** Answer for a request error raised by an operation. */
@@ -120,8 +86,8 @@ export class CommentOpError extends CommentRequestError {}
 const fail = (status: number, message: string): never => { throw new CommentOpError(status, message); };
 
 /**
- * Comment operations for the given kinds, shared by the REST routes and
- * CommentService. Each throws {@link CommentRequestError} with an HTTP-style
+ * Comment operations for the given kinds, as CommentService serves them. Each
+ * throws {@link CommentRequestError} with an HTTP-style
  * status for client errors.
  */
 export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
@@ -307,100 +273,3 @@ export function createCommentOps(kinds: Array<CommentKindHandler<any>>) {
 }
 
 export type CommentOps = ReturnType<typeof createCommentOps>;
-
-/** Register the shared comment routes for the given kinds (thin HTTP wrappers over {@link createCommentOps}). */
-export function registerCommentRoutes(routes: Route[], kinds: Array<CommentKindHandler<any>>): CommentOps {
-    const ops = createCommentOps(kinds);
-
-    function route(method: string, pattern: RegExp,
-        run: (q: { ws: string; kind: string; key: string | undefined; query: URLSearchParams }, req: http.IncomingMessage, res: http.ServerResponse, match: RegExpMatchArray) => Promise<void>,
-        fallback: string): void {
-        routes.push({
-            method,
-            pattern,
-            handler: async (req, res, match) => {
-                const query = new URL(req.url ?? '', 'http://x').searchParams;
-                try {
-                    await run({ ws: match![1], kind: query.get('kind') ?? '', key: query.get('key') ?? undefined, query }, req, res, match!);
-                } catch (err) {
-                    sendFailure(res, err, fallback);
-                }
-            },
-        });
-    }
-    const body = async (req: http.IncomingMessage, res: http.ServerResponse) => parseBodyOrReject(req, res);
-    const keyOf = (q: { key: string | undefined }) => q.key as string;
-
-    route('GET', countsPattern, async (q, _req, res) => {
-        sendJSON(res, 200, { counts: await ops.counts(q.ws, q.kind, q.query) });
-    }, 'Failed to retrieve comment counts');
-
-    route('GET', totalsPattern, async (q, _req, res) => {
-        sendJSON(res, 200, { totals: await ops.totals(q.ws, q.kind, q.query) });
-    }, 'Failed to retrieve comment totals');
-
-    route('POST', resolvePattern, async (q, req, res) => {
-        ops.resolveTarget(q.ws, q.kind, q.key, q.query, false);
-        const b = await body(req, res);
-        if (b === null) return;
-        sendJSON(res, 202, await ops.resolve(q.ws, q.kind, q.key, q.query, b));
-    }, 'Failed to start Resolve with AI');
-
-    route('GET', collectionPattern, async (q, _req, res) => {
-        sendJSON(res, 200, { comments: await ops.list(q.ws, q.kind, q.key, q.query) });
-    }, 'Failed to retrieve comments');
-
-    route('POST', collectionPattern, async (q, req, res) => {
-        ops.resolveTarget(q.ws, q.kind, q.key, q.query, false);
-        const b = await body(req, res);
-        if (b === null) return;
-        sendJSON(res, 201, { comment: (await ops.create(q.ws, q.kind, q.key, q.query, b)).comment });
-    }, 'Failed to create comment');
-
-    route('GET', itemPattern, async (q, _req, res, match) => {
-        sendJSON(res, 200, { comment: await ops.get(q.ws, q.kind, keyOf(q), q.query, match[2]) });
-    }, 'Failed to retrieve comment');
-
-    route('PATCH', itemPattern, async (q, req, res, match) => {
-        ops.resolveTarget(q.ws, q.kind, q.key, q.query, true);
-        const b = await body(req, res);
-        if (b === null) return;
-        sendJSON(res, 200, { comment: await ops.update(q.ws, q.kind, keyOf(q), q.query, match[2], b) });
-    }, 'Failed to update comment');
-
-    route('DELETE', itemPattern, async (q, _req, res, match) => {
-        await ops.delete(q.ws, q.kind, keyOf(q), q.query, match[2]);
-        res.writeHead(204);
-        res.end();
-    }, 'Failed to delete comment');
-
-    route('POST', repliesPattern, async (q, req, res, match) => {
-        ops.resolveTarget(q.ws, q.kind, q.key, q.query, true);
-        const b = await body(req, res);
-        if (b === null) return;
-        sendJSON(res, 201, { reply: (await ops.addReply(q.ws, q.kind, keyOf(q), q.query, match[2], b)).reply });
-    }, 'Failed to add reply');
-
-    route('PATCH', replyPattern, async (q, req, res, match) => {
-        ops.resolveTarget(q.ws, q.kind, q.key, q.query, true);
-        const b = await body(req, res);
-        if (b === null) return;
-        sendJSON(res, 200, { reply: (await ops.updateReply(q.ws, q.kind, keyOf(q), q.query, match[2], match[3], b.text)).reply });
-    }, 'Failed to update reply');
-
-    route('DELETE', replyPattern, async (q, _req, res, match) => {
-        await ops.deleteReply(q.ws, q.kind, keyOf(q), q.query, match[2], match[3]);
-        res.writeHead(204);
-        res.end();
-    }, 'Failed to delete reply');
-
-    route('POST', askAiPattern, async (q, req, res, match) => {
-        ops.resolveTarget(q.ws, q.kind, q.key, q.query, true);
-        const b = await body(req, res);
-        if (b === null) return;
-        const out = await ops.askAI(q.ws, q.kind, keyOf(q), q.query, match[2], b);
-        sendJSON(res, 200, { aiResponse: out.aiResponse, reply: out.reply });
-    }, 'Failed to process AI request');
-
-    return ops;
-}

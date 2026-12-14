@@ -8,7 +8,7 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerCommentRoutes } from '../../../src/server/comments/comment-routes';
+import { registerCommentRoutes } from '../../../src/server/comments/comment-ops';
 import { createArtifactCommentKind } from '../../../src/server/canvas/canvas-comments-handler';
 import { CanvasStore } from '../../../src/server/canvas/canvas-store';
 import type { Route } from '../../../src/server/types';

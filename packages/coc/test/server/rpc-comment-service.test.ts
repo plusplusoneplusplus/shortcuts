@@ -8,7 +8,7 @@ vi.mock('../../src/server/core/one-shot-ai', () => ({
     invokeOneShotAI: vi.fn(async (prompt: string) => ({ success: true, response: `answer to: ${prompt}` })),
 }));
 
-import { createCommentOps, type CommentKindHandler } from '../../src/server/comments/comment-routes';
+import { createCommentOps, type CommentKindHandler } from '../../src/server/comments/comment-ops';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerCommentService } from '../../src/server/rpc/comment-service';
 import type { BaseComment } from '../../src/server/tasks/comments/base-comments-manager';

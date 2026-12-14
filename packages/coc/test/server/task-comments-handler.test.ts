@@ -19,12 +19,13 @@ import type { TaskComment } from '../../src/server/tasks/comments/task-comments-
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { sharedTestDatabase } from '../helpers/test-database';
 import * as api from '../helpers/comment-urls';
+import { commentRequest, isCommentUrl } from '../helpers/comment-rpc-request';
 
 // ============================================================================
 // HTTP Helpers
 // ============================================================================
 
-function request(
+function httpRequest(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
@@ -56,6 +57,11 @@ function request(
         }
         req.end();
     });
+}
+
+/** Comment URLs run over CommentService (the REST comment routes are gone). */
+function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    return isCommentUrl(url) ? commentRequest(url, options) : httpRequest(url, options);
 }
 
 function getJSON(url: string) {
@@ -1047,7 +1053,7 @@ describe('Task Comments Resolve AI Routes', () => {
         } as any;
 
         const { createTaskCommentKind } = await import('../../src/server/tasks/comments/task-comments-handler');
-        const { registerCommentRoutes } = await import('../../src/server/comments/comment-routes');
+        const { registerCommentRoutes } = await import('../../src/server/comments/comment-ops');
         registerCommentRoutes(routes, [createTaskCommentKind(tmpDir, mockBridge, { getDatabase: () => sharedTestDatabase(tmpDir), getWorkspaces: async () => [] } as any)]);
 
         httpServer = http.createServer(async (req, res) => {
