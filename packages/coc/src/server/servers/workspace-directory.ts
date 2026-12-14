@@ -284,6 +284,36 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
     const startTimeoutMs = options.startTimeoutMs ?? DEFAULT_START_TIMEOUT_MS;
     const lastKnown = options.lastKnownCache ?? getSharedLastKnownCache();
 
+    /**
+     * A remote server's provider statuses (only turned-on providers are listed
+     * as enabled), over ProviderService; servers older than it answer the
+     * `/api/agent-providers` route instead.
+     */
+    async function remoteProviderStatuses(baseUrl: string): Promise<Array<{ id: string; enabled?: boolean; available?: boolean }>> {
+        try {
+            const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/ListProviders`, listTimeoutMs, { method: 'POST', body: { statusOnly: true } });
+            return ((body?.providers ?? []) as Array<{ id: string; available?: boolean }>).map(p => ({ id: p.id, enabled: true, available: p.available === true }));
+        } catch (err) {
+            if (!(err instanceof RemoteRejectedError && err.status === 404)) throw err;
+            const body = await requestJson(`${baseUrl}/api/agent-providers`, listTimeoutMs);
+            return body?.providers ?? [];
+        }
+    }
+
+    /** The model (and effort) a remote server runs one effort tier on, over ProviderService or, on older servers, the effort-tiers route. */
+    async function remoteEffortTier(baseUrl: string, provider: string, tierKey: string): Promise<{ model?: unknown; reasoningEffort?: string } | undefined> {
+        try {
+            const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProviderService/GetEffortTiers`, listTimeoutMs, { method: 'POST', body: { provider } });
+            const tier = Object.prototype.hasOwnProperty.call(body?.tiers ?? {}, tierKey) ? body.tiers[tierKey] : undefined;
+            return tier ? { model: tier.model, ...(tier.effort ? { reasoningEffort: tier.effort } : {}) } : undefined;
+        } catch (err) {
+            if (!(err instanceof RemoteRejectedError && err.status === 404)) throw err;
+            const tiers = await requestJson(`${baseUrl}/api/agent-providers/${encodeURIComponent(provider)}/effort-tiers`, listTimeoutMs);
+            if (tiers?.provider !== provider || !Object.prototype.hasOwnProperty.call(tiers?.effortTiers ?? {}, tierKey)) return undefined;
+            return tiers.effortTiers[tierKey];
+        }
+    }
+
     async function requestJson(
         url: string,
         timeoutMs: number,
@@ -564,8 +594,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             if (!server?.effectiveUrl) {
                 throw new RemoteServerOfflineError(server ? serverName(server) : serverId);
             }
-            const body = await requestJson(`${server.effectiveUrl}/api/agent-providers`, listTimeoutMs);
-            const status = body?.providers?.find((p: { id: string }) => p.id === provider);
+            const status = (await remoteProviderStatuses(server.effectiveUrl)).find(p => p.id === provider);
             if (status?.enabled !== true || status?.available !== true) {
                 throw new Error(`Provider '${provider}' is not available on remote server "${serverName(server)}".`);
             }
@@ -705,10 +734,9 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 if ((model || request.effortTier) && !provider) throw new Error('Remote provider unavailable');
                 if (!model && request.effortTier) {
                     // Read the owning server's configured mapping, never origin defaults.
-                    const tiers = await requestJson(`${target.effectiveUrl}/api/agent-providers/${provider}/effort-tiers`, listTimeoutMs);
+                    const tier = await remoteEffortTier(target.effectiveUrl, provider!, request.effortTier);
                     assertCurrentTarget(server.id, target);
-                    const tier = tiers?.effortTiers?.[request.effortTier];
-                    if (tiers?.provider !== provider || !isRemoteId(tier?.model)
+                    if (!isRemoteId(tier?.model)
                         || (tier.reasoningEffort !== undefined && !['low', 'medium', 'high', 'xhigh'].includes(tier.reasoningEffort))) {
                         throw new Error('Remote effort tier unavailable');
                     }

@@ -79,31 +79,22 @@ import { registerScheduleRoutes } from '../schedule/schedule-handler';
 import { createStatsOps, type StatsOps } from '../admin/stats-ops';
 import type { TurnPerformanceStore } from '../storage/turn-performance-store';
 import { registerHeapRoutes } from '../admin/heap-monitor';
-import { registerSeenStateRoutes } from '../processes/seen-state-handler';
 import { createPromptSuggestionOps, type PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
-import { registerPromptHistoryRoutes } from '../processes/prompt-history-handler';
-import { registerGroupPinRoutes } from '../processes/group-pin-handler';
-import { registerTaskGroupRoutes } from './task-group-routes';
 import { TaskGroupService } from '../task-groups/task-group-service';
 import { syncRalphSessionToTaskGroup } from '../task-groups/feature-sync';
 import { registerRalphSessionChangeListener } from '../ralph/ralph-session-store';
-import { registerPinArchiveRoutes } from '../processes/pin-archive-handler';
-import { registerPinOrderRoutes } from '../processes/pin-order-handler';
-import { registerChatFolderRoutes } from '../processes/chat-folder-handler';
 import { createChatUpdates, type ChatUpdates, type ChatUpdateStore } from '../processes/chat-updates';
 import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { GroupFolderStore } from '../processes/group-folder-store';
-import { registerGroupFolderRoutes } from '../processes/group-folder-handler';
+import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
 import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
-import { registerProcessHistoryRoutes } from '../processes/process-history-handler';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
 import { createSafePullDepsFactory } from '../git/safe-pull';
 import { registerGitAutoPullRoutes } from './api-git-auto-pull-routes';
 import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
-import { registerWorkspaceHistoryRoutes, tryDeleteHistoryEntry } from './api-workspace-history-routes';
+import { createRepoChatHistoryOps, tryDeleteHistoryEntry, type RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
 import { registerTerminalRoutes } from '../terminal/terminal-routes';
-import { registerMyWorkRoutes } from '../workspaces/my-work-handler';
 import { resolveWorkspaceMcp } from '../workspaces/workspace-mcp-resolver';
 import { registerRepoGroupRoutes } from '../workspaces/repo-group-handler';
 import { readRepoQueueSnapshot } from './queue-stats';
@@ -136,6 +127,7 @@ import { registerRalphResumeRoutes } from './ralph-resume-routes';
 import { registerRalphInputRoutes } from './ralph-input-routes';
 import { registerRalphSubmitRoutes } from './ralph-submit-routes';
 import { registerWorktreeRoutes } from './worktree-routes';
+import type { GitServiceDeps } from '../rpc/git-service';
 import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
@@ -143,6 +135,7 @@ import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
+import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
 import { createDecisionService, type DecisionService } from '../decisions/decision-service';
 import { DreamIdleScheduler } from '../dreams/dream-idle-scheduler';
@@ -173,7 +166,6 @@ import {
     type AutoProviderAvailabilityMap,
     type AutoProviderResolutionResult,
 } from '@plusplusoneplusplus/coc-client';
-import { registerProviderInstallRoutes } from '../providers/provider-install-routes';
 import { registerRuntimeConfigRoutes } from '../config/runtime-config-handler';
 import { registerSyncRoutes } from '../sync/sync-handler';
 import type { SyncEngine } from '../sync/sync-engine';
@@ -297,15 +289,18 @@ export interface RpcRouteDeps {
     providers?: ProviderServiceDeps;
     chatUpdates: ChatUpdates;
     chatActions: ChatActions;
+    repoChatHistory: RepoChatHistoryOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     chatAutomations: ChatAutomationDeps;
     comments: CommentOps;
     pullRequestActions: PullRequestActions;
+    chatGroups: TaskGroupService;
     extensions: ExtensionServiceDeps;
     chatReads: ChatReadOps;
     dreams: DreamOps;
     stats: StatsOps;
     promptSuggestions: PromptSuggestionOps;
+    gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
 }
 
 export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions): { teamsMessagingManager: TeamsMessagingManager; whatsappMessagingManager: WhatsAppMessagingManager; workItemGitHubPullPoller: WorkItemGitHubPullPoller; workItemAzureBoardsPullPoller: WorkItemAzureBoardsPullPoller; autoPullManager: AutoPullManager; agentProvidersQuotaCache?: AgentProvidersQuotaCache; quotaPauseWatcher?: QuotaPauseWatcher; activeWorkspaceBackgroundRefresher: ActiveWorkspaceBackgroundRefresher; dreamIdleScheduler: DreamIdleScheduler; repoTreeService: RepoTreeService; startupReady: Promise<void>; teamsIc3OwnCommands?: ReturnType<typeof createTeamsIc3OwnCommandsRuntime>; teamsReactions?: { dispose(): Promise<void> }; canvasMutations: ReturnType<typeof registerCanvasRoutes>; remoteServerRuntime: RemoteServerSource; rpc: RpcRouteDeps } {
@@ -718,12 +713,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
     registerProviderRoutes(routes, dataDir);
     registerAccountsRoutes(routes, dataDir);
-    // Provider SDK install routes (on-demand install of @openai/codex-sdk and @anthropic-ai/claude-agent-sdk).
-    // cocInstallDir is the package root so npm installs land in the same node_modules as coc.
-    registerProviderInstallRoutes(routes, {
-        // __dirname at runtime = dist/server/routes/; package root is 3 levels up.
-        cocInstallDir: path.join(__dirname, '../../..'),
-    });
     registerFreshChatTerminalRoutes(routes, undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
@@ -763,12 +752,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerPreferencesRoutes(routes, dataDir);
     registerLanguageServerRoutes(routes, dataDir);
-    registerSeenStateRoutes(routes, store as any);
     const promptSuggestions = createPromptSuggestionOps(store, dataDir, resolvedAiService);
-    registerPromptHistoryRoutes(routes, store as any);
-    registerGroupPinRoutes(routes, store, dataDir);
     const taskGroupService = TaskGroupService.fromProcessStore(store);
-    registerTaskGroupRoutes({ routes, store, taskGroupService });
     registerRalphSessionChangeListener(dataDir, record => {
         try {
             syncRalphSessionToTaskGroup(taskGroupService, record);
@@ -780,11 +765,9 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         }
     });
-    registerPinArchiveRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
-    registerPinOrderRoutes(routes, store, dataDir);
     const chatFolderStore = taskGroupService.getChatFolderStore();
     const groupFolderStore = new GroupFolderStore(store.getDatabase(), dataDir);
-    registerChatFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
+    const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, dataDir, folders: chatFolderStore, groupFolders: groupFolderStore });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, folders: chatFolderStore, getWsServer });
     let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean> } | undefined;
     const chatActions = createChatActions({
@@ -792,10 +775,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         cancelQueuedTask: taskId => (bridge as { cancelQueuedTask?: (id: string) => unknown }).cancelQueuedTask?.(taskId),
         getUsageLimitRetry: () => usageLimitRetryForActions,
     });
-    registerGroupFolderRoutes(routes, store, chatFolderStore, groupFolderStore);
     registerTurnActionRoutes(routes, store as any, getWsServer);
-    registerProcessHistoryRoutes(routes, store as any, () => getLiveFeatureFlags().botManagedConversationsEnabled === true);
-    registerWorkspaceHistoryRoutes(routes, store, bridge);
+    const repoChatHistory = createRepoChatHistoryOps({ store, bridge, botManagedConversationsEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true });
     const commentOps = createCommentOps([
         createTaskCommentKind(dataDir, bridge, store),
         createDiffCommentKind(dataDir, bridge, store, getWsServer),
@@ -978,7 +959,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerInstructionRoutes(routes, store);
     const statsOps = createStatsOps(store, opts.getTurnPerformanceStore);
     registerHeapRoutes(routes);
-    registerMyWorkRoutes(routes, store, dataDir);
     const projectExclusiveWriter = () =>
         (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.repoGroupExclusiveWriter === true;
     const onProjectCreated = async (ws: WorkspaceInfo) => {
@@ -1376,7 +1356,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             localStatus: () => sandboxService.status({ forThisServer: true }),
             localName: () => opts.hostname || 'This computer',
         });
-        void sandboxService.recover().catch(() => undefined);
+        // After recovery, record PRs that sandbox chats opened before PRs were
+        // tracked on sandboxes, so their sandboxes close once those PRs merge.
+        void sandboxService.recover().catch(() => undefined)
+            .then(() => backfillSandboxPullRequests(sandboxService, store))
+            .catch(() => undefined);
         const idleDays = () => sandboxesConfig()?.idleDays ?? DEFAULT_CONFIG.sandboxes.idleDays;
         opts.backgroundScheduler?.register({
             id: 'sandboxes:idle-sweep',
@@ -1537,17 +1521,20 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         rpc: {
             chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
+            gitWrites: { bridge, getGitWorktreeExecutionEnabled },
             dreams: dreamOps,
             stats: statsOps,
             promptSuggestions,
             chatUpdates,
             chatActions,
+            repoChatHistory,
             chatAutomations,
             comments: commentOps,
             pullRequestActions,
+            chatGroups: taskGroupService,
             extensions: { dataDir, isEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.plugins?.enabled === true, skills: createSkillOps({ store, dataDir }), mcp: createMcpExtensions(createMcpConfigOps({ store, dataDir, createCopilotMcpClient, mcpTokenStore })) },
             projects: {
-                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime,
+                dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                     void reconcileChats();
@@ -1556,7 +1543,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });
                 },
             },
-            ...(agentProvidersContext ? { providers: { agentProviders: agentProvidersContext, getDefaultProvider: concreteDefaultProvider } } : {}),
+            ...(agentProvidersContext ? { providers: {
+                agentProviders: agentProvidersContext,
+                getDefaultProvider: concreteDefaultProvider,
+                // On-demand SDK installs land in coc's own node_modules: __dirname at runtime = dist/server/routes/.
+                cocInstallDir: path.join(__dirname, '../../..'),
+            } } : {}),
             preferences: {
                 dataDir,
                 getSyncEngine: (workspaceId) => opts.syncEngines?.get(workspaceId),

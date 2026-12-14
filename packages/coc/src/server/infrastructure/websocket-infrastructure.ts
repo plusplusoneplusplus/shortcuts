@@ -70,7 +70,9 @@ export function createWebSocketInfrastructure(
     // Store process change → WS broadcast
     const processModeSnapshots = new Map<string, string>();
     const processControlSnapshots = new Map<string, string>();
+    const previousProcessChange = store.onProcessChange;
     store.onProcessChange = (event) => {
+        previousProcessChange?.(event);
         onProcessLifecycle?.(event);
         const enabled = botManagedConversationsEnabled();
         let controlChanged = false;

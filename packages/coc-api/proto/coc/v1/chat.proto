@@ -41,6 +41,13 @@ service ChatService {
   // ListCommands lists the composer's slash commands for a chat (or a new chat
   // in a project or repo): built-in commands, then the skills it can use.
   rpc ListCommands(ListCommandsRequest) returns (ListCommandsResponse);
+  // ListRecentPrompts returns the first prompts of the project's recent
+  // chats, newest first and without repeats, for the composer's Up-arrow
+  // history. Any failure answers an empty list.
+  rpc ListRecentPrompts(ListRecentPromptsRequest) returns (ListRecentPromptsResponse);
+  // ListChatGroups lists the project's chat groups: the runs (Ralph loops,
+  // dreams, ...) that tie several chats together.
+  rpc ListChatGroups(ListChatGroupsRequest) returns (ListChatGroupsResponse);
   // CompactChat summarizes the chat's model context in place (the /compact
   // command). The transcript is kept and a notice is added.
   rpc CompactChat(CompactChatRequest) returns (CompactChatResponse);
@@ -589,7 +596,8 @@ message CreateChatResponse {
 
 message UpdateChatRequest {
   // id plus the fields to change: title, pinned (pinning also unarchives),
-  // state (only DONE to resolve, IDLE to reopen), archived, folder_id (empty
+  // unread (false = read now), state (only DONE to resolve, IDLE to reopen),
+  // archived, folder_id (empty
   // takes it out of its folder), project_id (moves the chat into a project;
   // empty = out of any project) or repo_id (moves it into a repo). Moving
   // copies the chat with its messages and archives the old one, so the
@@ -830,6 +838,63 @@ message CompactChatRequest {
 
 message CompactChatResponse {
   Chat chat = 1;
+}
+
+message ListRecentPromptsRequest {
+  string project_id = 1;
+  // Default 50, at most 200.
+  int32 limit = 2;
+}
+
+message ListRecentPromptsResponse {
+  repeated string prompts = 1;
+}
+
+// One chat in a ChatGroup.
+message ChatGroupMember {
+  // The member's role in the run: generation, item, reduce, iteration, ...
+  string role = 1;
+  // Empty while the member is still queued.
+  string chat_id = 2;
+  // The queue task, while there is no chat yet.
+  string task_id = 3;
+  // Stable per-item key (a Ralph iteration index, ...).
+  string item_key = 4;
+  // Ordering hint within the group; absent when unordered.
+  optional int32 member_index = 5;
+  google.protobuf.Timestamp linked_at = 6;
+}
+
+message ChatGroup {
+  string id = 1;
+  string project_id = 2;
+  // ralph, dream, ... (open-ended).
+  string type = 3;
+  string title = 4;
+  // draft, running, completed, failed or cancelled.
+  string status = 5;
+  // Linkage only (dream internals and the like): not shown as a group.
+  bool hidden = 6;
+  // The visible chat that started the run.
+  string origin_chat_id = 7;
+  google.protobuf.Timestamp created_at = 8;
+  google.protobuf.Timestamp updated_at = 9;
+  google.protobuf.Timestamp completed_at = 10;
+  int32 member_count = 11;
+  repeated ChatGroupMember members = 12;
+  // Type-specific summary (itemCount, detailStatus, loopCount, ...).
+  google.protobuf.Struct extra = 13;
+}
+
+message ListChatGroupsRequest {
+  string project_id = 1;
+  // Only this type; empty = all.
+  string type = 2;
+  bool include_hidden = 3;
+}
+
+message ListChatGroupsResponse {
+  repeated ChatGroup groups = 1;
 }
 
 message CompletePromptRequest {

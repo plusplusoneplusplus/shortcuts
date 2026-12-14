@@ -1,6 +1,6 @@
 /**
  * VirtualWorkspaceHeaderActionsMenu — the mobile `⋯` collapse of the virtual
- * workspace header actions (Sync Work IQ / Generate Summary).
+ * workspace header actions (a header config's `actions`).
  *
  * At 375px the two labelled action buttons plus the sub-tab strip cannot share
  * one row, so on mobile `VirtualWorkspaceInlineHeader` swaps them for this

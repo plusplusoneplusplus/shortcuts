@@ -8,7 +8,7 @@ import {
     AttachmentSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput,
-    type Answer, type Attachment, type Chat, type ChatSearchResult, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
+    type Answer, type Attachment, type Chat, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
@@ -21,6 +21,9 @@ import type { ChatActions } from '../processes/chat-actions';
 import type { SkillOps } from '../skills/skill-ops';
 import type { ChatReadOps } from '../processes/chat-read-ops';
 import { createChatReadRpc } from './chat-reads';
+import type { RepoChatHistoryOps } from '../processes/repo-chat-history-ops';
+import { historyItemDetail, pinnedEntryDetail } from './chat-list-detail';
+import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPromptsStore } from './chat-groups';
 import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 
 export interface ChatServiceDeps {
@@ -44,6 +47,10 @@ export interface ChatServiceDeps {
     skills?: Pick<SkillOps, 'list'>;
     /** Full-record reads (CHAT_VIEW_FULL, MESSAGE_VIEW_FULL, all_workspaces, messages_only); those requests are Unimplemented without it. */
     reads?: ChatReadOps;
+    /** One repo's chat list (ListChats repo_id) and full chat deletes; ListChats repo_id is Unimplemented without it. */
+    repoChatHistory?: RepoChatHistoryOps;
+    /** Run groups for ListChatGroups; none listed without it. */
+    chatGroups?: ChatGroupSource;
     /** Inline prompt completion for CompletePrompt; it answers no completion without it. */
     promptSuggestions?: PromptSuggestionOps;
 }
@@ -386,6 +393,31 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || time(b) - time(a));
     }
 
+    /** ListChats for one repo, straight from the process store with each row's detail. */
+    async function listRepoChats(req: ListChatsRequest): Promise<{ chats: Chat[]; nextPageToken: string }> {
+        const ops = deps.repoChatHistory;
+        if (!ops) {throw new ConnectError('this server can\'t list a repo\'s chats', Code.Unimplemented);}
+        const keep = (chat: Chat) => (req.kinds.length === 0 || req.kinds.includes(chat.kind)) && (req.states.length === 0 || req.states.includes(chat.state))
+            && (req.includeArchived || !chat.archived);
+        if (req.pinnedOnly) {
+            const chats = (await ops.pinned(req.repoId)).map(entry => {
+                const chat = toChat({ ...entry, botControl: undefined }, undefined);
+                if (req.includeDetail) {chat.detail = pinnedEntryDetail(entry);}
+                return chat;
+            }).filter(keep);
+            return { chats, nextPageToken: '' };
+        }
+        const offset = Number.parseInt(req.pageToken || '0', 10) || 0;
+        const limit = req.pageSize > 0 ? req.pageSize : 100;
+        const { rows, hasMore } = await ops.list(req.repoId, { limit, offset, unseenOnly: req.unseenOnly, statuses: req.statusIn });
+        const chats = rows.map(({ process, item }) => {
+            const chat = toChat(entryOf(process), undefined, process);
+            if (req.includeDetail) {chat.detail = historyItemDetail(item);}
+            return chat;
+        }).filter(keep);
+        return { chats, nextPageToken: hasMore ? String(offset + rows.length) : '' };
+    }
+
     /** A chat still waiting in the queue has a task but no process yet. */
     async function queuedTask(id: string): Promise<boolean> {
         if (!isQueueProcessId(id) || await store.getProcess(id)) {return false;}
@@ -485,6 +517,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     const impl: ServiceImpl<typeof ChatService> = {
         async listChats(req) {
             if (req.allWorkspaces) {return needFullReads().listIndex(req);}
+            if (req.repoId) {return listRepoChats(req);}
             const chats = await listFiltered(req);
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;
             const end = start + (req.pageSize > 0 ? req.pageSize : chats.length);
@@ -594,6 +627,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 if (paths.includes('archived')) {await updates.setArchived(chatId, input.archived);}
                 if (paths.includes('title')) {await post(base(), `/api/processes/${encodeURIComponent(chatId)}`, 'PATCH', { customTitle: input.title.trim() || null });}
                 if (paths.includes('pinned')) {await updates.setPinned(chatId, input.pinned);}
+                if (paths.includes('unread')) {await updates.setUnread(chatId, input.unread);}
                 if (paths.includes('folder_id')) {await updates.setFolder(chatId, input.folderId || null);}
                 // The mark lives on the chat itself, in or out of a project; it wins over a project's older thread marks.
                 if (paths.includes('state')) {await updates.setResolved(chatId, input.state === ChatState.DONE);}
@@ -605,8 +639,15 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async deleteChat(req) {
-            await load(req.id);
-            await post(base(), `/api/processes/${encodeURIComponent(req.id)}`, 'DELETE');
+            if (!deps.repoChatHistory) {
+                await load(req.id);
+                await post(base(), `/api/processes/${encodeURIComponent(req.id)}`, 'DELETE');
+                return {};
+            }
+            // Also removes a finished queue entry that has no process, and the spawned subtree.
+            const outcome = await deps.repoChatHistory.delete(req.id);
+            if (outcome === 'conflict') {throw new ConnectError('the chat is still running or queued', Code.FailedPrecondition);}
+            if (outcome === 'notFound') {throw new ConnectError(`chat ${req.id} not found`, Code.NotFound);}
             return {};
         },
 
@@ -719,6 +760,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async listCommands(req) {
             const repoId = req.chatId ? (await load(req.chatId)).chat.repoId : req.repoId;
             return { commands: commandsFor(deps.skills ? await deps.skills.list(repoId, false) : []) };
+        },
+
+        async listRecentPrompts(req) {
+            return { prompts: listRecentPrompts(store as RecentPromptsStore, req.projectId, req.limit) };
+        },
+
+        async listChatGroups(req) {
+            return { groups: listChatGroups(deps.chatGroups, workspaceFor(req.projectId), req.type, req.includeHidden) };
         },
 
         async completePrompt(req) {

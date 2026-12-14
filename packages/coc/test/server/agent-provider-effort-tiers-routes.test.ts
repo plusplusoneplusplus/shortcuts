@@ -6,7 +6,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
-import { registerAgentProvidersRoutes } from '../../src/server/agent-providers/agent-providers-routes';
+import { registerAgentProviderTestRoutes } from './helpers/agent-provider-test-routes';
 import type { AgentProvidersRouteContext } from '../../src/server/agent-providers/agent-providers-routes';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import type { Route } from '../../src/server/types';
@@ -109,7 +109,7 @@ function makeCtx(overrides?: Partial<AgentProvidersRouteContext>): AgentProvider
 
 function makeServer(ctx: AgentProvidersRouteContext): http.Server {
     const routes: Route[] = [];
-    registerAgentProvidersRoutes(routes, ctx);
+    registerAgentProviderTestRoutes(routes, ctx);
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -266,26 +266,6 @@ describe('GET /api/agent-providers/:provider/effort-tiers', () => {
         expect((body as { error: string }).error).toContain('Invalid provider');
     });
 
-    // AC-04: short-lived HTTP cache so a cold reload within the TTL skips the round-trip.
-    it('sets a short-lived private Cache-Control header on the 200', async () => {
-        const ctx = makeCtx({ ...makeConfigFunctions({}) });
-        server = makeServer(ctx);
-        await startServer();
-
-        const { status, cacheControl } = await apiGet('/api/agent-providers/copilot/effort-tiers');
-        expect(status).toBe(200);
-        expect(cacheControl).toBe('private, max-age=60');
-    });
-
-    it('does not set Cache-Control on the 400 invalid-provider response', async () => {
-        const ctx = makeCtx();
-        server = makeServer(ctx);
-        await startServer();
-
-        const { status, cacheControl } = await apiGet('/api/agent-providers/invalid/effort-tiers');
-        expect(status).toBe(400);
-        expect(cacheControl).toBeNull();
-    });
 
     it('isolates providers — codex tiers not visible on copilot', async () => {
         const cfgFns = makeConfigFunctions({

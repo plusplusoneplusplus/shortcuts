@@ -9,7 +9,7 @@ import { create, type JsonObject } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
     ToolEventKind, TurnRole, TurnSchema,
-    type GoalCheck, type ProviderCompaction, type TimelineEntry, type Turn, type TurnSource, type TurnTokenUsage, type TurnToolCall,
+    type GoalCheck, type ProviderCompaction, type TurnTimelineEntry, type Turn, type TurnSource, type TurnTokenUsage, type TurnToolCall,
 } from './gen/coc/v1/turn_pb';
 
 type DateLike = Date | string | number | null | undefined;
@@ -162,12 +162,12 @@ const TOOL_TYPES: Record<ToolEventKind, TimelineItemJson['type'] | undefined> = 
     [ToolEventKind.UNSPECIFIED]: undefined, [ToolEventKind.START]: 'tool-start', [ToolEventKind.COMPLETE]: 'tool-complete', [ToolEventKind.FAILED]: 'tool-failed',
 };
 
-/** One timeline item as a `TimelineEntry`; undefined for item types this API doesn't know. */
-export function timelineItemToProto(raw: unknown): TimelineEntry | undefined {
+/** One timeline item as a `TurnTimelineEntry`; undefined for item types this API doesn't know. */
+export function timelineItemToProto(raw: unknown): TurnTimelineEntry | undefined {
     const item = obj(raw);
     if (!item) {return undefined;}
     const timestamp = ts(item.timestamp as DateLike);
-    const entry = (kind: TimelineEntry['kind']): TimelineEntry => ({ $typeName: 'coc.v1.TimelineEntry', timestamp, kind });
+    const entry = (kind: TurnTimelineEntry['kind']): TurnTimelineEntry => ({ $typeName: 'coc.v1.TurnTimelineEntry', timestamp, kind });
     switch (item.type) {
         case 'content': return entry({ case: 'content', value: str(item.content) });
         case 'tool-start': case 'tool-complete': case 'tool-failed': {
@@ -192,7 +192,7 @@ export function timelineItemToProto(raw: unknown): TimelineEntry | undefined {
     }
 }
 
-export function timelineItemFromProto(e: TimelineEntry): TimelineItemJson | undefined {
+export function timelineItemFromProto(e: TurnTimelineEntry): TimelineItemJson | undefined {
     const timestamp = iso(e.timestamp) ?? new Date(0).toISOString();
     switch (e.kind.case) {
         case 'content': return { type: 'content', timestamp, content: e.kind.value };
@@ -281,7 +281,7 @@ export function turnToProto(turn: TurnInput): Turn {
         role: turn.role === 'user' ? TurnRole.USER : TurnRole.ASSISTANT,
         content: str(turn.content),
         timestamp: ts(turn.timestamp),
-        timeline: (turn.timeline ?? []).map(timelineItemToProto).filter((e): e is TimelineEntry => !!e),
+        timeline: (turn.timeline ?? []).map(timelineItemToProto).filter((e): e is TurnTimelineEntry => !!e),
         toolCalls: (turn.toolCalls ?? []).map(toolCallToProto).filter((c): c is TurnToolCall => !!c),
         images: strings(turn.images),
         suggestions: strings(turn.suggestions),

@@ -18,7 +18,7 @@ message Turn {
   string content = 3;
   google.protobuf.Timestamp timestamp = 4;
   // Content chunks and tool lifecycle in the order they happened.
-  repeated TimelineEntry timeline = 5;
+  repeated TurnTimelineEntry timeline = 5;
   // Tool calls of the turn, by first appearance.
   repeated TurnToolCall tool_calls = 6;
   // User turns: images sent with it, as data URLs.
@@ -59,7 +59,7 @@ enum TurnRole {
   TURN_ROLE_ASSISTANT = 2;
 }
 
-message TimelineEntry {
+message TurnTimelineEntry {
   google.protobuf.Timestamp timestamp = 1;
   oneof kind {
     // A content chunk.

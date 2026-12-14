@@ -36,7 +36,10 @@ export function readRestartResumeState(metadata: Record<string, unknown> | undef
 }
 
 /** A resume that is scheduled but has not started yet. */
-export function readPendingRestartResume(metadata: Record<string, unknown> | undefined | null): RestartResumeState | undefined {
+export function readPendingRestartResume(metadata: Record<string, unknown> | undefined | null, status?: string): RestartResumeState | undefined {
+    // The startup sweep leaves an interrupted turn failed until its resume starts.
+    // Old snapshots may still carry the marker after a later turn has finished.
+    if (status !== undefined && status !== 'failed') return undefined;
     const state = readRestartResumeState(metadata);
     return state && !state.fired ? state : undefined;
 }
