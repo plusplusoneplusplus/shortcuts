@@ -7,7 +7,6 @@ export { GitClient } from './git';
 export { LanguageServersClient, parseLanguageServerRejection } from './language-servers';
 export { MemoryClient } from './memory';
 export { NotesClient } from './notes';
-export { PreferencesClient } from './preferences';
 export { ProcessesClient } from './processes';
 export { PullRequestsClient } from './pull-requests';
 export { QueueClient, type QueueRetryOptions } from './queue';

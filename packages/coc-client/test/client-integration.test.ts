@@ -6,7 +6,6 @@ import {
   EventsClient,
   GitClient,
   NotesClient,
-  PreferencesClient,
   ProcessesClient,
   PullRequestsClient,
   QueueClient,
@@ -94,7 +93,6 @@ describe('CocClient integration wiring', () => {
 
     expect(client.git).toBeInstanceOf(GitClient);
     expect(client.notes).toBeInstanceOf(NotesClient);
-    expect(client.preferences).toBeInstanceOf(PreferencesClient);
     expect(client.processes).toBeInstanceOf(ProcessesClient);
     expect(client.pullRequests).toBeInstanceOf(PullRequestsClient);
     expect(client.queue).toBeInstanceOf(QueueClient);
@@ -113,7 +111,6 @@ describe('CocClient integration wiring', () => {
     const httpDomains = [
       client.git,
       client.notes,
-      client.preferences,
       client.processes,
       client.pullRequests,
       client.queue,
@@ -129,7 +126,6 @@ describe('CocClient integration wiring', () => {
     await client.request('/health');
     await client.git.getBranchRange('repo-a');
     await client.notes.listRoots('repo-a');
-    await client.preferences.getTaskSettings('repo-a');
     await client.processes.list();
     await client.pullRequests.getProviderConfig();
     await client.queue.getTask('task-1');
@@ -140,7 +136,6 @@ describe('CocClient integration wiring', () => {
       '/health',
       '/workspaces/repo-a/git/branch-range',
       '/workspaces/repo-a/notes/roots',
-      '/workspaces/repo-a/tasks/settings',
       '/processes',
       '/providers/config',
       '/queue/task-1',
@@ -352,7 +347,6 @@ function typeCheckPublicSurface(): string {
     import {
       CocClient,
       GitClient,
-      PreferencesClient,
       ProcessesClient,
       QueueClient,
       WorkspacesClient,
@@ -397,7 +391,6 @@ function typeCheckPublicSurface(): string {
     const constructors = [
       CocClient,
       GitClient,
-      PreferencesClient,
       ProcessesClient,
       QueueClient,
       WorkspacesClient,

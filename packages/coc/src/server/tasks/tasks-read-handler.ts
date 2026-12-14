@@ -10,15 +10,14 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import { pipeline } from 'stream/promises';
-import type { ProcessStore, TaskFolder } from '@plusplusoneplusplus/forge';
+import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { sendJSON, sendError } from '../core/api-handler';
 import { resolveWorkspaceOrFail } from '../shared/handler-utils';
 import type { Route } from '../types';
 import { isRepoGroupWorkspaceId } from '../workspaces/repo-group-workspace';
 import { resolveTaskRoot } from './task-root-resolver';
-import { isWithinTrustedReadOnlyDir, resolveRepoGroupReadRoots, resolveRepoGroupRelativeFileTargets, resolveRequestedFilePath, TRUSTED_READ_ONLY_DIRS, DEFAULT_SETTINGS, readTasksSettings, writeTasksSettings } from './tasks-handler-utils';
-import { taskCache } from './task-cache';
+import { resolveRepoGroupReadRoots, resolveRepoGroupRelativeFileTargets, resolveRequestedFilePath, TRUSTED_READ_ONLY_DIRS } from './tasks-handler-utils';
 import { getRepoDataPath } from '../paths';
 
 const HTML_EMBED_MAX_BYTES = 4 * 1024 * 1024;
@@ -124,7 +123,7 @@ async function resolveAllowedHtmlPath(filePath: string, ws: { id: string; rootPa
  * Register all task read-only API routes on the given route table.
  * Mutates the `routes` array in-place.
  */
-export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir: string, onTasksChanged?: (workspaceId: string) => void): void {
+export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir: string): void {
 
     // ------------------------------------------------------------------
     // GET /api/workspaces/:id/files/preview — File content preview
@@ -512,146 +511,6 @@ export function registerTaskRoutes(routes: Route[], store: ProcessStore, dataDir
                 if (err.code === 'ENOENT') return sendError(res, 404, 'Image not found');
                 return sendError(res, 500, 'Failed to read image: ' + (err.message || 'Unknown error'));
             }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/workspaces/:id/tasks/content — Raw markdown content
-    // (must be registered before the general /tasks route)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/tasks\/content$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const parsed = url.parse(req.url || '/', true);
-            const filePath = typeof parsed.query.path === 'string' ? parsed.query.path : '';
-            if (!filePath) {
-                return sendError(res, 400, 'Missing required query parameter: path');
-            }
-
-            const folderParam = typeof parsed.query.folder === 'string' && parsed.query.folder
-                ? parsed.query.folder
-                : undefined;
-            const taskRoot = resolveTaskRoot({ dataDir, rootPath: ws.rootPath, workspaceId: ws.id });
-            const tasksFolder = folderParam
-                ? path.resolve(ws.rootPath, folderParam)
-                : taskRoot.absolutePath;
-            const resolvedPath = path.resolve(tasksFolder, filePath);
-            if (!isWithinDirectory(resolvedPath, tasksFolder) && !isWithinTrustedReadOnlyDir(resolvedPath, dataDir) && !isWithinDirectory(resolvedPath, taskRoot.absolutePath)) {
-                return sendError(res, 403, 'Access denied: path is outside tasks folder');
-            }
-
-            try {
-                const stat = await fs.promises.stat(resolvedPath);
-                if (!stat.isFile()) {
-                    return sendError(res, 404, 'Not a file');
-                }
-                if (stat.size > 4 * 1024 * 1024) {
-                    return sendError(res, 400, 'File too large (max 4MB)');
-                }
-                const content = await fs.promises.readFile(resolvedPath, 'utf-8');
-                sendJSON(res, 200, { content, path: filePath, mtime: stat.mtimeMs });
-            } catch (err: any) {
-                if (err.code === 'ENOENT') {
-                    return sendError(res, 404, 'File not found');
-                }
-                return sendError(res, 500, 'Failed to read file');
-            }
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/workspaces/:id/tasks/settings — Default task settings
-    // (must be registered before the general /tasks route)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/tasks\/settings$/,
-        handler: async (_req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            const taskRoot = resolveTaskRoot({ dataDir, rootPath: ws.rootPath, workspaceId: ws.id });
-            const tasksSettings = await readTasksSettings(dataDir, ws.id);
-
-            let folderPaths = tasksSettings.folderPaths;
-            let hasDefaultFolderPaths = false;
-
-            // When no settings file has been saved yet, inject .vscode/tasks
-            // as a default additional folder — but only if the directory exists.
-            if (!tasksSettings.persisted && folderPaths.length === 0) {
-                const defaultDir = path.join(ws.rootPath, '.vscode', 'tasks');
-                try {
-                    const stat = await fs.promises.stat(defaultDir);
-                    if (stat.isDirectory()) {
-                        folderPaths = ['.vscode/tasks'];
-                        hasDefaultFolderPaths = true;
-                    }
-                } catch { /* directory doesn't exist — leave empty */ }
-            }
-
-            sendJSON(res, 200, {
-                ...DEFAULT_SETTINGS,
-                folderPath: taskRoot.absolutePath,
-                taskRootPath: taskRoot.absolutePath,
-                folderPaths,
-                hasDefaultFolderPaths,
-            });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // PATCH /api/workspaces/:id/tasks/settings — Update task settings
-    // (must be registered before the general /tasks route)
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'PATCH',
-        pattern: /^\/api\/workspaces\/([^/]+)\/tasks\/settings$/,
-        handler: async (req, res, match) => {
-            const ws = await resolveWorkspaceOrFail(store, match!, res);
-            if (!ws) return;
-
-            let body = '';
-            req.on('data', (chunk: Buffer) => { body += chunk.toString(); });
-            req.on('end', async () => {
-                try {
-                    const parsed = JSON.parse(body);
-                    if (!parsed || !Array.isArray(parsed.folderPaths)) {
-                        return sendError(res, 400, 'Body must contain folderPaths: string[]');
-                    }
-                    const folderPaths: string[] = parsed.folderPaths;
-
-                    // Validate each path
-                    for (const p of folderPaths) {
-                        if (typeof p !== 'string' || p.trim() === '') {
-                            return sendError(res, 400, 'Each folderPath must be a non-empty string');
-                        }
-                        const abs = path.isAbsolute(p) ? path.resolve(p) : path.resolve(ws.rootPath, p);
-                        if (!isWithinDirectory(abs, ws.rootPath) && !isWithinTrustedReadOnlyDir(abs, dataDir)) {
-                            return sendError(res, 403, `Path outside trusted directories: ${p}`);
-                        }
-                    }
-
-                    await writeTasksSettings(dataDir, ws.id, { folderPaths });
-                    taskCache.invalidateWorkspace(ws.id);
-
-                    // Notify UI via WebSocket
-                    if (onTasksChanged) {
-                        onTasksChanged(ws.id);
-                    }
-
-                    const tasksSettings = await readTasksSettings(dataDir, ws.id);
-                    sendJSON(res, 200, { folderPaths: tasksSettings.folderPaths });
-                } catch (err: any) {
-                    if (err instanceof SyntaxError) {
-                        return sendError(res, 400, 'Invalid JSON body');
-                    }
-                    return sendError(res, 500, 'Failed to save settings: ' + (err.message || 'Unknown error'));
-                }
-            });
         },
     });
 

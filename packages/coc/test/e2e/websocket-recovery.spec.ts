@@ -451,8 +451,10 @@ test.describe('Section 10: Workspace-Scoped Events Do Not Leak', () => {
             // Track tasks API requests on page2
             const page2TaskRequests: string[] = [];
             page2.on('request', req => {
-                if (req.url().includes('/tasks')) {
-                    page2TaskRequests.push(req.url());
+                // Task trees load over FileService (TASKS root): the workspace id is in the body.
+                const body = req.postData() ?? '';
+                if (req.url().includes('/tasks') || (req.url().includes('FileService') && body.includes('TASKS'))) {
+                    page2TaskRequests.push(`${req.url()} ${body}`);
                 }
             });
             const requestsBeforeBroadcast = page2TaskRequests.length;

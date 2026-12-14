@@ -20,6 +20,7 @@ import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { resolveTaskRoot } from '../../src/server/tasks/task-root-resolver';
 import { resolveAllTaskRoots } from '../../src/server/tasks/task-root-resolver';
 import { mergeTaskFoldersAsVirtualRoot, readTasksSettings, writeTasksSettings } from '../../src/server/tasks/tasks-handler-utils';
+import { isTasksUrl, tasksRequest } from '../helpers/tasks-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -29,6 +30,8 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // The task routes are gone: run the old wire over FileService + SettingService.
+    if (isTasksUrl(url)) {return tasksRequest(url, options).then(r => ({ headers: {}, ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

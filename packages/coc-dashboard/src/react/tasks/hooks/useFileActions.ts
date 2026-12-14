@@ -6,6 +6,7 @@
 
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { tasksFiles } from '../../api/tasksFiles';
 
 export interface FileActionsResult {
     renameFile:    (filePath: string, newName: string) => Promise<void>;
@@ -32,7 +33,7 @@ export interface FileActionsOptions {
 }
 
 export function useFileActions(wsId: string, options?: FileActionsOptions): FileActionsResult {
-    const tasks = getSpaCocClient().tasks;
+    const tasks = tasksFiles(getSpaCocClient());
 
     return {
         renameFile: (filePath, newName) =>

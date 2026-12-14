@@ -21,7 +21,8 @@ service FileService {
   // UpdateFile writes the paths in update_mask: "content" (with the request's
   // content; ABORTED when base_revision is stale), "path" (rename or move to
   // file.path), "pinned" (project files) and "order" (a notes folder's
-  // explicit child order).
+  // explicit child order). Task roots also take "name" (rename in place; a
+  // document group renames together), "task.status" and "task.archived".
   rpc UpdateFile(UpdateFileRequest) returns (UpdateFileResponse);
   // DeleteFile deletes a file or a folder with everything in it.
   rpc DeleteFile(DeleteFileRequest) returns (DeleteFileResponse);
@@ -37,6 +38,11 @@ enum RootKind {
   ROOT_KIND_NOTES = 2;
   // A project's shared files folder; id is the project id.
   ROOT_KIND_PROJECT_FILES = 3;
+  // A repo's task plans; id is the repo id, name a task folder's absolute
+  // path ("" = the repo's own task root). ListFiles with recursive and path
+  // "" lists every configured task folder as one tree (File.task.depth gives
+  // the nesting); UpdateFile also takes "task.status" and "task.archived".
+  ROOT_KIND_TASKS = 4;
 }
 
 message Root {
@@ -63,6 +69,31 @@ message File {
   // A system folder of the default notes root (Plans and the like): it can't
   // be renamed or deleted.
   bool system = 9;
+  // Task roots: the task plan view of the entry.
+  TaskInfo task = 12;
+}
+
+// What a task root says about a file or folder.
+message TaskInfo {
+  // Nesting in a recursive listing: 0 for a task folder itself, its entries 1...
+  int32 depth = 1;
+  // Absolute path of the task folder the entry belongs to.
+  string task_root_path = 2;
+  // Absolute path of the entry.
+  string absolute_path = 3;
+  // Folders: path from the task folder. Documents: their folder's.
+  string relative_path = 4;
+  // Documents: "task1" and "plan" for task1.plan.md.
+  string base_name = 5;
+  string doc_type = 6;
+  // pending, in-progress, done or future (front matter).
+  string status = 7;
+  // Under the task folder's archive/.
+  bool archived = 8;
+  // Documents: one of several sharing base_name (a document group).
+  bool grouped = 9;
+  // Documents: a context file (CONTEXT.md, README.md...).
+  bool context = 10;
 }
 
 message ListFilesRequest {
@@ -117,6 +148,8 @@ message UpdateFileRequest {
   bool binary = 6;
   // For "content": the revision the edit is based on; empty skips the check.
   string base_revision = 7;
+  // For "path" in a task root: move into this repo's task root instead.
+  Root destination_root = 8;
 }
 
 message UpdateFileResponse {

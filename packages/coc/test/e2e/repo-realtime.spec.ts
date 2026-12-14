@@ -74,10 +74,12 @@ test.describe('Repo real-time: task list', () => {
                 timeout: 15000,
             });
 
-            // Create a new task file via REST API (triggers file write → TaskWatcher → WS broadcast)
-            await request(`${serverUrl}/api/workspaces/ws-rt-tasks/tasks`, {
+            // Create a new task file over FileService (triggers file write → TaskWatcher → WS broadcast)
+            const createBody = JSON.stringify({ root: { kind: 'ROOT_KIND_TASKS', id: 'ws-rt-tasks' }, path: 'realtime-new-task.md' });
+            await request(`${serverUrl}/rpc/coc.v1.FileService/CreateFile`, {
                 method: 'POST',
-                body: JSON.stringify({ name: 'realtime-new-task', type: 'file' }),
+                body: createBody,
+                headers: { 'Content-Type': 'application/json', 'Content-Length': String(Buffer.byteLength(createBody)) },
             });
 
             // Task tree should re-render with the new task visible (no page refresh)

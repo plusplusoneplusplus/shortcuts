@@ -32,7 +32,7 @@ describe('WorkspacesClient mock server contract', () => {
     expectGetRequest(mock.requests[1], '/api/workspaces');
   });
 
-  it('serializes discovery query parameters and git info paths with null branches', async () => {
+  it('serializes discovery query parameters', async () => {
     mock = await startMockServer();
     const discovery = { repos: [{ path: 'C:\\repos\\repo-a', name: 'repo-a' }] };
     const browse = {
@@ -41,19 +41,15 @@ describe('WorkspacesClient mock server contract', () => {
       entries: [{ name: 'repo-a', type: 'directory', isGitRepo: true }],
       drives: ['C:\\'],
     };
-    const summary = { tasks: { name: 'tasks' } };
     mock.on('GET', '/api/workspaces/discover', { body: discovery });
     mock.on('GET', '/api/fs/browse', { body: browse });
-    mock.on('GET', '/api/workspaces/repo%2Fa%20space%25%E9%9B%AA/summary', { body: summary });
     const client = createClient(mock);
 
     await expect(client.workspaces.discover('C:\\repos with spaces')).resolves.toEqual(discovery);
     await expect(client.workspaces.browseFolders('C:\\repos with spaces', { showHidden: true })).resolves.toEqual(browse);
-    await expect(client.workspaces.summary('repo/a space%雪', { showArchived: true })).resolves.toEqual(summary);
 
     expectGetRequest(mock.requests[0], '/api/workspaces/discover', { path: 'C:\\repos with spaces' });
     expectGetRequest(mock.requests[1], '/api/fs/browse', { path: 'C:\\repos with spaces', showHidden: 'true' });
-    expectGetRequest(mock.requests[2], '/api/workspaces/repo%2Fa%20space%25%E9%9B%AA/summary', { showArchived: 'true' });
   });
 
   it('reports the active dashboard workspace', async () => {
