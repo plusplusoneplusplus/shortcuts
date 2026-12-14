@@ -72,7 +72,10 @@ describe('buildChatTurnContext', () => {
         const list = vi.fn().mockResolvedValue([]);
         const ctx = await buildChatTurnContext({
             store, workspaceId: 'group-p', processId: 'orch', excludeTools: ['tavily_web_search'],
-            sendToConversationRuntime: { projectThreads: { start: vi.fn(), list }, projectInstructions: { read: vi.fn(), write: vi.fn() } },
+            sendToConversationRuntime: {
+                projectThreads: { start: vi.fn(), list }, projectInstructions: { read: vi.fn(), write: vi.fn() },
+                projectMembership: { addMember: vi.fn() },
+            },
         });
         expect(ctx.excludedTools).toEqual(expect.arrayContaining(['bash', 'edit', 'Bash', 'Edit', 'Write', 'Task']));
         expect(ctx.excludedTools).not.toContain('send_to_conversation');
@@ -82,7 +85,9 @@ describe('buildChatTurnContext', () => {
         expect(bundleInput.includeToolScripting).toBe(false);
         expect(ctx.tools.map(t => t.name)).toContain('project_threads');
         expect(ctx.tools.map(t => t.name)).toContain('update_project_instructions');
+        expect(ctx.tools.map(t => t.name)).toContain('add_project_repo');
         expect(ctx.toolGuidance).toContain('project\'s orchestrator');
+        expect(ctx.toolGuidance).toContain('add_project_repo');
         expect(ctx.orchestrator).toBe(true);
     });
 
@@ -90,11 +95,12 @@ describe('buildChatTurnContext', () => {
         const store = { ...makeStore(), getProcess: vi.fn().mockResolvedValue({ id: 's', metadata: { mode: 'sentinel' } }) };
         const ctx = await buildChatTurnContext({
             store, workspaceId: 'group-p', processId: 's',
-            sendToConversationRuntime: { projectInstructions: { read: vi.fn(), write: vi.fn() } },
+            sendToConversationRuntime: { projectInstructions: { read: vi.fn(), write: vi.fn() }, projectMembership: { addMember: vi.fn() } },
         });
         expect(ctx.excludedTools).toEqual([]);
         expect(ctx.orchestrator).toBe(false);
         expect(ctx.tools.map(t => t.name)).not.toContain('update_project_instructions');
+        expect(ctx.tools.map(t => t.name)).not.toContain('add_project_repo');
         expect(ctx.tools.map(t => t.name)).not.toContain('project_threads');
     });
 
