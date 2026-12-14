@@ -40,11 +40,18 @@ export interface GitHubRestApi {
         createComment: Endpoint;
     };
     checks: { listForRef: Endpoint };
-    repos: { getCombinedStatusForRef: Endpoint; getContent: Endpoint };
+    repos: { get: Endpoint; getCombinedStatusForRef: Endpoint; getContent: Endpoint };
+    users: { getAuthenticated: Endpoint<{ login: string; [key: string]: unknown }> };
     git: { getBlob: Endpoint<{ content: string; encoding: string }> };
     search: { issuesAndPullRequests: Endpoint<{ items: GitHubSearchPrItem[] }> };
     /** `octokit.request(route, params)`: a raw `'METHOD /path/{var}'` route. */
     request<T = unknown>(route: string, params?: GitHubRestParams): Promise<GitHubRestResponse<T>>;
+    /**
+     * `octokit.graphql(query, variables)`: resolves the response's `data`;
+     * rejects with a `GraphqlResponseError` (`errors`, `data`) when the
+     * response carries `errors`, and with a `RequestError` on HTTP failures.
+     */
+    graphql<T = unknown>(query: string, variables?: GitHubRestParams): Promise<T>;
 }
 
 /**
@@ -75,11 +82,14 @@ export function createGitHubRestApi(options: { token?: string; baseUrl?: string 
         },
         checks: { listForRef: endpoint('checks.listForRef') },
         repos: {
+            get: endpoint('repos.get'),
             getCombinedStatusForRef: endpoint('repos.getCombinedStatusForRef'),
             getContent: endpoint('repos.getContent'),
         },
         git: { getBlob: endpoint('git.getBlob') },
         search: { issuesAndPullRequests: endpoint('search.issuesAndPullRequests') },
+        users: { getAuthenticated: endpoint('users.getAuthenticated') },
         request: (route, params) => client.request(route, params),
+        graphql: (query, variables) => client.graphql(query, variables),
     };
 }
