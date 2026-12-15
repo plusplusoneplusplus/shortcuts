@@ -4391,3 +4391,27 @@ describe('ChatDetail context-popover manual compaction', () => {
 });
 
 
+
+describe('ChatDetail failed compaction note', () => {
+    const failed = {
+        state: 'failed', error: 'Codex thread/resume failed: already has an active writer',
+        startedAt: '2026-12-15T01:33:50.000Z', completedAt: '2026-12-15T01:34:00.000Z',
+    };
+    it.each([
+        { name: 'nothing newer', endTime: '2026-12-15T01:20:00.000Z', visible: true },
+        { name: 'a newer completed turn', endTime: '2026-12-15T02:00:00.000Z', visible: false },
+    ])('loaded from the process record with $name', async ({ endTime, visible }) => {
+        localStorage.clear();
+        setupStandardFetch(makeTask(), makeProcess({
+            status: 'completed', endTime,
+            metadata: { mode: 'ask', sessionId: 'session', provider: 'codex', compaction: failed },
+        }));
+        render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+        await waitFor(() => expect(screen.getAllByRole('button', { name: /Context window/ }).length).toBeGreaterThan(0));
+        if (visible) {
+            expect((await screen.findByTestId('compaction-error')).textContent).toContain('already has an active writer');
+        } else {
+            expect(screen.queryByTestId('compaction-error')).toBeNull();
+        }
+    });
+});
