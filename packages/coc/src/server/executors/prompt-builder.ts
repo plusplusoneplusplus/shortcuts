@@ -41,6 +41,7 @@ import { createListWorkspacesTool } from '../llm-tools/list-workspaces-tool';
 import { createAddSandboxRepoTool, type SandboxReposCapability } from '../llm-tools/add-sandbox-repo-tool';
 import { readSandboxRecordByWorkspace } from '../sandboxes/sandbox-service';
 import { createListRemoteServersTool } from '../llm-tools/list-remote-servers-tool';
+import { createUpdateRemoteServerTool } from '../llm-tools/update-remote-server-tool';
 import { createListProjectsTool } from '../llm-tools/project-messages';
 import { createWorkspaceDirectory, type WorkspaceDirectory } from '../servers/workspace-directory';
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
@@ -449,8 +450,9 @@ export function buildSendToConversationAddon(
     });
 
     const projectRunOn = runtime?.projectRunOn;
-    const serverTools = runtime?.listServers
+    const serverTools: Tool<any>[] = runtime?.listServers
         ? [createListRemoteServersTool(runtime.listServers, projectRunOn && workspaceId ? () => projectRunOn(workspaceId) : undefined).tool] : [];
+    if (runtime?.updateServer) {serverTools.push(createUpdateRemoteServerTool(runtime.updateServer).tool);}
     const sandboxTools = buildAddSandboxRepoTools(store, workspaceId, runtime?.sandboxRepos);
     const listProjects = createListProjectsTool({ directory, projects: runtime?.projectMessages, workspaceId });
 

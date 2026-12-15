@@ -135,6 +135,12 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
         readOnly: true,
     },
     {
+        name: 'update_remote_server',
+        label: 'Update Remote Server',
+        description: 'Runs an action on a remote CoC server\'s link from this computer; today Reconnect (SSH or Dev Tunnel) when it dropped.',
+        enabledByDefault: true,
+    },
+    {
         name: 'add_sandbox_repo',
         label: 'Add Sandbox Repo',
         description: 'In a project sandbox, checks out another of the project\'s repos on the same branch when the task needs it.',
