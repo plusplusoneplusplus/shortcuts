@@ -429,4 +429,19 @@ describe('useSendMessage — steer while running', () => {
 
         expect(state.turns).toEqual([]);
     });
+
+    it('reuses the idempotency key when the same text is sent again after a failed answer', async () => {
+        const keyOf = (call: number) => (sendSpy.mock.calls[call][2] as { idempotencyKey?: string }).idempotencyKey;
+        sendSpy.mockReset();
+        sendSpy.mockRejectedValueOnce(new Error('google.protobuf.Value must have a value')).mockResolvedValue({});
+        const { result } = renderHook(() => useSendMessage(makeOptions({ isActiveGeneration: true })), { wrapper });
+
+        await act(async () => { await result.current.sendFollowUp('steer me', 'immediate'); });
+        await act(async () => { await result.current.sendFollowUp('steer me', 'immediate'); });
+        await act(async () => { await result.current.sendFollowUp('steer me', 'immediate'); });
+
+        expect(keyOf(0)).toBeTruthy();
+        expect(keyOf(1)).toBe(keyOf(0));
+        expect(keyOf(2)).not.toBe(keyOf(0));
+    });
 });
