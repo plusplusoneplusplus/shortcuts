@@ -321,7 +321,7 @@ export function AdminPanel() {
     // code 75 expecting an external supervisor to re-fork it, but coc-desktop has
     // no such supervisor, so the server never comes back. Hide the restart
     // controls there until a desktop-side supervisor is wired up. The plumbing
-    // (handleRestart / AdminService.RestartServer) stays intact for the web/CLI-served path.
+    // (handleRestart / ServerService.RestartServer) stays intact for the web/CLI-served path.
     const isDesktop = isDesktopShell();
 
     // Version info

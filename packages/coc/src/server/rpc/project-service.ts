@@ -5,8 +5,9 @@ import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import {
-    EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectNotificationSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
-    applyProjectReorder, moveProjectToFront, sortProjectsByOrder,
+    EnvironmentSchema, ModelChoiceSchema, ProjectNotificationSchema, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
+    moveProjectToFront, moveProjectToPlace, sortProjectsByOrder,
+    type Repo,
     type GetProjectUsageResponse, type ModelChoice, type Project, type ProjectWatches, type TokenUsage as TokenUsageMessage, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
@@ -15,7 +16,7 @@ import type { TokenUsage as ForgeTokenUsage } from '@plusplusoneplusplus/coc-age
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';
-import { createChatListMethods } from './chat-list-service';
+import { MAX_BADGE_SCOPES, createChatListMethods, readBadgeCounts } from './chat-list-service';
 import { countRalphAwaitingInput } from './ralph-rpc';
 import type { ChatListOps } from '../processes/chat-list-ops';
 import type { ProjectPauseOps } from '../workspaces/project-pause';
@@ -46,7 +47,7 @@ export interface ProjectServiceDeps {
     onProjectCreated?: (ws: WorkspaceInfo) => void | Promise<void>;
     /** Tell open dashboards the project list changed. */
     onProjectChanged?: (projectId: string, action: 'added' | 'updated' | 'removed') => void;
-    /** Tell open dashboards the project order changed (ReorderProjects, pin or unpin). */
+    /** Tell open dashboards the project order changed (sort_order, pin or unpin). */
     onProjectsReordered?: () => void;
     /** Read the repo-group exclusive-writer flag the REST routes honour. */
     exclusiveWriter?: () => boolean;
@@ -107,11 +108,16 @@ export function toProjectUsageResponse(u: ProjectUsage, generatedAt = new Date()
         threads: u.threads.map(t => ({
             chatId: t.chatId, title: t.title, workspaceId: t.workspaceId, serverId: t.serverId, serverLabel: t.serverLabel,
             projectChat: t.projectChat, model: t.model, usage: toTokenUsageMessage(t.usage), pullRequests: t.pullRequests,
+            mergedPullRequests: t.mergedPullRequests, linesAdded: t.linesAdded, linesRemoved: t.linesRemoved, artifacts: t.artifacts,
             ...(t.startedAt && Number.isFinite(t.startedAt.getTime()) ? { startedAt: timestampFromDate(t.startedAt) } : {}),
             linkId: t.linkId ?? '',
         })),
         threadCount: u.threadCount,
         pullRequests: u.pullRequests,
+        mergedPullRequests: u.mergedPullRequests,
+        linesAdded: u.linesAdded,
+        linesRemoved: u.linesRemoved,
+        artifacts: u.artifacts,
         uncountedServers: u.uncountedServers,
         fileCount: u.fileCount,
         fileBytes: BigInt(u.fileBytes),
@@ -135,6 +141,7 @@ function fullRepo(w: WorkspaceListEntry) {
 /** Fields UpdateProject may write, by proto field name. */
 const UPDATABLE = new Set([
     'notifications',
+    'sort_order',
     'adopted_at',
     'archived_at',
     'color',
@@ -331,7 +338,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
 
     const impl: ServiceImpl<typeof ProjectService> & ProjectWatches = {
         ...createProjectContextMethods(deps),
-        ...createChatListMethods(deps.chatList, scopeId => countRalphAwaitingInput(deps.dataDir, scopeId)),
+        ...createChatListMethods(deps.chatList),
         async getProject(req) {
             return { project: await load(req.id) };
         },
@@ -412,8 +419,9 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                 ? Object.fromEntries(Object.entries(input.sandboxSetup).map(([repoId, setup]) =>
                     [repoId, setup.command || setup.copy.length ? { ...(setup.command ? { command: setup.command } : {}), ...(setup.copy.length ? { copy: setup.copy } : {}) } : null]))
                 : undefined;
+            if (!current) {throw new ConnectError(`project ${input.id} not found`, Code.NotFound);}
             try {
-                const updated = await updateRepoGroup(dataDir, store, input.id, {
+                const updated = paths.every(p => p === 'sort_order') ? current : await updateRepoGroup(dataDir, store, input.id, {
                     ...(has('name') ? { name: input.name } : {}),
                     ...(has('repos') ? { members: input.repos.map(r => r.id), ...repoPatches(input.repos) } : {}),
                     ...(sandboxSetup ? { sandboxSetup } : {}),
@@ -451,6 +459,10 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             }
             // A pin or unpin lands the project on top of its new section.
             if (has('pinned') && input.pinned !== wasPinned) {await saveOrder(current => moveProjectToFront(current, input.id));}
+            if (has('sort_order')) {
+                if (input.sortOrder < 0) {throw new ConnectError('sort_order must be 0 or more', Code.InvalidArgument);}
+                await saveOrder(current => moveProjectToPlace(current, input.id, input.sortOrder));
+            }
             deps.onProjectChanged?.(input.id, 'updated');
             return { project: await load(input.id) };
         },
@@ -494,27 +506,67 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         },
 
         async listRepos(req) {
+            if (req.discoverPath) {
+                try {
+                    return { repos: (await discoverRepos(store, req.discoverPath)).map(r => create(RepoSchema, { name: r.name, rootPath: r.path })) };
+                } catch (error) {
+                    if (error instanceof DiscoverReposError) {throw new ConnectError(error.message, Code.InvalidArgument);}
+                    throw error;
+                }
+            }
+            if (req.badges && req.ids.length > MAX_BADGE_SCOPES) {throw new ConnectError(`at most ${MAX_BADGE_SCOPES} ids with badges`, Code.InvalidArgument);}
+            const accessProjectId = req.accessProjectId.trim();
+            if (req.access && accessProjectId && !readRepoGroup(dataDir, accessProjectId)) {throw new ConnectError(`project ${accessProjectId} not found`, Code.NotFound);}
+            let repos: Repo[];
             if (req.all) {
                 const entries = await listWorkspaceEntries(store, deps.dataDir);
                 const picked = req.ids.length ? req.ids.flatMap(id => entries.filter(w => w.id === id)) : entries;
-                const repos = picked.map(fullRepo);
-                if (req.git) {
-                    const git = await readRepoGitSummaries(repos.map(r => r.id), { refresh: req.refresh, trigger: req.trigger, cache: deps.gitInfo });
-                    for (const repo of repos) {repo.git = git.get(repo.id);}
-                }
-                return { repos };
+                repos = picked.map(fullRepo);
+            } else {
+                const all = await store.getWorkspaces();
+                const picked = req.ids.length
+                    ? req.ids.flatMap(id => all.filter(w => w.id === id))
+                    : all.filter(w => !w.virtual && !isRepoGroupWorkspaceId(w.id) && w.id !== GLOBAL_WORKSPACE_ID)
+                        .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
+                repos = picked.map(w => create(RepoSchema, { id: w.id, name: w.name || w.id, rootPath: w.rootPath ?? '', remoteUrl: w.remoteUrl ?? '' }));
             }
-            const all = await store.getWorkspaces();
-            const picked = req.ids.length
-                ? req.ids.flatMap(id => all.filter(w => w.id === id))
-                : all.filter(w => !w.virtual && !isRepoGroupWorkspaceId(w.id) && w.id !== GLOBAL_WORKSPACE_ID)
-                    .sort((a, b) => (a.name || a.id).localeCompare(b.name || b.id));
-            const repos = picked.map(w => create(RepoSchema, { id: w.id, name: w.name || w.id, rootPath: w.rootPath ?? '', remoteUrl: w.remoteUrl ?? '' }));
             if (req.git) {
                 const git = await readRepoGitSummaries(repos.map(r => r.id), { refresh: req.refresh, trigger: req.trigger, cache: deps.gitInfo });
                 for (const repo of repos) {repo.git = git.get(repo.id);}
             }
-            return { repos };
+            if (req.badges) {
+                const counts = await readBadgeCounts(deps.chatList, scopeId => countRalphAwaitingInput(deps.dataDir, scopeId), repos.map(r => r.id));
+                for (const repo of repos) {
+                    const c = counts.get(repo.id);
+                    repo.unreadCount = c?.unreadCount ?? 0;
+                    repo.ralphAwaitingInput = c?.ralphAwaitingInput ?? 0;
+                }
+            }
+            if (!req.access) {return { repos };}
+            const access = await withRepoGroupMutation(dataDir, () =>
+                getRepoGroupAccess(dataDir, store, deps.exclusiveWriter?.() === true, accessProjectId || undefined));
+            if (!access.enabled) {return { repos, exclusiveWriter: false };}
+            const byId = new Map(access.members.map(m => [m.workspaceId, m]));
+            // The project's own members are listed even when the default list leaves them out.
+            const listed = new Set(repos.map(r => r.id));
+            const members = accessProjectId ? readRepoGroup(dataDir, accessProjectId)?.members ?? [] : [];
+            for (const id of members) {
+                if (!listed.has(id)) {
+                    listed.add(id);
+                    repos.push(create(RepoSchema, { id, name: id }));
+                }
+            }
+            for (const repo of repos) {
+                const m = byId.get(repo.id);
+                if (!m) {continue;}
+                repo.access = create(RepoAccessSchema, {
+                    repoId: m.workspaceId,
+                    shared: m.shared,
+                    unresolved: m.unresolved,
+                    writers: m.writers.map(w => ({ repoId: w.writerWorkspaceId ?? '', projectId: w.writerGroupId, projectName: w.writerGroupName, reason: w.reason })),
+                });
+            }
+            return { repos, exclusiveWriter: true };
         },
 
         async createRepo(req) {
@@ -567,15 +619,6 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             return { repo: fullRepo({ ...entry, ...updated, isGitRepo: entry?.isGitRepo ?? false, copyPath: entry?.copyPath ?? updated.rootPath }) };
         },
 
-        async discoverRepos(req) {
-            try {
-                return { repos: await discoverRepos(store, req.path) };
-            } catch (error) {
-                if (error instanceof DiscoverReposError) {throw new ConnectError(error.message, Code.InvalidArgument);}
-                throw error;
-            }
-        },
-
         async reportActiveRepo(req) {
             const clientId = req.clientId.trim();
             if (!clientId) {throw new ConnectError('client_id is required', Code.InvalidArgument);}
@@ -588,42 +631,8 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             return { activeRepoIds: tracker.reportActiveWorkspace({ clientId, workspaceId: repoId || null }).activeWorkspaceIds };
         },
 
-        async listRepoAccess(req) {
-            const projectId = req.projectId.trim();
-            if (projectId && !readRepoGroup(dataDir, projectId)) {throw new ConnectError(`project ${projectId} not found`, Code.NotFound);}
-            const access = await withRepoGroupMutation(dataDir, () =>
-                getRepoGroupAccess(dataDir, store, deps.exclusiveWriter?.() === true, projectId || undefined));
-            return {
-                enabled: access.enabled,
-                repos: access.members.map(m => ({
-                    repoId: m.workspaceId,
-                    shared: m.shared,
-                    unresolved: m.unresolved,
-                    writers: m.writers.map(w => ({
-                        repoId: w.writerWorkspaceId ?? '',
-                        projectId: w.writerGroupId,
-                        projectName: w.writerGroupName,
-                        reason: w.reason,
-                    })),
-                })),
-            };
-        },
-
         listEnvironments() {
             return { environments: environments() };
-        },
-
-        async reorderProjects(req) {
-            if (req.projectIds.length > MAX_REORDER_PROJECTS) {
-                throw new ConnectError(`at most ${MAX_REORDER_PROJECTS} projects`, Code.InvalidArgument);
-            }
-            try {
-                await saveOrder(current => applyProjectReorder(current, req.projectIds));
-            } catch (err) {
-                if (err instanceof ProjectReorderError) {throw new ConnectError(err.message, Code.InvalidArgument);}
-                throw err;
-            }
-            return { projects: await listAll(false) };
         },
 
         async deleteProject(req) {
@@ -662,11 +671,16 @@ export function fromProjectUsageResponse(r: GetProjectUsageResponse): ProjectUsa
         threads: r.threads.map(t => ({
             chatId: t.chatId, title: t.title, workspaceId: t.workspaceId, serverId: t.serverId, serverLabel: t.serverLabel,
             projectChat: t.projectChat, model: t.model, usage: fromTokenUsageMessage(t.usage), pullRequests: t.pullRequests,
+            mergedPullRequests: t.mergedPullRequests, linesAdded: t.linesAdded, linesRemoved: t.linesRemoved, artifacts: t.artifacts,
             ...(t.startedAt ? { startedAt: timestampDate(t.startedAt) } : {}),
             ...(t.linkId ? { linkId: t.linkId } : {}),
         })),
         threadCount: r.threadCount,
         pullRequests: r.pullRequests,
+        mergedPullRequests: r.mergedPullRequests,
+        linesAdded: r.linesAdded,
+        linesRemoved: r.linesRemoved,
+        artifacts: r.artifacts,
         uncountedServers: r.uncountedServers,
         fileCount: r.fileCount,
         fileBytes: Number(r.fileBytes),

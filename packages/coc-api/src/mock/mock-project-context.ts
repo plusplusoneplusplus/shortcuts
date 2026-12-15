@@ -6,7 +6,7 @@ import {
 } from '../gen/coc/v1/project_pb';
 
 type ContextMethods = Pick<ServiceImpl<typeof ProjectService>,
-    'listContextItems' | 'createContextItems' | 'updateContextItem' | 'deleteContextItem' | 'cloneContextItem' | 'listRemoteRepos'>;
+    'listContextItems' | 'createContextItems' | 'updateContextItem' | 'deleteContextItem' | 'listRemoteRepos'>;
 
 /** Context items per project id: the project's repos as checkouts, plus one ADO repo not cloned yet on proj-coc. */
 export function defaultMockContext(projects: readonly Project[]): Record<string, ContextItem[]> {
@@ -53,6 +53,19 @@ function keyOf(url: string): { key: string; kind: ContextKind; name: string; web
  * which fail. ListRemoteRepos with login "signed-out" answers
  * FAILED_PRECONDITION, so clients can show the sign-in state.
  */
+/** Clone an item with no checkout: a URL with "broken" in it fails. */
+function cloneItem(item: ContextItem): void {
+    if (item.checkout !== CheckoutState.NONE && item.checkout !== CheckoutState.FAILED) {return;}
+    if (item.url.includes('broken')) {
+        item.checkout = CheckoutState.FAILED;
+        item.checkoutError = 'git clone failed: repository not found';
+    } else {
+        item.checkout = CheckoutState.MANAGED;
+        item.checkoutError = '';
+        item.rootPath = `/mock/.coc/clones/${keyOf(item.url).key}`;
+    }
+}
+
 export function createMockProjectContext(context: Record<string, ContextItem[]>, project: (id: string) => Project): ContextMethods {
     const itemsOf = (projectId: string) => {
         project(projectId);
@@ -89,9 +102,15 @@ export function createMockProjectContext(context: Record<string, ContextItem[]>,
             const paths = req.updateMask?.paths ?? [];
             if (!req.item) {throw new ConnectError('item is required', Code.InvalidArgument);}
             if (paths.length === 0) {throw new ConnectError('update_mask names no fields', Code.InvalidArgument);}
-            const unknown = paths.filter(p => !['branch', 'read_only', 'note', 'pinned_files'].includes(p));
+            const unknown = paths.filter(p => !['branch', 'read_only', 'note', 'pinned_files', 'checkout'].includes(p));
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
             const item = find(req.projectId, req.item.id);
+            if (paths.includes('checkout')) {
+                if (paths.length > 1) {throw new ConnectError('checkout is updated on its own', Code.InvalidArgument);}
+                if (req.item.checkout !== CheckoutState.CLONING) {throw new ConnectError('checkout can only be set to CHECKOUT_STATE_CLONING', Code.InvalidArgument);}
+                cloneItem(item);
+                return out(req.projectId);
+            }
             if (paths.includes('branch')) {
                 if (req.item.branch && item.kind === ContextKind.FOLDER) {throw new ConnectError('A folder has no branch to choose', Code.InvalidArgument);}
                 item.branch = req.item.branch.trim();
@@ -108,20 +127,6 @@ export function createMockProjectContext(context: Record<string, ContextItem[]>,
         deleteContextItem: (req) => {
             const item = find(req.projectId, req.itemId);
             context[req.projectId] = itemsOf(req.projectId).filter(i => i !== item);
-            return out(req.projectId);
-        },
-        cloneContextItem: (req) => {
-            const item = find(req.projectId, req.itemId);
-            if (item.checkout === CheckoutState.NONE || item.checkout === CheckoutState.FAILED) {
-                if (item.url.includes('broken')) {
-                    item.checkout = CheckoutState.FAILED;
-                    item.checkoutError = 'git clone failed: repository not found';
-                } else {
-                    item.checkout = CheckoutState.MANAGED;
-                    item.checkoutError = '';
-                    item.rootPath = `/mock/.coc/clones/${keyOf(item.url).key}`;
-                }
-            }
             return out(req.projectId);
         },
         listRemoteRepos: (req) => {

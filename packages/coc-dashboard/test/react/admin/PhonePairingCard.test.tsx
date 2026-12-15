@@ -17,9 +17,9 @@ describe('PhonePairingCard', () => {
         mocks.fetch.mockImplementation(async (url: string, init: RequestInit) => {
             const method = url.split('/').pop();
             if (method === 'ListDevices') return json({ devices });
-            if (method === 'StartPairing') return json({ pairingId: 'pair-1', qrText: 'coc-pair:abc', expiresAt: new Date(Date.now() + 600_000).toISOString(), echo: JSON.parse(String(init.body)) });
-            if (method === 'RemoveDevice') { devices = []; return json({}); }
-            if (method === 'CancelPairing') return json({});
+            if (method === 'CreatePairing') return json({ pairingId: 'pair-1', qrText: 'coc-pair:abc', expiresAt: new Date(Date.now() + 600_000).toISOString(), echo: JSON.parse(String(init.body)) });
+            if (method === 'DeleteDevice') { devices = []; return json({}); }
+            if (method === 'DeletePairing') return json({});
             return json({ code: 'unimplemented', message: 'nope' }, 404);
         });
         mocks.server = { fetch: mocks.fetch, resolveUrl: (p: string) => `https://box.test${p}` };
@@ -30,11 +30,11 @@ describe('PhonePairingCard', () => {
     it('lists paired phones and removes one', async () => {
         render(<PhonePairingCard />);
         await flush();
-        expect(calls('ListDevices')[0][0]).toBe('https://box.test/rpc/coc.v1.DeviceService/ListDevices');
+        expect(calls('ListDevices')[0][0]).toBe('https://box.test/rpc/coc.v1.ServerService/ListDevices');
         expect(screen.getByTestId('phone-pairing-devices').textContent).toContain('iPhone · SSH');
         fireEvent.click(screen.getByText('Remove'));
         await flush();
-        expect(JSON.parse(String(calls('RemoveDevice')[0][1].body))).toEqual({ id: 'dev-1' });
+        expect(JSON.parse(String(calls('DeleteDevice')[0][1].body))).toEqual({ id: 'dev-1' });
         expect(screen.getByTestId('phone-pairing-devices').textContent).toContain('No phones paired.');
     });
 
@@ -45,13 +45,13 @@ describe('PhonePairingCard', () => {
         fireEvent.change(screen.getByTestId('phone-pairing-host'), { target: { value: ' box.example.com ' } });
         fireEvent.click(screen.getByTestId('phone-pairing-start'));
         await flush();
-        expect(JSON.parse(String(calls('StartPairing')[0][1].body))).toEqual({ mode: 'PAIRING_MODE_SSH', sshHost: 'box.example.com' });
+        expect(JSON.parse(String(calls('CreatePairing')[0][1].body))).toEqual({ mode: 'PAIRING_MODE_SSH', sshHost: 'box.example.com' });
         expect(screen.getByLabelText('Phone pairing QR code')).toBeTruthy();
         expect(screen.getByTestId('phone-pairing-qr').textContent).toContain('10 more min');
         expect(localStorage.getItem('coc-pair-ssh-host')).toBe('box.example.com');
         fireEvent.click(screen.getByText('Done'));
         await flush();
-        expect(JSON.parse(String(calls('CancelPairing')[0][1].body))).toEqual({ pairingId: 'pair-1' });
+        expect(JSON.parse(String(calls('DeletePairing')[0][1].body))).toEqual({ pairingId: 'pair-1' });
         expect(screen.queryByTestId('phone-pairing-qr')).toBeNull();
     });
 

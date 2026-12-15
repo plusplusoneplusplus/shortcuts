@@ -32,7 +32,7 @@ describe('openLogStream', () => {
     it('hands the first message over as history, later ones as entries, heartbeats as alive, then closes', async () => {
         const entry = (message: string) => ({ time: '2026-12-13T06:00:00Z', level: 'LOG_LEVEL_INFO', component: 'http', message });
         const fetch = vi.fn(async (url: string, init?: RequestInit) => {
-            expect(url).toBe('https://m.test/rpc/coc.v1.AdminService/WatchLogs');
+            expect(url).toBe('https://m.test/rpc/coc.v1.ServerService/WatchLogs');
             expect(JSON.parse(new TextDecoder().decode(init!.body as Uint8Array).slice(5))).toEqual({ sessionId: 's1' });
             return new Response(streamBody([{ entries: [entry('old')] }, {}, { entries: [entry('new')] }]), {
                 status: 200, headers: { 'Content-Type': 'application/connect+json' },

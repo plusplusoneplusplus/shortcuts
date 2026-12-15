@@ -9,7 +9,10 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { aggregateChatUsage, sumTokenUsage, type AIProcess, type ProcessStore } from '@plusplusoneplusplus/forge';
 import type { TokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
+import { PullRequestState } from '@plusplusoneplusplus/coc-api';
 import { bareTaskIdForProcess } from '../processes/record-pull-request-binding';
+import { CanvasStore } from '../canvas/canvas-store';
+import { artifactKindOf } from '../artifacts/artifact-types';
 import { projectFilesRoot } from './repo-group-workspace';
 
 /** Most chat ids one GetProjectUsage call takes. */
@@ -33,6 +36,8 @@ export interface RemoteUsageThread {
     title?: string;
     workspaceId: string;
     pullRequests?: number;
+    /** Of pullRequests, the merged ones (from the sandbox listing). */
+    mergedPullRequests?: number;
 }
 
 export interface UsageThread {
@@ -45,6 +50,10 @@ export interface UsageThread {
     model: string;
     usage: TokenUsage;
     pullRequests: number;
+    mergedPullRequests: number;
+    linesAdded: number;
+    linesRemoved: number;
+    artifacts: number;
     startedAt?: Date;
     /** Sandbox thread link the chat belongs to. */
     linkId?: string;
@@ -56,6 +65,10 @@ export interface ProjectUsage {
     threads: UsageThread[];
     threadCount: number;
     pullRequests: number;
+    mergedPullRequests: number;
+    linesAdded: number;
+    linesRemoved: number;
+    artifacts: number;
     uncountedServers: string[];
     fileCount: number;
     fileBytes: number;
@@ -68,6 +81,13 @@ export interface ProjectUsageDeps {
     remoteThreads?(projectId: string): Promise<RemoteUsageThread[]>;
     /** Ask a remote server for the usage of some of its chats. */
     remoteUsage?(baseUrl: string, chatIds: string[], days: number): Promise<ProjectUsage>;
+    /** The PRs a chat opened, with state and diff size as last read (ChatPullRequests). */
+    pullRequests?: {
+        forChat(chatId: string): Array<{ state: number; diffStats?: { additions: number; deletions: number } }>;
+        refresh(): Promise<void>;
+    };
+    /** Artifacts in a workspace, each with the chat that published it. Default: the canvas store. */
+    artifactsIn?(workspaceId: string): Array<{ processId?: string }>;
     now?: () => number;
 }
 
@@ -78,6 +98,8 @@ export interface ProjectUsageOps {
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** How long a usage read waits for PR states to be re-read. */
+const PR_REFRESH_WAIT_MS = 5_000;
 
 function activityMs(p: AIProcess): number {
     const when = p.lastEventAt ?? p.endTime ?? p.startTime;
@@ -130,8 +152,15 @@ export function folderSize(dir: string): { count: number; bytes: number } {
 }
 
 function emptyUsage(): ProjectUsage {
-    return { total: sumTokenUsage([]), models: [], threads: [], threadCount: 0, pullRequests: 0, uncountedServers: [], fileCount: 0, fileBytes: 0 };
+    return {
+        total: sumTokenUsage([]), models: [], threads: [], threadCount: 0, pullRequests: 0,
+        mergedPullRequests: 0, linesAdded: 0, linesRemoved: 0, artifacts: 0,
+        uncountedServers: [], fileCount: 0, fileBytes: 0,
+    };
 }
+
+const sumOf = (rows: UsageThread[], key: 'pullRequests' | 'mergedPullRequests' | 'linesAdded' | 'linesRemoved' | 'artifacts') =>
+    rows.reduce((n, r) => n + (r[key] ?? 0), 0);
 
 /** Sum per-model rows from several answers. */
 function mergeModels(lists: Array<Array<{ model: string; usage: TokenUsage }>>): Array<{ model: string; usage: TokenUsage }> {
@@ -144,6 +173,43 @@ function mergeModels(lists: Array<Array<{ model: string; usage: TokenUsage }>>):
 export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
     const now = deps.now ?? Date.now;
     const cutoffOf = (days: number) => (days > 0 ? now() - days * DAY_MS : undefined);
+    let canvases: CanvasStore | undefined;
+    const artifactsIn = deps.artifactsIn ?? ((workspaceId: string) =>
+        (canvases ??= new CanvasStore(deps.dataDir)).listArtifacts(workspaceId).filter(d => !!artifactKindOf(d)));
+
+    /** Artifacts per chat in `workspaceIds`. */
+    function artifactCounts(workspaceIds: Iterable<string>): Map<string, number> {
+        const counts = new Map<string, number>();
+        for (const workspaceId of new Set(workspaceIds)) {
+            if (!workspaceId) continue;
+            let list: Array<{ processId?: string }>;
+            try { list = artifactsIn(workspaceId); } catch { continue; }
+            for (const a of list) if (a.processId) counts.set(a.processId, (counts.get(a.processId) ?? 0) + 1);
+        }
+        return counts;
+    }
+
+    /** Merged PRs and lines changed per chat, as the PR reader last saw them. */
+    function prStats(chatId: string): { merged: number; added: number; removed: number } {
+        const stats = { merged: 0, added: 0, removed: 0 };
+        for (const pr of deps.pullRequests?.forChat(chatId) ?? []) {
+            if (pr.state === PullRequestState.MERGED) stats.merged++;
+            stats.added += pr.diffStats?.additions ?? 0;
+            stats.removed += pr.diffStats?.deletions ?? 0;
+        }
+        return stats;
+    }
+
+    /** Give the PR reader a moment to fill in states before counting. */
+    async function freshPullRequests(): Promise<void> {
+        if (!deps.pullRequests) return;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        await Promise.race([
+            deps.pullRequests.refresh().catch(() => undefined),
+            new Promise<void>(resolve => { timer = setTimeout(resolve, PR_REFRESH_WAIT_MS); timer.unref?.(); }),
+        ]);
+        if (timer) clearTimeout(timer);
+    }
 
     /** Usage of `processes` (already filtered), as threads of `projectId` when given. */
     function summarize(processes: AIProcess[], projectId: string | undefined, workspaceOf: Map<string, string> = new Map(), linkOf: Map<string, string> = new Map()): ProjectUsage {
@@ -151,8 +217,10 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
         const byId = new Map(processes.map(p => [p.id, p]));
         const agg = aggregateChatUsage(processes);
         const prs = pullRequestCounts(deps.store, processes.map(p => p.id));
+        const artifacts = artifactCounts(processes.map(wsOf));
         const threads: UsageThread[] = agg.chats.map(chat => {
             const p = byId.get(chat.id)!;
+            const stats = prStats(chat.id);
             return {
                 chatId: chat.id,
                 title: titleOf(p),
@@ -162,7 +230,11 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
                 projectChat: projectId !== undefined && wsOf(p) === projectId,
                 model: chat.model,
                 usage: chat.usage,
-                pullRequests: prs.get(chat.id) ?? 0,
+                pullRequests: Math.max(prs.get(chat.id) ?? 0, deps.pullRequests?.forChat(chat.id).length ?? 0),
+                mergedPullRequests: stats.merged,
+                linesAdded: stats.added,
+                linesRemoved: stats.removed,
+                artifacts: artifacts.get(chat.id) ?? 0,
                 ...(p.startTime ? { startedAt: new Date(p.startTime) } : {}),
                 ...(linkOf.get(wsOf(p)) ? { linkId: linkOf.get(wsOf(p)) } : {}),
             };
@@ -172,7 +244,11 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
             models: Object.entries(agg.byModel).map(([model, usage]) => ({ model, usage })).sort((a, b) => b.usage.totalTokens - a.usage.totalTokens),
             threads,
             threadCount: processes.filter(p => projectId === undefined || wsOf(p) !== projectId).length,
-            pullRequests: [...prs.values()].reduce((a, b) => a + b, 0),
+            pullRequests: sumOf(threads, 'pullRequests'),
+            mergedPullRequests: sumOf(threads, 'mergedPullRequests'),
+            linesAdded: sumOf(threads, 'linesAdded'),
+            linesRemoved: sumOf(threads, 'linesRemoved'),
+            artifacts: sumOf(threads, 'artifacts'),
             uncountedServers: [],
             fileCount: 0,
             fileBytes: 0,
@@ -198,6 +274,7 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
     return {
         async projectUsage(projectId, days) {
             const cutoff = cutoffOf(days);
+            await freshPullRequests();
             const localThreads = await deps.localThreads?.(projectId).catch(() => []) ?? [];
             const workspaceIds = [projectId, ...new Set(localThreads.map(t => t.workspaceId).filter(id => id && id !== projectId))];
             const local = await processesIn(workspaceIds, cutoff);
@@ -233,17 +310,26 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
                         ...(link?.linkId ? { linkId: link.linkId } : {}),
                         // The sandbox listing knows the PRs the remote thread opened.
                         pullRequests: Math.max(row.pullRequests, link?.pullRequests ?? 0),
+                        mergedPullRequests: Math.max(row.mergedPullRequests ?? 0, link?.mergedPullRequests ?? 0),
+                        linesAdded: row.linesAdded ?? 0,
+                        linesRemoved: row.linesRemoved ?? 0,
+                        artifacts: row.artifacts ?? 0,
                     });
                 }
             }
             const remoteAnswers = answers.filter(a => a.usage).map(a => a.usage!);
             const files = folderSize(projectFilesRoot(deps.dataDir, projectId));
+            const threads = [...result.threads, ...remoteRows];
             return {
                 total: sumTokenUsage([result.total, ...remoteAnswers.map(a => a.total)]),
                 models: mergeModels([result.models, ...remoteAnswers.map(a => a.models)]),
-                threads: [...result.threads, ...remoteRows].sort((a, b) => b.usage.totalTokens - a.usage.totalTokens),
+                threads: threads.sort((a, b) => b.usage.totalTokens - a.usage.totalTokens),
                 threadCount: result.threadCount + remoteRows.length,
-                pullRequests: result.pullRequests + remoteRows.reduce((n, r) => n + r.pullRequests, 0),
+                pullRequests: sumOf(threads, 'pullRequests'),
+                mergedPullRequests: sumOf(threads, 'mergedPullRequests'),
+                linesAdded: sumOf(threads, 'linesAdded'),
+                linesRemoved: sumOf(threads, 'linesRemoved'),
+                artifacts: sumOf(threads, 'artifacts'),
                 uncountedServers: result.uncountedServers.sort(),
                 fileCount: files.count,
                 fileBytes: files.bytes,
@@ -253,6 +339,7 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
         async chatsUsage(chatIds, days) {
             if (chatIds.length === 0) return emptyUsage();
             const cutoff = cutoffOf(days);
+            await freshPullRequests();
             const wanted = new Set(chatIds);
             const processes = (await deps.store.getAllProcesses({ ids: chatIds, exclude: ['conversation'] }))
                 .filter(p => wanted.has(p.id) && (cutoff === undefined || activityMs(p) >= cutoff));

@@ -283,8 +283,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         };
     }, [refreshUnseenCounts]);
 
-    // Page-load badges: one GetBadgeCounts per server instead of an unread
-    // and a Ralph request per repo; servers without it use the per-repo calls.
+    // Page-load badges: one ListRepos `badges` per server instead of an unread
+    // and a Ralph request per repo; when it fails, the per-repo calls.
     const refreshBadges = useCallback(async (targets: RepoData[]) => {
         const byServer = new Map<string, RepoData[]>();
         for (const repo of targets) {

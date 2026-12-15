@@ -135,7 +135,9 @@ export async function pinProjectContextFile(groupId: string, itemId: string, fil
 
 /** Starts cloning a repo that has no checkout on the project's server. */
 export async function cloneProjectContextItem(groupId: string, itemId: string, baseUrl?: string): Promise<ProjectContextItem[]> {
-    return items(await projects(baseUrl).cloneContextItem({ projectId: groupId, itemId }));
+    return items(await projects(baseUrl).updateContextItem({
+        projectId: groupId, item: { id: itemId, checkout: CheckoutState.CLONING }, updateMask: { paths: ['checkout'] },
+    }));
 }
 
 async function listRemote(source: ListRemoteReposRequest['source'], baseUrl?: string): Promise<RemoteEntry[]> {

@@ -142,7 +142,7 @@ describe('Concurrent Import Requests — Section 6', () => {
 
         // Start wipe and import concurrently
         const [wipeRes, importRes] = await Promise.all([
-            request(`${baseUrl}/rpc/coc.v1.AdminService/WipeData`, {
+            request(`${baseUrl}/rpc/coc.v1.ServerService/WipeData`, {
                 method: 'POST',
                 body: '{}',
                 headers: { 'Content-Type': 'application/json' },

@@ -13,7 +13,6 @@ const client = vi.hoisted(() => ({
     createContextItems: vi.fn(),
     updateContextItem: vi.fn(),
     deleteContextItem: vi.fn(),
-    cloneContextItem: vi.fn(),
     listRemoteRepos: vi.fn(),
 }));
 const rpc = vi.hoisted(() => ({ createRpcClient: vi.fn(() => client), rpcTargetForBaseUrl: vi.fn((baseUrl?: string) => ({ apiBase: `${baseUrl ?? ''}/api` })) }));
@@ -34,7 +33,7 @@ const folder = create(ContextItemSchema, { id: 'ws-1', kind: ContextKind.FOLDER,
 describe('projectContextService', () => {
     beforeEach(() => {
         for (const fn of Object.values(client)) fn.mockReset();
-        for (const fn of [client.listContextItems, client.createContextItems, client.updateContextItem, client.deleteContextItem, client.cloneContextItem]) {
+        for (const fn of [client.listContextItems, client.createContextItems, client.updateContextItem, client.deleteContextItem]) {
             fn.mockResolvedValue({ items: [repo, folder] });
         }
     });
@@ -61,7 +60,7 @@ describe('projectContextService', () => {
         await removeProjectContextItem('group-a', 'ws-1');
         expect(client.deleteContextItem).toHaveBeenCalledWith({ projectId: 'group-a', itemId: 'ws-1' });
         await cloneProjectContextItem('group-a', repo.id);
-        expect(client.cloneContextItem).toHaveBeenCalledWith({ projectId: 'group-a', itemId: repo.id });
+        expect(client.updateContextItem).toHaveBeenLastCalledWith({ projectId: 'group-a', item: { id: repo.id, checkout: CheckoutState.CLONING }, updateMask: { paths: ['checkout'] } });
     });
 
     it('pins and unpins by writing the whole pinned list', async () => {

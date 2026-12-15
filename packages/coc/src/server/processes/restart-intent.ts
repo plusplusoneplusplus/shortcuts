@@ -1,7 +1,7 @@
 /**
  * Restart intent: which runs a deliberate shutdown is about to cut off.
  *
- * A restart (AdminService.RestartServer, or SIGTERM/SIGINT from an update or
+ * A restart (ServerService.RestartServer, or SIGTERM/SIGINT from an update or
  * supervisor) can stop a provider child before this server exits. Children in
  * the same process group get the same SIGTERM, so a Claude turn can fail with
  * "exited with code 143" while the server is still closing, and the executor
@@ -9,9 +9,11 @@
  * chats still marked `running`, so those chats stayed failed with no resume.
  *
  * At the start of shutdown this writes `<dataDir>/restart-intent.json`
- * synchronously, before anything is killed: the time, and each running queue
- * run (process id, task id, workspace, provider). At startup
- * {@link classifyRestartIntent} looks at each listed run again:
+ * synchronously, before anything is killed: the time, each running queue run
+ * (process id, task id, workspace, provider), and each chat with a live
+ * provider turn (a chat continued after Stop has a live turn but no running
+ * queue task). At startup the chats the orphan sweep failed are saved into the
+ * same file first, then {@link classifyRestartIntent} looks at each listed run:
  *
  * - failed during the shutdown → interrupted by the restart; its error is
  *   rewritten and it joins the restart-resume candidates,
@@ -97,16 +99,26 @@ function str(value: unknown): string | undefined {
     return typeof value === 'string' && value.trim() ? value : undefined;
 }
 
+/** A chat with a provider turn running now (see `MultiRepoQueueRouter.getLiveTurns`). */
+export interface RestartIntentLiveTurn {
+    processId: string;
+    provider?: string;
+}
+
 /**
- * The runs a shutdown would cut off: running queue tasks, plus tasks that
- * failed in the last {@link RESTART_INTENT_EARLY_MS} (the signal can reach the
- * provider child first). Tasks being cancelled are the user's choice and are
- * left out. One entry per chat.
+ * The runs a shutdown would cut off: running queue tasks, tasks that failed in
+ * the last {@link RESTART_INTENT_EARLY_MS} (the signal can reach the provider
+ * child first), and every chat with a live provider turn. The last covers a
+ * chat whose queue task is not running, such as one continued after Stop: the
+ * Stop moved its task to history while the next turn ran. Tasks being
+ * cancelled are left out here; a live turn the user stopped is listed, and
+ * startup skips it by its `cancelled` status. One entry per chat.
  */
 export function collectRestartIntentRuns(
     running: readonly QueuedTask[],
     recentHistory: readonly QueuedTask[] = [],
     now: number = Date.now(),
+    liveTurns: readonly RestartIntentLiveTurn[] = [],
 ): RestartIntentRun[] {
     const at = new Date(now).toISOString();
     const runs = new Map<string, RestartIntentRun>();
@@ -127,6 +139,12 @@ export function collectRestartIntentRuns(
     }
     for (const task of recentHistory) {
         if (task.status === 'failed' && typeof task.completedAt === 'number' && now - task.completedAt <= RESTART_INTENT_EARLY_MS) {add(task);}
+    }
+    for (const turn of liveTurns) {
+        const processId = str(turn.processId);
+        if (!processId || runs.has(processId)) {continue;}
+        const provider = str(turn.provider);
+        runs.set(processId, { processId, taskId: processId, interruptedAt: at, ...(provider ? { provider } : {}) });
     }
     return [...runs.values()];
 }
@@ -183,20 +201,51 @@ export function writeRestartIntent(
     }
 }
 
-/** Record the runs `queue` is running now. Synchronous and never throws. */
+/**
+ * Record the runs `queue` is running now, plus every chat in `liveTurns`.
+ * Synchronous and never throws.
+ */
 export function recordRestartIntent(
     dataDir: string,
     queue: { getRunning(): QueuedTask[]; getHistory(): QueuedTask[] } | undefined,
     reason: RestartIntentReason,
     now: number = Date.now(),
+    liveTurns?: () => readonly RestartIntentLiveTurn[],
 ): RestartIntent | undefined {
-    let runs: RestartIntentRun[] = [];
-    try {
-        if (queue) {runs = collectRestartIntentRuns(queue.getRunning(), queue.getHistory(), now);}
-    } catch {
-        // Record the time anyway: failures after it still classify by time.
-    }
-    return writeRestartIntent(dataDir, reason, runs, now);
+    let running: QueuedTask[] = [];
+    let history: QueuedTask[] = [];
+    let live: readonly RestartIntentLiveTurn[] = [];
+    // Each source on its own: one failing must not drop the others.
+    try { if (queue) {running = queue.getRunning();} } catch { /* other sources still count */ }
+    try { if (queue) {history = queue.getHistory();} } catch { /* other sources still count */ }
+    try { live = liveTurns?.() ?? []; } catch { /* other sources still count */ }
+    // Record the time even with no runs: failures after it still classify by time.
+    return writeRestartIntent(dataDir, reason, collectRestartIntentRuns(running, history, now, live), now);
+}
+
+/**
+ * Save the chats this startup's sweep failed into the intent before any resume
+ * is scheduled, so a crash or restart during recovery finds them on the next
+ * startup instead of leaving them failed. Runs already listed keep their entry.
+ * Returns the intent now on disk (undefined only when the write failed).
+ */
+export function recordStartupRecovery(
+    dataDir: string,
+    sweptProcessIds: readonly string[],
+    now: number = Date.now(),
+): RestartIntent | undefined {
+    const at = new Date(now).toISOString();
+    const previous = readRestartIntent(dataDir);
+    const listed = new Set(previous?.runs.map(run => run.processId));
+    const added = [...new Set(sweptProcessIds)].filter(id => !listed.has(id));
+    if (added.length === 0) {return previous;}
+    return writeRestartIntent(dataDir, previous?.reason ?? 'shutdown',
+        added.map(processId => ({ processId, taskId: processId, interruptedAt: at })), now);
+}
+
+/** Chats to resume, each once, in order: the sweep's first, then the intent's. */
+export function mergeRestartCandidates(...lists: ReadonlyArray<readonly string[]>): string[] {
+    return [...new Set(lists.flat())];
 }
 
 /** Remove the intent once its resumes are scheduled. Only the intent read at startup is removed. */

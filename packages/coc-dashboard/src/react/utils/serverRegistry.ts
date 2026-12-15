@@ -1,5 +1,5 @@
 /**
- * Remote server registry, over the server's RemoteServerService (Connect RPC).
+ * Remote server registry, over the server's ServerService (Connect RPC).
  * The shapes below are what the dashboard works with; `fromProto*` map the
  * generated messages onto them.
  */
@@ -7,11 +7,11 @@
 import { ConnectError } from '@connectrpc/connect';
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
-    createRemoteServerFacade,
+    applyPatchResultJson,
+    RemoteServerAction,
     RemoteServerKind as Kind,
-    RemoteServerService,
     RemoteServerStatus as Status,
-    type CherryPickTransferRequestJson,
+    ServerService,
     type RemoteServer as RemoteServerMessage,
     type RemoteServerHealth as RemoteServerHealthMessage,
 } from '@plusplusoneplusplus/coc-api';
@@ -172,16 +172,45 @@ async function rpc<T>(owner: ServerRegistryOwner | undefined, call: (client: Ret
 }
 
 function clientFor(owner: ServerRegistryOwner | undefined) {
-    return createRpcClient(RemoteServerService, owner ?? { apiBase: getApiBase() });
+    return createRpcClient(ServerService, owner ?? { apiBase: getApiBase() });
 }
 
+/** The id the dashboard uses for this server in a transfer endpoint. */
+export const LOCAL_TRANSFER_SERVER_ID = 'local';
+
+export interface CherryPickTransferEndpoint {
+    serverId?: string | null;
+    workspaceId: string;
+}
+
+export interface CherryPickTransferRequest {
+    source: CherryPickTransferEndpoint & { commitHash?: string; commitHashes?: string[] };
+    target: CherryPickTransferEndpoint & { stashAndContinue?: boolean };
+}
+
+const transferServerId = (id: string | null | undefined) => (id && id !== LOCAL_TRANSFER_SERVER_ID ? id : '');
+
 /**
- * Cross-clone cherry-pick: this server exports the commits from the source
- * (this server or a remote) and applies them on the target. A refusal on the
- * target (dirty tree, conflicts, repo-mismatch) throws GitRunError.
+ * Cross-clone cherry-pick (ServerService.TransferCommits): this server
+ * exports the commits from the source (this server or a remote) and applies
+ * them on the target. A refusal on the target (dirty tree, conflicts,
+ * repo-mismatch) throws GitRunError.
  */
-export function cherryPickTransfer(request: CherryPickTransferRequestJson) {
-    return createRemoteServerFacade(clientFor(undefined)).cherryPickTransfer(request);
+export async function cherryPickTransfer(req: CherryPickTransferRequest) {
+    const shas = req.source.commitHashes ?? (req.source.commitHash ? [req.source.commitHash] : []);
+    const r = await clientFor(undefined).transferCommits({
+        sourceServerId: transferServerId(req.source.serverId),
+        sourceRepoId: req.source.workspaceId,
+        shas,
+        targetServerId: transferServerId(req.target.serverId),
+        targetRepoId: req.target.workspaceId,
+        stash: req.target.stashAndContinue === true,
+    });
+    const result = applyPatchResultJson(req.target.workspaceId, r.result ?? ({ success: false, message: 'No result', conflictPaths: [] } as never));
+    return {
+        target: { server: { id: transferServerId(req.target.serverId) || LOCAL_TRANSFER_SERVER_ID, label: r.targetServerLabel } },
+        result,
+    };
 }
 
 const LEGACY_REGISTRY_KEY = 'coc-remote-servers';
@@ -276,7 +305,7 @@ async function ensureMigrated(): Promise<void> {
 
 async function addRemoteServerWithoutMigration(input: RemoteServerInput, owner?: ServerRegistryOwner): Promise<RemoteServer> {
     return rpc(owner, async c => {
-        const { server } = await c.addRemoteServer({
+        const { server } = await c.createRemoteServer({
             kind: KINDS[input.kind], label: input.label, address: addressOf(input), localPort: input.kind === 'ssh' ? input.localPort : 0,
         });
         if (!server) {throw new Error('The server did not return the new remote');}
@@ -322,21 +351,22 @@ export async function updateRemoteServer(id: string, patch: RemoteServerPatch, o
 
 export async function removeRemoteServer(id: string, owner?: ServerRegistryOwner): Promise<void> {
     if (!owner) {await ensureMigrated();}
-    await rpc(owner, c => c.removeRemoteServer({ id }));
+    await rpc(owner, c => c.deleteRemoteServer({ id }));
 }
 
 export async function testRemoteServer(input: RemoteServerInput, owner?: ServerRegistryOwner): Promise<RemoteServerHealth> {
     return rpc(owner, async c => {
-        const res = await c.testRemoteServer({ kind: KINDS[input.kind], address: addressOf(input), localPort: input.kind === 'ssh' ? input.localPort : 0 });
-        if (res.health) {return fromProtoHealth(res.health, input.kind === 'devtunnel' ? input.tunnelId : undefined);}
-        return { serverId: '', kind: input.kind, status: res.online ? 'online' : 'offline', lastChecked: Date.now(),
-            ...(res.version ? { version: res.version } : {}), ...(res.serverName ? { serverName: res.serverName } : {}), ...(res.error ? { error: res.error } : {}) };
+        const { health } = await c.createRemoteServer({
+            kind: KINDS[input.kind], label: input.label, address: addressOf(input), localPort: input.kind === 'ssh' ? input.localPort : 0, validateOnly: true,
+        });
+        if (!health) {throw new Error('The server did not return a health check');}
+        return fromProtoHealth(health, input.kind === 'devtunnel' ? input.tunnelId : undefined);
     });
 }
 
 export async function getServerHealth(server: RemoteServer, owner?: ServerRegistryOwner): Promise<RemoteServerHealth> {
     return rpc(owner, async c => {
-        const { health } = await c.getRemoteServerHealth({ id: server.id });
+        const { health } = await c.getRemoteServer({ id: server.id });
         if (!health) {throw new Error(`No health for ${server.id}`);}
         return fromProtoHealth(health, server.kind === 'devtunnel' ? server.tunnelId : undefined);
     });
@@ -344,7 +374,7 @@ export async function getServerHealth(server: RemoteServer, owner?: ServerRegist
 
 export async function reconnectServer(id: string, owner?: ServerRegistryOwner): Promise<RemoteServerRuntime> {
     return rpc(owner, async c => {
-        const { server } = await c.reconnectRemoteServer({ id });
+        const { server } = await c.runRemoteServer({ id, action: RemoteServerAction.RECONNECT });
         if (!server) {throw new Error(`Remote server not found: ${id}`);}
         return toRuntime(fromProtoServer(server));
     });
@@ -352,7 +382,7 @@ export async function reconnectServer(id: string, owner?: ServerRegistryOwner): 
 
 export async function restartServer(id: string, owner?: ServerRegistryOwner): Promise<RemoteServerRestartResponse> {
     return rpc(owner, async c => {
-        const { message } = await c.restartRemoteServer({ id });
+        const { message } = await c.runRemoteServer({ id, action: RemoteServerAction.RESTART });
         return { ok: true, ...(message ? { message } : {}) };
     });
 }

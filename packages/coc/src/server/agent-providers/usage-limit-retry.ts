@@ -37,6 +37,8 @@ const OWN_FIRE_TOLERANCE_MS = 5_000;
 export interface UsageLimitRetryWakeups {
     enqueue(opts: WakeupEnqueueOptions): void;
     cancel(wakeupId: string): boolean;
+    /** Saved status of a wakeup; undefined when it is not in the store. */
+    status?(wakeupId: string): 'pending' | 'fired' | 'failed' | 'cancelled' | undefined;
 }
 
 export interface UsageLimitRetryDeps {

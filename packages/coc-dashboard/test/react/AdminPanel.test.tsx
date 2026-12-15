@@ -174,7 +174,7 @@ describe('AdminPanel', () => {
         });
     });
 
-    it('wipe confirm calls AdminService.WipeData', async () => {
+    it('wipe confirm calls ServerService.WipeData', async () => {
         mockFetch.mockImplementation(() => {
             return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
         });
@@ -200,7 +200,7 @@ describe('AdminPanel', () => {
         });
 
         const wipeCalls = mockFetch.mock.calls.filter(
-            ([url]: [unknown]) => String(url).endsWith('/rpc/coc.v1.AdminService/WipeData')
+            ([url]: [unknown]) => String(url).endsWith('/rpc/coc.v1.ServerService/WipeData')
         );
         expect(wipeCalls.length).toBe(1);
     });
