@@ -38,6 +38,38 @@ afterEach(async () => {
 });
 
 describe('page-local Watch owner', () => {
+    it.each([
+        { warmOnly: false, kind: 'conversation-snapshot', data: { turns: [{ role: 'assistant', content: 'Reply so far' }] } },
+        { warmOnly: true, kind: 'warm_status', data: { status: 'warm' } },
+    ])('gives a late chat reader its own initial $kind', async ({ warmOnly, kind, data }) => {
+        const subscription = { case: 'chat' as const, value: { chatId: 'same-chat', activity: true, warmOnly } };
+        const first = listen(subscription);
+        await flush();
+        const initialId = streams[0].request.subscriptions[0].id;
+        const activity = { kind, data };
+        streams[0].push({ subscriptionId: initialId, activity });
+        await flush();
+        const expected = { case: 'activity', value: expect.objectContaining(activity) };
+        expect(first.events).toContainEqual(expected);
+
+        const second = listen(subscription);
+        await flush();
+        expect(streams).toHaveLength(2); // Replacement of the same chat lane, not another lane.
+        const subscriptions = streams[1].request.subscriptions;
+        expect(subscriptions).toHaveLength(2);
+        expect(new Set(subscriptions.map((sub: { id: string }) => sub.id)).size).toBe(2);
+        expect(subscriptions.map((sub: { chat: unknown }) => sub.chat)).toEqual([
+            subscriptions[0].chat, subscriptions[0].chat,
+        ]);
+        for (const sub of subscriptions) streams[1].push({ subscriptionId: sub.id, activity });
+        await flush();
+        expect(first.events).toContainEqual(expected);
+        expect(second.events).toEqual([expected]);
+        expect(streams[0].signal.aborted).toBe(true);
+        expect(first.disconnect).not.toHaveBeenCalled();
+        expect(second.disconnect).not.toHaveBeenCalled();
+    });
+
     it('coalesces different consumers into one stream and reference-counts identical subscriptions', async () => {
         const a = listen({ case: 'changes', value: {} });
         const b = listen({ case: 'files', value: { repoId: 'ws' } });

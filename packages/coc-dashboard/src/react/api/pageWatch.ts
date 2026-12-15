@@ -186,7 +186,9 @@ export async function* watchPageEvents(
         visibilityChanged();
     }
     const message = create(SubscriptionSchema, { target: subscription });
-    const key = toJsonString(SubscriptionSchema, message);
+    // Chat snapshots are emitted only at subscription start, so a late reader
+    // needs its own subscription even when another view watches the same chat.
+    const key = lane === 'chat' ? `chat-reader-${++nextId}` : toJsonString(SubscriptionSchema, message);
     let slot = server.slots.get(key);
     if (!slot) {
         if (server.slots.size === 32) {

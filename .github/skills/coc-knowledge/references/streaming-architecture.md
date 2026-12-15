@@ -63,7 +63,9 @@ chat REST reads are deleted.
 `api/pageWatch.ts` owns page-local Watch connections: one list lane (changes,
 files, messaging and permitted browser notifications) and one chat lane (activity
 and warm status) per server/fetch scope, at most 32 distinct targets per lane.
-Equivalent targets share a subscription. Overflow logs and leaves the consumer's
+Equivalent list targets share a subscription; every chat reader (including warm
+status) gets its own subscription so late views receive the initial snapshot.
+Overflow logs and leaves the consumer's
 existing refresh path active instead of throwing. Chat switches do not restart lists.
 Membership changes open the replacement before closing the old request; each target
 switches on its first new event or the new heartbeat. Retained readers see no
