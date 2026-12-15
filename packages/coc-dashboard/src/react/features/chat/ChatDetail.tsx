@@ -573,16 +573,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             void compactionRefreshRef.current(update.processId);
         }
     });
-    const { models: activeProviderModels } = useModels(conversationProvider, owningServerBaseUrl);
-    const { models: availableModels } = useModels(composerProvider, owningServerBaseUrl);
+    // The composer's provider lists are not needed to show the messages; ask for them once the messages are in.
+    const providerDetailsReady = !loading;
+    const { models: activeProviderModels } = useModels(conversationProvider, owningServerBaseUrl, providerDetailsReady);
+    const { models: availableModels } = useModels(composerProvider, owningServerBaseUrl, providerDetailsReady);
     // Per-provider, per-model reasoning-effort preferences for mid-conversation model-swap re-derive.
-    const reasoningEfforts = useProviderReasoningEfforts(composerProvider, owningServerBaseUrl);
-    const { tiers: followUpEffortTierMap, loading: followUpEffortTiersLoading } = useProviderEffortTiers(composerProvider, owningServerBaseUrl);
+    const reasoningEfforts = useProviderReasoningEfforts(composerProvider, owningServerBaseUrl, providerDetailsReady);
+    const { tiers: followUpEffortTierMap, loading: followUpEffortTiersLoading } = useProviderEffortTiers(composerProvider, owningServerBaseUrl, undefined, providerDetailsReady);
     const followUpHasTiers = !followUpEffortTiersLoading && (['low', 'medium', 'high'] as EffortTierKey[]).some(k => !!followUpEffortTierMap[k]?.model);
     const useFollowUpEffortTierMode = isEffortLevelsEnabled() && followUpHasTiers;
     const pickableModels = selectPickableModels(availableModels);
     const modelCommand = useModelCommand(pickableModels);
-    const { providers: rawFollowUpProviders, loading: followUpProvidersLoading } = useAgentProviders(owningServerBaseUrl);
+    const { providers: rawFollowUpProviders, loading: followUpProvidersLoading } = useAgentProviders(owningServerBaseUrl, providerDetailsReady);
     const followUpProviderOptions = useMemo<AgentSelectorProvider[]>(() => rawFollowUpProviders
         .filter(provider => isConcreteChatProvider(provider.id))
         .map(provider => provider.id === conversationProvider

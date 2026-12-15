@@ -1657,6 +1657,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ...(agentProvidersContext ? { providers: {
                 agentProviders: agentProvidersContext,
                 getDefaultProvider: concreteDefaultProvider,
+                warmModels: true,
                 // On-demand SDK installs land in coc's own node_modules: __dirname at runtime = dist/server/routes/.
                 cocInstallDir: path.join(__dirname, '../../..'),
                 checkSdks: () => checkSdkAvailability(sdkServiceRegistry),
