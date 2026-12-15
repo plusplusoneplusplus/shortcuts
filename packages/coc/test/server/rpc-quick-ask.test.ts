@@ -1,12 +1,9 @@
-import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { createRouter } from '../../src/server/shared/router';
-import type { Route } from '../../src/server/types';
-import { registerQuickAskAnswerRoutes } from '../../src/server/processes/chat-sidenotes/quick-ask-answer-handler';
-import type { SideNoteAIInvoke } from '../../src/server/processes/chat-sidenotes/chat-sidenotes-handler';
+import type { SideNoteAIInvoke } from '../../src/server/processes/chat-sidenotes/side-note-ops';
+import { sideNoteRestOverRpc, type SideNoteRestRequest } from '../helpers/side-note-rest-over-rpc';
 import type { SideNoteVisionInvoke } from '../../src/server/processes/chat-sidenotes/chat-sidenotes-ai';
 
 const WS_ID = 'ws-1';
@@ -15,6 +12,9 @@ const WS_ID = 'ws-1';
 // writes a temp `.png` and passes it to the (injected) vision invoker.
 const TINY_PNG_DATA_URL =
     'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+const requests = new Map<string, SideNoteRestRequest>();
+let serverSeq = 0;
 
 async function startServer(opts: {
     enabled?: boolean;
@@ -28,7 +28,6 @@ async function startServer(opts: {
     close: () => Promise<void>;
 }> {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-quick-ask-answer-'));
-    const routes: Route[] = [];
     let lastPrompt: string | undefined;
     let lastVision: { prompt: string; imagePaths: string[] } | undefined;
     const invokeAI: SideNoteAIInvoke = opts.invokeAI ?? (async (prompt: string) => {
@@ -39,40 +38,33 @@ async function startServer(opts: {
         lastVision = { prompt, imagePaths };
         return { success: true, response: 'vision answer' };
     });
-    registerQuickAskAnswerRoutes({
-        routes,
+    const request = sideNoteRestOverRpc({
+        store: {} as never,
         dataDir,
         getEnabled: () => opts.enabled ?? true,
         invokeAI,
         invokeVision,
     });
-    const server = http.createServer(createRouter({ routes, spaHtml: '' }));
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    const address = server.address();
-    if (!address || typeof address === 'string') throw new Error('no address');
+    const baseUrl = `rpc-${++serverSeq}`;
+    requests.set(baseUrl, request);
     return {
-        baseUrl: `http://127.0.0.1:${address.port}`,
+        baseUrl,
         dataDir,
         lastPrompt: () => lastPrompt,
         lastVision: () => lastVision,
-        close: () => new Promise<void>((resolve, reject) => server.close(err => {
+        close: async () => {
+            requests.delete(baseUrl);
             fs.rmSync(dataDir, { recursive: true, force: true });
-            err ? reject(err) : resolve();
-        })),
+        },
     };
 }
 
-async function req(baseUrl: string, method: string, urlPath: string, body?: unknown): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${baseUrl}${urlPath}`, {
-        method,
-        headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-    const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : undefined };
+/** The old REST wire, answered through ChatService.QuickAsk. */
+function req(baseUrl: string, method: string, urlPath: string, body?: unknown): Promise<{ status: number; body: any }> {
+    return requests.get(baseUrl)!(method, urlPath, body);
 }
 
-describe('quick-ask answer route', () => {
+describe('ChatService.QuickAsk (old REST wire over RPC)', () => {
     const servers: Array<{ close: () => Promise<void> }> = [];
     afterEach(async () => { await Promise.all(servers.splice(0).map(s => s.close())); });
 
