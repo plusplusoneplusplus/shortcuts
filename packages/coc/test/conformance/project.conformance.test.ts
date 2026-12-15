@@ -1,7 +1,7 @@
 /**
  * ProjectService projects (repo groups): CreateProject with per-repo notes,
  * UpdateProject's repos / sandbox_setup / thread_marks / adopted_at /
- * member_chats_in_repos semantics, ListRepoAccess, DeleteProject,
+ * member_chats_in_repos semantics, ListRepos access, DeleteProject,
  * FileService search on a project root, the ChatService project feed and
  * GitService Pull all.
  * Every check makes its own repos and project and deletes them again.
@@ -96,9 +96,10 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
     });
 
     it('answers the access snapshot and not_found for an unknown project', async () => {
-        const access = await client().listRepoAccess({});
-        expect(typeof access.enabled).toBe('boolean');
-        await expectCode(client().listRepoAccess({ projectId: uniqueLabel('group-missing') }), Code.NotFound);
+        const access = await client().listRepos({ access: true });
+        expect(typeof access.exclusiveWriter).toBe('boolean');
+        if (!access.exclusiveWriter) {expect(access.repos.every(r => !r.access)).toBe(true);}
+        await expectCode(client().listRepos({ access: true, accessProjectId: uniqueLabel('group-missing') }), Code.NotFound);
     });
     it('searches a project root across its member repos', async () => {
         const files = t.client(FileService);

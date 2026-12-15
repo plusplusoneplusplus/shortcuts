@@ -84,7 +84,8 @@ describe('Connect RPC: project context', () => {
         })).items[0];
         expect(updated).toMatchObject({ branch: 'release', readOnly: false, note: '' });
 
-        const cloning = await api.cloneContextItem({ projectId, itemId: added.id });
+        expect(await code(api.updateContextItem({ projectId, item: { id: added.id, checkout: CheckoutState.MANAGED }, updateMask: { paths: ['checkout'] } }))).toBe(Code.InvalidArgument);
+        const cloning = await api.updateContextItem({ projectId, item: { id: added.id, checkout: CheckoutState.CLONING }, updateMask: { paths: ['checkout'] } });
         expect(cloning.items).toHaveLength(1);
         await vi.waitFor(async () => {
             const [item] = (await api.listContextItems({ projectId })).items;

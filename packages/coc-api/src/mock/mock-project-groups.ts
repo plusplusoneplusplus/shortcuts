@@ -5,7 +5,7 @@ import { RepoSchema, ThreadMarkSchema, type Project, type Repo } from '../gen/co
 /**
  * The project settings the old repo-group REST routes carried, on the mock:
  * per-repo notes and read-only flags, sandbox setup, thread marks and the
- * adopted time. The mock has no exclusive-writer setting, so ListRepoAccess
+ * adopted time. The mock has no exclusive-writer setting, so ListRepos `access`
  * always answers "off".
  */
 

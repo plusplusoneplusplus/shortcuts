@@ -1,5 +1,5 @@
 /**
- * Server-to-server commit transfer behind RemoteServerService.TransferCommits:
+ * Server-to-server commit transfer behind ServerService.TransferCommits:
  * export commits from a repo on one CoC (this one or a registered remote) with
  * GitService.ExportPatch and apply them on another with GitService.Run{apply_patch}.
  * The browser can't always reach a remote directly (SSH forwards, tunnels), so

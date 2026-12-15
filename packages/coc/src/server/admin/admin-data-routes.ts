@@ -2,7 +2,7 @@
  * Full data export and import as file transfers. Import only takes an
  * `application/json` body, so a cross-site page can't send one without a CORS
  * preflight (which only loopback origins pass); it broadcasts a WebSocket
- * event on success. Stats and wipe are AdminService (/rpc). The dashboard
+ * event on success. Stats and wipe are ServerService (/rpc). The dashboard
  * previews an export file itself before uploading it.
  */
 

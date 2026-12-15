@@ -19,9 +19,9 @@ interface Pairing {
     expiresAt: string;
 }
 
-/** Calls a DeviceService RPC on the admin target with plain Connect JSON. */
+/** Calls a ServerService device RPC on the admin target with plain Connect JSON. */
 export async function callDeviceRpc<T>(server: Pick<AdminServerAccess, 'fetch' | 'resolveUrl'>, method: string, body: object): Promise<T> {
-    const response = await server.fetch(server.resolveUrl(`/rpc/coc.v1.DeviceService/${method}`), {
+    const response = await server.fetch(server.resolveUrl(`/rpc/coc.v1.ServerService/${method}`), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(body),
@@ -82,7 +82,7 @@ export function PhonePairingCard() {
         setError('');
         try {
             if (mode === 'PAIRING_MODE_SSH') localStorage.setItem('coc-pair-ssh-host', host.trim());
-            const result = await callDeviceRpc<Pairing>(server, 'StartPairing', mode === 'PAIRING_MODE_SSH' ? { mode, sshHost: host.trim() } : { mode });
+            const result = await callDeviceRpc<Pairing>(server, 'CreatePairing', mode === 'PAIRING_MODE_SSH' ? { mode, sshHost: host.trim() } : { mode });
             setNow(Date.now());
             setPairing(result);
         } catch (err) {
@@ -95,13 +95,13 @@ export function PhonePairingCard() {
     const close = async () => {
         const current = pairing;
         setPairing(null);
-        if (current) await callDeviceRpc(server, 'CancelPairing', { pairingId: current.pairingId }).catch(() => undefined);
+        if (current) await callDeviceRpc(server, 'DeletePairing', { pairingId: current.pairingId }).catch(() => undefined);
         void load();
     };
 
     const remove = async (device: PhoneDevice) => {
         try {
-            await callDeviceRpc(server, 'RemoveDevice', { id: device.id });
+            await callDeviceRpc(server, 'DeleteDevice', { id: device.id });
             void load();
         } catch (err) {
             setError(err instanceof Error ? err.message : String(err));

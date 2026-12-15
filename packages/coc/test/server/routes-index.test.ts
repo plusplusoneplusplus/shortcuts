@@ -736,9 +736,9 @@ describe('registerAllRoutes', () => {
         expect(patterns.some(p => p.includes('/api/admin'))).toBe(true);
         // Agent providers are RPC-only (ExtensionService providers); no REST routes remain.
         expect(patterns.some(p => p.includes('/api/agent-providers'))).toBe(false);
-        // Logs are RPC-only (AdminService WatchLogs).
+        // Logs are RPC-only (ServerService.WatchLogs).
         expect(patterns.some(p => p.includes('/api/logs'))).toBe(false);
-        // Remote servers are RPC-only (RemoteServerService); no REST routes remain.
+        // Remote servers are RPC-only (ServerService); no REST routes remain.
         expect(patterns.some(p => p.includes('/api/servers'))).toBe(false);
         // Terminals are RPC-only (ServerService); the WebSocket stays.
         expect(patterns.some(p => p.includes('/terminals'))).toBe(false);
