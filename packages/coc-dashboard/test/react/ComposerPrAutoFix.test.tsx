@@ -45,6 +45,11 @@ vi.mock('../../src/react/api/cocClient', () => ({
         (err instanceof Error && err.message) || fallback,
 }));
 
+// A group's members are read from ProjectService; answer from a fixture.
+vi.mock('../../src/react/repos/repoGroupService', async (importOriginal) =>
+    (await import('../helpers/project-rpc')).repoGroupServiceWith(importOriginal, {
+        get: async () => ({ members: [{ workspaceId: 'member', stale: false }] }),
+    }));
 vi.mock('../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: mocks.getCocClientForWorkspace,
 }));
@@ -396,7 +401,6 @@ describe('ComposerPrChip CI auto-fix controls (AC-05)', () => {
     it('keeps group repair ownership while toggling auto-merge in the member repository', async () => {
         mocks.getCocClientForWorkspace.mockReturnValue({
             pullRequests: mocks.pullRequests, triggers: mocks.triggers, processes: mocks.processes,
-            request: vi.fn().mockResolvedValue({ members: [{ workspaceId: 'member', stale: false }] }),
             workspaces: { gitInfo: vi.fn().mockResolvedValue({ remoteUrl: GH_REMOTE }) },
         });
         const view = render(<ChatComposerPrChips turns={[turnWithPrCreate(GH_URL)]}

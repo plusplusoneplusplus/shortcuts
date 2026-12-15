@@ -4,6 +4,7 @@ import {
     openContentSearchMatch,
     type ContentSearchOpenDependencies,
 } from '../../../src/react/features/repo-detail/content-search/contentSearchOpen';
+import { groupProject } from '../../helpers/project-rpc';
 import type { ContentSearchOverlayMatch } from '../../../src/react/features/repo-detail/content-search/ContentSearchOverlay';
 
 const GROUP = 'group-stack';
@@ -26,7 +27,7 @@ function match(overrides: Partial<ContentSearchOverlayMatch> = {}): ContentSearc
 
 function dependencies(overrides: Partial<ContentSearchOpenDependencies> = {}) {
     const deps = {
-        getGroup: vi.fn(async () => ({
+        getGroup: vi.fn(async () => groupProject({
             id: GROUP,
             name: 'Stack',
             members: [{ workspaceId: 'member-a', stale: false, name: 'Fresh API', readOnly: false }],
@@ -101,7 +102,7 @@ describe('openContentSearchMatch', () => {
         const openPreview = vi.fn(() => 'tab-id');
         const readBlob = vi.fn(async () => ({ content: '', encoding: 'utf8' as const }));
         const deps = dependencies({
-            getGroup: vi.fn(async () => ({
+            getGroup: vi.fn(async () => groupProject({
                 id: GROUP,
                 name: 'Stack',
                 members: [{ workspaceId: 'member-a', stale: true, readOnly: false }],
@@ -187,11 +188,11 @@ describe('openContentSearchMatch', () => {
         }, deps);
 
         controller.abort();
-        resolveGroup({
+        resolveGroup(groupProject({
             id: GROUP,
             name: 'Stack',
             members: [{ workspaceId: 'member-a', stale: false, readOnly: false }],
-        });
+        }));
 
         expect(await opening).toEqual({ opened: false, error: 'Opening this result was cancelled.' });
         expect(deps.readBlob).not.toHaveBeenCalled();

@@ -14,26 +14,24 @@ describe('owning-server access snapshots', () => {
     it('discards late responses from a different owner, then refreshes after a mutation', async () => {
         let resolveLocal!: (value: any) => void;
         request.mockImplementationOnce(() => new Promise(resolve => { resolveLocal = resolve; }))
-            .mockResolvedValue({ enabled: true, members: [] });
+            .mockResolvedValue({ exclusiveWriter: true, repos: [] });
         const { result, rerender } = renderHook(({ baseUrl }) => useRepoGroupAccess('group-one', baseUrl), {
             initialProps: { baseUrl: undefined as string | undefined },
         });
         await waitFor(() => expect(request).toHaveBeenCalledTimes(1));
         rerender({ baseUrl: 'http://remote:3000' });
-        await waitFor(() => expect(result.current.access?.enabled).toBe(true));
-        act(() => resolveLocal({ enabled: false, members: [] }));
+        await waitFor(() => expect(result.current.access?.exclusiveWriter).toBe(true));
+        act(() => resolveLocal({ exclusiveWriter: false, repos: [] }));
         await act(async () => {});
-        expect(result.current.access?.enabled).toBe(true);
+        expect(result.current.access?.exclusiveWriter).toBe(true);
         act(() => result.current.refresh());
         await waitFor(() => expect(request).toHaveBeenCalledTimes(3));
-        expect(request.mock.lastCall).toEqual(['group-one', 'http://remote:3000']);
+        expect(request.mock.lastCall).toEqual(['group-one', 'http://remote:3000', undefined]);
     });
 
-    it('keeps older owner servers flag-off and exposes actual diagnostic failures', async () => {
-        request.mockRejectedValueOnce({ status: 404 }).mockRejectedValueOnce(new Error('Unavailable'));
+    it('exposes a failed read as a diagnostic, with no snapshot', async () => {
+        request.mockRejectedValueOnce(new Error('Unavailable'));
         const { result } = renderHook(() => useRepoGroupAccess(undefined, undefined));
-        await waitFor(() => expect(result.current.access).toEqual({ enabled: false, members: [] }));
-        act(() => result.current.refresh());
         await waitFor(() => expect(result.current.error).toContain('Sharing status unavailable'));
         expect(result.current.access).toBeUndefined();
     });
