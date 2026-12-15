@@ -206,9 +206,20 @@ export function createProjectUsageOps(deps: ProjectUsageDeps): ProjectUsageOps {
         return stats;
     }
 
-    /** Give the PR reader a moment to fill in states before counting. */
+    let pullRequestsWarm = false;
+    /**
+     * Give the PR reader a moment to fill in states before the first count.
+     * Later reads use what it knows and refresh in the background: the
+     * refresh asks GitHub / Azure DevOps about every open PR, and waiting on
+     * it made each Usage read take up to the full wait.
+     */
     async function freshPullRequests(): Promise<void> {
         if (!deps.pullRequests) return;
+        if (pullRequestsWarm) {
+            void deps.pullRequests.refresh().catch(() => undefined);
+            return;
+        }
+        pullRequestsWarm = true;
         let timer: ReturnType<typeof setTimeout> | undefined;
         await Promise.race([
             deps.pullRequests.refresh().catch(() => undefined),

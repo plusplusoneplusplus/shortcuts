@@ -35,6 +35,9 @@ export interface ChatPullRequests {
 
 interface Known { identity: PrIdentity; pr: PullRequest; readAt: number }
 
+/** PR state reads in flight at once during a refresh. */
+const STATE_READ_CONCURRENCY = 6;
+
 const STATE: Record<WatchedPrStatus, PullRequestState> = {
     open: PullRequestState.OPEN,
     draft: PullRequestState.DRAFT,
@@ -136,9 +139,14 @@ export function createChatPullRequests(deps: ChatPullRequestsDeps): ChatPullRequ
             await readBindings();
         }
         const wanted = new Set([...byTask.values()].flat());
-        for (const [url, entry] of known) {
-            if (wanted.has(url) && !settled(entry) && now() - entry.readAt >= stateMs) {await readState(entry);}
-        }
+        const due = [...known].filter(([url, entry]) => wanted.has(url) && !settled(entry) && now() - entry.readAt >= stateMs)
+            .map(([, entry]) => entry);
+        // A few at a time: one by one, a project with many open PRs took a
+        // network round trip (two for open PRs) per PR before anything settled.
+        let next = 0;
+        await Promise.all(Array.from({ length: Math.min(STATE_READ_CONCURRENCY, due.length) }, async () => {
+            while (next < due.length) {await readState(due[next++]);}
+        }));
     }
 
     function refresh(): Promise<void> {

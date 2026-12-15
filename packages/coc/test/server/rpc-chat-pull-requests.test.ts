@@ -67,4 +67,20 @@ describe('createChatPullRequests', () => {
         await prs.refresh();
         expect(prs.forChat('task-1').map(p => [p.number, p.state])).toEqual([[12, PullRequestState.UNSPECIFIED], [11, PullRequestState.UNSPECIFIED]]);
     });
+
+    it('reads several PR states at once', async () => {
+        let inFlight = 0;
+        let peak = 0;
+        const fetchStatus = vi.fn(async (pr: { number: number; url: string }) => {
+            inFlight++; peak = Math.max(peak, inFlight);
+            await new Promise(resolve => setTimeout(resolve, 10));
+            inFlight--;
+            return { status: 'merged' as const, title: `PR ${pr.number}`, url: pr.url };
+        });
+        const prs = createChatPullRequests({ store, dataDir: '/tmp', fetchStatus, fetchChecks: vi.fn(), now: () => 0 });
+        await prs.refresh();
+        expect(fetchStatus).toHaveBeenCalledTimes(2);
+        expect(peak).toBe(2);
+    });
 });
+
