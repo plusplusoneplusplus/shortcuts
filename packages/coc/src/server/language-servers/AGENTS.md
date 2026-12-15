@@ -8,7 +8,7 @@ Language-neutral LSP host. Language behavior stays inside a definition and its a
 - `adapters.ts` plus `typescript-adapter.ts`, `rust-adapter.ts`, `python-adapter.ts`, `clangd-adapter.ts`, `symbols-adapter.ts`, `toolchain-adapter.ts` — the only language branches. Each may rewrite `command`, `args`, and `initializationOptions` and returns `runtimeLabel` plus `commandLabel`.
 - `jsonrpc.ts`, `connection.ts`, `session.ts`, `manager.ts`, `client-requests.ts` — framing, stdio session, process manager, server-to-client answers.
 - `installer.ts` — one-click install of toolchain servers into `<dataDir>/language-servers/<id>/`.
-- `routes.ts`, `repository.ts` — `GET`/`PUT`/`PATCH /api/workspaces/:id/language-servers`, `POST …/retry`, `POST …/install`. Config is `language-servers.json` under `getRepoDataPath`.
+- `config-ops.ts`, `repository.ts` — config read/write, install and retry, served as ExtensionService `GetLanguageServers`/`UpdateLanguageServers`/`InstallLanguageServer`/`RetryLanguageServer` (`rpc/language-server-extensions.ts`). Config is `language-servers.json` under `getRepoDataPath`.
 - `search-paths.ts` — validates workspace `searchPaths` and builds the effective environment (`buildLanguageServerEnv`).
 - `uri-mapping.ts`, `ws-bridge.ts`, `external-sources.ts` — browser `coc-file://` mapping, `/ws/language-server`, and `coc-lsp-external://` grants.
 - SPA client: `features/language-servers/`. Settings UI: `LanguageServersPanel.tsx`. coc-client: `client.languageServers`.

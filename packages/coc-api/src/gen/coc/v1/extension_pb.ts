@@ -12,7 +12,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/extension.proto.
  */
 export const file_coc_v1_extension: GenFile = /*@__PURE__*/
-  fileDesc("ChZjb2MvdjEvZXh0ZW5zaW9uLnByb3RvEgZjb2MudjEiVAoNSW5zdGFsbFJlc3VsdBIMCgRuYW1lGAEgASgJEiUKBmFjdGlvbhgCIAEoDjIVLmNvYy52MS5JbnN0YWxsQWN0aW9uEg4KBnJlYXNvbhgDIAEoCSKoCgoJRXh0ZW5zaW9uEgoKAmlkGAEgASgJEiMKBGtpbmQYAiABKA4yFS5jb2MudjEuRXh0ZW5zaW9uS2luZBIMCgRuYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSDgoGc291cmNlGAYgASgJEhEKCWluc3RhbGxlZBgHIAEoCBIRCglzdXBwb3J0ZWQYCCABKAgSLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLbWFya2V0cGxhY2UYCiABKAkSEAoIY2F0ZWdvcnkYCyABKAkSEQoJcHJvdmlkZXJzGAwgAygJEg8KB2VuYWJsZWQYDSABKAgSMAoOZ2xvYmFsX3NldHRpbmcYDiABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIxCg9wcm9qZWN0X3NldHRpbmcYDyABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIuCgxjaGF0X3NldHRpbmcYECABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIOCgZza2lsbHMYESADKAkSEAoIY29tbWFuZHMYEiADKAkSDgoGYWdlbnRzGBMgAygJEhMKC21jcF9zZXJ2ZXJzGBQgAygJEg0KBWhvb2tzGBUgASgIEhMKC2xzcF9zZXJ2ZXJzGBsgASgIEhAKCHByb2dyYW1zGBwgASgIEhYKDnVwZGF0ZV92ZXJzaW9uGBYgASgJEhwKFHVwZGF0ZV9uZWVkc19jb25maXJtGBcgASgIEi0KC2F1dG9fdXBkYXRlGBggASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSFAoMcGx1Z2luX2NvdW50GBkgASgFEhQKDGZldGNoZWRfd2l0aBgaIAEoCRIjCgZvcmlnaW4YHSABKA4yEy5jb2MudjEuU2tpbGxPcmlnaW4SFgoOb3JpZ2luX3JlcG9faWQYHiABKAkSGAoQb3JpZ2luX3JlcG9fbmFtZRgfIAEoCRIuCgxyZXBvX3NldHRpbmcYICABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIMCgRwYXRoGCEgASgJEgwKBGJvZHkYIiABKAkSEgoKcmVmZXJlbmNlcxgjIAMoCRIPCgdzY3JpcHRzGCQgAygJEhUKDXJlbGF0aXZlX3BhdGgYJSABKAkSEQoJdmFyaWFibGVzGCYgAygJEg4KBm91dHB1dBgnIAMoCRIwCg1mb2xkZXJfc3RhdHVzGCggASgOMhkuY29jLnYxLlNraWxsRm9sZGVyU3RhdHVzEhMKC3NraWxsX2NvdW50GCkgASgFEgwKBG5vdGUYKiABKAkSDgoGZ2xvYmFsGCsgASgIEhIKCmNvbmZpZ3VyZWQYLCABKAkSLQoLYXV0b19kZXRlY3QYLSABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIeCgNtY3AYLiABKAsyES5jb2MudjEuTWNwU2VydmVyEiUKCm1jcF9wb2xpY3kYLyABKAsyES5jb2MudjEuTWNwUG9saWN5Eh4KBnByb21wdBgwIAEoCzIOLmNvYy52MS5Qcm9tcHQSIQoIbGxtX3Rvb2wYMSABKAsyDy5jb2MudjEuTGxtVG9vbBIuCg9sbG1fdG9vbF9wb2xpY3kYMiABKAsyFS5jb2MudjEuTGxtVG9vbFBvbGljeSI8CgxMbG1Ub29sUGFyYW0SDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEhAKCHJlcXVpcmVkGAMgASgIIqYBCgdMbG1Ub29sEg0KBWxhYmVsGAEgASgJEhoKEmVuYWJsZWRfYnlfZGVmYXVsdBgCIAEoCBIkCgZwYXJhbXMYAyADKAsyFC5jb2MudjEuTGxtVG9vbFBhcmFtEhQKDHBhcmFtc19rbm93bhgEIAEoCBIZChFhcHByb3ZhbF9nYXRlYWJsZRgFIAEoCBIZChFhcHByb3ZhbF9yZXF1aXJlZBgGIAEoCCI8Cg1MbG1Ub29sUG9saWN5EhAKCGRpc2FibGVkGAEgAygJEhkKEWFwcHJvdmFsX3JlcXVpcmVkGAIgAygJIjUKBlByb21wdBINCgVncm91cBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSDAoEdGV4dBgDIAEoCSIvCglNY3BNZW1iZXISFAoMd29ya3NwYWNlX2lkGAEgASgJEgwKBG5hbWUYAiABKAkiWgoHTWNwVG9vbBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEiwKDGlucHV0X3NjaGVtYRgDIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZSLfBAoJTWNwU2VydmVyEhEKCXRyYW5zcG9ydBgBIAEoCRIPCgdjb21tYW5kGAIgASgJEgsKA3VybBgDIAEoCRIMCgRhcmdzGAQgAygJEicKA2VudhgFIAMoCzIaLmNvYy52MS5NY3BTZXJ2ZXIuRW52RW50cnkSEgoKdG9vbF9zY29wZRgGIAEoCRIOCgZzb3VyY2UYByABKAkSFQoNb3ZlcnJpZGRlbl9ieRgIIAEoCRIRCgllZmZlY3RpdmUYCSABKAgSDgoGc3RhdHVzGAogASgJEhMKC2F1dGhfc3RhdHVzGAsgASgJEhcKD2F1dGhfZXhwaXJlc19hdBgMIAEoAxIhCgZtZW1iZXIYDSABKAsyES5jb2MudjEuTWNwTWVtYmVyEiYKC3NoYXJlZF93aXRoGA4gAygLMhEuY29jLnYxLk1jcE1lbWJlchIkCgljb25mbGljdHMYDyADKAsyES5jb2MudjEuTWNwTWVtYmVyEhAKCGVudl9rZXlzGBAgAygJEikKCHJhd19qc29uGBEgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIYChBkaXNjb3Zlcnlfc3RhdHVzGBIgASgJEh4KBXRvb2xzGBMgAygLMg8uY29jLnYxLk1jcFRvb2wSFwoPZGlzY292ZXJ5X2Vycm9yGBQgASgJEhwKFGRpc2NvdmVyeV9lcnJvcl9raW5kGBUgASgJEhMKC3NlcnZlcl9uYW1lGBYgASgJGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiHQoMTWNwVG9vbE5hbWVzEg0KBW5hbWVzGAEgAygJIuEBCglNY3BQb2xpY3kSGgoSc2VydmVyc19yZXN0cmljdGVkGAEgASgIEhcKD2VuYWJsZWRfc2VydmVycxgCIAMoCRIYChB0b29sc19yZXN0cmljdGVkGAMgASgIEjoKDWVuYWJsZWRfdG9vbHMYBCADKAsyIy5jb2MudjEuTWNwUG9saWN5LkVuYWJsZWRUb29sc0VudHJ5GkkKEUVuYWJsZWRUb29sc0VudHJ5EgsKA2tleRgBIAEoCRIjCgV2YWx1ZRgCIAEoCzIULmNvYy52MS5NY3BUb29sTmFtZXM6AjgBIuwBCglNY3BTb3VyY2USDQoFc2NvcGUYASABKAkSEwoLY29uZmlnX3BhdGgYAiABKAkSEwoLZmlsZV9leGlzdHMYAyABKAgSDwoHc3VjY2VzcxgEIAEoCBINCgVlcnJvchgFIAEoCRIiCgdzZXJ2ZXJzGAYgAygLMhEuY29jLnYxLkV4dGVuc2lvbhIhCgZtZW1iZXIYByABKAsyES5jb2MudjEuTWNwTWVtYmVyEg0KBXN0YWxlGAggASgIEhQKDHN0YWxlX3JlYXNvbhgJIAEoCRIaChJkaXNhYmxlZF9ieV9tZW1iZXIYCiADKAkixgEKFUxpc3RFeHRlbnNpb25zUmVxdWVzdBIkCgVraW5kcxgBIAMoDjIVLmNvYy52MS5FeHRlbnNpb25LaW5kEhIKCnByb2plY3RfaWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIRCglhdmFpbGFibGUYBCABKAgSFQoNY2hlY2tfdXBkYXRlcxgFIAEoCBIPCgdyZXBvX2lkGAYgASgJEg8KB3JlZnJlc2gYByABKAgSFgoOZGlzY292ZXJfdG9vbHMYCCABKAgirQIKFkxpc3RFeHRlbnNpb25zUmVzcG9uc2USJQoKZXh0ZW5zaW9ucxgBIAMoCzIRLmNvYy52MS5FeHRlbnNpb24SEwoLYXV0b191cGRhdGUYAiABKAgSEwoLYXV0b19kZXRlY3QYAyABKAgSJQoKbWNwX3BvbGljeRgEIAEoCzIRLmNvYy52MS5NY3BQb2xpY3kSJgoLbWNwX3NvdXJjZXMYBSADKAsyES5jb2MudjEuTWNwU291cmNlEhkKEW1jcF9tZW1iZXJzX2Vycm9yGAYgASgJEi4KD2xsbV90b29sX3BvbGljeRgHIAEoCzIVLmNvYy52MS5MbG1Ub29sUG9saWN5EigKIGNvbnZlcnNhdGlvbl9yZXRyaWV2YWxfYXZhaWxhYmxlGAggASgIImoKE0dldEV4dGVuc2lvblJlcXVlc3QSCgoCaWQYASABKAkSEgoKcHJvamVjdF9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEg8KB3JlcG9faWQYBCABKAkSEQoJZmlsZV9wYXRoGAUgASgJImUKFEdldEV4dGVuc2lvblJlc3BvbnNlEiQKCWV4dGVuc2lvbhgBIAEoCzIRLmNvYy52MS5FeHRlbnNpb24SFAoMZmlsZV9jb250ZW50GAIgASgJEhEKCWZpbGVfc2l6ZRgDIAEoAyK2AQoXSW5zdGFsbEV4dGVuc2lvblJlcXVlc3QSIwoEa2luZBgBIAEoDjIVLmNvYy52MS5FeHRlbnNpb25LaW5kEg4KBnNvdXJjZRgCIAEoCRIPCgdyZXBvX2lkGAMgASgJEg0KBW5hbWVzGAQgAygJEg8KB3JlcGxhY2UYBSABKAgSDwoHZHJ5X3J1bhgGIAEoCBIkCglleHRlbnNpb24YByABKAsyES5jb2MudjEuRXh0ZW5zaW9uIo8BChhJbnN0YWxsRXh0ZW5zaW9uUmVzcG9uc2USJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbhIlCgpleHRlbnNpb25zGAIgAygLMhEuY29jLnYxLkV4dGVuc2lvbhImCgdyZXN1bHRzGAMgAygLMhUuY29jLnYxLkluc3RhbGxSZXN1bHQipQEKFlVwZGF0ZUV4dGVuc2lvblJlcXVlc3QSJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbhIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSEgoKcHJvamVjdF9pZBgDIAEoCRIPCgdjaGF0X2lkGAQgASgJEg8KB3JlcG9faWQYBSABKAkiPwoXVXBkYXRlRXh0ZW5zaW9uUmVzcG9uc2USJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbiJZChZEZWxldGVFeHRlbnNpb25SZXF1ZXN0EgoKAmlkGAEgASgJEg0KBWZvcmNlGAIgASgIEhMKC2RlbGV0ZV9kYXRhGAMgASgIEg8KB3JlcG9faWQYBCABKAkiGQoXRGVsZXRlRXh0ZW5zaW9uUmVzcG9uc2UqoQIKDUV4dGVuc2lvbktpbmQSHgoaRVhURU5TSU9OX0tJTkRfVU5TUEVDSUZJRUQQABIZChVFWFRFTlNJT05fS0lORF9QTFVHSU4QARIeChpFWFRFTlNJT05fS0lORF9NQVJLRVRQTEFDRRACEhgKFEVYVEVOU0lPTl9LSU5EX1NLSUxMEAMSHwobRVhURU5TSU9OX0tJTkRfU0tJTExfRk9MREVSEAQSHQoZRVhURU5TSU9OX0tJTkRfTUNQX1NFUlZFUhAFEhkKFUVYVEVOU0lPTl9LSU5EX1BST01QVBAGEhsKF0VYVEVOU0lPTl9LSU5EX0xMTV9UT09MEAcSIwofRVhURU5TSU9OX0tJTkRfQ0FOVkFTX0VYVEVOU0lPThAIKpcCCgtTa2lsbE9yaWdpbhIcChhTS0lMTF9PUklHSU5fVU5TUEVDSUZJRUQQABIXChNTS0lMTF9PUklHSU5fR0xPQkFMEAESFQoRU0tJTExfT1JJR0lOX1JFUE8QAhIYChRTS0lMTF9PUklHSU5fQlVORExFRBADEhwKGFNLSUxMX09SSUdJTl9MSU5LRURfUkVQTxAEEh0KGVNLSUxMX09SSUdJTl9QUk9KRUNUX1JFUE8QBRIdChlTS0lMTF9PUklHSU5fRVhUUkFfRk9MREVSEAYSJAogU0tJTExfT1JJR0lOX0dMT0JBTF9FWFRSQV9GT0xERVIQBxIeChpTS0lMTF9PUklHSU5fQVVUT19ERVRFQ1RFRBAIKsABChFTa2lsbEZvbGRlclN0YXR1cxIjCh9TS0lMTF9GT0xERVJfU1RBVFVTX1VOU1BFQ0lGSUVEEAASIQodU0tJTExfRk9MREVSX1NUQVRVU19BVkFJTEFCTEUQARIhCh1TS0lMTF9GT0xERVJfU1RBVFVTX05PX1NLSUxMUxACEh8KG1NLSUxMX0ZPTERFUl9TVEFUVVNfTUlTU0lORxADEh8KG1NLSUxMX0ZPTERFUl9TVEFUVVNfU0tJUFBFRBAEKqEBCg1JbnN0YWxsQWN0aW9uEh4KGklOU1RBTExfQUNUSU9OX1VOU1BFQ0lGSUVEEAASHAoYSU5TVEFMTF9BQ1RJT05fSU5TVEFMTEVEEAESGwoXSU5TVEFMTF9BQ1RJT05fUkVQTEFDRUQQAhIaChZJTlNUQUxMX0FDVElPTl9TS0lQUEVEEAMSGQoVSU5TVEFMTF9BQ1RJT05fRkFJTEVEEAQqagoQRXh0ZW5zaW9uU2V0dGluZxIhCh1FWFRFTlNJT05fU0VUVElOR19VTlNQRUNJRklFRBAAEhgKFEVYVEVOU0lPTl9TRVRUSU5HX09OEAESGQoVRVhURU5TSU9OX1NFVFRJTkdfT0ZGEAIyrQMKEEV4dGVuc2lvblNlcnZpY2USTwoOTGlzdEV4dGVuc2lvbnMSHS5jb2MudjEuTGlzdEV4dGVuc2lvbnNSZXF1ZXN0Gh4uY29jLnYxLkxpc3RFeHRlbnNpb25zUmVzcG9uc2USSQoMR2V0RXh0ZW5zaW9uEhsuY29jLnYxLkdldEV4dGVuc2lvblJlcXVlc3QaHC5jb2MudjEuR2V0RXh0ZW5zaW9uUmVzcG9uc2USVQoQSW5zdGFsbEV4dGVuc2lvbhIfLmNvYy52MS5JbnN0YWxsRXh0ZW5zaW9uUmVxdWVzdBogLmNvYy52MS5JbnN0YWxsRXh0ZW5zaW9uUmVzcG9uc2USUgoPVXBkYXRlRXh0ZW5zaW9uEh4uY29jLnYxLlVwZGF0ZUV4dGVuc2lvblJlcXVlc3QaHy5jb2MudjEuVXBkYXRlRXh0ZW5zaW9uUmVzcG9uc2USUgoPRGVsZXRlRXh0ZW5zaW9uEh4uY29jLnYxLkRlbGV0ZUV4dGVuc2lvblJlcXVlc3QaHy5jb2MudjEuRGVsZXRlRXh0ZW5zaW9uUmVzcG9uc2ViBnByb3RvMw", [file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
+  fileDesc("ChZjb2MvdjEvZXh0ZW5zaW9uLnByb3RvEgZjb2MudjEiVAoNSW5zdGFsbFJlc3VsdBIMCgRuYW1lGAEgASgJEiUKBmFjdGlvbhgCIAEoDjIVLmNvYy52MS5JbnN0YWxsQWN0aW9uEg4KBnJlYXNvbhgDIAEoCSKoCgoJRXh0ZW5zaW9uEgoKAmlkGAEgASgJEiMKBGtpbmQYAiABKA4yFS5jb2MudjEuRXh0ZW5zaW9uS2luZBIMCgRuYW1lGAMgASgJEhMKC2Rlc2NyaXB0aW9uGAQgASgJEg8KB3ZlcnNpb24YBSABKAkSDgoGc291cmNlGAYgASgJEhEKCWluc3RhbGxlZBgHIAEoCBIRCglzdXBwb3J0ZWQYCCABKAgSLgoKdXBkYXRlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASEwoLbWFya2V0cGxhY2UYCiABKAkSEAoIY2F0ZWdvcnkYCyABKAkSEQoJcHJvdmlkZXJzGAwgAygJEg8KB2VuYWJsZWQYDSABKAgSMAoOZ2xvYmFsX3NldHRpbmcYDiABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIxCg9wcm9qZWN0X3NldHRpbmcYDyABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIuCgxjaGF0X3NldHRpbmcYECABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIOCgZza2lsbHMYESADKAkSEAoIY29tbWFuZHMYEiADKAkSDgoGYWdlbnRzGBMgAygJEhMKC21jcF9zZXJ2ZXJzGBQgAygJEg0KBWhvb2tzGBUgASgIEhMKC2xzcF9zZXJ2ZXJzGBsgASgIEhAKCHByb2dyYW1zGBwgASgIEhYKDnVwZGF0ZV92ZXJzaW9uGBYgASgJEhwKFHVwZGF0ZV9uZWVkc19jb25maXJtGBcgASgIEi0KC2F1dG9fdXBkYXRlGBggASgOMhguY29jLnYxLkV4dGVuc2lvblNldHRpbmcSFAoMcGx1Z2luX2NvdW50GBkgASgFEhQKDGZldGNoZWRfd2l0aBgaIAEoCRIjCgZvcmlnaW4YHSABKA4yEy5jb2MudjEuU2tpbGxPcmlnaW4SFgoOb3JpZ2luX3JlcG9faWQYHiABKAkSGAoQb3JpZ2luX3JlcG9fbmFtZRgfIAEoCRIuCgxyZXBvX3NldHRpbmcYICABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIMCgRwYXRoGCEgASgJEgwKBGJvZHkYIiABKAkSEgoKcmVmZXJlbmNlcxgjIAMoCRIPCgdzY3JpcHRzGCQgAygJEhUKDXJlbGF0aXZlX3BhdGgYJSABKAkSEQoJdmFyaWFibGVzGCYgAygJEg4KBm91dHB1dBgnIAMoCRIwCg1mb2xkZXJfc3RhdHVzGCggASgOMhkuY29jLnYxLlNraWxsRm9sZGVyU3RhdHVzEhMKC3NraWxsX2NvdW50GCkgASgFEgwKBG5vdGUYKiABKAkSDgoGZ2xvYmFsGCsgASgIEhIKCmNvbmZpZ3VyZWQYLCABKAkSLQoLYXV0b19kZXRlY3QYLSABKA4yGC5jb2MudjEuRXh0ZW5zaW9uU2V0dGluZxIeCgNtY3AYLiABKAsyES5jb2MudjEuTWNwU2VydmVyEiUKCm1jcF9wb2xpY3kYLyABKAsyES5jb2MudjEuTWNwUG9saWN5Eh4KBnByb21wdBgwIAEoCzIOLmNvYy52MS5Qcm9tcHQSIQoIbGxtX3Rvb2wYMSABKAsyDy5jb2MudjEuTGxtVG9vbBIuCg9sbG1fdG9vbF9wb2xpY3kYMiABKAsyFS5jb2MudjEuTGxtVG9vbFBvbGljeSI8CgxMbG1Ub29sUGFyYW0SDAoEbmFtZRgBIAEoCRIMCgR0eXBlGAIgASgJEhAKCHJlcXVpcmVkGAMgASgIIqYBCgdMbG1Ub29sEg0KBWxhYmVsGAEgASgJEhoKEmVuYWJsZWRfYnlfZGVmYXVsdBgCIAEoCBIkCgZwYXJhbXMYAyADKAsyFC5jb2MudjEuTGxtVG9vbFBhcmFtEhQKDHBhcmFtc19rbm93bhgEIAEoCBIZChFhcHByb3ZhbF9nYXRlYWJsZRgFIAEoCBIZChFhcHByb3ZhbF9yZXF1aXJlZBgGIAEoCCI8Cg1MbG1Ub29sUG9saWN5EhAKCGRpc2FibGVkGAEgAygJEhkKEWFwcHJvdmFsX3JlcXVpcmVkGAIgAygJIjUKBlByb21wdBINCgVncm91cBgBIAEoCRIOCgZzb3VyY2UYAiABKAkSDAoEdGV4dBgDIAEoCSIvCglNY3BNZW1iZXISFAoMd29ya3NwYWNlX2lkGAEgASgJEgwKBG5hbWUYAiABKAkiWgoHTWNwVG9vbBIMCgRuYW1lGAEgASgJEhMKC2Rlc2NyaXB0aW9uGAIgASgJEiwKDGlucHV0X3NjaGVtYRgDIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZSLfBAoJTWNwU2VydmVyEhEKCXRyYW5zcG9ydBgBIAEoCRIPCgdjb21tYW5kGAIgASgJEgsKA3VybBgDIAEoCRIMCgRhcmdzGAQgAygJEicKA2VudhgFIAMoCzIaLmNvYy52MS5NY3BTZXJ2ZXIuRW52RW50cnkSEgoKdG9vbF9zY29wZRgGIAEoCRIOCgZzb3VyY2UYByABKAkSFQoNb3ZlcnJpZGRlbl9ieRgIIAEoCRIRCgllZmZlY3RpdmUYCSABKAgSDgoGc3RhdHVzGAogASgJEhMKC2F1dGhfc3RhdHVzGAsgASgJEhcKD2F1dGhfZXhwaXJlc19hdBgMIAEoAxIhCgZtZW1iZXIYDSABKAsyES5jb2MudjEuTWNwTWVtYmVyEiYKC3NoYXJlZF93aXRoGA4gAygLMhEuY29jLnYxLk1jcE1lbWJlchIkCgljb25mbGljdHMYDyADKAsyES5jb2MudjEuTWNwTWVtYmVyEhAKCGVudl9rZXlzGBAgAygJEikKCHJhd19qc29uGBEgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIYChBkaXNjb3Zlcnlfc3RhdHVzGBIgASgJEh4KBXRvb2xzGBMgAygLMg8uY29jLnYxLk1jcFRvb2wSFwoPZGlzY292ZXJ5X2Vycm9yGBQgASgJEhwKFGRpc2NvdmVyeV9lcnJvcl9raW5kGBUgASgJEhMKC3NlcnZlcl9uYW1lGBYgASgJGioKCEVudkVudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiHQoMTWNwVG9vbE5hbWVzEg0KBW5hbWVzGAEgAygJIuEBCglNY3BQb2xpY3kSGgoSc2VydmVyc19yZXN0cmljdGVkGAEgASgIEhcKD2VuYWJsZWRfc2VydmVycxgCIAMoCRIYChB0b29sc19yZXN0cmljdGVkGAMgASgIEjoKDWVuYWJsZWRfdG9vbHMYBCADKAsyIy5jb2MudjEuTWNwUG9saWN5LkVuYWJsZWRUb29sc0VudHJ5GkkKEUVuYWJsZWRUb29sc0VudHJ5EgsKA2tleRgBIAEoCRIjCgV2YWx1ZRgCIAEoCzIULmNvYy52MS5NY3BUb29sTmFtZXM6AjgBIuwBCglNY3BTb3VyY2USDQoFc2NvcGUYASABKAkSEwoLY29uZmlnX3BhdGgYAiABKAkSEwoLZmlsZV9leGlzdHMYAyABKAgSDwoHc3VjY2VzcxgEIAEoCBINCgVlcnJvchgFIAEoCRIiCgdzZXJ2ZXJzGAYgAygLMhEuY29jLnYxLkV4dGVuc2lvbhIhCgZtZW1iZXIYByABKAsyES5jb2MudjEuTWNwTWVtYmVyEg0KBXN0YWxlGAggASgIEhQKDHN0YWxlX3JlYXNvbhgJIAEoCRIaChJkaXNhYmxlZF9ieV9tZW1iZXIYCiADKAkixgEKFUxpc3RFeHRlbnNpb25zUmVxdWVzdBIkCgVraW5kcxgBIAMoDjIVLmNvYy52MS5FeHRlbnNpb25LaW5kEhIKCnByb2plY3RfaWQYAiABKAkSDwoHY2hhdF9pZBgDIAEoCRIRCglhdmFpbGFibGUYBCABKAgSFQoNY2hlY2tfdXBkYXRlcxgFIAEoCBIPCgdyZXBvX2lkGAYgASgJEg8KB3JlZnJlc2gYByABKAgSFgoOZGlzY292ZXJfdG9vbHMYCCABKAgirQIKFkxpc3RFeHRlbnNpb25zUmVzcG9uc2USJQoKZXh0ZW5zaW9ucxgBIAMoCzIRLmNvYy52MS5FeHRlbnNpb24SEwoLYXV0b191cGRhdGUYAiABKAgSEwoLYXV0b19kZXRlY3QYAyABKAgSJQoKbWNwX3BvbGljeRgEIAEoCzIRLmNvYy52MS5NY3BQb2xpY3kSJgoLbWNwX3NvdXJjZXMYBSADKAsyES5jb2MudjEuTWNwU291cmNlEhkKEW1jcF9tZW1iZXJzX2Vycm9yGAYgASgJEi4KD2xsbV90b29sX3BvbGljeRgHIAEoCzIVLmNvYy52MS5MbG1Ub29sUG9saWN5EigKIGNvbnZlcnNhdGlvbl9yZXRyaWV2YWxfYXZhaWxhYmxlGAggASgIImoKE0dldEV4dGVuc2lvblJlcXVlc3QSCgoCaWQYASABKAkSEgoKcHJvamVjdF9pZBgCIAEoCRIPCgdjaGF0X2lkGAMgASgJEg8KB3JlcG9faWQYBCABKAkSEQoJZmlsZV9wYXRoGAUgASgJImUKFEdldEV4dGVuc2lvblJlc3BvbnNlEiQKCWV4dGVuc2lvbhgBIAEoCzIRLmNvYy52MS5FeHRlbnNpb24SFAoMZmlsZV9jb250ZW50GAIgASgJEhEKCWZpbGVfc2l6ZRgDIAEoAyK2AQoXSW5zdGFsbEV4dGVuc2lvblJlcXVlc3QSIwoEa2luZBgBIAEoDjIVLmNvYy52MS5FeHRlbnNpb25LaW5kEg4KBnNvdXJjZRgCIAEoCRIPCgdyZXBvX2lkGAMgASgJEg0KBW5hbWVzGAQgAygJEg8KB3JlcGxhY2UYBSABKAgSDwoHZHJ5X3J1bhgGIAEoCBIkCglleHRlbnNpb24YByABKAsyES5jb2MudjEuRXh0ZW5zaW9uIo8BChhJbnN0YWxsRXh0ZW5zaW9uUmVzcG9uc2USJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbhIlCgpleHRlbnNpb25zGAIgAygLMhEuY29jLnYxLkV4dGVuc2lvbhImCgdyZXN1bHRzGAMgAygLMhUuY29jLnYxLkluc3RhbGxSZXN1bHQipQEKFlVwZGF0ZUV4dGVuc2lvblJlcXVlc3QSJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbhIvCgt1cGRhdGVfbWFzaxgCIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2sSEgoKcHJvamVjdF9pZBgDIAEoCRIPCgdjaGF0X2lkGAQgASgJEg8KB3JlcG9faWQYBSABKAkiPwoXVXBkYXRlRXh0ZW5zaW9uUmVzcG9uc2USJAoJZXh0ZW5zaW9uGAEgASgLMhEuY29jLnYxLkV4dGVuc2lvbiJZChZEZWxldGVFeHRlbnNpb25SZXF1ZXN0EgoKAmlkGAEgASgJEg0KBWZvcmNlGAIgASgIEhMKC2RlbGV0ZV9kYXRhGAMgASgIEg8KB3JlcG9faWQYBCABKAkiGQoXRGVsZXRlRXh0ZW5zaW9uUmVzcG9uc2UixgIKD0xhbmd1YWdlU2VydmVycxIsCgtkZWZpbml0aW9ucxgBIAMoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSKgoJZWZmZWN0aXZlGAIgAygLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIqCglzdGFydGFibGUYAyADKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhQKDHNlYXJjaF9wYXRocxgEIAMoCRIQCghkaXNhYmxlZBgFIAMoCRITCgtpbnN0YWxsYWJsZRgGIAMoCRIOCgZzdGF0dXMYByABKAkSLwoId2FybmluZ3MYCCADKAsyHS5jb2MudjEuTGFuZ3VhZ2VTZXJ2ZXJXYXJuaW5nEi8KCHNlc3Npb25zGAkgAygLMh0uY29jLnYxLkxhbmd1YWdlU2VydmVyU2Vzc2lvbiI2ChVMYW5ndWFnZVNlcnZlcldhcm5pbmcSDAoEa2luZBgBIAEoCRIPCgdtZXNzYWdlGAIgASgJIuYBChVMYW5ndWFnZVNlcnZlclNlc3Npb24SCgoCaWQYASABKAkSFQoNZGVmaW5pdGlvbl9pZBgCIAEoCRIUCgxkaXNwbGF5X25hbWUYAyABKAkSFAoMcHJvamVjdF9yb290GAQgASgJEg4KBnN0YXR1cxgFIAEoCRIOCgZkZXRhaWwYBiABKAkSDwoHcnVudGltZRgHIAEoCRIYChByZWNvdmVyeV9jb21tYW5kGAggASgJEjMKD2xhc3RfYXR0ZW1wdF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiOgoYTGFuZ3VhZ2VTZXJ2ZXJGaWVsZEVycm9yEg0KBWZpZWxkGAEgASgJEg8KB21lc3NhZ2UYAiABKAkioQEKF0xhbmd1YWdlU2VydmVyUmVqZWN0aW9uEjAKBmVycm9ycxgBIAMoCzIgLmNvYy52MS5MYW5ndWFnZVNlcnZlckZpZWxkRXJyb3ISLAoLZGVmaW5pdGlvbnMYAiADKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhQKDHNlYXJjaF9wYXRocxgDIAMoCRIQCghkaXNhYmxlZBgEIAMoCSIsChlHZXRMYW5ndWFnZVNlcnZlcnNSZXF1ZXN0Eg8KB3JlcG9faWQYASABKAkiTwoaR2V0TGFuZ3VhZ2VTZXJ2ZXJzUmVzcG9uc2USMQoQbGFuZ3VhZ2Vfc2VydmVycxgBIAEoCzIXLmNvYy52MS5MYW5ndWFnZVNlcnZlcnMikwEKHFVwZGF0ZUxhbmd1YWdlU2VydmVyc1JlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRIxChBsYW5ndWFnZV9zZXJ2ZXJzGAIgASgLMhcuY29jLnYxLkxhbmd1YWdlU2VydmVycxIvCgt1cGRhdGVfbWFzaxgDIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5GaWVsZE1hc2siUgodVXBkYXRlTGFuZ3VhZ2VTZXJ2ZXJzUmVzcG9uc2USMQoQbGFuZ3VhZ2Vfc2VydmVycxgBIAEoCzIXLmNvYy52MS5MYW5ndWFnZVNlcnZlcnMiRgocSW5zdGFsbExhbmd1YWdlU2VydmVyUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJEhUKDWRlZmluaXRpb25faWQYAiABKAkiUgodSW5zdGFsbExhbmd1YWdlU2VydmVyUmVzcG9uc2USMQoQbGFuZ3VhZ2Vfc2VydmVycxgBIAEoCzIXLmNvYy52MS5MYW5ndWFnZVNlcnZlcnMiQQoaUmV0cnlMYW5ndWFnZVNlcnZlclJlcXVlc3QSDwoHcmVwb19pZBgBIAEoCRISCgpzZXNzaW9uX2lkGAIgASgJIlAKG1JldHJ5TGFuZ3VhZ2VTZXJ2ZXJSZXNwb25zZRIxChBsYW5ndWFnZV9zZXJ2ZXJzGAEgASgLMhcuY29jLnYxLkxhbmd1YWdlU2VydmVycyqhAgoNRXh0ZW5zaW9uS2luZBIeChpFWFRFTlNJT05fS0lORF9VTlNQRUNJRklFRBAAEhkKFUVYVEVOU0lPTl9LSU5EX1BMVUdJThABEh4KGkVYVEVOU0lPTl9LSU5EX01BUktFVFBMQUNFEAISGAoURVhURU5TSU9OX0tJTkRfU0tJTEwQAxIfChtFWFRFTlNJT05fS0lORF9TS0lMTF9GT0xERVIQBBIdChlFWFRFTlNJT05fS0lORF9NQ1BfU0VSVkVSEAUSGQoVRVhURU5TSU9OX0tJTkRfUFJPTVBUEAYSGwoXRVhURU5TSU9OX0tJTkRfTExNX1RPT0wQBxIjCh9FWFRFTlNJT05fS0lORF9DQU5WQVNfRVhURU5TSU9OEAgqlwIKC1NraWxsT3JpZ2luEhwKGFNLSUxMX09SSUdJTl9VTlNQRUNJRklFRBAAEhcKE1NLSUxMX09SSUdJTl9HTE9CQUwQARIVChFTS0lMTF9PUklHSU5fUkVQTxACEhgKFFNLSUxMX09SSUdJTl9CVU5ETEVEEAMSHAoYU0tJTExfT1JJR0lOX0xJTktFRF9SRVBPEAQSHQoZU0tJTExfT1JJR0lOX1BST0pFQ1RfUkVQTxAFEh0KGVNLSUxMX09SSUdJTl9FWFRSQV9GT0xERVIQBhIkCiBTS0lMTF9PUklHSU5fR0xPQkFMX0VYVFJBX0ZPTERFUhAHEh4KGlNLSUxMX09SSUdJTl9BVVRPX0RFVEVDVEVEEAgqwAEKEVNraWxsRm9sZGVyU3RhdHVzEiMKH1NLSUxMX0ZPTERFUl9TVEFUVVNfVU5TUEVDSUZJRUQQABIhCh1TS0lMTF9GT0xERVJfU1RBVFVTX0FWQUlMQUJMRRABEiEKHVNLSUxMX0ZPTERFUl9TVEFUVVNfTk9fU0tJTExTEAISHwobU0tJTExfRk9MREVSX1NUQVRVU19NSVNTSU5HEAMSHwobU0tJTExfRk9MREVSX1NUQVRVU19TS0lQUEVEEAQqoQEKDUluc3RhbGxBY3Rpb24SHgoaSU5TVEFMTF9BQ1RJT05fVU5TUEVDSUZJRUQQABIcChhJTlNUQUxMX0FDVElPTl9JTlNUQUxMRUQQARIbChdJTlNUQUxMX0FDVElPTl9SRVBMQUNFRBACEhoKFklOU1RBTExfQUNUSU9OX1NLSVBQRUQQAxIZChVJTlNUQUxMX0FDVElPTl9GQUlMRUQQBCpqChBFeHRlbnNpb25TZXR0aW5nEiEKHUVYVEVOU0lPTl9TRVRUSU5HX1VOU1BFQ0lGSUVEEAASGAoURVhURU5TSU9OX1NFVFRJTkdfT04QARIZChVFWFRFTlNJT05fU0VUVElOR19PRkYQAjK2BgoQRXh0ZW5zaW9uU2VydmljZRJPCg5MaXN0RXh0ZW5zaW9ucxIdLmNvYy52MS5MaXN0RXh0ZW5zaW9uc1JlcXVlc3QaHi5jb2MudjEuTGlzdEV4dGVuc2lvbnNSZXNwb25zZRJJCgxHZXRFeHRlbnNpb24SGy5jb2MudjEuR2V0RXh0ZW5zaW9uUmVxdWVzdBocLmNvYy52MS5HZXRFeHRlbnNpb25SZXNwb25zZRJVChBJbnN0YWxsRXh0ZW5zaW9uEh8uY29jLnYxLkluc3RhbGxFeHRlbnNpb25SZXF1ZXN0GiAuY29jLnYxLkluc3RhbGxFeHRlbnNpb25SZXNwb25zZRJSCg9VcGRhdGVFeHRlbnNpb24SHi5jb2MudjEuVXBkYXRlRXh0ZW5zaW9uUmVxdWVzdBofLmNvYy52MS5VcGRhdGVFeHRlbnNpb25SZXNwb25zZRJSCg9EZWxldGVFeHRlbnNpb24SHi5jb2MudjEuRGVsZXRlRXh0ZW5zaW9uUmVxdWVzdBofLmNvYy52MS5EZWxldGVFeHRlbnNpb25SZXNwb25zZRJbChJHZXRMYW5ndWFnZVNlcnZlcnMSIS5jb2MudjEuR2V0TGFuZ3VhZ2VTZXJ2ZXJzUmVxdWVzdBoiLmNvYy52MS5HZXRMYW5ndWFnZVNlcnZlcnNSZXNwb25zZRJkChVVcGRhdGVMYW5ndWFnZVNlcnZlcnMSJC5jb2MudjEuVXBkYXRlTGFuZ3VhZ2VTZXJ2ZXJzUmVxdWVzdBolLmNvYy52MS5VcGRhdGVMYW5ndWFnZVNlcnZlcnNSZXNwb25zZRJkChVJbnN0YWxsTGFuZ3VhZ2VTZXJ2ZXISJC5jb2MudjEuSW5zdGFsbExhbmd1YWdlU2VydmVyUmVxdWVzdBolLmNvYy52MS5JbnN0YWxsTGFuZ3VhZ2VTZXJ2ZXJSZXNwb25zZRJeChNSZXRyeUxhbmd1YWdlU2VydmVyEiIuY29jLnYxLlJldHJ5TGFuZ3VhZ2VTZXJ2ZXJSZXF1ZXN0GiMuY29jLnYxLlJldHJ5TGFuZ3VhZ2VTZXJ2ZXJSZXNwb25zZWIGcHJvdG8z", [file_google_protobuf_field_mask, file_google_protobuf_struct, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message coc.v1.InstallResult
@@ -1221,6 +1221,382 @@ export const DeleteExtensionResponseSchema: GenMessage<DeleteExtensionResponse> 
   messageDesc(file_coc_v1_extension, 21);
 
 /**
+ * A repo's language servers. Definitions are JSON objects in the
+ * language-servers.json shape (id, displayName, command, args, languages,
+ * fileExtensions, ...).
+ *
+ * @generated from message coc.v1.LanguageServers
+ */
+export type LanguageServers = Message<"coc.v1.LanguageServers"> & {
+  /**
+   * As stored for this repo, without preset layering.
+   *
+   * @generated from field: repeated google.protobuf.Struct definitions = 1;
+   */
+  definitions: JsonObject[];
+
+  /**
+   * Presets layered with the repo's overrides: what settings show.
+   *
+   * @generated from field: repeated google.protobuf.Struct effective = 2;
+   */
+  effective: JsonObject[];
+
+  /**
+   * Definitions available for lazy activation.
+   *
+   * @generated from field: repeated google.protobuf.Struct startable = 3;
+   */
+  startable: JsonObject[];
+
+  /**
+   * Executable folders placed before the inherited PATH (~ = home folder).
+   *
+   * @generated from field: repeated string search_paths = 4;
+   */
+  searchPaths: string[];
+
+  /**
+   * Definition ids this repo turned off.
+   *
+   * @generated from field: repeated string disabled = 5;
+   */
+  disabled: string[];
+
+  /**
+   * Definition ids CoC can install on this machine with one click.
+   *
+   * @generated from field: repeated string installable = 6;
+   */
+  installable: string[];
+
+  /**
+   * "ok", "missing" or "invalid".
+   *
+   * @generated from field: string status = 7;
+   */
+  status: string;
+
+  /**
+   * @generated from field: repeated coc.v1.LanguageServerWarning warnings = 8;
+   */
+  warnings: LanguageServerWarning[];
+
+  /**
+   * @generated from field: repeated coc.v1.LanguageServerSession sessions = 9;
+   */
+  sessions: LanguageServerSession[];
+};
+
+/**
+ * Describes the message coc.v1.LanguageServers.
+ * Use `create(LanguageServersSchema)` to create a new message.
+ */
+export const LanguageServersSchema: GenMessage<LanguageServers> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 22);
+
+/**
+ * @generated from message coc.v1.LanguageServerWarning
+ */
+export type LanguageServerWarning = Message<"coc.v1.LanguageServerWarning"> & {
+  /**
+   * @generated from field: string kind = 1;
+   */
+  kind: string;
+
+  /**
+   * @generated from field: string message = 2;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message coc.v1.LanguageServerWarning.
+ * Use `create(LanguageServerWarningSchema)` to create a new message.
+ */
+export const LanguageServerWarningSchema: GenMessage<LanguageServerWarning> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 23);
+
+/**
+ * One live session (a definition at a project root).
+ *
+ * @generated from message coc.v1.LanguageServerSession
+ */
+export type LanguageServerSession = Message<"coc.v1.LanguageServerSession"> & {
+  /**
+   * @generated from field: string id = 1;
+   */
+  id: string;
+
+  /**
+   * @generated from field: string definition_id = 2;
+   */
+  definitionId: string;
+
+  /**
+   * @generated from field: string display_name = 3;
+   */
+  displayName: string;
+
+  /**
+   * @generated from field: string project_root = 4;
+   */
+  projectRoot: string;
+
+  /**
+   * "starting", "ready", "indexing", "missing", "failed", ...
+   *
+   * @generated from field: string status = 5;
+   */
+  status: string;
+
+  /**
+   * @generated from field: string detail = 6;
+   */
+  detail: string;
+
+  /**
+   * @generated from field: string runtime = 7;
+   */
+  runtime: string;
+
+  /**
+   * @generated from field: string recovery_command = 8;
+   */
+  recoveryCommand: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp last_attempt_at = 9;
+   */
+  lastAttemptAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message coc.v1.LanguageServerSession.
+ * Use `create(LanguageServerSessionSchema)` to create a new message.
+ */
+export const LanguageServerSessionSchema: GenMessage<LanguageServerSession> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 24);
+
+/**
+ * @generated from message coc.v1.LanguageServerFieldError
+ */
+export type LanguageServerFieldError = Message<"coc.v1.LanguageServerFieldError"> & {
+  /**
+   * Path in the request config, e.g. "definitions[0].command".
+   *
+   * @generated from field: string field = 1;
+   */
+  field: string;
+
+  /**
+   * @generated from field: string message = 2;
+   */
+  message: string;
+};
+
+/**
+ * Describes the message coc.v1.LanguageServerFieldError.
+ * Use `create(LanguageServerFieldErrorSchema)` to create a new message.
+ */
+export const LanguageServerFieldErrorSchema: GenMessage<LanguageServerFieldError> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 25);
+
+/**
+ * Error detail of a refused UpdateLanguageServers.
+ *
+ * @generated from message coc.v1.LanguageServerRejection
+ */
+export type LanguageServerRejection = Message<"coc.v1.LanguageServerRejection"> & {
+  /**
+   * @generated from field: repeated coc.v1.LanguageServerFieldError errors = 1;
+   */
+  errors: LanguageServerFieldError[];
+
+  /**
+   * The config still on disk, to restore the last valid state.
+   *
+   * @generated from field: repeated google.protobuf.Struct definitions = 2;
+   */
+  definitions: JsonObject[];
+
+  /**
+   * @generated from field: repeated string search_paths = 3;
+   */
+  searchPaths: string[];
+
+  /**
+   * @generated from field: repeated string disabled = 4;
+   */
+  disabled: string[];
+};
+
+/**
+ * Describes the message coc.v1.LanguageServerRejection.
+ * Use `create(LanguageServerRejectionSchema)` to create a new message.
+ */
+export const LanguageServerRejectionSchema: GenMessage<LanguageServerRejection> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 26);
+
+/**
+ * @generated from message coc.v1.GetLanguageServersRequest
+ */
+export type GetLanguageServersRequest = Message<"coc.v1.GetLanguageServersRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+};
+
+/**
+ * Describes the message coc.v1.GetLanguageServersRequest.
+ * Use `create(GetLanguageServersRequestSchema)` to create a new message.
+ */
+export const GetLanguageServersRequestSchema: GenMessage<GetLanguageServersRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 27);
+
+/**
+ * @generated from message coc.v1.GetLanguageServersResponse
+ */
+export type GetLanguageServersResponse = Message<"coc.v1.GetLanguageServersResponse"> & {
+  /**
+   * @generated from field: coc.v1.LanguageServers language_servers = 1;
+   */
+  languageServers?: LanguageServers | undefined;
+};
+
+/**
+ * Describes the message coc.v1.GetLanguageServersResponse.
+ * Use `create(GetLanguageServersResponseSchema)` to create a new message.
+ */
+export const GetLanguageServersResponseSchema: GenMessage<GetLanguageServersResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 28);
+
+/**
+ * @generated from message coc.v1.UpdateLanguageServersRequest
+ */
+export type UpdateLanguageServersRequest = Message<"coc.v1.UpdateLanguageServersRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * Only definitions, search_paths and disabled are read.
+   *
+   * @generated from field: coc.v1.LanguageServers language_servers = 2;
+   */
+  languageServers?: LanguageServers | undefined;
+
+  /**
+   * @generated from field: google.protobuf.FieldMask update_mask = 3;
+   */
+  updateMask?: FieldMask | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateLanguageServersRequest.
+ * Use `create(UpdateLanguageServersRequestSchema)` to create a new message.
+ */
+export const UpdateLanguageServersRequestSchema: GenMessage<UpdateLanguageServersRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 29);
+
+/**
+ * @generated from message coc.v1.UpdateLanguageServersResponse
+ */
+export type UpdateLanguageServersResponse = Message<"coc.v1.UpdateLanguageServersResponse"> & {
+  /**
+   * @generated from field: coc.v1.LanguageServers language_servers = 1;
+   */
+  languageServers?: LanguageServers | undefined;
+};
+
+/**
+ * Describes the message coc.v1.UpdateLanguageServersResponse.
+ * Use `create(UpdateLanguageServersResponseSchema)` to create a new message.
+ */
+export const UpdateLanguageServersResponseSchema: GenMessage<UpdateLanguageServersResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 30);
+
+/**
+ * @generated from message coc.v1.InstallLanguageServerRequest
+ */
+export type InstallLanguageServerRequest = Message<"coc.v1.InstallLanguageServerRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string definition_id = 2;
+   */
+  definitionId: string;
+};
+
+/**
+ * Describes the message coc.v1.InstallLanguageServerRequest.
+ * Use `create(InstallLanguageServerRequestSchema)` to create a new message.
+ */
+export const InstallLanguageServerRequestSchema: GenMessage<InstallLanguageServerRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 31);
+
+/**
+ * @generated from message coc.v1.InstallLanguageServerResponse
+ */
+export type InstallLanguageServerResponse = Message<"coc.v1.InstallLanguageServerResponse"> & {
+  /**
+   * @generated from field: coc.v1.LanguageServers language_servers = 1;
+   */
+  languageServers?: LanguageServers | undefined;
+};
+
+/**
+ * Describes the message coc.v1.InstallLanguageServerResponse.
+ * Use `create(InstallLanguageServerResponseSchema)` to create a new message.
+ */
+export const InstallLanguageServerResponseSchema: GenMessage<InstallLanguageServerResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 32);
+
+/**
+ * @generated from message coc.v1.RetryLanguageServerRequest
+ */
+export type RetryLanguageServerRequest = Message<"coc.v1.RetryLanguageServerRequest"> & {
+  /**
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+
+  /**
+   * @generated from field: string session_id = 2;
+   */
+  sessionId: string;
+};
+
+/**
+ * Describes the message coc.v1.RetryLanguageServerRequest.
+ * Use `create(RetryLanguageServerRequestSchema)` to create a new message.
+ */
+export const RetryLanguageServerRequestSchema: GenMessage<RetryLanguageServerRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 33);
+
+/**
+ * @generated from message coc.v1.RetryLanguageServerResponse
+ */
+export type RetryLanguageServerResponse = Message<"coc.v1.RetryLanguageServerResponse"> & {
+  /**
+   * @generated from field: coc.v1.LanguageServers language_servers = 1;
+   */
+  languageServers?: LanguageServers | undefined;
+};
+
+/**
+ * Describes the message coc.v1.RetryLanguageServerResponse.
+ * Use `create(RetryLanguageServerResponseSchema)` to create a new message.
+ */
+export const RetryLanguageServerResponseSchema: GenMessage<RetryLanguageServerResponse> = /*@__PURE__*/
+  messageDesc(file_coc_v1_extension, 34);
+
+/**
  * @generated from enum coc.v1.ExtensionKind
  */
 export enum ExtensionKind {
@@ -1595,6 +1971,55 @@ export const ExtensionService: GenService<{
     methodKind: "unary";
     input: typeof DeleteExtensionRequestSchema;
     output: typeof DeleteExtensionResponseSchema;
+  },
+  /**
+   * Language servers of a repo: its stored config (definitions, search
+   * paths, turned-off ids) with the presets layered in, what it can install,
+   * and the live sessions. Only the config is stored; sessions live in memory.
+   *
+   * @generated from rpc coc.v1.ExtensionService.GetLanguageServers
+   */
+  getLanguageServers: {
+    methodKind: "unary";
+    input: typeof GetLanguageServersRequestSchema;
+    output: typeof GetLanguageServersResponseSchema;
+  },
+  /**
+   * UpdateLanguageServers writes the fields in update_mask ("definitions",
+   * "search_paths", "disabled"); an empty mask replaces the whole config
+   * (omitted fields fall back to their defaults). An invalid config is
+   * refused whole with INVALID_ARGUMENT and a LanguageServerRejection detail
+   * (field errors plus the config still on disk).
+   *
+   * @generated from rpc coc.v1.ExtensionService.UpdateLanguageServers
+   */
+  updateLanguageServers: {
+    methodKind: "unary";
+    input: typeof UpdateLanguageServersRequestSchema;
+    output: typeof UpdateLanguageServersResponseSchema;
+  },
+  /**
+   * InstallLanguageServer installs a missing toolchain server (one of
+   * `installable`) into CoC's data folder and retries the repo's sessions of
+   * it. Can take minutes. INVALID_ARGUMENT when CoC cannot install it here.
+   *
+   * @generated from rpc coc.v1.ExtensionService.InstallLanguageServer
+   */
+  installLanguageServer: {
+    methodKind: "unary";
+    input: typeof InstallLanguageServerRequestSchema;
+    output: typeof InstallLanguageServerResponseSchema;
+  },
+  /**
+   * RetryLanguageServer restarts one session. NOT_FOUND for an unknown
+   * session, UNAVAILABLE when the language-server runtime is off.
+   *
+   * @generated from rpc coc.v1.ExtensionService.RetryLanguageServer
+   */
+  retryLanguageServer: {
+    methodKind: "unary";
+    input: typeof RetryLanguageServerRequestSchema;
+    output: typeof RetryLanguageServerResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_coc_v1_extension, 0);

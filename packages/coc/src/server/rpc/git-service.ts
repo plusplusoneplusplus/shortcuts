@@ -6,6 +6,7 @@
  */
 
 import { cloneInto } from '../git/git-clone';
+import { resolveSandboxRepo } from '../sandboxes/sandbox-repo-ids';
 import * as path from 'path';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
@@ -159,7 +160,7 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
 
     const workspace = async (id: string): Promise<WorkspaceInfo> => {
         required(id, 'repo_id');
-        const ws = (await deps.store.getWorkspaces()).find(w => w.id === id);
+        const ws = (await deps.store.getWorkspaces()).find(w => w.id === id) ?? resolveSandboxRepo(deps.store, id);
         if (!ws) {throw new ConnectError(`repo ${id} not found`, Code.NotFound);}
         return ws;
     };

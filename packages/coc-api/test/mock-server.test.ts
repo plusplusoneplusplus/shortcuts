@@ -579,6 +579,20 @@ describe('mock CoC server', () => {
         expect(sides?.path).toBe(path);
         expect(sides?.head?.content).toContain('API_VERSION = 6');
         expect(sides?.base?.content).toContain('API_VERSION = 5');
+
+        // PR 1312 carries one file of each kind for Changes views.
+        const whole = (await prs.getPullRequestDiff({ repoId, number: 1312 })).diff;
+        for (const marker of ['new file mode', 'deleted file mode', 'rename from packages/coc-api/src/badges.ts', 'Binary files /dev/null and b/docs/images/schedules.png differ', '+        return { text: text.slice(0, SNIPPET_LENGTH), highlights: [] };']) {
+            expect(whole).toContain(marker);
+        }
+        expect((await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/pr-badges.ts' })).diff).toContain('rename to packages/coc-api/src/pr-badges.ts');
+        const added = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/schedules.ts', sides: true })).sides;
+        expect([added?.base?.exists, added?.head?.exists]).toEqual([false, true]);
+        expect(added?.head?.content).toContain('export function nextRun');
+        const deleted = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/legacy-badges.ts', sides: true })).sides;
+        expect([deleted?.base?.exists, deleted?.head?.exists]).toEqual([true, false]);
+        const image = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'docs/images/schedules.png', sides: true })).sides;
+        expect(image).toMatchObject({ binary: true, base: { content: '' }, head: { content: '' } });
     });
     it('lists, creates, updates, runs and deletes work items', async () => {
         const items = client(WorkItemService);

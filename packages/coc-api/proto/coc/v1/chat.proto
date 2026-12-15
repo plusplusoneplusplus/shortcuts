@@ -192,6 +192,12 @@ message Chat {
   // Raw process data for a dashboard row. Set only when the request asks for
   // it (ListChatsRequest.include_detail).
   ChatListDetail detail = 35;
+  // GitService repo ids of the checkouts the chat works in, so a client can
+  // show its changes (GetStatus, Compare, Diff) before any PR exists: the
+  // chat's own repo, or for a sandbox chat each writable checkout as
+  // `sandbox-<id>/<repo name>`. Always set on GetChat (list answers may leave
+  // it empty); empty for chats that run in no single checkout.
+  repeated string work_repo_ids = 36;
 }
 
 message AutoCompact {

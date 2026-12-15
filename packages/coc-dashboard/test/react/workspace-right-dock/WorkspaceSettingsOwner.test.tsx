@@ -20,6 +20,7 @@ import { skillsApi } from '../../../src/react/api/skills';
 import { tasksFiles } from '../../../src/react/api/tasksFiles';
 import { mcpApi } from '../../../src/react/api/mcp';
 import { llmToolsApi } from '../../../src/react/api/llmTools';
+import { languageServersFor } from '../../../src/react/features/language-servers/languageServersApi';
 
 const WS = 'ws-shared';
 const REMOTE = 'remote:server-a:ws-shared';
@@ -82,7 +83,7 @@ describe('Settings concrete owner', () => {
         await patchWorkspaceSettings(WS, { defaultModel: 'example-model' }, client);
         await tasksFiles(client).updateSettings(WS, { folderPaths: ['plans'] });
         await llmToolsApi(client).getLlmToolsConfig(WS);
-        await client.languageServers.get(WS);
+        await languageServersFor(client).get(WS);
         await notes.listRoots(WS);
         await notes.enableAutoCommit(WS, 60000);
         await client.sync.getStatus(WS);

@@ -20,6 +20,8 @@ import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { isSandboxWorkspaceId } from '../sandboxes/sandbox-service';
+import { sandboxRepoIds } from '../sandboxes/sandbox-repo-ids';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
@@ -439,6 +441,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         });
     }
 
+    /** GitService repo ids of the checkouts a chat in this workspace works in. */
+    async function workRepoIdsOf(workspaceId: string): Promise<string[]> {
+        if (isSandboxWorkspaceId(workspaceId)) {return sandboxRepoIds(store, workspaceId);}
+        if (!workspaceId || workspaceId === GLOBAL_WORKSPACE_ID || isRepoGroupWorkspaceId(workspaceId)) {return [];}
+        const known = (await store.getWorkspaces()).some(w => w.id === workspaceId);
+        return known ? [workspaceId] : [];
+    }
+
     function groupOf(workspaceId: string): RepoGroupFile | undefined {
         return isRepoGroupWorkspaceId(workspaceId) ? readRepoGroup(dataDir, workspaceId) : undefined;
     }
@@ -539,6 +549,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         chat.metadata = metadataOf(process);
         chat.autoCompact = autoCompactOf(process);
         chat.restartResume = restartResumeOf(process);
+        chat.workRepoIds = await workRepoIdsOf(entry.workspaceId);
         return { chat, process };
     }
 
