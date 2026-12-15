@@ -439,6 +439,17 @@ export class RemoteProjectChats {
     }
 
     /**
+     * The project thread whose finished runs go back to `parentProcessId`, when
+     * the chat `processId` in `workspaceId` on `serverId` is one. Reads stored
+     * links only, so it never waits on a host.
+     */
+    reportingThread(projectId: string, target: { serverId: string; workspaceId: string; processId: string; parentProcessId: string }): string | undefined {
+        const link = this.links.list(projectId).find(l => l.serverId === target.serverId && l.workspaceId === target.workspaceId
+            && l.processId === target.processId && l.parentProcessId === target.parentProcessId);
+        return link && isWatched(link) ? link.id : undefined;
+    }
+
+    /**
      * Bring a local sandbox chat's work into the project's own folders: each
      * sandbox repo goes to the member folder with the same repo URL.
      */

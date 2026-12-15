@@ -1429,6 +1429,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         sendToConversationRuntime.projectThreads = {
             start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
             list: projectId => remoteProjectChats.list(projectId),
+            reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
         };
     }
 
