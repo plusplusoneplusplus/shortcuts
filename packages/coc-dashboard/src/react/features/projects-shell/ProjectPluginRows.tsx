@@ -2,7 +2,8 @@
  * Project settings > General > Plugins: per-project on/off for each CoC
  * plugin. "Default" follows the plugin's global switch (Settings > Plugins).
  * Read from and saved on the server that owns the project. Renders nothing
- * while plugins are off there (the server answers 404) or none are installed.
+ * while plugins are off there (the server answers 404); with none installed
+ * it points to Settings > Plugins so the feature can be found.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -26,7 +27,21 @@ export function ProjectPluginRows({ projectId, baseUrl }: { projectId: string; b
         return () => { live = false; };
     }, [api, projectId]);
 
-    if (!state || state.plugins.length === 0) return null;
+    if (!state) return null;
+    if (state.plugins.length === 0) {
+        return (
+            <div data-testid="project-settings-plugins">
+                <div className="my-3 border-t border-[#ececec] dark:border-[#333]" />
+                <div className="text-[13px] font-medium">Plugins</div>
+                <div className={cn('mt-0.5', MUTED)} data-testid="project-settings-plugins-empty">
+                    No plugins installed yet.{' '}
+                    {baseUrl
+                        ? 'Install them in Settings > Plugins on the server that owns this project.'
+                        : <a href="#admin/plugins" className="underline" data-testid="project-settings-plugins-manage">Install plugins in Settings</a>}
+                </div>
+            </div>
+        );
+    }
     const overrides = state.enablement.projects[projectId] ?? {};
     return (
         <div data-testid="project-settings-plugins">

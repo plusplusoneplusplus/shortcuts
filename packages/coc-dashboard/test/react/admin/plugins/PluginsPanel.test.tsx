@@ -142,4 +142,23 @@ describe('PluginsPanel', () => {
         fireEvent.click(screen.getByTestId('plugins-browse-add-marketplace'));
         expect(screen.getByTestId('plugins-marketplaces-empty')).toBeTruthy();
     });
+
+    it('offers the well-known marketplaces as one-click adds until they are added', async () => {
+        mocks.fake = fakePluginsApi(state({ marketplaces: [], plugins: [] }));
+        mocks.fake.api.addMarketplace.mockImplementation(async (source: string) => {
+            mocks.fake.holder.state.marketplaces.push({ name: source.split('/')[1], source: `${source}#main`, plugins: 3 });
+        });
+        render(<PluginsPanel addToast={addToast} />);
+        await screen.findByTestId('plugins-installed-empty');
+        fireEvent.click(screen.getByTestId('plugins-view-browse'));
+        const claude = screen.getByTestId('suggested-marketplace-anthropics/claude-plugins-official');
+        expect(screen.getByTestId('suggested-marketplace-github/copilot-plugins')).toBeTruthy();
+        await act(async () => { fireEvent.click(claude.querySelector('[data-testid="suggested-marketplace-add"]')!); });
+        expect(mocks.fake.api.addMarketplace).toHaveBeenCalledWith('anthropics/claude-plugins-official');
+        expect(addToast).toHaveBeenCalledWith('Added anthropics/claude-plugins-official', 'success');
+        await screen.findByTestId('plugins-search');
+        fireEvent.click(screen.getByTestId('plugins-view-marketplaces'));
+        expect(screen.queryByTestId('suggested-marketplace-anthropics/claude-plugins-official')).toBeNull();
+        expect(screen.getByTestId('suggested-marketplace-github/copilot-plugins')).toBeTruthy();
+    });
 });
