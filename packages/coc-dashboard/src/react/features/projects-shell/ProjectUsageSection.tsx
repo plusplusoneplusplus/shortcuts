@@ -19,16 +19,67 @@ const RANGES = [{ days: 7, label: 'Last 7 days' }, { days: 30, label: 'Last 30 d
 /** Threads shown before "Show all". */
 const TOP_THREADS = 10;
 
+const TOKEN_UNITS = [{ size: 1e9, suffix: 'B' }, { size: 1e6, suffix: 'M' }, { size: 1e3, suffix: 'k' }] as const;
+
+/** "950", "12.3k", "4.2M", "1.9B". */
 export function formatTokens(n: number): string {
-    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
-    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+    for (const [i, unit] of TOKEN_UNITS.entries()) {
+        if (n < unit.size) continue;
+        const scaled = Number((n / unit.size).toFixed(1));
+        // 999.96M rounds to 1000.0M: show it as 1.0B.
+        if (scaled >= 1000 && i > 0) return `${(n / TOKEN_UNITS[i - 1].size).toFixed(1)}${TOKEN_UNITS[i - 1].suffix}`;
+        return `${scaled.toFixed(1)}${unit.suffix}`;
+    }
     return String(n);
 }
 
+const USD = new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+/** "$1,103.29", "<$0.01", "" when there is no price. */
 export function formatUsd(usd: number | undefined): string {
     if (usd === undefined) return '';
-    return usd >= 0.01 || usd === 0 ? `$${usd.toFixed(2)}` : '<$0.01';
+    return usd >= 0.01 || usd === 0 ? `$${USD.format(usd)}` : '<$0.01';
 }
+
+/** Share of `whole`: "<1%" for a small non-zero part, never "0%". */
+export function formatShare(part: number, whole: number): string {
+    if (!(whole > 0)) return '';
+    const p = Math.round((part / whole) * 100);
+    return p === 0 && part > 0 ? '<1%' : `${p}%`;
+}
+
+const DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+
+/** "Dec 3" for a usage row's start; "" when unknown. */
+export function formatStartDate(seconds: bigint | undefined): string {
+    return seconds ? DATE.format(new Date(Number(seconds) * 1000)) : '';
+}
+
+/**
+ * The name each usage row shows. The project chat reads "Project chat"; a row
+ * whose name another row also uses gets its start date, so they can be told
+ * apart.
+ */
+export function usageThreadNames(threads: ReadonlyArray<Pick<ProjectUsageThread, 'chatId' | 'title' | 'projectChat' | 'startedAt'>>): Map<string, string> {
+    const base = (t: Pick<ProjectUsageThread, 'title' | 'projectChat'>) => (t.projectChat ? 'Project chat' : t.title);
+    const seen = new Map<string, number>();
+    for (const t of threads) seen.set(base(t), (seen.get(base(t)) ?? 0) + 1);
+    return new Map(threads.map(t => {
+        const date = formatStartDate(t.startedAt?.seconds);
+        const name = base(t);
+        return [t.chatId, (t.projectChat || (seen.get(name) ?? 0) > 1) && date ? `${name} \u00b7 ${date}` : name];
+    }));
+}
+
+/** Tokens of rows that have no price, so the estimated cost leaves them out. */
+export function unpricedTokens(rows: ReadonlyArray<{ usage?: ProjectUsageThread['usage'] }>): number {
+    return rows.reduce((n, r) => {
+        const u = toTokenUsage(r.usage);
+        return u.displayedUsdCost === undefined ? n + u.totalTokens : n;
+    }, 0);
+}
+
+const NO_PRICE = 'no price';
 
 function formatBytes(n: number): string {
     if (n >= 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
@@ -63,6 +114,13 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
     const total = usage ? toTokenUsage(usage.total) : null;
     const threads = usage?.threads ?? [];
     const shown = showAll ? threads : threads.slice(0, TOP_THREADS);
+    const names = usageThreadNames(threads);
+    const unpriced = unpricedTokens(threads);
+    const hasProjectChat = threads.some(t => t.projectChat);
+    // Columns with no value in any row are left out, so the names get the width.
+    const showPrs = threads.some(t => t.pullRequests > 0);
+    const showLines = threads.some(t => t.linesAdded > 0 || t.linesRemoved > 0);
+    const showArtifacts = threads.some(t => t.artifacts > 0);
     // The first chat of a link is its thread's own chat; later ones are other chats in that sandbox.
     const linkChat = new Map<string, string>();
     for (const t of [...threads].sort((a, b) => Number(a.startedAt?.seconds ?? 0n) - Number(b.startedAt?.seconds ?? 0n))) {
@@ -90,8 +148,11 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                 <>
                     <div className="grid grid-cols-4 gap-2" data-testid="project-usage-totals">
                         <Stat label="Tokens" value={formatTokens(total.totalTokens)} />
-                        <Stat label="Est. cost" value={formatUsd(total.displayedUsdCost) || '—'} />
-                        <Stat label="Threads" value={String(usage.threadCount)} />
+                        <Stat label="Est. cost" value={formatUsd(total.displayedUsdCost) || '—'}
+                            note={unpriced > 0 ? `excludes ${formatTokens(unpriced)} tokens without a known price` : undefined}
+                            testId="project-usage-cost" />
+                        <Stat label="Threads" value={String(usage.threadCount)} detail={hasProjectChat ? '+ project chat' : undefined}
+                            testId="project-usage-thread-count" />
                         <Stat label="PRs opened" value={String(usage.pullRequests)}
                             detail={usage.pullRequests > 0 ? `${usage.mergedPullRequests} merged` : undefined} />
                     </div>
@@ -123,8 +184,8 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                                             <tr key={m.model} className="border-t border-[#eee] dark:border-[#333]">
                                                 <td className="py-1 pr-2">{m.model}</td>
                                                 <td className="py-1 pr-2 text-right tabular-nums">{formatTokens(u.totalTokens)}</td>
-                                                <td className="py-1 pr-2 text-right tabular-nums">{pct(u.totalTokens, total.totalTokens)}</td>
-                                                <td className="py-1 text-right tabular-nums">{formatUsd(u.displayedUsdCost)}</td>
+                                                <td className="py-1 pr-2 text-right tabular-nums">{formatShare(u.totalTokens, total.totalTokens)}</td>
+                                                <Cost usd={u.displayedUsdCost} />
                                             </tr>
                                         );
                                     })}
@@ -139,34 +200,42 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                                 <thead>
                                     <tr className={MUTED}>
                                         <th className="py-1 pr-2 text-left font-normal">Thread</th>
-                                        <th className="py-1 pr-2 text-right font-normal">Tokens</th>
-                                        <th className="py-1 pr-2 text-right font-normal">Share</th>
-                                        <th className="py-1 pr-2 text-right font-normal">PRs</th>
-                                        <th className="py-1 pr-2 text-right font-normal">Lines</th>
-                                        <th className="py-1 pr-2 text-right font-normal">Artifacts</th>
-                                        <th className="py-1 text-right font-normal">Cost</th>
+                                        <th className={NUM_HEAD}>Tokens</th>
+                                        <th className={NUM_HEAD}>Share</th>
+                                        {showPrs && <th className={NUM_HEAD}>PRs</th>}
+                                        {showLines && <th className={NUM_HEAD}>Lines</th>}
+                                        {showArtifacts && <th className={NUM_HEAD}>Artifacts</th>}
+                                        <th className="w-px whitespace-nowrap py-1 text-right font-normal">Cost</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     {shown.map(t => {
                                         const u = toTokenUsage(t.usage);
+                                        const name = names.get(t.chatId) ?? t.title;
+                                        const where = t.serverLabel ? `on ${t.serverLabel}` : '';
                                         return (
                                             <tr key={`${t.serverId}:${t.chatId}`} className="border-t border-[#eee] dark:border-[#333]" data-testid="project-usage-thread">
                                                 <td className="max-w-0 py-1 pr-2">
-                                                    <a href={usageThreadHash(project, t, t.linkId ? linkChat.get(t.linkId) : undefined)} onClick={onClose}
-                                                        className="block truncate text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]" title={t.title}>
-                                                        {t.projectChat ? 'Project chat' : t.title}
-                                                    </a>
-                                                    {t.serverLabel && <span className={MUTED}> on {t.serverLabel}</span>}
+                                                    <div className="flex min-w-0 items-baseline gap-1">
+                                                        <a href={usageThreadHash(project, t, t.linkId ? linkChat.get(t.linkId) : undefined)} onClick={onClose}
+                                                            className="min-w-0 truncate text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]"
+                                                            title={[t.projectChat ? `${name}: ${t.title}` : name, where].filter(Boolean).join(' ')}
+                                                            data-testid="project-usage-thread-name">
+                                                            {name}
+                                                        </a>
+                                                        {where && <span className={cn('shrink-0 whitespace-nowrap', MUTED)} data-testid="project-usage-thread-server">{where}</span>}
+                                                    </div>
                                                 </td>
-                                                <td className="py-1 pr-2 text-right tabular-nums">{formatTokens(u.totalTokens)}</td>
-                                                <td className="py-1 pr-2 text-right tabular-nums">{pct(u.totalTokens, total.totalTokens)}</td>
-                                                <td className="py-1 pr-2 text-right tabular-nums" title={t.pullRequests ? `${t.mergedPullRequests} of ${t.pullRequests} merged` : undefined}>
-                                                    {t.pullRequests ? <>{t.pullRequests}{t.mergedPullRequests > 0 && <span className={MUTED}> ({t.mergedPullRequests} merged)</span>}</> : ''}
-                                                </td>
-                                                <td className="whitespace-nowrap py-1 pr-2 text-right tabular-nums">{t.linesAdded || t.linesRemoved ? formatLines(t.linesAdded, t.linesRemoved) : ''}</td>
-                                                <td className="py-1 pr-2 text-right tabular-nums">{t.artifacts || ''}</td>
-                                                <td className="py-1 text-right tabular-nums">{formatUsd(u.displayedUsdCost)}</td>
+                                                <td className={NUM}>{formatTokens(u.totalTokens)}</td>
+                                                <td className={NUM}>{formatShare(u.totalTokens, total.totalTokens)}</td>
+                                                {showPrs && (
+                                                    <td className={NUM} title={t.pullRequests ? `${t.mergedPullRequests} of ${t.pullRequests} merged` : undefined}>
+                                                        {t.pullRequests ? <>{t.pullRequests}{t.mergedPullRequests > 0 && <span className={MUTED}> ({t.mergedPullRequests} merged)</span>}</> : ''}
+                                                    </td>
+                                                )}
+                                                {showLines && <td className={NUM}>{t.linesAdded || t.linesRemoved ? formatLines(t.linesAdded, t.linesRemoved) : ''}</td>}
+                                                {showArtifacts && <td className={NUM}>{t.artifacts || ''}</td>}
+                                                <Cost usd={u.displayedUsdCost} />
                                             </tr>
                                         );
                                     })}
@@ -176,7 +245,7 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                         {threads.length > TOP_THREADS && (
                             <button type="button" onClick={() => setShowAll(v => !v)} data-testid="project-usage-show-all"
                                 className="self-start text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
-                                {showAll ? 'Show fewer' : `Show all ${threads.length}`}
+                                {showAll ? 'Show fewer' : `Show all ${threads.length} chats`}
                             </button>
                         )}
                     </section>
@@ -186,17 +255,27 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
     );
 }
 
-function pct(part: number, whole: number): string {
-    return whole > 0 ? `${Math.round((part / whole) * 100)}%` : '';
+/** Numeric cells shrink to their content so the name column gets the free width. */
+const NUM = 'w-px whitespace-nowrap py-1 pr-2 text-right tabular-nums';
+const NUM_HEAD = 'w-px whitespace-nowrap py-1 pr-2 text-right font-normal';
+
+/** A cost cell: the price, or "no price" when the model has none. */
+function Cost({ usd }: { usd: number | undefined }) {
+    return (
+        <td className="w-px whitespace-nowrap py-1 text-right tabular-nums">
+            {usd === undefined ? <span className={MUTED} title="No known price for this model; left out of Est. cost">{NO_PRICE}</span> : formatUsd(usd)}
+        </td>
+    );
 }
 
-function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
+function Stat({ label, value, detail, note, testId }: { label: string; value: string; detail?: string; note?: string; testId?: string }) {
     return (
-        <div className="rounded-lg border border-[#e5e5e5] px-3 py-2 dark:border-[#3c3c3c]">
+        <div className="rounded-lg border border-[#e5e5e5] px-3 py-2 dark:border-[#3c3c3c]" data-testid={testId}>
             <div className={MUTED}>{label}</div>
             <div className="text-[16px] font-semibold tabular-nums">
                 {value}{detail && <span className={cn('ml-1 text-[12px] font-normal', MUTED)}>{detail}</span>}
             </div>
+            {note && <div className={cn('mt-0.5 text-[11px] leading-tight', MUTED)} data-testid={testId ? `${testId}-note` : undefined}>{note}</div>}
         </div>
     );
 }
