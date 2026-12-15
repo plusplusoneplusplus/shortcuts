@@ -32,6 +32,7 @@ import {
     loadRemoteWorkspaceCache,
     saveRemoteWorkspaceCacheEntry,
 } from './remoteWorkspaceCache';
+import { probeHealth } from './serverProbe';
 import { buildRemoteCloneKey } from './cloneIdentity';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
 import { readQueueRepos } from '../queue/queueRpc';
@@ -442,13 +443,8 @@ async function loadOnlineSource(
 }
 
 /** One small request to a server that did not answer; true once it does. Used to decide when to reload everything. */
-export async function probeRemoteServer(baseUrl: string): Promise<boolean> {
-    try {
-        const response = await fetch(`${baseUrl.replace(/\/+$/, '')}/api/health`, { signal: AbortSignal.timeout(5_000), cache: 'no-store' });
-        return response.ok;
-    } catch {
-        return false;
-    }
+export function probeRemoteServer(baseUrl: string): Promise<boolean> {
+    return probeHealth(`${baseUrl.replace(/\/+$/, '')}/api/health`);
 }
 
 /**

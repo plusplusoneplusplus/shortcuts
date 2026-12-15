@@ -61,6 +61,17 @@ vi.mock('../../../src/react/repos/repositoryService', () => ({
 // deterministically (no live remote servers). The real isRemoteWorkspace /
 // tagRemoteWorkspaces are preserved — ReposContext's AC-08 write/restore logic
 // relies on the genuine remote marker shape.
+const firstReads = vi.hoisted(() => ({
+    probeHealth: vi.fn(),
+    configLoaded: true,
+    retryRuntimeConfig: vi.fn(async () => { firstReads.configLoaded = true; }),
+}));
+vi.mock('../../../src/react/repos/serverProbe', () => ({ probeHealth: firstReads.probeHealth }));
+vi.mock('../../../src/react/utils/config', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../src/react/utils/config')>()),
+    runtimeConfigLoaded: () => firstReads.configLoaded,
+    retryRuntimeConfig: firstReads.retryRuntimeConfig,
+}));
 const aggregateRemoteWorkspacesMock = vi.hoisted(() => vi.fn());
 const probeRemoteServerMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../src/react/repos/remoteWorkspaceAggregation', async (importOriginal) => {
@@ -811,6 +822,59 @@ describe('ReposContext', () => {
         aggregateRemoteWorkspacesMock.mockResolvedValueOnce({ ...emptyAggregate(), groupWorkspaces: [], failures: [] });
         await act(async () => { await fetchRepos!(); });
         expect(screen.getByTestId('remote-failures').textContent).toBe('');
+    });
+
+    describe('a failed first load', () => {
+        const settle = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+        const failedFirstLoad = () => {
+            repositoryServiceMocks.listWorkspaces
+                .mockRejectedValueOnce(new Error('Failed to fetch'))
+                .mockResolvedValue([makeWorkspace('ws-1', 'Repo One')]);
+            firstReads.configLoaded = false;
+            firstReads.retryRuntimeConfig.mockClear();
+            firstReads.probeHealth.mockReset();
+        };
+        beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+        afterEach(() => { vi.useRealTimers(); firstReads.configLoaded = true; });
+
+        it('reloads the projects and the runtime config once on the first connect', async () => {
+            failedFirstLoad();
+            firstReads.probeHealth.mockResolvedValue(false);
+            render(<Wrapper><ReposProvider><ReposConsumer /></ReposProvider></Wrapper>);
+            await settle(0);
+            expect(screen.queryByTestId('repo-ws-1')).toBeNull();
+            const reads = repositoryServiceMocks.listWorkspaces.mock.calls.length;
+
+            await act(async () => { webSocketMock.options?.onConnect?.(); await vi.advanceTimersByTimeAsync(0); });
+            expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+            expect(firstReads.retryRuntimeConfig).toHaveBeenCalledTimes(1);
+            await settle(10 * 60_000);
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+            expect(firstReads.probeHealth).not.toHaveBeenCalled();
+        });
+
+        it('asks with one small health check, backing off, and reloads once it answers', async () => {
+            failedFirstLoad();
+            firstReads.probeHealth.mockResolvedValue(false);
+            render(<Wrapper><ReposProvider><ReposConsumer /></ReposProvider></Wrapper>);
+            await settle(0);
+            const reads = repositoryServiceMocks.listWorkspaces.mock.calls.length;
+
+            await settle(5_000);
+            await settle(10_000);
+            await settle(20_000);
+            expect(firstReads.probeHealth).toHaveBeenCalledTimes(3);
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads);
+
+            firstReads.probeHealth.mockResolvedValue(true);
+            await settle(40_000);
+            expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+            await settle(10 * 60_000);
+            expect(firstReads.probeHealth).toHaveBeenCalledTimes(4);
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+        });
     });
 
     describe('waiting for a remote server that does not answer', () => {

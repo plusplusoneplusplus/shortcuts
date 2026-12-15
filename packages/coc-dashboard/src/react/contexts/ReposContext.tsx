@@ -29,6 +29,8 @@ import {
     listQueueRepos,
     listWorkspacesWithPlanCounts,
 } from '../repos/repositoryService';
+import { probeHealth } from '../repos/serverProbe';
+import { getApiBase, retryRuntimeConfig, runtimeConfigLoaded } from '../utils/config';
 import { aggregateRemoteWorkspaces, isRemoteWorkspace, probeRemoteServer } from '../repos/remoteWorkspaceAggregation';
 import {
     clearPersistedRemoteSelection,
@@ -197,6 +199,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     selectedRepoIdRef.current = appState.selectedRepoId;
 
     const hasConnectedOnceRef = useRef(false);
+    // The first reads (project list, runtime config) failed, for example because the server was restarting.
+    const loadedOnceRef = useRef(false);
+    const [waitingForServer, setWaitingForServer] = useState(false);
     const gitInfoAbortRef = useRef<AbortController | null>(null);
 
     // Per-repo unseen counts, fetched from the server.
@@ -379,6 +384,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
             // Update global workspace list
             setLoadError(false);
+            loadedOnceRef.current = true;
             dispatch({ type: 'WORKSPACES_LOADED', workspaces });
             // A bare id this server owns routes local even when a remote server
             // has a workspace with the same id (project ids are name slugs).
@@ -603,6 +609,13 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         return () => { for (const stop of stops) stop(); };
     }, [dispatch]);
 
+    // Read again what the first load missed: the project list and the runtime config. Keeps waiting if one still fails.
+    const readFirstAgain = useCallback(async () => {
+        await retryRuntimeConfig();
+        if (!loadedOnceRef.current) {await fetchRepos('reconnect');}
+        setWaitingForServer(!loadedOnceRef.current || !runtimeConfigLoaded());
+    }, [fetchRepos]);
+
     // /ws carries the browser-control and dashboard-discovery relays; its
     // reconnect (a restarted server) re-reads repositories and chats.
     const { connect, disconnect } = useWebSocket({
@@ -616,8 +629,34 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 return;
             }
             hasConnectedOnceRef.current = true;
-        }, [fetchRepos]),
+            // The first connect after a failed first load: read what failed, once.
+            if (!loadedOnceRef.current || !runtimeConfigLoaded()) {void readFirstAgain();}
+        }, [fetchRepos, readFirstAgain]),
     });
+
+    // Waiting for the server to answer after a failed first load: one small health check, waiting 5 s up
+    // to 60 s between asks and not while the page is hidden. The server's first connect also ends the wait.
+    useEffect(() => {
+        if (!waitingForServer) {return undefined;}
+        let cancelled = false;
+        let wait = REMOTE_RETRY_FIRST_MS;
+        let timer: ReturnType<typeof setTimeout>;
+        const schedule = () => {
+            timer = setTimeout(async () => {
+                if (cancelled) {return;}
+                if (!backgroundRefreshPaused() && await probeHealth(`${getApiBase()}/health`)) {
+                    if (cancelled) {return;}
+                    await readFirstAgain();
+                    return;
+                }
+                if (cancelled) {return;}
+                wait = Math.min(wait * 2, REMOTE_RETRY_MAX_MS);
+                schedule();
+            }, wait);
+        };
+        schedule();
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [waitingForServer, readFirstAgain]);
 
     // A server the registry calls online but that did not answer: ask it with one small request, waiting
     // 5 s up to 60 s between asks and not while the page is hidden. Reload everything once it answers.
@@ -648,7 +687,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     }, [silentKey, fetchRepos]);
 
     useEffect(() => {
-        fetchRepos('initial-topology-load');
+        void fetchRepos('initial-topology-load').then(() => setWaitingForServer(!loadedOnceRef.current || !runtimeConfigLoaded()));
         connect();
         return () => {
             disconnect();
