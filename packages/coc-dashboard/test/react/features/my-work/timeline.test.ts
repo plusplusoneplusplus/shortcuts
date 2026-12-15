@@ -10,7 +10,7 @@ import {
     resolveTimelineLink,
     TIMELINE_LIMIT,
     TIMELINE_NOTE_PATH,
-} from '../src/my-work-timeline';
+} from '../../../../src/react/features/my-work/timeline';
 
 const WELL_FORMED = [
     '## 2026-08-09',

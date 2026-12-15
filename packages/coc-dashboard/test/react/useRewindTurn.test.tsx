@@ -17,7 +17,7 @@ function setup(overrides: Partial<UseRewindTurnOptions> = {}) {
     const refreshConversation = vi.fn().mockResolvedValue(undefined);
     const onError = vi.fn();
     const opts: UseRewindTurnOptions = {
-        client: { processes: { rewindTurn } },
+        client: { chatRpc: { deleteMessage: rewindTurn } } as never,
         processId: 'proc-1',
         restoreComposer,
         refreshConversation,
@@ -42,12 +42,12 @@ describe('useRewindTurn', () => {
 
     it('confirm rewinds, restores the composer with text + images, refreshes, and closes', async () => {
         const { view, rewindTurn, restoreComposer, refreshConversation } = setup();
-        rewindTurn.mockResolvedValue({ restored: { content: 'edit me', images: [PNG] }, turnsRemoved: 3 });
+        rewindTurn.mockResolvedValue({ text: 'edit me', images: [PNG], messagesRemoved: 3 });
 
         act(() => view.result.current.requestRewind(2));
         await act(async () => { await view.result.current.confirm(); });
 
-        expect(rewindTurn).toHaveBeenCalledWith('proc-1', 2);
+        expect(rewindTurn).toHaveBeenCalledWith({ chatId: 'proc-1', messageId: 't2' });
         // Composer restored with the rewound text + a reconstructed image attachment.
         const [restoredContent, restoredAtts] = restoreComposer.mock.calls[0];
         expect(restoredContent).toBe('edit me');
@@ -62,7 +62,7 @@ describe('useRewindTurn', () => {
 
     it('restores text only when the rewound turn had no images', async () => {
         const { view, rewindTurn, restoreComposer } = setup();
-        rewindTurn.mockResolvedValue({ restored: { content: 'just text' }, turnsRemoved: 1 });
+        rewindTurn.mockResolvedValue({ text: 'just text', images: [], messagesRemoved: 1 });
 
         act(() => view.result.current.requestRewind(0));
         await act(async () => { await view.result.current.confirm(); });
@@ -125,7 +125,7 @@ describe('useRewindTurn', () => {
         expect(rewindTurn).toHaveBeenCalledTimes(1);
 
         await act(async () => {
-            resolveRewind({ restored: { content: 'x' } });
+            resolveRewind({ text: 'x', images: [], messagesRemoved: 1 });
             await Promise.resolve();
         });
         await waitFor(() => expect(view.result.current.pending).toBe(false));
@@ -133,7 +133,7 @@ describe('useRewindTurn', () => {
 
     it('cancel is a no-op while a rewind is in flight', async () => {
         const { view } = setup({
-            client: { processes: { rewindTurn: vi.fn().mockReturnValue(new Promise(() => {})) } },
+            client: { chatRpc: { deleteMessage: vi.fn().mockReturnValue(new Promise(() => {})) } } as never,
         });
         act(() => view.result.current.requestRewind(3));
         await act(async () => { void view.result.current.confirm(); });

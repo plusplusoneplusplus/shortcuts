@@ -5,7 +5,7 @@ import { sandboxRunLocation, serverRunLocation } from '../run-location';
 import { recordDocumentId } from '../document-ids';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
 import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
-import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
+import { DocumentKind, FileSchema, type DocumentInfoSchema, type File } from '../gen/coc/v1/file_pb';
 import { ProjectSchema, RepoSchema, type Project, type Repo } from '../gen/coc/v1/project_pb';
 import { ModelSchema } from '../gen/coc/v1/provider_pb';
 import type { MockProvider } from './mock-providers';
@@ -22,8 +22,8 @@ export interface MockData {
     chats: Chat[];
     messages: Message[];
     providers: MockProvider[];
-    /** Documents with their content. */
-    documents: { document: Document; content: string }[];
+    /** Artifacts-root files (artifacts and canvases) with their content. */
+    documents: { file: File; content: string }[];
     automations: Automation[];
     defaultProvider: string;
 }
@@ -166,8 +166,14 @@ export function defaultMockData(now: Date = new Date()): MockData {
         { id: 'codex', name: 'Codex', available: false, unavailableReason: 'Not signed in', models: [] },
     ];
 
-    const doc = (init: Omit<MessageInitShape<typeof DocumentSchema>, '$typeName'> & { id: string; title: string }, content: string, minutesAgo: number) => ({
-        document: create(DocumentSchema, { kind: DocumentKind.ARTIFACT, format: 'markdown', revision: '1', editable: true, updatedAt: at(minutesAgo), ...init }),
+    const doc = (
+        { id, title, ...init }: Omit<MessageInitShape<typeof DocumentInfoSchema>, '$typeName'> & { id: string; title: string },
+        content: string, minutesAgo: number,
+    ) => ({
+        file: create(FileSchema, {
+            path: id, name: title, revision: '1', updatedAt: at(minutesAgo),
+            document: { kind: DocumentKind.ARTIFACT, format: 'markdown', editable: true, ...init },
+        }),
         content,
     });
     const documents = [
@@ -176,10 +182,8 @@ export function defaultMockData(now: Date = new Date()): MockData {
         doc({ id: 'doc-snippet', title: 'client.swift', projectId: 'proj-coc', chatId: 'chat-coc-api', format: 'code', language: 'swift' },
             'let client = CocClient(baseURL: url)\n', 25),
         doc({ id: 'doc-diagram', title: 'Architecture', projectId: 'proj-coc', format: 'excalidraw', editable: false }, '{"elements":[]}', 90),
-        doc({ id: 'note-launch', kind: DocumentKind.NOTE, title: 'Launch', path: 'Plans/Launch.md', repoId: 'repo-shortcuts' },
-            '# Launch\n\nShip it on Friday.\n', 300),
         doc({ id: 'doc-kyoto', title: 'Kyoto itinerary', chatId: 'chat-global-1' }, '# Kyoto\n\nDay 1: Fushimi Inari.\n', 30),
-        // The HTML artifact msg-5 links as `artifact://art-kyoto`; GetDocument takes the bare record id.
+        // The HTML artifact msg-5 links as `artifact://art-kyoto`; GetFile takes the bare record id.
         doc({ id: recordDocumentId(MOCK_GLOBAL_WORKSPACE, 'art-kyoto'), title: 'Kyoto plan', chatId: 'chat-global-1', format: 'html' },
             '<!DOCTYPE html>\n<html><body><h1>Kyoto in 4 days</h1><ol><li>Higashiyama</li><li>Arashiyama</li><li>Fushimi Inari</li><li>Nara</li></ol></body></html>\n', 29),
         doc({ id: 'doc-page', title: 'Status page', projectId: 'proj-coc', format: 'html' },

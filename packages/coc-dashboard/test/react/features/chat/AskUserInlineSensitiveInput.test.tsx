@@ -11,17 +11,26 @@ import type { AskUserBatch, AskUserQuestion } from '../../../../src/react/featur
 import { resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
 import { runSensitiveInputSink } from '../../../../src/react/features/chat/sensitiveInputSink';
 
-const mocks = vi.hoisted(() => ({
-    processes: {
-        askUserResponse: vi.fn(),
-    },
-}));
+const mocks = vi.hoisted(() => {
+    const processes = { askUserResponse: vi.fn() };
+    // AnswerQuestion requests, read back as the (chatId, { batchId, answers }) the card used to post.
+    const fromProto = (a: Record<string, unknown>) => {
+        const { questionId, text, yes, options, note, ...rest } = a;
+        const answer = yes !== undefined ? yes : options !== undefined ? options : text;
+        return { questionId, ...(answer !== undefined ? { answer } : {}), ...rest, ...(note ? { note } : {}) };
+    };
+    const chatRpc = {
+        answerQuestion: vi.fn((req: { chatId: string; batchId: string; answers: Record<string, unknown>[] }) =>
+            processes.askUserResponse(req.chatId, { batchId: req.batchId, answers: req.answers.map(fromProto) })),
+    };
+    return { processes, chatRpc };
+});
 
 vi.mock('../../../../src/react/api/cocClient', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../../src/react/api/cocClient')>();
     return {
         ...actual,
-        getSpaCocClient: () => ({ processes: mocks.processes }),
+        getSpaCocClient: () => ({ chatRpc: mocks.chatRpc }),
     };
 });
 

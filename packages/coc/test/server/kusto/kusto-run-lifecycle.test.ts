@@ -69,10 +69,10 @@ describe('Kusto Run production lifecycle', () => {
     }
 
     function run(canvas: CanvasRecord, signal?: AbortSignal) {
-        // DocumentService.RunDocument over Connect JSON: Internal answers 500, FailedPrecondition 400.
-        return fetch(`${server!.url}/rpc/coc.v1.DocumentService/RunDocument`, {
+        // FileService.RunCanvas over Connect JSON: Internal answers 500, FailedPrecondition 400.
+        return fetch(`${server!.url}/rpc/coc.v1.FileService/RunCanvas`, {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ id: recordDocumentId(canvas.workspaceId, canvas.id) }), signal,
+            body: JSON.stringify({ root: { kind: 'ROOT_KIND_ARTIFACTS' }, path: recordDocumentId(canvas.workspaceId, canvas.id), kusto: {} }), signal,
         });
     }
 

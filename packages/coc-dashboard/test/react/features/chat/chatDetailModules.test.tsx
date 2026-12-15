@@ -5,6 +5,7 @@
  * @vitest-environment jsdom
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import {
     deriveFollowUpAvailability,
@@ -139,17 +140,18 @@ describe('useTurnPinArchive', () => {
     }
 
     it('pins optimistically, then applies the server result and refreshes pins', async () => {
-        const client = { processes: { pinTurn: vi.fn().mockResolvedValue({ pinnedAt: '2026-01-01T00:00:00Z', archived: false }) } };
+        const pinnedAt = timestampFromDate(new Date('2026-01-01T00:00:00Z'));
+        const client = { chatRpc: { updateMessage: vi.fn().mockResolvedValue({ message: { id: 't1', pinned: true, pinnedAt, archived: false } }) } };
         const { hook, turnsRef, historyRef } = setup(client);
         act(() => hook.result.current.handlePinTurn(1, true));
         expect(turnsRef.current[0].pinnedAt).toBeTruthy();
-        await waitFor(() => expect(turnsRef.current[0].pinnedAt).toBe('2026-01-01T00:00:00Z'));
+        await waitFor(() => expect(turnsRef.current[0].pinnedAt).toBe('2026-01-01T00:00:00.000Z'));
         expect(historyRef.current.refreshPins).toHaveBeenCalled();
-        expect(client.processes.pinTurn).toHaveBeenCalledWith('p1', 1, true);
+        expect(client.chatRpc.updateMessage).toHaveBeenCalledWith({ message: { id: 't1', chatId: 'p1', pinned: true }, updateMask: { paths: ['pinned'] } });
     });
 
     it('rolls an archive back when the request fails', async () => {
-        const client = { processes: { archiveTurn: vi.fn().mockRejectedValue(new Error('x')) } };
+        const client = { chatRpc: { updateMessage: vi.fn().mockRejectedValue(new Error('x')) } };
         const { hook, turnsRef } = setup(client);
         act(() => hook.result.current.handleArchiveTurn(1, true));
         expect(turnsRef.current[0].archived).toBe(true);
