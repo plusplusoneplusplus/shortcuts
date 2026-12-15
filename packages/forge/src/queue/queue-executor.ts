@@ -257,7 +257,11 @@ export class QueueExecutor extends EventEmitter {
      */
     cancelTask(taskId: string): void {
         const task = this.queueManager.getTask(taskId);
-        if (task?.status === 'running' && task.config?.cancelRunning === false) return;
+        // Only a queued or running task can be cancelled. A mark left for any
+        // other id would cancel the next task that reuses it (a chat's next
+        // follow-up does), before it ever runs.
+        if (task?.status !== 'queued' && task?.status !== 'running') return;
+        if (task.status === 'running' && task.config?.cancelRunning === false) return;
         this.cancelledTasks.add(taskId);
 
         // Also cancel in queue manager
@@ -494,6 +498,18 @@ export class QueueExecutor extends EventEmitter {
                 this.processingPromise = this.processLoop();
             }
         });
+        // A cancel mark belongs to the task that was cancelled. A task admitted
+        // (or requeued) under the same id is new work: drop any mark still left,
+        // so it runs instead of being cancelled before it starts.
+        this.queueManager.on('taskAdded', (task: QueuedTask) => this.forgetCancelled(task.id));
+        this.queueManager.on('taskUpdated', (task: QueuedTask, updates: Partial<QueuedTask>) => {
+            if (updates?.status === 'queued') this.forgetCancelled(task.id);
+        });
+    }
+
+    private forgetCancelled(taskId: string): void {
+        this.cancelledTasks.delete(taskId);
+        this.taskExecutor.forgetCancelled?.(taskId);
     }
 
     // ========================================================================
@@ -565,6 +581,10 @@ export class SimpleTaskExecutor implements TaskExecutor {
 
     cancel(taskId: string): void {
         this.cancelledTasks.add(taskId);
+    }
+
+    forgetCancelled(taskId: string): void {
+        this.cancelledTasks.delete(taskId);
     }
 }
 
