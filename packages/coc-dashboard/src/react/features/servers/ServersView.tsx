@@ -15,7 +15,7 @@ import { getHostname } from '../../utils/config';
 import { getServerInfo } from '../../api/server';
 import { useAdminServer } from '../../admin/adminTarget';
 import { Button, Dialog } from '../../ui';
-import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { SandboxCapacityState } from '@plusplusoneplusplus/coc-api';
 import { ServerCard, formatUptime, timeAgo, type ServerCardHealth } from './ServerCard';
 import { AddServerDialog, EditServerDialog } from './AddServerDialog';
 import { isSandboxFull, sumSandboxUsage, useServerSandboxUsage, type SandboxUsage, type SandboxUsageSource, type SandboxUsageTotals } from './useServerSandboxUsage';
@@ -383,10 +383,10 @@ function ServerRow({
                                     <span
                                         className="flex-shrink-0"
                                         data-testid="server-row-sandboxes"
-                                        title={`${sandboxes.status.capacity.active} of ${sandboxes.status.capacity.max} sandboxes in use`}
+                                        title={`${sandboxes.status.active} of ${sandboxes.status.max} sandboxes in use`}
                                         style={isSandboxFull(sandboxes.status) ? { color: SANDBOX_FULL_COLOR } : undefined}
                                     >
-                                        {sandboxes.status.capacity.active}/{sandboxes.status.capacity.max} sandboxes
+                                        {sandboxes.status.active}/{sandboxes.status.max} sandboxes
                                     </span>
                                 </>
                             )}
@@ -463,11 +463,12 @@ const SANDBOX_FULL_COLOR = '#e5a92b';
 const SANDBOX_REFUSED_COLOR = '#f14c4c';
 const GB = 1024 ** 3;
 
-const SANDBOX_STATE_LABEL: Record<SandboxManagerStatus['state'], string> = {
-    ok: 'ok',
-    full: 'full',
-    'low-disk': 'low disk',
-    'hosting-off': 'hosting off',
+const SANDBOX_STATE_LABEL: Record<SandboxCapacityState, string> = {
+    [SandboxCapacityState.UNSPECIFIED]: 'ok',
+    [SandboxCapacityState.OK]: 'ok',
+    [SandboxCapacityState.FULL]: 'full',
+    [SandboxCapacityState.LOW_DISK]: 'low disk',
+    [SandboxCapacityState.OFF]: 'hosting off',
 };
 
 /** `github.com/owner/repo` → `owner/repo`; other hosts keep their full path. */
@@ -491,10 +492,10 @@ function UsageBar({ used, limit }: { used: number; limit: number }) {
 function SandboxSection({ usage }: { usage?: SandboxUsage }) {
     const status = usage?.state === 'loaded' ? usage.status : undefined;
     const stateColor = !status ? undefined
-        : status.state === 'ok' ? (isSandboxFull(status) ? SANDBOX_FULL_COLOR : '#16c060')
-        : status.state === 'full' ? SANDBOX_FULL_COLOR
+        : status.state === SandboxCapacityState.OK ? (isSandboxFull(status) ? SANDBOX_FULL_COLOR : '#16c060')
+        : status.state === SandboxCapacityState.FULL ? SANDBOX_FULL_COLOR
         : SANDBOX_REFUSED_COLOR;
-    const repos = status ? [...status.perRepo.usage].sort((a, b) => b.active - a.active || a.repo.localeCompare(b.repo)) : [];
+    const repos = status ? [...status.repoUsage].sort((a, b) => b.active - a.active || a.repo.localeCompare(b.repo)) : [];
     return (
         <section
             data-testid="server-detail-sandboxes"
@@ -504,7 +505,7 @@ function SandboxSection({ usage }: { usage?: SandboxUsage }) {
                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[#848484] dark:text-[#9d9d9d]">Sandboxes</h3>
                 {status && (
                     <span className="text-[11px] font-mono font-semibold" style={{ color: stateColor }} data-testid="server-detail-sandboxes-state">
-                        {status.state === 'ok' && isSandboxFull(status) ? 'full' : SANDBOX_STATE_LABEL[status.state]}
+                        {status.state === SandboxCapacityState.OK && isSandboxFull(status) ? 'full' : SANDBOX_STATE_LABEL[status.state]}
                     </span>
                 )}
             </header>
@@ -519,20 +520,20 @@ function SandboxSection({ usage }: { usage?: SandboxUsage }) {
                     <div className="p-3.5 grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                         <StatTile
                             label="In use"
-                            value={`${status.capacity.active}/${status.capacity.max}`}
+                            value={`${status.active}/${status.max}`}
                             tone={isSandboxFull(status) ? SANDBOX_FULL_COLOR : undefined}
                         />
-                        <StatTile label="Preparing" value={status.capacity.preparing} />
-                        <StatTile label="Parked" value={status.capacity.parked} />
+                        <StatTile label="Preparing" value={status.preparing} />
+                        <StatTile label="Parked" value={status.parked} />
                         <StatTile
                             label="Disk free"
-                            value={status.disk.freeBytes === undefined ? '—' : `${(status.disk.freeBytes / GB).toFixed(1)} GB`}
-                            tone={status.disk.freeBytes !== undefined && status.disk.freeBytes < status.disk.minFreeBytes ? SANDBOX_REFUSED_COLOR : undefined}
+                            value={!status.freeBytes ? '—' : `${(Number(status.freeBytes) / GB).toFixed(1)} GB`}
+                            tone={status.freeBytes > 0n && status.freeBytes < status.minFreeBytes ? SANDBOX_REFUSED_COLOR : undefined}
                         />
                     </div>
                     <div className="px-3.5 pb-3.5">
                         <div className="text-[10px] uppercase tracking-wide text-[#999] dark:text-[#6e6e6e] mb-1.5">
-                            Per repo (limit {status.perRepo.default} each by default)
+                            Per repo (limit {status.maxPerRepo} each by default)
                         </div>
                         {repos.length === 0 ? (
                             <div className="text-xs text-[#999] dark:text-[#6e6e6e]">No sandboxes yet.</div>

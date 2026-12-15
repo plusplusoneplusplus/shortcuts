@@ -27,7 +27,7 @@ import { useCocClient } from '../../../repos/cloneRouting';
 import { WorkspaceOwnerContext } from '../../../repos/workspaceOwnerContext';
 import { useWorkspacesWithRemote } from '../../../repos/workspacesWithRemote';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
-import { repoFiles } from '../../../api/files';
+import { repoFiles } from '../../repo-detail/explorer/repoFiles';
 import { isAbsolutePath } from '../../../utils/path-resolution';
 import {
     resolveSourceCanvasTarget,

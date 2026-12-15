@@ -23,7 +23,9 @@ import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
+import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type SandboxPullRequestState as PullRequestStateName } from '@plusplusoneplusplus/coc-shared/coc';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, type SandboxArtifact, type SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { isoTime } from '../../utils/protoTime';
 import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
@@ -328,13 +330,26 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount' | 'openDecisionCount' | 'sandboxStatus'>): ShellChat['state'] {
-    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount, chat.openDecisionCount);
-    if (chat.state === 'preparing') return 'queued';
-    if (chat.state === 'failed' || chat.state === 'uncertain') return 'failed';
-    // Nothing runs in a closed or deleted sandbox; an older server lists no chat status for one.
-    if (!chat.chatStatus && (chat.sandboxStatus === 'parked' || chat.sandboxStatus === 'removed')) return 'done';
-    return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount);
+export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState'>): ShellChat['state'] {
+    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions);
+    if (chat.state === SandboxThreadState.PREPARING) return 'queued';
+    if (chat.state === SandboxThreadState.FAILED || chat.state === SandboxThreadState.UNCERTAIN) return 'failed';
+    // Nothing runs in a closed or deleted sandbox.
+    if (chat.sandboxState === SandboxState.PARKED || chat.sandboxState === SandboxState.REMOVED) return 'done';
+    return sandboxChatState(undefined, chat.pendingQuestions);
+}
+
+const PR_STATE_NAME: Partial<Record<SandboxPullRequestState, PullRequestStateName>> = {
+    [SandboxPullRequestState.OPEN]: 'open', [SandboxPullRequestState.DRAFT]: 'draft',
+    [SandboxPullRequestState.MERGED]: 'merged', [SandboxPullRequestState.CLOSED]: 'closed',
+};
+
+/** A sandbox thread's pull requests as Threads row chips. */
+function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
+    return link.pullRequests.map(pr => {
+        const state = PR_STATE_NAME[pr.state];
+        return { name: pr.repo, url: pr.url, ...(state ? { state } : {}) };
+    });
 }
 
 /** A chat's state from a sandbox listing: its status, or Needs you while it waits on a question. */
@@ -356,28 +371,29 @@ function projectHost(project: ShellProject | null | undefined): ThreadHost | und
 }
 
 /** The remote server a sandbox thread runs on; a "local" sandbox runs where the project does. */
-export function sandboxHost(project: ShellProject | null | undefined, link: Pick<RemoteProjectChat, 'serverId' | 'baseUrl' | 'online'>): ThreadHost | undefined {
+export function sandboxHost(project: ShellProject | null | undefined, link: Pick<SandboxThread, 'serverId' | 'baseUrl' | 'online'>): ThreadHost | undefined {
     if (link.serverId === LOCAL_SANDBOX_SERVER_ID) return projectHost(project);
-    return { serverId: link.serverId, ...(link.baseUrl ? { baseUrl: link.baseUrl } : {}), ...(link.online !== undefined ? { online: link.online } : {}) };
+    return { serverId: link.serverId, ...(link.baseUrl ? { baseUrl: link.baseUrl } : {}), online: link.online };
 }
 
 /** The other chats in a link's sandbox (threads its chat started, and theirs) as thread rows. */
-export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProject | null): ThreadItem[] {
-    const others = link.sandboxChats ?? [];
+export function sandboxChildThreads(link: SandboxThread, project?: ShellProject | null): ThreadItem[] {
+    const others = link.sandboxChats;
     const location = sandboxRunLocation(project, link);
     const host = sandboxHost(project, link);
     return others.map(c => {
         const title = sandboxChatTitle(c);
         const artifacts = sandboxArtifacts(project, link, c.artifacts);
+        const resolvedAt = isoTime(c.resolvedAt);
         return {
-            id: `sandbox:${link.id}:${c.processId}`,
+            id: `sandbox:${link.id}:${c.chatId}`,
             linkId: link.id,
-            processId: c.processId,
+            processId: c.chatId,
             title,
             subtitle: threadStatusLine(c),
-            state: sandboxChatState(c.status, c.pendingAskUserCount, c.openDecisionCount),
-            activityAt: c.activityAt ?? link.updatedAt,
-            ...(c.resolvedAt ? { resolution: { resolved: true, at: c.resolvedAt } } : {}),
+            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions),
+            activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
+            ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
             ...(artifacts.length ? { artifacts } : {}),
             location,
             ...(host ? { host } : {}),
@@ -389,8 +405,8 @@ export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProj
  * A sandbox chat's artifacts as row outputs, read from the sandbox's
  * workspace on the server that hosts it; none while that server can't be reached.
  */
-export function sandboxArtifacts(project: ShellProject | null | undefined, link: RemoteProjectChat, artifacts: RemoteProjectChat['artifacts']): ThreadArtifact[] {
-    if (!artifacts?.length || !project) return [];
+export function sandboxArtifacts(project: ShellProject | null | undefined, link: SandboxThread, artifacts: readonly SandboxArtifact[]): ThreadArtifact[] {
+    if (!artifacts.length || !project) return [];
     const route = sandboxChatRoute(project, link);
     if (!route) return [];
     const source = { workspaceId: link.workspaceId, ...(route.baseUrl ? { baseUrl: route.baseUrl, selectionId: route.selectionId ?? link.workspaceId } : {}) };
@@ -420,7 +436,7 @@ export interface PanelThreadsOptions {
     /** The project's orchestrator: listed as the main chat, not as a thread. */
     orchestratorId?: string | null;
     /** The project's sandbox threads. */
-    sandbox?: readonly RemoteProjectChat[] | null;
+    sandbox?: readonly SandboxThread[] | null;
     /** The project's adoptedAt cutoff, and Resolve / Reopen marks of its sandbox threads. */
     threads?: ProjectThreadsState;
     /** Marks set in this session, ahead of the next chat list refresh. */
@@ -467,13 +483,13 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 title: link.title,
                 subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview }),
                 state: sandboxThreadState(link),
-                activityAt: link.activityAt ?? link.updatedAt,
-                ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
+                activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
+                ...(link.pullRequests.length ? { pullRequests: threadPullRequests(link) } : {}),
                 ...(artifacts.length ? { artifacts } : {}),
-                ...(link.resolvedAt ? { resolution: { resolved: true, at: link.resolvedAt } } : {}),
+                ...(link.resolvedAt ? { resolution: { resolved: true, at: isoTime(link.resolvedAt)! } } : {}),
                 location: sandboxRunLocation(project, link),
                 ...(host ? { host } : {}),
-            }, link.processId));
+            }, link.chatId || undefined));
             items.push(...sandboxChildThreads(link, project).map(item => pausedItem(item, item.processId)));
         }
     }
@@ -1244,7 +1260,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         }
         const link = sandboxLinks?.find(c => c.id === remoteChatId);
         if (!link) return null;
-        const child = remoteChatProcessId && remoteChatProcessId !== link.processId ? link.sandboxChats?.find(c => c.processId === remoteChatProcessId) : undefined;
+        const child = remoteChatProcessId && remoteChatProcessId !== link.chatId ? link.sandboxChats.find(c => c.chatId === remoteChatProcessId) : undefined;
         return child ? sandboxChatTitle(child) : link.title;
     }, [showsThread, taskId, chats, sandboxLinks, remoteChatId, remoteChatProcessId]);
     const backToProjectChat = useCallback(() => {
@@ -1289,8 +1305,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             const found = findChatForTask(chats, id);
             if (found) return (found.thread ?? found.chat).title;
             for (const link of sandboxLinks ?? []) {
-                if (link.processId === id) return link.title;
-                const child = link.sandboxChats?.find(c => c.processId === id);
+                if (link.chatId === id) return link.title;
+                const child = link.sandboxChats.find(c => c.chatId === id);
                 if (child) return sandboxChatTitle(child);
             }
             return undefined;

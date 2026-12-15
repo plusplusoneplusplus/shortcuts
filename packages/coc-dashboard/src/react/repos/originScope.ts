@@ -44,7 +44,7 @@ export function resolveOriginScope(input: OriginScopeInput): OriginScope {
 
 export function resolveRepoOriginScope(repo: RepoData): OriginScope {
     const workspaceId = String(repo.workspace?.id ?? '');
-    const remoteUrl = repo.gitInfo?.remoteUrl ?? repo.workspace?.remoteUrl ?? null;
+    const remoteUrl = (repo.gitInfo?.remoteUrl || repo.workspace?.remoteUrl) ?? null;
     return resolveOriginScope({ workspaceId, remoteUrl });
 }
 

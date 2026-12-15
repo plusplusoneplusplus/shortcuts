@@ -12,7 +12,7 @@
  * chrome only.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { repoFiles } from '../../../api/files';
+import { repoFiles } from '../../repo-detail/explorer/repoFiles';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { Spinner } from '../../../ui/Spinner';
 import { MarkdownFileLinkScope } from '../../../shared/file-path/MarkdownFileLinkScope';

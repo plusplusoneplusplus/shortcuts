@@ -306,7 +306,7 @@ hidden. It is laid out like the Claude app and is UI only:
   Context (group projects first show `ProjectFilesPanel`: an Instructions card
   whose Edit opens project settings, Pinned files with Unpin and a drop zone
   that pins dragged rows or uploads and pins OS files, and the Project files
-  browser over FileService's `PROJECT_FILES` root (`api/files.ts`) with breadcrumbs, New folder,
+  browser over FileService's `PROJECT_FILES` root (`projects-shell/projectFilesService.ts`) with breadcrumbs, New folder,
   Upload/drop, a row ⋯ menu (Open, Pin, Download, Rename, Delete), a 15 s and
   on-focus refresh, and a storage line; then `ProjectContextPanel` over the
   ProjectService context RPCs (`projectContextService.ts`): folder and repo rows (kind, branch,

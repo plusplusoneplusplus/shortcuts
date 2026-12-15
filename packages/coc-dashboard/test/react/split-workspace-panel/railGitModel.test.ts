@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { RepoGit } from '../../../src/react/repos/repoGitRead';
 import {
     describeGroupMember,
     groupBranchTile,
@@ -14,15 +14,15 @@ import {
     type RepoRailGitInput,
 } from '../../../src/react/features/repo-detail/railGitModel';
 
-const info = (patch: Partial<GitInfoResponse> = {}): GitInfoResponse => ({
+const info = (patch: Partial<RepoGit> = {}): RepoGit => ({
     branch: 'feature/search', dirty: true, ahead: 3, behind: 1, upstream: 'origin/feature/search',
-    detached: false, isGitRepo: true, remoteUrl: null, ...patch,
-});
+    detached: false, isGitRepo: true, remoteUrl: '', error: false, ...patch,
+}) as RepoGit;
 const tree = (patch: Partial<RailWorkingTreeSummary> = {}): RailWorkingTreeSummary => ({
     paths: 0, staged: 0, modified: 0, untracked: 0, conflicts: [], operation: 'none', ...patch,
 });
 const ready = <T,>(data: T) => ({ data, readAt: 1, loading: false, failed: false });
-const repo = (i?: GitInfoResponse, t?: RailWorkingTreeSummary, failed = false): RepoRailGitInput => ({
+const repo = (i?: RepoGit, t?: RailWorkingTreeSummary, failed = false): RepoRailGitInput => ({
     info: i ? { ...ready(i), failed } : { loading: !failed, failed },
     tree: t ? { ...ready(t), failed } : { loading: !failed, failed },
 });
@@ -80,26 +80,23 @@ describe('repository tiles', () => {
         expect(repoBranchTile(input).label).toBe('Branch: last known feature/search');
     });
 
-    it('distinguishes no upstream, detached HEAD and servers that do not report the base', () => {
-        expect(repoSyncTile(repo(info({ upstream: null, ahead: 0, behind: 0 }), tree()))).toMatchObject({ text: '↕—', label: 'Sync status: no upstream configured' });
-        const detached = repo(info({ detached: true, branch: 'HEAD', upstream: null }), tree());
+    it('distinguishes no upstream and detached HEAD', () => {
+        expect(repoSyncTile(repo(info({ upstream: '', ahead: 0, behind: 0 }), tree()))).toMatchObject({ text: '↕—', label: 'Sync status: no upstream configured' });
+        const detached = repo(info({ detached: true, branch: 'HEAD', upstream: '' }), tree());
         expect(repoSyncTile(detached).label).toContain('detached HEAD');
         expect(repoBranchTile(detached).text).toBe('Detached HEAD');
-        const legacy = info({ ahead: 0, behind: 0 });
-        delete legacy.upstream;
-        expect(repoSyncTile(repo(legacy, tree())).text).toBe('↕?');
     });
 });
 
 describe('group tiles', () => {
-    const member = (id: string, i: GitInfoResponse | null | undefined, stale = false): GroupRailGitMember => ({ id, name: id, stale, info: i });
+    const member = (id: string, i: RepoGit | null | undefined, stale = false): GroupRailGitMember => ({ id, name: id, stale, info: i });
     const group = (members: GroupRailGitMember[], failed = false) => ({ members, read: { data: {}, readAt: 1, loading: false, failed } });
 
     it('counts affected repositories and never names a group branch', () => {
         const input = group([
             member('harbor', info()),
             member('beacon', info({ dirty: false, ahead: 0, behind: 0, branch: 'main', upstream: 'origin/main' })),
-            member('atlas', info({ branch: 'fix/parser', upstream: null, ahead: 0, behind: 0 })),
+            member('atlas', info({ branch: 'fix/parser', upstream: '', ahead: 0, behind: 0 })),
             member('gone', undefined, true),
         ]);
         expect(groupChangesTile(input)).toMatchObject({ text: 'R2', tone: 'changed' });

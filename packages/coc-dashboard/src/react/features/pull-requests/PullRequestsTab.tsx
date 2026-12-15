@@ -146,7 +146,7 @@ export function PullRequestsTab({ repoId, workspaceId, attachmentDestinationId, 
     const serverRepos = useWorkspaceSettingsRepos(workspaceId, reposContext?.repos);
     const availableWorkspaces = useMemo<WorkspaceLike[]>(() => {
         if (!owner) return state.workspaces ?? [];
-        const choices = serverRepos?.map(repo => ({ ...repo.workspace, remoteUrl: repo.gitInfo?.remoteUrl ?? repo.workspace.remoteUrl }))
+        const choices = serverRepos?.map(repo => ({ ...repo.workspace, remoteUrl: repo.gitInfo?.remoteUrl || repo.workspace.remoteUrl }))
             ?? (owner.baseUrl ? [] : state.workspaces ?? []);
         return choices.some(workspace => workspace.id === workspaceId)
             ? choices : [...choices, { id: workspaceId, remoteUrl }];

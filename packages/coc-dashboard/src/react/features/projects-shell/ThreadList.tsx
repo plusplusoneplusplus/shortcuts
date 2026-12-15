@@ -17,7 +17,7 @@ import { RowMenuButton, type RowMenuItem } from './RowMenu';
 import { ThreadPrList, threadPrSource, type ThreadPrData } from './ThreadPrChip';
 import { useThreadRowMotion } from './threadRowMotion';
 import { hasPullRequestsToReview, itemStage, pinKey, timeAgo, type ShellChat, type ThreadResolution } from './projectsModel';
-import type { RemoteProjectChat, SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
+import type { SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { loadLinkChip, readLinkChip, useLinkChipsVersion } from '../../shared/link-chips/linkChipData';
 
@@ -35,7 +35,7 @@ export interface ThreadItem {
     /** For another chat in that sandbox (one the linked chat started): its process id. */
     processId?: string;
     /** Pull requests the thread opened (sandbox threads). */
-    pullRequests?: RemoteProjectChat['pullRequests'];
+    pullRequests?: Array<{ name: string; url: string; state?: SandboxPullRequestState }>;
     /** Pull requests bound to a local chat, by repo workspace and number (shown only; they don't move the row's group). */
     boundPrs?: Array<{ workspaceId: string; number: string }>;
     /** Artifacts the thread saved, newest first: a count chip on the row that lists them. */

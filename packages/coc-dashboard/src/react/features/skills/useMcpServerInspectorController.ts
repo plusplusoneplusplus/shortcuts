@@ -32,7 +32,8 @@ import {
 } from './mcpToolsAllowList';
 import { McpOAuthFlowController } from './mcpOAuthFlowController';
 import type { DiscoveryState, InspectorTab, McpAuthFlowState } from './mcp-server-list-model';
-import { mcpAuthApi } from '../../api/mcpAuth';
+import { ExtensionService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient } from '../../api/rpc';
 
 export interface McpInspectorControllerOptions {
     /**
@@ -258,8 +259,8 @@ export function useMcpServerInspectorController(
             // `mcp-oauth` is not workspace-guarded, so a remote id would not 404 —
             // it would silently resolve to no workspace root and stash the token in
             // the LOCAL credential store. Target the clone that owns the repo.
-            const result = await mcpAuthApi({ apiBase: cloneApiBase(startedWs) })
-                .start({ serverName, workspaceId: startedWs || undefined, force });
+            const answer = await createRpcClient(ExtensionService, { apiBase: cloneApiBase(startedWs) })
+                .createMcpAuthRequest({ serverName, repoId: startedWs ?? '', force });
             if (genRef.current !== gen) return; // workspace switched during start
 
             const completed = async (requestId: string) => {
@@ -269,22 +270,23 @@ export function useMcpServerInspectorController(
                 setFlow(serverName, null);
                 onRefresh?.();
             };
-            if (result.alreadyAuthenticated) {
+            if (answer.alreadyAuthenticated) {
                 await completed('');
                 return;
             }
-            if (!result.requestId) {
+            const requestId = answer.request?.id;
+            if (!requestId) {
                 throw new Error('Server did not return a request id');
             }
 
-            if (result.authorizationUrl) {
-                window.open(result.authorizationUrl, '_blank', 'noopener,noreferrer');
+            const authorizationUrl = answer.request?.authorizationUrl || undefined;
+            if (authorizationUrl) {
+                window.open(authorizationUrl, '_blank', 'noopener,noreferrer');
             }
-            const requestId = result.requestId;
             setFlow(serverName, {
                 phase: 'authorizing',
                 requestId,
-                authorizationUrl: result.authorizationUrl,
+                authorizationUrl,
             });
             oauthRef.current?.startPolling(
                 {
@@ -305,7 +307,7 @@ export function useMcpServerInspectorController(
             setFlow(serverName, {
                 phase: 'failed',
                 requestId: '',
-                error: err instanceof Error ? err.message : String(err),
+                error: getSpaCocClientErrorMessage(err, String(err)),
             });
         }
     }, [workspaceId, onRefresh, setFlow, fetchTools]);
