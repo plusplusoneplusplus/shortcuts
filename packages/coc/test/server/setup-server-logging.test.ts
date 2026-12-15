@@ -4,7 +4,7 @@
  *
  * The critical guarantee: after calling setupServerLogging(), the server
  * capture proxy is wired so that getServerLogger().info(...) (and its child
- * loggers) land in the in-process ring buffer that feeds AdminService.WatchLogs.
+ * loggers) land in the in-process ring buffer that feeds ServerService.WatchLogs.
  * This is what makes the in-app Logs viewer non-empty when the desktop app
  * runs its own forked server.
  */

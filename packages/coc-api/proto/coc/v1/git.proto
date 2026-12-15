@@ -13,8 +13,13 @@ import "google/protobuf/timestamp.proto";
 // `notes = true` on a request means the repo's notes folder instead of its
 // checkout: a separate git repo that may not exist yet (GetStatus answers
 // uninitialized; Run{init} creates it). Notes support GetStatus, Diff,
-// ListCommits, ReadRevision and the Run ops commit, init, deinit, sync,
-// reset_from_origin and restore_file; others answer InvalidArgument.
+// ListCommits and the Run ops commit, init, deinit, sync, reset_from_origin
+// and restore_file; others answer InvalidArgument.
+//
+// Besides Get/List reads, one Diff and one Run, three reads stay their own
+// verb because their answers are distinct resources: Compare (a branch range:
+// stats, files and commits), Blame (per-line attribution) and ListWorktrees
+// (CoC-created worktree records).
 service GitService {
   // GetStatus is the current branch and the working tree's changes.
   rpc GetStatus(GetStatusRequest) returns (GetStatusResponse);
@@ -31,11 +36,6 @@ service GitService {
   // GetOperation is a background git job (pull, rebase, reword, ...) that a
   // Run answered with job_id, or the latest one of a kind.
   rpc GetOperation(GetOperationRequest) returns (GetOperationResponse);
-  // ReadRevision is one file's text at a commit.
-  rpc ReadRevision(ReadRevisionRequest) returns (ReadRevisionResponse);
-  // ExportPatch is commits as one format-patch mailbox, oldest first, with the
-  // repo identity Run{apply_patch} on another clone checks.
-  rpc ExportPatch(ExportPatchRequest) returns (ExportPatchResponse);
   // ListWorktrees is the worktrees CoC created for a repo, newest first
   // (empty while git worktree execution is off).
   rpc ListWorktrees(ListWorktreesRequest) returns (ListWorktreesResponse);
@@ -43,13 +43,6 @@ service GitService {
   // its message; a bad request is InvalidArgument; conflicts and a dirty tree
   // are FailedPrecondition unless the op reports them in its answer.
   rpc Run(RunRequest) returns (RunResponse);
-  // GetNotesMirror is the state of a virtual workspace's notes mirror: the
-  // background sync of its notes with the git remote in its `sync` settings
-  // (My Work only; other repos answer NOT_FOUND).
-  rpc GetNotesMirror(GetNotesMirrorRequest) returns (GetNotesMirrorResponse);
-  // SyncNotesMirror syncs the notes mirror now and answers its new state.
-  // FAILED_PRECONDITION when no git remote is set.
-  rpc SyncNotesMirror(SyncNotesMirrorRequest) returns (SyncNotesMirrorResponse);
 }
 
 enum FileStatus {
@@ -100,6 +93,10 @@ message GetStatusRequest {
   bool skip_branch = 4;
   // Leave out changes: only the branch and the stopped operation.
   bool skip_changes = 5;
+  // Answer only notes_mirror: the state of a virtual workspace's notes mirror,
+  // the background sync of its notes with the git remote in its `sync`
+  // settings (My Work only; other repos answer NOT_FOUND).
+  bool notes_mirror = 6;
 }
 
 message GetStatusResponse {
@@ -131,6 +128,8 @@ message GetStatusResponse {
   // Notes only: the periodic auto-commit (set with the WORKSPACE setting
   // notesGit.autoCommit) and its last run.
   NotesAutoCommitStatus auto_commit = 15;
+  // Only with GetStatusRequest.notes_mirror.
+  NotesMirror notes_mirror = 16;
 }
 
 message NotesAutoCommitStatus {
@@ -166,13 +165,18 @@ message DiffRequest {
     string commit_sha = 4;
     // The change on the current branch since this base (Compare).
     CompareBase compare = 8;
+    // These commits (oldest first) as one format-patch mailbox in `diff`, with
+    // the repo identity Run{apply_patch} on another clone checks in
+    // `patch_source`. No path.
+    Shas format_patch = 10;
   }
   // For a renamed file in a commit.
   string old_path = 5;
   bool notes = 6;
   // No line cap: the whole patch.
   bool full = 7;
-  // Both whole texts of the file (base and head) instead of a patch. Not for notes.
+  // Both whole texts of the file (base and head) instead of a patch. Notes:
+  // only head, the file's text at commit_sha.
   bool sides = 9;
 }
 
@@ -194,6 +198,8 @@ message DiffResponse {
   string language = 9;
   // sides: head is the checked-out HEAD and matches the file on disk.
   bool head_matches_working_copy = 10;
+  // format_patch: where the patch comes from; server fields are left for the caller.
+  PatchSource patch_source = 11;
 }
 
 message DiffSide {
@@ -364,17 +370,6 @@ message ListBranchesResponse {
   int32 total_count = 3;
 }
 
-message ReadRevisionRequest {
-  string repo_id = 1;
-  string sha = 2;
-  string path = 3;
-  bool notes = 4;
-}
-
-message ReadRevisionResponse {
-  string content = 1;
-}
-
 message RunRequest {
   string repo_id = 1;
   oneof op {
@@ -431,7 +426,7 @@ message RunRequest {
     // Background: AI-driven reorder of unpushed commits into this order
     // (oldest first). The answer carries job_id and task_id.
     Shas rebase_reorder = 32;
-    // Apply a format-patch from ExportPatch (cherry-pick across clones).
+    // Apply a format-patch from Diff{format_patch} (cherry-pick across clones).
     ApplyPatchOp apply_patch = 33;
     // AI-write a message for what a commit would take now (staged, else all);
     // changes nothing. The answer carries generated_message.
@@ -453,6 +448,9 @@ message RunRequest {
     // branch only; repo_id is the project id. Waits for every pull; the
     // answer carries member_pulls in member order.
     Empty pull_all = 42;
+    // Sync a virtual workspace's notes mirror now; the answer carries its new
+    // state in notes_mirror. FAILED_PRECONDITION when no git remote is set.
+    Empty sync_notes_mirror = 43;
   }
   bool notes = 40;
 }
@@ -483,7 +481,7 @@ message PatchSource {
 }
 
 message ApplyPatchOp {
-  // The format-patch mailbox from ExportPatch.
+  // The format-patch mailbox from Diff{format_patch}.
   string patch = 1;
   // Stash the target's changes first instead of refusing a dirty tree.
   bool stash = 2;
@@ -512,18 +510,6 @@ message BindChatOp {
 message RebindChatOp {
   string old_sha = 1;
   string new_sha = 2;
-}
-
-message ExportPatchRequest {
-  string repo_id = 1;
-  // Oldest first.
-  repeated string shas = 2;
-}
-
-message ExportPatchResponse {
-  string patch = 1;
-  // PatchSource for Run{apply_patch}; server fields are left for the caller.
-  PatchSource source = 2;
 }
 
 message ListWorktreesRequest {
@@ -700,6 +686,8 @@ message RunResponse {
   string cloned_path = 27;
   // pull_all: one result per member repo, in member order.
   repeated MemberPull member_pulls = 28;
+  // sync_notes_mirror: the mirror's new state.
+  NotesMirror notes_mirror = 29;
 }
 
 // One member repo's result of a project pull_all.
@@ -713,22 +701,6 @@ message MemberPull {
   string message = 4;
   // On success: the pull moved HEAD (false = already up to date).
   optional bool updated = 5;
-}
-
-message GetNotesMirrorRequest {
-  string repo_id = 1;
-}
-
-message GetNotesMirrorResponse {
-  NotesMirror mirror = 1;
-}
-
-message SyncNotesMirrorRequest {
-  string repo_id = 1;
-}
-
-message SyncNotesMirrorResponse {
-  NotesMirror mirror = 1;
 }
 
 // A notes mirror's sync state.

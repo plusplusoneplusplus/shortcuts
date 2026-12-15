@@ -50,7 +50,7 @@ Reuse existing views. Do not add a second editor, terminal manager, search backe
 - Hand-opened web tabs (`+`, Ctrl/Cmd+T, history, chat links) take `browserOwner`: the shown chat's owner (`viewingChatOwner` for a group member chat, else the panel scope for a group-root chat); with no chat shown, or an unavailable member owner, the dock target. Its session key must equal the chat's browser-control scope, or AI `tabs` cannot list the tab.
 - Only text typed in the address bar may become a web search (`resolveTypedBrowserAddress`, `features.browserSearchEngine`, default off). Stored tabs, chat links, popups, and the Open menu use the strict `normalizeBrowserUrl`.
 - Ctrl/Cmd+T creates a blank tab when focus is inside the one visible panel. Repeats are consumed. Native `onOpenMenuRequested` counts only for the matching active visible view.
-- Default-on `features.browserTabShortcuts`: Ctrl/Cmd+1–9 over rendered web tabs, 9 meaning last. Editors, Monaco, and terminals keep their keys.
+- Browser tab shortcuts: Ctrl/Cmd+1–9 over rendered web tabs, 9 meaning last. Editors, Monaco, and terminals keep their keys.
 - Ctrl/Cmd+Shift+T restores the newest closed web tab from a memory stack of 20 per scope and chat. Only `closeTabByUser` records. Entries omit view ids. A restore mints a fresh view.
 - Default-off `features.chatScopedBrowserTabs` files a tab under the selected chat. Turning the flag off calls `releaseBrowserChatOwners`. Duplicate, popup, and reopen keep the source owner.
 - Annotation, downloads, history, favorites, and demo recording follow `packages/coc/AGENTS.md`, `packages/coc-desktop/AGENTS.md`, and [browser-demos.md](../../../../../../../../../../.github/skills/coc-knowledge/references/browser-demos.md).

@@ -51,7 +51,7 @@ export interface GitServiceDeps {
     bridge?: RebaseReorderQueueBridge;
     /** The opt-in git worktree execution flag behind ListWorktrees and Run{remove_worktree}. */
     getGitWorktreeExecutionEnabled?: () => boolean;
-    /** Virtual workspaces' notes mirrors (GetNotesMirror, SyncNotesMirror); Unimplemented without it. */
+    /** Virtual workspaces' notes mirrors (GetStatus{notes_mirror}, Run{sync_notes_mirror}); Unimplemented without it. */
     notesMirror?: NotesMirrorOps;
     /** Projects' Pull all (Run{pull_all}); the op is Unimplemented without it. */
     projectActivity?: Pick<ProjectActivityOps, 'pullAll'>;
@@ -538,8 +538,33 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         }
     }
 
+    /** Diff{format_patch}: commits as one format-patch mailbox with the source identity. */
+    async function formatPatch(ws: WorkspaceInfo, shas: string[]) {
+        if (shas.length === 0) {throw new ConnectError('format_patch.shas is required', Code.InvalidArgument);}
+        return withConnectErrors(async () => {
+            const out = await patchTransfer.exportPatch(ws, { hashes: shas }) as {
+                sourceWorkspace: { id: string; name?: string }; sourceCommits: PatchCommitMeta[];
+                normalizedSourceRemoteUrl: string | null; sourceRepoName: string; patch: { body: string };
+            };
+            return {
+                diff: out.patch.body,
+                patchSource: {
+                    repoId: out.sourceWorkspace.id, repoName: out.sourceWorkspace.name ?? '',
+                    normalizedRemoteUrl: out.normalizedSourceRemoteUrl ?? '', repoSlug: out.sourceRepoName,
+                    commits: out.sourceCommits.map(c => ({
+                        sha: c.hash, subject: c.subject ?? '', author: c.author?.name ?? '', authorEmail: c.author?.email ?? '',
+                        authoredAt: ts(c.author?.date),
+                    })),
+                },
+            };
+        });
+    }
+
     return {
         async getStatus(req) {
+            if (req.notesMirror) {
+                return { notesMirror: notesMirrorOf(await mirrorCall(() => mirrorOps().getStatus(required(req.repoId, 'repo_id')))) };
+            }
             if (req.notes) {
                 return notes(req.repoId, async ops => {
                     const st = await ops.status();
@@ -599,6 +624,11 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
         async diff(req, ctx) {
             if (req.notes) {
                 return notes(req.repoId, async ops => {
+                    if (req.sides) {
+                        if (req.source.case !== 'commitSha') {throw new ConnectError('notes sides need commit_sha', Code.InvalidArgument);}
+                        const content = await ops.readRevision(req.source.value, required(req.path, 'path'));
+                        return { head: { content, ref: req.source.value, exists: true } };
+                    }
                     const result = await ops.diff(req.source.case === 'commitSha' ? req.source.value : undefined);
                     const files = result.files.map(f => ({ path: f.path, status: STATUS[f.status] ?? FileStatus.MODIFIED, diff: f.diff }));
                     if (!req.path) {return { files };}
@@ -606,11 +636,12 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                 });
             }
             const ws = await workspace(req.repoId);
+            if (req.source.case === 'formatPatch') {return formatPatch(ws, req.source.value.shas);}
             const signal = ctx.signal;
             const source = req.source;
             const stage = source.case === 'stage' ? STAGE_NAME[source.value] : undefined;
             if (source.case === 'stage' && !stage) {throw new ConnectError('stage must be STAGED, UNSTAGED or UNTRACKED', Code.InvalidArgument);}
-            if (!source.case) {throw new ConnectError('stage, commit_sha or compare is required', Code.InvalidArgument);}
+            if (!source.case) {throw new ConnectError('stage, commit_sha, compare or format_patch is required', Code.InvalidArgument);}
             const base = source.case === 'compare' ? baseMode(source.value) : 'default-branch';
             return withConnectErrors(async () => {
                 if (req.sides) {
@@ -779,44 +810,9 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             };
         },
 
-        async exportPatch(req) {
-            const ws = await workspace(req.repoId);
-            if (req.shas.length === 0) {throw new ConnectError('shas is required', Code.InvalidArgument);}
-            return withConnectErrors(async () => {
-                const out = await patchTransfer.exportPatch(ws, { hashes: req.shas }) as {
-                    sourceWorkspace: { id: string; name?: string }; sourceCommits: PatchCommitMeta[];
-                    normalizedSourceRemoteUrl: string | null; sourceRepoName: string; patch: { body: string };
-                };
-                return {
-                    patch: out.patch.body,
-                    source: {
-                        repoId: out.sourceWorkspace.id, repoName: out.sourceWorkspace.name ?? '',
-                        normalizedRemoteUrl: out.normalizedSourceRemoteUrl ?? '', repoSlug: out.sourceRepoName,
-                        commits: out.sourceCommits.map(c => ({
-                            sha: c.hash, subject: c.subject ?? '', author: c.author?.name ?? '', authorEmail: c.author?.email ?? '',
-                            authoredAt: ts(c.author?.date),
-                        })),
-                    },
-                };
-            });
-        },
-
         async listWorktrees(req) {
             const ws = await workspace(req.repoId);
             return { worktrees: (await worktrees.list(ws.id)).map(toWorktree) };
-        },
-
-        async readRevision(req) {
-            if (!req.notes) {throw new ConnectError('ReadRevision is only on notes for now; use FileService.GetFile', Code.InvalidArgument);}
-            return notes(req.repoId, async ops => ({ content: await ops.readRevision(req.sha, req.path) }));
-        },
-
-        async getNotesMirror(req) {
-            return { mirror: notesMirrorOf(await mirrorCall(() => mirrorOps().getStatus(required(req.repoId, 'repo_id')))) };
-        },
-
-        async syncNotesMirror(req) {
-            return { mirror: notesMirrorOf(await mirrorCall(() => mirrorOps().sync(required(req.repoId, 'repo_id')))) };
         },
 
         async run(req) {
@@ -824,6 +820,9 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
             if (req.op.case && notesOnly.has(req.op.case)) {throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);}
             if (req.op.case === 'clone') {return clone(req.op.value);}
             if (req.op.case === 'pullAll') {return pullAll(req.repoId);}
+            if (req.op.case === 'syncNotesMirror') {
+                return { success: true, notesMirror: notesMirrorOf(await mirrorCall(() => mirrorOps().sync(required(req.repoId, 'repo_id')))) };
+            }
             const ws = await workspace(req.repoId);
             try {
                 return await run(ws, req.op);

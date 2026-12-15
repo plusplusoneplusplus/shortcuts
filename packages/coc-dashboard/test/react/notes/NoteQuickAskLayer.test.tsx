@@ -45,9 +45,6 @@ vi.mock('../../../src/react/repos/cloneRegistry', async importOriginal => ({
     ...await importOriginal<object>(),
     requestForWorkspace: requestForWorkspaceMock,
 }));
-vi.mock('../../../src/react/hooks/feature-flags/useQuickAskSidenotesEnabled', () => ({
-    useQuickAskSidenotesEnabled: () => enabledMock(),
-}));
 // AC-03 persistence is exercised end-to-end against a real editor in
 // sidenoteRefPlacement.test.ts; here we only assert the layer WIRES it (calls it
 // on success with the anchor+payload, and never on error).
@@ -436,15 +433,6 @@ describe('NoteQuickAskLayer — AC-04 chip, popover, delete', () => {
         await waitFor(() => expect(screen.queryByTestId('quick-ask-popover')).toBeNull());
     });
 
-    it('no popover opens on chip click when the flag is off (existing content untouched)', async () => {
-        render(<ChipHarness enabled={false} />);
-        fireEvent.click(screen.getByTestId('qa-chip'));
-        await new Promise(r => setTimeout(r, 0));
-        expect(screen.queryByTestId('quick-ask-popover')).toBeNull();
-        // The persisted chip itself still renders (unconditional node registration).
-        expect(screen.getByTestId('qa-chip')).toBeInTheDocument();
-    });
-
     it('reconstructs the full multi-turn thread from data-qa-turns on chip reopen (AC-03)', async () => {
         function ThreadChipHarness() {
             const ref = useRef<HTMLDivElement>(null);
@@ -725,11 +713,4 @@ describe('NoteQuickAskLayer — disabled paths', () => {
         expect(screen.queryByTestId('quick-ask-pill')).toBeNull();
     });
 
-    it('is a no-op when the feature flag is off', async () => {
-        enabledMock.mockReturnValue(false);
-        render(<Harness />);
-        fireEvent.mouseUp(document);
-        await new Promise(r => setTimeout(r, 0));
-        expect(screen.queryByTestId('quick-ask-pill')).toBeNull();
-    });
 });

@@ -149,7 +149,6 @@ vi.mock('../../../../../src/react/contexts/ReposContext', () => ({
     useReposOptional: () => null,
 }));
 vi.mock('../../../../../src/react/utils/config', () => ({
-    isComposerWordHintEnabled: () => false,
     isVoiceDictationEnabled: () => false,
     getApiBase: () => '/api',
     getConfig: () => ({ apiBasePath: '/api' }),

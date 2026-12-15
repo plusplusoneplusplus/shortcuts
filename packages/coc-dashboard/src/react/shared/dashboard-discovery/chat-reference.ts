@@ -5,7 +5,8 @@ import { getServerInfo } from '../../api/server';
 import { encodeSegment, repoHashBase } from '../../layout/routePath';
 import { getDashboardTopology } from './topology';
 import { chatReads } from '../../api/chatReads';
-import { filePreviews } from '../../api/filePreviews';
+import { FileView, PreviewKind } from '@plusplusoneplusplus/coc-api';
+import { fetchFilePreview } from '../file-viewer/fetchFilePreview';
 
 export { parseDashboardChatReference };
 export type { DashboardChatReference };
@@ -56,10 +57,9 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
             || result.process.type !== 'chat') throw unavailable();
         if (artifactPath !== undefined) {
             // Reuse the guarded, realpath-checked file resolution route; never read arbitrary bytes here.
-            const preview = await filePreviews(client).resolveWorkspaceFile(workspaceId, artifactPath, { signal });
+            const preview = await fetchFilePreview(client, workspaceId, artifactPath, { view: FileView.STAT, signal });
             current();
-            if (preview.type !== 'file' || preview.resolvedWorkspaceId !== workspaceId
-                || typeof preview.path !== 'string'
+            if (preview.kind !== PreviewKind.FILE || preview.resolvedRepoId !== workspaceId
                 || preview.path.replace(/\\/g, '/') !== artifactPath.replace(/\\/g, '/')) throw unavailable();
         }
         // Detect endpoint replacement during the process read, including cached offline attachments.

@@ -1,7 +1,8 @@
 import { clone, create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { ServiceImpl } from '@connectrpc/connect';
-import { AdminService, DataStatsSchema, LogEntrySchema, LogLevel, type LogEntry } from '../gen/coc/v1/admin_pb';
+import { DataStatsSchema, LogEntrySchema, LogLevel, type LogEntry } from '../gen/coc/v1/admin_pb';
+import { ServerDataStatsSchema, type ServerDataStats, type ServerService } from '../gen/coc/v1/server_pb';
 
 export function defaultMockLogs(): LogEntry[] {
     const start = Date.parse('2026-12-13T06:00:00.000Z');
@@ -17,11 +18,12 @@ export function defaultMockLogs(): LogEntry[] {
 const MOCK_DATA = { processes: 12n, workspaces: 3n, queues: 2n, schedules: 1n, gitOps: 4n, repoPreferences: 3n, preferences: true };
 const NO_DATA = { processes: 0n, workspaces: 0n, queues: 0n, schedules: 0n, gitOps: 0n, repoPreferences: 0n, preferences: false };
 
-export function createMockAdminService(logs: LogEntry[]): ServiceImpl<typeof AdminService> {
+/** ServerService's log and data methods, plus `dataStats` for Server.data_stats. */
+export function createMockAdmin(logs: LogEntry[]): Pick<ServiceImpl<typeof ServerService>, 'watchLogs' | 'restartServer' | 'wipeData'> & { dataStats(): ServerDataStats } {
     let wiped = false;
     const stats = () => create(DataStatsSchema, { ...(wiped ? NO_DATA : MOCK_DATA), preservedFiles: ['config.yaml'] });
     return {
-        getDataStats: () => ({ stats: stats(), backend: 'sqlite', dbPath: '/mock/.coc/processes.db' }),
+        dataStats: () => create(ServerDataStatsSchema, { stats: stats(), backend: 'sqlite', dbPath: '/mock/.coc/processes.db' }),
         wipeData: () => {
             const deleted = stats();
             wiped = true;

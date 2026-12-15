@@ -5,22 +5,7 @@ package coc.v1;
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
 
-// AdminService covers this server's own administration: its log and
-// restarting it. Settings are on SettingService.
-service AdminService {
-  // WatchLogs streams the log live: first the recent entries (oldest first,
-  // up to 200), then each new entry as it is written, and an empty message
-  // every 15 seconds so a client can tell the stream is alive.
-  rpc WatchLogs(WatchLogsRequest) returns (stream WatchLogsResponse);
-  // RestartServer restarts this CoC process; the call answers before it goes.
-  rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
-  // GetDataStats sizes the server's runtime data: what WipeData would delete,
-  // and the storage backend it lives in.
-  rpc GetDataStats(GetDataStatsRequest) returns (GetDataStatsResponse);
-  // WipeData deletes all runtime data (chats, workspaces, queues, schedules,
-  // git ops, preferences). Config files are kept.
-  rpc WipeData(WipeDataRequest) returns (WipeDataResponse);
-}
+// The server log and runtime data, served by ServerService.
 
 enum LogLevel {
   LOG_LEVEL_UNSPECIFIED = 0;
@@ -58,8 +43,6 @@ message RestartServerRequest {}
 
 message RestartServerResponse {}
 
-message GetDataStatsRequest {}
-
 message DataStats {
   int64 processes = 1;
   int64 workspaces = 2;
@@ -71,15 +54,6 @@ message DataStats {
   // Files that WipeData leaves in place.
   repeated string preserved_files = 8;
   repeated string errors = 9;
-}
-
-message GetDataStatsResponse {
-  // What WipeData would delete now.
-  DataStats stats = 1;
-  // Storage backend, for example "sqlite".
-  string backend = 2;
-  // Path of the database file, when it exists.
-  string db_path = 3;
 }
 
 message WipeDataRequest {}

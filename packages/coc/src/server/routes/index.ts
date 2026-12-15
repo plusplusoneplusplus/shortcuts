@@ -1488,17 +1488,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         .then(workspaces => projectPause.reapply(workspaces.map(w => w.id).filter(isRepoGroupWorkspaceId)))
         .catch(() => undefined);
 
-    // Quick Ask side-notes: per-process AI lookups on assistant chat turns.
-    // Guarded by the live `features.quickAskSidenotes` admin flag (default off).
-    const getQuickAskSidenotesEnabled = opts.runtimeConfigService
-        ? () => opts.runtimeConfigService!.config.features?.quickAskSidenotes ?? false
-        : () => opts.resolvedConfig?.features?.quickAskSidenotes ?? false;
     // ChatService Quick Ask RPCs: side-notes on chat turns and the stateless
     // answer for note/PDF selections.
     const sideNotes = createSideNoteOps({
         store,
         dataDir,
-        getEnabled: getQuickAskSidenotesEnabled,
     });
 
     const workItemStore = createWorkItemStore({ dataDir, db: store.getDatabase(), processStore: store });
@@ -1566,7 +1560,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Wire queue task completion → work item status update + commit collection
     wireWorkItemTaskCompletion({ bridge, store, workItemStore, dataDir, getWsServer, getWorkflowEnabled: workItemArea.getWorkflowEnabled });
 
-    // Notes mirror of virtual workspaces (GitService.GetNotesMirror / SyncNotesMirror)
+    // Notes mirror of virtual workspaces (GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror})
     const notesMirror = createNotesMirrorOps(
         (workspaceId) => opts.syncEngines?.get(workspaceId),
         (workspaceId) => {

@@ -1,5 +1,5 @@
 /**
- * Server data and lifecycle operations behind AdminService (and the export /
+ * Server data and lifecycle operations behind ServerService (and the export /
  * import REST routes, which share the wiper): data stats, wipe, restart.
  */
 

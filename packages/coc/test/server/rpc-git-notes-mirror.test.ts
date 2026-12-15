@@ -1,5 +1,5 @@
 /**
- * GitService.GetNotesMirror / SyncNotesMirror: My Work's notes mirror state
+ * GitService.GetStatus{notes_mirror} / Run{sync_notes_mirror}: My Work's notes mirror state
  * and sync-now (formerly GET/POST /api/workspaces/:id/sync/{status,trigger}).
  */
 
@@ -48,7 +48,7 @@ const STATUS: SyncStatus = {
 
 describe('GitService notes mirror', () => {
     it('answers an idle, disabled mirror when My Work has no engine', async () => {
-        const { mirror } = await gitClient(undefined).getNotesMirror({ repoId: 'my_work' });
+        const { notesMirror: mirror } = await gitClient(undefined).getStatus({ repoId: 'my_work', notesMirror: true });
         expect(mirror).toMatchObject({ enabled: false, inProgress: false, lastError: '', pushPending: false });
         expect(mirror?.lastSyncTime).toBeUndefined();
         expect(mirror?.reconcileReport).toBeUndefined();
@@ -57,7 +57,7 @@ describe('GitService notes mirror', () => {
 
     it('carries the engine status, reports included', async () => {
         const engine = { getStatus: vi.fn().mockReturnValue(STATUS) } as unknown as SyncEngine;
-        const { mirror } = await gitClient(engine, REMOTE).getNotesMirror({ repoId: 'my_work' });
+        const { notesMirror: mirror } = await gitClient(engine, REMOTE).getStatus({ repoId: 'my_work', notesMirror: true });
         expect(mirror?.enabled).toBe(true);
         expect(timestampDate(mirror!.lastSyncTime!).toISOString()).toBe('2026-01-01T00:00:00.000Z');
         expect(mirror?.reconcileReport?.counts).toMatchObject({ identical: 3, combined: 1 });
@@ -68,31 +68,31 @@ describe('GitService notes mirror', () => {
     });
 
     it('has no mirror for other workspaces', async () => {
-        expect(await codeOf(gitClient(undefined).getNotesMirror({ repoId: 'repo-1' }))).toBe(Code.NotFound);
-        expect(await codeOf(gitClient(undefined).syncNotesMirror({ repoId: 'repo-1' }))).toBe(Code.NotFound);
-        expect(await codeOf(gitClient(undefined).getNotesMirror({ repoId: '' }))).toBe(Code.InvalidArgument);
+        expect(await codeOf(gitClient(undefined).getStatus({ repoId: 'repo-1', notesMirror: true }))).toBe(Code.NotFound);
+        expect(await codeOf(gitClient(undefined).run({ repoId: 'repo-1', op: { case: 'syncNotesMirror', value: {} } }))).toBe(Code.NotFound);
+        expect(await codeOf(gitClient(undefined).getStatus({ repoId: '', notesMirror: true }))).toBe(Code.InvalidArgument);
     });
 
     it('refuses to sync without an engine or a git remote', async () => {
-        expect(await codeOf(gitClient(undefined, REMOTE).syncNotesMirror({ repoId: 'my_work' }))).toBe(Code.FailedPrecondition);
-        expect(await codeOf(gitClient({} as SyncEngine, {} as PerRepoPreferences).syncNotesMirror({ repoId: 'my_work' }))).toBe(Code.FailedPrecondition);
+        expect(await codeOf(gitClient(undefined, REMOTE).run({ repoId: 'my_work', op: { case: 'syncNotesMirror', value: {} } }))).toBe(Code.FailedPrecondition);
+        expect(await codeOf(gitClient({} as SyncEngine, {} as PerRepoPreferences).run({ repoId: 'my_work', op: { case: 'syncNotesMirror', value: {} } }))).toBe(Code.FailedPrecondition);
     });
 
     it('syncs now against the configured remote and answers the new state', async () => {
         const triggerSync = vi.fn().mockResolvedValue({ ...STATUS, reconcileReport: null, lastResolution: null, pushPending: false, lastPushError: null });
-        const { mirror } = await gitClient({ triggerSync } as unknown as SyncEngine, REMOTE).syncNotesMirror({ repoId: 'my_work' });
+        const { notesMirror: mirror } = await gitClient({ triggerSync } as unknown as SyncEngine, REMOTE).run({ repoId: 'my_work', op: { case: 'syncNotesMirror', value: {} } });
         expect(triggerSync).toHaveBeenCalledWith('git@github.com:user/notes.git');
         expect(mirror).toMatchObject({ enabled: true, pushPending: false, lastPushError: '' });
     });
 
     it('reports a failed sync as Internal with its message', async () => {
         const triggerSync = vi.fn().mockRejectedValue(new Error('git push failed'));
-        const err = await gitClient({ triggerSync } as unknown as SyncEngine, REMOTE).syncNotesMirror({ repoId: 'my_work' }).catch(e => ConnectError.from(e));
+        const err = await gitClient({ triggerSync } as unknown as SyncEngine, REMOTE).run({ repoId: 'my_work', op: { case: 'syncNotesMirror', value: {} } }).catch(e => ConnectError.from(e));
         expect(err.code).toBe(Code.Internal);
         expect(err.rawMessage).toBe('git push failed');
     });
 
     it('is Unimplemented on a server without notes mirrors', async () => {
-        expect(await codeOf(gitClient(undefined, undefined, false).getNotesMirror({ repoId: 'my_work' }))).toBe(Code.Unimplemented);
+        expect(await codeOf(gitClient(undefined, undefined, false).getStatus({ repoId: 'my_work', notesMirror: true }))).toBe(Code.Unimplemented);
     });
 });

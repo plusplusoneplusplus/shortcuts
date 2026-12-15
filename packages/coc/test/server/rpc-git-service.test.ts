@@ -186,20 +186,20 @@ describe('Connect RPC: GitService', () => {
     it('exports commits as a patch and applies it to another clone of the same repo', async () => {
         const c = client();
         const head = git(repo, 'rev-parse', 'HEAD');
-        const exported = await c.exportPatch({ repoId: 'ws1', shas: [head] });
-        expect(exported.patch).toContain('Subject: [PATCH] second');
-        expect(exported.source).toMatchObject({ repoId: 'ws1', repoName: 'Repo', commits: [{ sha: head, subject: 'second' }] });
+        const exported = await c.diff({ repoId: 'ws1', source: { case: 'formatPatch', value: { shas: [head] } } });
+        expect(exported.diff).toContain('Subject: [PATCH] second');
+        expect(exported.patchSource).toMatchObject({ repoId: 'ws1', repoName: 'Repo', commits: [{ sha: head, subject: 'second' }] });
         // A second clone, one commit behind, takes the patch.
         const other = path.join(tmp, 'other');
         git(tmp, 'clone', path.join(tmp, 'remote.git'), other);
         git(other, 'reset', '--hard', 'HEAD~1');
         (store.getWorkspaces as any).mockResolvedValue([{ id: 'ws1', name: 'Repo', rootPath: repo }, { id: 'ws2', name: 'Other', rootPath: other }]);
-        const applied = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.patch, source: exported.source } } });
+        const applied = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.diff, source: exported.patchSource } } });
         expect(applied).toMatchObject({ success: true, targetBranch: 'main', appliedCount: 1, stashed: false });
         expect(git(other, 'log', '-1', '--format=%s')).toBe('second');
         expect((await c.getOperation({ repoId: 'ws2', id: applied.jobId })).operation?.kind).toBe('cherry-pick-transfer');
         // No source identity: refused before anything changes.
-        const refused = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.patch } } });
+        const refused = await c.run({ repoId: 'ws2', op: { case: 'applyPatch', value: { patch: exported.diff } } });
         expect(refused).toMatchObject({ success: false, code: 'repo-mismatch' });
     });
 
