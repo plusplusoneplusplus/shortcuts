@@ -6,7 +6,8 @@
  * Picking one shows it beside the list, read from its own server, with a link
  * to the chat that made it. The open artifact lives in the URL
  * (`#artifacts/<selectionId>/<artifactId>`), so Back closes it and it can be
- * linked or reloaded. A server that is offline or does not answer never
+ * linked or reloaded. A project's sandbox threads' artifacts list under the
+ * project, with the thread's title (see threadArtifacts.ts). A server that is offline or does not answer never
  * blanks the page: the rest shows, with one quiet line naming that server.
  */
 
@@ -21,19 +22,26 @@ import { timeAgo } from './ProjectView';
 import { ARTIFACTS_HASH, GLOBAL_WORKSPACE_ID, artifactHash, chatHash, type ArtifactRef, type ShellProject } from './projectsModel';
 import { listArtifactFiles } from '../canvas/canvasRecords';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
+import { listSandboxThreads } from '../../repos/repoGroupService';
+import { sandboxThreadArtifacts, unreadableSandboxHosts } from './threadArtifacts';
 
 /**
  * A workspace whose artifacts and schedules the pages list: Global, a local
  * project or repo, or a project or repo on a connected server (`baseUrl` and
  * `serverLabel` set; `selectionId` is then `remote:<server>:<id>`).
  */
-export interface ArtifactSource { workspaceId: string; selectionId: string; name: string; baseUrl?: string; serverLabel?: string }
+export interface ArtifactSource {
+    workspaceId: string; selectionId: string; name: string; baseUrl?: string; serverLabel?: string;
+    /** A project (not a repo): its sandbox threads' artifacts list too. */
+    project?: ShellProject;
+}
 
 /** Projects and repos as page sources: local ones, and remote ones whose server answers. */
 export function projectSources(projects: readonly ShellProject[]): ArtifactSource[] {
     return projects.filter(p => !p.serverLabel || (p.baseUrl && !p.offline)).map(p => ({
         workspaceId: p.workspaceId, selectionId: p.selectionId, name: p.name,
         ...(p.serverLabel ? { baseUrl: p.baseUrl, serverLabel: p.serverLabel } : {}),
+        ...(p.kind === 'group' ? { project: p } : {}),
     }));
 }
 
@@ -54,8 +62,8 @@ export interface SourceReads<T> {
     pending: number;
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number | undefined): Promise<T> {
-    if (!ms) return promise;
+function withTimeout<T>(promise: Promise<T>, ms: number | undefined, timed: boolean): Promise<T> {
+    if (!ms || !timed) return promise;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('timed out')), ms); });
     return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
@@ -69,9 +77,10 @@ function withTimeout<T>(promise: Promise<T>, ms: number | undefined): Promise<T>
  */
 export async function readEverySource<T>(
     sources: readonly ArtifactSource[],
-    read: (source: ArtifactSource) => Promise<T[]>,
+    read: (source: ArtifactSource, fail: (server: string) => void) => Promise<T[]>,
     onProgress?: (reads: SourceReads<T>) => void,
     timeoutMs = REMOTE_READ_TIMEOUT_MS,
+    timed: (source: ArtifactSource) => boolean = source => !!source.baseUrl,
 ): Promise<SourceReads<T>> {
     const items: T[] = [];
     const failed = new Set<string>();
@@ -79,7 +88,7 @@ export async function readEverySource<T>(
     const snapshot = (): SourceReads<T> => ({ items: [...items], failedServers: [...failed].sort((a, b) => a.localeCompare(b)), pending });
     await Promise.all(sources.map(async source => {
         try {
-            items.push(...await withTimeout(Promise.resolve().then(() => read(source)), source.baseUrl ? timeoutMs : undefined));
+            items.push(...await withTimeout(Promise.resolve().then(() => read(source, server => failed.add(server))), timeoutMs, timed(source)));
         } catch {
             if (source.serverLabel) failed.add(source.serverLabel);
         }
@@ -105,7 +114,26 @@ export function ServerName({ source, testId }: { source: ArtifactSource; testId:
     return <span data-testid={testId} className="flex-none truncate rounded bg-[#f0f0f0] px-1 text-[11px] text-[#8a8a8a] dark:bg-[#2a2a2a]">{source.serverLabel}</span>;
 }
 
-export interface ListedArtifact { artifact: File; source: ArtifactSource }
+export interface ListedArtifact {
+    artifact: File; source: ArtifactSource;
+    /** Set for a sandbox thread's artifact: the thread's title and link. */
+    thread?: { title: string; hash: string };
+}
+
+/** Marks the read of a project's sandbox threads, kept apart from its own artifacts so neither holds the other back. */
+type ThreadsRead = ArtifactSource & { threads: true };
+
+/** A project's sandbox threads' artifacts: one thread listing from the project's server. Offline hosts are named. */
+async function readThreadArtifacts(source: ArtifactSource, fail: (server: string) => void): Promise<ListedArtifact[]> {
+    const project = source.project!;
+    const links = await listSandboxThreads(project.workspaceId, project.baseUrl);
+    unreadableSandboxHosts(links).forEach(fail);
+    return sandboxThreadArtifacts(project, links).map(({ file, source: where, thread, serverLabel }) => ({
+        artifact: file, thread,
+        source: { workspaceId: where.workspaceId, selectionId: where.selectionId ?? where.workspaceId, name: source.name, ...(where.baseUrl ? { baseUrl: where.baseUrl } : {}),
+            ...(serverLabel ?? source.serverLabel ? { serverLabel: serverLabel ?? source.serverLabel } : {}) },
+    }));
+}
 
 function readArtifacts(source: ArtifactSource): Promise<File[]> {
     return listArtifactFiles(getCocClientFor(source.baseUrl), source.workspaceId);
@@ -122,10 +150,14 @@ export async function loadAllArtifacts(
     list: (source: ArtifactSource) => Promise<File[]> = readArtifacts,
     onProgress?: (reads: SourceReads<ListedArtifact>) => void,
     timeoutMs?: number,
+    listThreads: (source: ArtifactSource, fail: (server: string) => void) => Promise<ListedArtifact[]> = readThreadArtifacts,
 ): Promise<SourceReads<ListedArtifact>> {
-    const read = (source: ArtifactSource) => list(source).then(items => items.map(artifact => ({ artifact, source })));
+    const read = (source: ArtifactSource, fail: (server: string) => void) => 'threads' in source
+        ? listThreads(source, fail)
+        : list(source).then(items => items.map(artifact => ({ artifact, source })));
+    const jobs: ArtifactSource[] = [...sources, ...sources.filter(s => s.project).map((s): ThreadsRead => ({ ...s, threads: true }))];
     const sorted = (reads: SourceReads<ListedArtifact>) => ({ ...reads, items: sortListed(reads.items) });
-    return sorted(await readEverySource(sources, read, onProgress && (reads => onProgress(sorted(reads))), timeoutMs));
+    return sorted(await readEverySource(jobs, read, onProgress && (reads => onProgress(sorted(reads))), timeoutMs, s => !!s.baseUrl || 'threads' in s));
 }
 
 export type ArtifactType = 'all' | 'documents' | 'images' | 'drawings' | 'code';
@@ -150,9 +182,9 @@ export function artifactType(artifact: Pick<File, 'document'>): Exclude<Artifact
 
 export function filterArtifacts(items: readonly ListedArtifact[], query: string, type: ArtifactType = 'all'): ListedArtifact[] {
     const q = query.trim().toLowerCase();
-    return items.filter(({ artifact, source }) =>
+    return items.filter(({ artifact, source, thread }) =>
         (type === 'all' || artifactType(artifact) === type)
-        && (!q || artifact.name.toLowerCase().includes(q) || source.name.toLowerCase().includes(q)
+        && (!q || artifact.name.toLowerCase().includes(q) || (thread?.title ?? '').toLowerCase().includes(q) || source.name.toLowerCase().includes(q)
             || (source.serverLabel ?? '').toLowerCase().includes(q) || artifactKindLabel(artifact).toLowerCase().includes(q)));
 }
 
@@ -248,6 +280,7 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                                         <ServerName source={source} testId="projects-artifacts-server" />
                                         <span className="ml-auto flex-none">{timeAgo(artifactUpdatedAt(artifact))}</span>
                                     </span>
+                                    {entry.thread && <span data-testid="projects-artifacts-thread" className="truncate text-[12px] text-[#8a8a8a]">{entry.thread.title}</span>}
                                 </button>
                             );
                         })}
@@ -263,7 +296,7 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                         <ServerName source={selected.source} testId="projects-artifacts-viewer-server" />
                         <span className="flex-1" />
                         {selected.artifact.document?.chatId && (
-                            <a href={chatHash(selected.source.selectionId, selected.artifact.document.chatId)} data-testid="projects-artifacts-open-chat"
+                            <a href={selected.thread?.hash ?? chatHash(selected.source.selectionId, selected.artifact.document.chatId)} data-testid="projects-artifacts-open-chat"
                                 className="flex-none text-[12px] text-[#5b4bdb] no-underline hover:underline dark:text-[#8577f5]">Open chat</a>
                         )}
                     </div>

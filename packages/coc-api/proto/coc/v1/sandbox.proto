@@ -87,6 +87,8 @@ message SandboxArtifact {
   string title = 2;
   // markdown, code, svg, excalidraw, html or image.
   string kind = 3;
+  // When the artifact last changed.
+  google.protobuf.Timestamp updated_at = 4;
 }
 
 enum SandboxPullRequestState {

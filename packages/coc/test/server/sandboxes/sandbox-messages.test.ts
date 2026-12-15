@@ -32,6 +32,11 @@ describe('sandbox thread messages', () => {
         expect(roundTrip(thread).artifacts).toBeUndefined();
     });
 
+    it('keeps when an artifact last changed, so a project can list them newest first', () => {
+        const artifacts = [{ id: 'a1', title: 'Findings', kind: 'markdown', updatedAt: '2026-01-02T03:04:05.000Z' }];
+        expect(roundTrip({ ...thread, artifacts }).artifacts).toEqual(artifacts);
+    });
+
     it('fills SandboxThread.run_location from the thread', () => {
         const local = sandboxThreadMessage({ ...thread, serverId: 'local', branch: 'coc/x', sandboxStatus: 'ready' }, 'box');
         expect(local.state).toBe(SandboxThreadState.STARTED);
