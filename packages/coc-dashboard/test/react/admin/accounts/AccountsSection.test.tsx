@@ -91,6 +91,48 @@ describe('AccountsSection', () => {
         expect(requested('CreateAccount:githubToken')).toEqual([{ githubToken: { token: 'ghp_x' } }]);
     });
 
+    it('shows what an added token can do, with warnings and per-repo push state', async () => {
+        route({
+            ListAccounts: () => state({ accounts: [] }),
+            'CreateAccount:githubToken': () => ({
+                account: me,
+                access: {
+                    tokenKind: 'fine-grained', perRepository: true, warnings: ['This token cannot push to acme/app.'],
+                    repos: [{ repo: 'acme/app', push: 'TOKEN_PUSH_STATE_READ_ONLY' }, { repo: 'acme/lib', push: 'TOKEN_PUSH_STATE_CAN_PUSH' }],
+                },
+            }),
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        fireEvent.click(await screen.findByTestId('github-add-token'));
+        fireEvent.change(screen.getByTestId('github-account-token-input'), { target: { value: 'github_pat_x' } });
+        await act(async () => { fireEvent.click(screen.getByTestId('github-account-token-save')); });
+        const panel = await screen.findByTestId('github-token-access');
+        expect(screen.getByTestId('github-token-access-kind').textContent).toContain('per repository');
+        expect(screen.getByTestId('github-token-access-repos').textContent).toContain('acme/app: read-only');
+        expect(screen.getByTestId('github-token-access-repos').textContent).toContain('acme/lib: can push');
+        expect(panel.textContent).toContain('This token cannot push to acme/app.');
+        expect(onError).not.toHaveBeenCalled();
+    });
+
+    it('offers the old token as a click-import and shows its scopes', async () => {
+        let imported = false;
+        route({
+            ListAccounts: () => state({ accounts: imported ? [me] : [], legacyGithubToken: !imported }),
+            'CreateAccount:githubLegacyImport': () => {
+                imported = true;
+                return { account: me, access: { tokenKind: 'classic', scopes: ['public_repo'], warnings: ['This classic token has no `repo` scope.'] } };
+            },
+        });
+        render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
+        expect(requested('CreateAccount:githubLegacyImport')).toEqual([]);
+        const importButton = await screen.findByTestId('github-import-legacy');
+        await act(async () => { fireEvent.click(importButton); });
+        await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Imported the old GitHub token as me'));
+        expect(screen.getByTestId('github-token-access-kind').textContent).toContain('public_repo');
+        expect(screen.getByTestId('github-token-access-warning').textContent).toContain('no `repo` scope');
+        await waitFor(() => expect(screen.queryByTestId('github-legacy-token')).toBeNull());
+    });
+
     it('renders empty cards when the server returns a partial state', async () => {
         route({ ListAccounts: () => ({}) });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
