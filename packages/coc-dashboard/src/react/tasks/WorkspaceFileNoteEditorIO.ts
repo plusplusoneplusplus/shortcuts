@@ -24,7 +24,7 @@ import { type NoteEditorIO } from '../features/notes/editor/NoteEditorIO';
 import { workspacePreviewClient, workspaceFileApiBase } from '../shared/file-viewer/workspacePreview';
 import { fetchFilePreview } from '../shared/file-viewer/fetchFilePreview';
 import { extractContent } from '../features/chat/source-canvas/previewResponse';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from './tasksRpc';
 
 async function withConflictError<T>(request: Promise<T>): Promise<T> {
     try {

@@ -17,7 +17,7 @@ import { RepoGroupSettingsTab } from '../../../src/react/repos/RepoGroupSettings
 import type { RepoData } from '../../../src/react/repos/repoGrouping';
 import { getWorkspaceSettings, patchWorkspaceSettings } from '../../../src/react/api/settings';
 import { skillsApi } from '../../../src/react/api/skills';
-import { tasksFiles } from '../../../src/react/api/tasksFiles';
+import { tasksFiles } from '../../../src/react/tasks/tasksRpc';
 import { GitService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../../../src/react/api/rpc';
 import { mcpApi } from '../../../src/react/api/mcp';

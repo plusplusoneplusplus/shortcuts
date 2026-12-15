@@ -38,7 +38,7 @@ import {
     type SettingsNavGroup,
     SettingsShell,
 } from './SettingsShell';
-import { tasksFiles } from '../../api/tasksFiles';
+import { tasksFiles } from '../../tasks/tasksRpc';
 import { repoGitApi } from '../../api/repoGit';
 import { repoInstructionsApi } from '../../api/integrations';
 
