@@ -20,9 +20,9 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import type { GitCommitItem } from '../commits/CommitList';
 import { useGitOperationPoller, type UseGitOperationPollerReturn } from '../hooks/useGitOperationPoller';
 import type { GitRepoStateInfo, RefreshSelectionOptions } from './types';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ResetMode } from '@plusplusoneplusplus/coc-api';
 import { gitService } from '../gitService';
-import { gitApi } from '../../../api/git';
 
 /** A failed pull recovered on mount is only worth surfacing this recently. */
 export const PULL_FAILURE_TTL_MS = 5 * 60 * 1000;
@@ -142,13 +142,13 @@ export function useGitOperationActions({
 
     // Recover pull status on mount (page refresh recovery)
     useEffect(() => {
-        gitApi(cloneClient).getLatestOperation(workspaceId, { op: 'pull' })
-            .then((job: any) => {
+        gitService(cloneClient).getOperation({ repoId: workspaceId, kind: 'pull' })
+            .then(({ operation: job }) => {
                 if (!job) return;
                 if (job.status === 'running') {
                     startPullPollingRef.current(job.id);
                 } else if (job.status === 'failed' && job.finishedAt) {
-                    const elapsed = Date.now() - new Date(job.finishedAt).getTime();
+                    const elapsed = Date.now() - timestampDate(job.finishedAt).getTime();
                     if (elapsed < PULL_FAILURE_TTL_MS) {
                         setActionError(job.error || 'Pull failed');
                     }

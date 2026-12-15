@@ -8,6 +8,7 @@ import { vi } from 'vitest';
 // Tests of gitService itself call `vi.unmock` on it.
 vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../src/react/features/git/gitService')>();
+    const { timestampFromDate } = await import('@bufbuild/protobuf/wkt');
     type Fn = (...args: unknown[]) => unknown;
     type Fake = Record<string, Fn | undefined>;
     const STAGE: Record<number, string> = { 1: 'staged', 2: 'unstaged', 3: 'untracked' };
@@ -31,6 +32,19 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
         generatedMessage: x?.generatedMessage ?? '',
         clonedPath: x?.clonedPath ?? '',
     });
+
+    const ts = (iso: unknown) => (typeof iso === 'string' && iso && Number.isFinite(Date.parse(iso)) ? timestampFromDate(new Date(iso)) : undefined);
+    /** A REST-era git op job as a proto Operation (null stays null). */
+    const operation = (j: any) => (j ? {
+        id: j.id ?? '', kind: j.op ?? '', status: j.status ?? '', output: j.output ?? '', error: j.error ?? '',
+        startedAt: ts(j.startedAt), finishedAt: ts(j.finishedAt), metadata: j.metadata,
+    } : undefined);
+    async function getOperationOn(git: Fake, req: { repoId: string; id?: string; kind?: string }) {
+        const job = req.id
+            ? await (git.getOperation as Fn)(req.repoId, req.id)
+            : await (git.getLatestOperation as Fn)(req.repoId, { op: req.kind });
+        return { operation: operation(job) };
+    }
 
     /** GetCommit from the REST-era fakes: the commit chat binding becomes `commit.chatId`. */
     async function getCommitOn(git: Fake, req: { repoId: string; sha: string }) {
@@ -109,6 +123,14 @@ vi.mock('../../src/react/features/git/gitService', async (importOriginal) => {
                     if (prop === 'then') {return undefined;}
                     if (prop === 'getCommit' && typeof git.getCommitChatBinding === 'function') {
                         return (req: { repoId: string; sha: string }) => getCommitOn(git, req);
+                    }
+                    if (prop === 'getOperation' && (typeof git.getOperation === 'function' || typeof git.getLatestOperation === 'function')) {
+                        return (req: { repoId: string; id?: string; kind?: string }) => {
+                            if ((req.id ? git.getOperation : git.getLatestOperation) === undefined) {
+                                return Promise.reject(new Error('client.git operation read is not faked in this test'));
+                            }
+                            return getOperationOn(git, req);
+                        };
                     }
                     if (prop === 'run') {
                         return async (req: { repoId: string; op: { case?: string; value?: unknown } }) => toRun(await runOn(git, req.repoId, req.op));
