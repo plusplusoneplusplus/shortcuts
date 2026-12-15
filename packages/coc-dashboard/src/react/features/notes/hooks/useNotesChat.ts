@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import type { AIProcess, ChatProvider, ChatStyle, EffortTierKey, ReasoningEffort } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { notesFiles } from '../notesFiles';
+import { createNoteChat } from '../noteChats';
 import type { AttachmentPayload } from '../../../types/attachments';
 import { isCommitChatLensEnabled } from '../../../utils/config';
 import { isQueueProcessId, toQueueProcessId } from '../../../utils/queue-process-id';
@@ -334,7 +335,7 @@ export function useNotesChat(opts: UseNotesChatOptions): UseNotesChatReturn {
 
     const createChat = useCallback(async (prompt: string, model?: string | null, mode: 'ask' | 'autopilot' = 'ask', skills?: string[], attachments?: AttachmentPayload[], aiSelection?: NotesChatAiSelection): Promise<string | null> => {
         try {
-            const res = await cloneClient.notes.createChat(workspaceId, {
+            const res = await createNoteChat(cloneClient, workspaceId, {
                 prompt: formatNoteAttachmentPrompt(prompt, workspaceId, notePath),
                 notePath,
                 noteTitle,
