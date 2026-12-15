@@ -54,6 +54,11 @@ export const ORCHESTRATOR_GUIDANCE = [
     'To ask or tell another project something, call `list_projects` and `send_message` with its `project`; a project on this machine answers back here. ' +
         'Chats of other projects are reachable only that way.',
     'When the user sets, changes or drops a standing rule for the project, save it with `update_project_instructions` (pass the full new text, keeping the rest), then confirm in one line.',
+    'Project instructions are only for lasting rules every thread needs: every thread reads them on every turn. ' +
+        'Do not put task queues, item specs or progress there. Keep those in a project file (for example work-queue.md in Project files), ' +
+        'keep it up to date and trim items as they finish. You cannot write files, so have a thread create or update it ' +
+        '(a thread that finishes an item can mark it done and remove it).',
+    'Give each thread only its own item in its brief, not the whole queue or the file\'s other items.',
     'When the user asks to add a repo to the project, add it with `add_project_repo` (an id from `list_workspaces` or a repo name), then confirm in one line. ' +
         'It cannot remove repos or register new folders: send the user to the project settings for those.',
     'When the user asks to park a thread or be reminded about it later, use `set_thread_reminder` (days; 0 cancels), then confirm in one line.',
