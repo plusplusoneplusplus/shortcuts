@@ -17,6 +17,7 @@ import { MobileScopeList } from './MobileScopeList';
 import { RepoDetail } from '../features/repo-detail/RepoDetail';
 import { MyWorkView, MY_WORK_WORKSPACE_ID } from './MyWorkView';
 import { RepoGroupView } from './RepoGroupView';
+import { UnlistedWorkspaceChat } from './UnlistedWorkspaceChat';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
 import { findRepoBySelectionId, getRepoSelectionId, getWorkspaceIdFromSelectionId, getWorkspaceSelectionId, parseRemoteCloneKey } from './cloneIdentity';
 
@@ -92,6 +93,11 @@ export function ReposView() {
                         workspaceId={getWorkspaceIdFromSelectionId(state.selectedRepoId!)}
                         selectionId={state.selectedRepoId!}
                     />
+                </main>
+            ) : state.selectedRepoId && !selectedRepo && (!isMobile || /\/(chats|activity)\//.test(window.location.hash)) ? (
+                // A workspace the list does not carry (a sandbox's hidden one): show its chat, or say why not.
+                <main className="flex-1 min-w-0 min-h-0 flex flex-col bg-white dark:bg-[#1e1e1e] overflow-hidden">
+                    <UnlistedWorkspaceChat key={state.selectedRepoId} selectionId={state.selectedRepoId} />
                 </main>
             ) : isMobile ? (
                 // ── Mobile: master-detail ──

@@ -263,6 +263,25 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
         expect(entries.find(e => e.id === 'busy')?.lastReplyPreview).toMatch(/^I'll first inventory/);
     });
 
+    it('reads each finished chat history once across listings of more than 2,000 finished chats', async () => {
+        const store = fixture();
+        const count = 2_100;
+        for (let i = 0; i < count; i++) {
+            await store.addProcess({ id: `f${i}`, status: 'completed', type: 'chat', promptPreview: `chat ${i}`, startTime: new Date('2026-01-01T00:00:00Z'), metadata: { workspaceId: 'ws-many', type: 'chat' } });
+            await store.appendConversationTurn(`f${i}`, () => ({ role: 'assistant', content: `answer ${i}`, turnIndex: 0, timestamp: new Date('2026-01-01T00:01:00Z') }));
+        }
+        const native = (store as unknown as { native: { getProcessHistory: (...args: unknown[]) => unknown } }).native;
+        const original = native.getProcessHistory.bind(native);
+        let reads = 0;
+        native.getProcessHistory = (...args: unknown[]) => { reads++; return original(...args); };
+        const first = await store.getProcessSummaries({ workspaceId: 'ws-many', limit: count });
+        expect(first.entries).toHaveLength(count);
+        expect(reads).toBe(count);
+        reads = 0;
+        await store.getProcessSummaries({ workspaceId: 'ws-many', limit: count });
+        expect(reads).toBe(0);
+    });
+
     it('rejects unsupported schema versions for both new reads', async () => {
         const store = fixture();
         store.getDatabase().pragma('user_version = 999');

@@ -35,7 +35,7 @@ import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-cal
 import { deleteProject, moveProject, renameProject, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
-import { InboxView, useInbox } from './InboxView';
+import { InboxView, resolveSandboxInboxHref, useInbox } from './InboxView';
 import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
 import { ScheduledView, type ScheduleTarget } from './ScheduledView';
 import { SearchView } from './SearchView';
@@ -45,6 +45,8 @@ import { mergeProjectStatuses, type ProjectStatus } from './projectStatus';
 import { ProjectPinsContext } from './ThreadList';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
 import { DashboardChatReferenceRoute } from '../../layout/DashboardChatReferenceRoute';
+import { ProcessLinkRoute } from '../../layout/ProcessLinkRoute';
+import type { ProcessLinkTarget } from '../../shared/dashboard-discovery/process-link';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
@@ -155,6 +157,13 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { projectSections, repos: singleRepos, archived: archivedProjects } = useMemo(() => splitProjects(sections), [sections]);
     const choices = useMemo(() => projectSections.flatMap(s => s.projects).map(p => ({ selectionId: p.selectionId, name: p.name, remote: !!p.baseUrl })), [projectSections]);
     const allProjects = useMemo(() => sections.flatMap(s => s.projects), [sections]);
+    // A chat in a sandbox opens as a thread of the project that started it; read the list at call time so a refresh never restarts the lookup.
+    const allProjectsRef = useRef(allProjects);
+    allProjectsRef.current = allProjects;
+    const resolveProcessHref = useCallback(async (target: ProcessLinkTarget) =>
+        target.workspaceId.startsWith('sandbox-')
+            ? resolveSandboxInboxHref({ id: target.processId, workspaceId: target.workspaceId } as Parameters<typeof resolveSandboxInboxHref>[0], allProjectsRef.current)
+            : target.href, []);
     // What the Artifacts and Scheduled pages read: this machine's global chats,
     // its projects and repos, and those on connected servers that answer.
     const pageSources = useMemo<ArtifactSource[]>(() => [GLOBAL_ARTIFACT_SOURCE, ...projectSources(allProjects)], [allProjects]);
@@ -305,6 +314,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <ScheduledView sources={pageSources} unreachable={unreachable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
         main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
+    } else if (route.kind === 'process-link') {
+        main = <ProcessLinkRoute key={route.hash} hash={route.hash} resolveHref={resolveProcessHref} />;
     } else if (route.kind === 'chat-reference') {
         // A chat link from another chat: find the chat, then open it like the classic look does.
         main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;

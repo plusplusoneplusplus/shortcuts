@@ -156,6 +156,17 @@ function resolveBareWorkspaceId(id: string): { kind: 'local' } | { kind: 'remote
     return undefined;
 }
 
+/**
+ * The dashboard selection id (`remote:<server>:<workspace>` for a repo on a
+ * connected server, else the bare id) that a bare workspace id routes to, so a
+ * link built from it opens the same repo the component's own reads go to.
+ */
+export function selectionIdForWorkspace(workspaceId: string): string {
+    if (parseRemoteCloneKey(workspaceId)) return workspaceId;
+    const route = resolveBareWorkspaceId(workspaceId);
+    return route?.kind === 'remote' ? route.key : workspaceId;
+}
+
 export function setActiveCloneForRouting(selectionId: string | null | undefined): void {
     const parsed = parseRemoteCloneKey(selectionId);
     activeCloneKey = parsed ? buildRemoteCloneKey(parsed.serverId, parsed.workspaceId) : null;
