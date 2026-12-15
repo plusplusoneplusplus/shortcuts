@@ -2,7 +2,7 @@
 
 Artifacts are the file-like records a chat produces: Markdown, code, SVG, Excalidraw,
 HTML pages and images. Storage, DocumentService and the raw route are in
-[REST API](../rest-api.md#canvases-and-artifacts); the `write_artifact`,
+[REST API](../rest-api.md#services); the `write_artifact`,
 `save_artifact_file` and `read_artifact` tools are in [LLM tools](../llm-tools.md#canvas-tools).
 They open as `coc://artifact/<id>` pages in the strip's own Artifacts block and render
 through the same `CanvasPanel` shell as canvases ([canvas.md](canvas.md#canvaspanel)).

@@ -98,7 +98,7 @@ in the worktree.
 
 Cleanup is manual and non-destructive — the worktree is preserved after completion until
 explicitly removed, and the generated branch is never deleted. See
-[rest-api.md](rest-api.md#git-worktrees) and [spa/git-and-prs.md](spa/git-and-prs.md).
+[rest-api.md](rest-api.md#services) and [spa/git-and-prs.md](spa/git-and-prs.md).
 
 ## Promote Ask-Mode Chat to Ralph
 
