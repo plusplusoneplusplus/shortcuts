@@ -161,6 +161,7 @@ interface CloseHandlerDeps {
     activeWorkspaceBackgroundRefresher?: { dispose(): void };
     dreamIdleScheduler?: { dispose(): void };
     repoTreeService?: { dispose(): void };
+    explorerWatcher?: { dispose(): void };
     agentProvidersQuotaCache?: { dispose(): void };
     quotaPauseWatcher?: { dispose(): void };
     activeSockets: Set<import('net').Socket>;
@@ -210,6 +211,7 @@ function buildCloseHandler(deps: CloseHandlerDeps): (opts?: ServerCloseOptions) 
         deps.activeWorkspaceBackgroundRefresher?.dispose();
         deps.dreamIdleScheduler?.dispose();
         deps.repoTreeService?.dispose();
+        deps.explorerWatcher?.dispose();
         deps.agentProvidersQuotaCache?.dispose();
         deps.quotaPauseWatcher?.dispose();
         gitInfoCache.dispose();
@@ -1066,9 +1068,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     wsServer.browserControl.setCursorOverlayEnabledGetter(() => runtimeConfigService.config.browserControl.cursorOverlayEnabled !== false);
     wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);
     runtimeConfigService.onChange(() => wsServer.browserControl.syncPolicies());
-    const explorerWs = wsServer;
-    explorerWatcher.listen((workspaceId, change) => explorerWs.sendExplorerChanged(workspaceId, change));
-    explorerWs.setExplorerWatcher(explorerWatcher);
     const { taskWatcher, notesWatcher } =
         await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearchService, watchService);
 
@@ -1205,6 +1204,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             activeWorkspaceBackgroundRefresher,
             dreamIdleScheduler,
             repoTreeService,
+            explorerWatcher,
             agentProvidersQuotaCache,
             quotaPauseWatcher,
             activeSockets, server,
@@ -1238,7 +1238,7 @@ export { detectRemoteUrl, normalizeRemoteUrl } from './core/api-handler';
 
 // WebSocket
 export { ProcessWebSocketServer, toProcessSummary, toCommentSummary, attachWebSocketUpgradeHandler, isWebSocketOriginAllowed } from './streaming/websocket';
-export type { WSClient, ExplorerWatchHandler, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
+export type { WSClient, ProcessSummary, MarkdownCommentSummary, QueueTaskSummary, ServerMessage, ClientMessage, QueueSnapshot } from './streaming/websocket';
 
 // Terminal
 export { TerminalWebSocketServer } from './terminal/index';
