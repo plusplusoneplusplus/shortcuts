@@ -185,15 +185,23 @@ function renderDetail(wsId: string, serverId?: string) {
 
 describe('RepoDetail queue — remote-clone request routing', () => {
     let urls: string[];
+    let rpcCalls: { url: string; body: string }[];
 
     beforeEach(() => {
         urls = [];
+        rpcCalls = [];
         activeSubTab = 'chats';
         seedAlongsideChat = false;
         resetCloneRegistryForTests();
         mockDispatch.mockClear();
-        vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
+        vi.stubGlobal('fetch', vi.fn((input: string | URL | Request, init?: RequestInit) => {
             urls.push(String(input));
+            if (String(input).includes('/rpc/')) {
+                // Queue controls are ChatService RPCs: remember which repo each one named.
+                const raw = init?.body as unknown;
+                rpcCalls.push({ url: String(input), body: raw == null ? '' : typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array) });
+                return Promise.resolve(jsonResponse({}));
+            }
             return Promise.resolve(jsonResponse(PAUSED_QUEUE));
         }));
     });
@@ -226,8 +234,9 @@ describe('RepoDetail queue — remote-clone request routing', () => {
 
     const queueSeedUrls = (list: string[], wsId: string) =>
         list.filter(u => u.includes('/queue?') && u.includes(`repoId=${wsId}`));
-    const resumeUrls = (list: string[], wsId: string) =>
-        list.filter(u => u.includes('/queue/resume') && u.includes(`repoId=${wsId}`));
+    // Resume = ChatService.UpdateQueue with controls.paused false for the repo.
+    const resumeUrls = (_list: string[], wsId: string) =>
+        rpcCalls.filter(c => c.url.includes('.ChatService/UpdateQueue') && JSON.parse(c.body).repoId === wsId).map(c => c.url);
 
     it('keeps remote queue routing with the normal right panel', async () => {
         registerCloneBaseUrls([{ workspaceId: REMOTE_WS, baseUrl: REMOTE_BASE }]);

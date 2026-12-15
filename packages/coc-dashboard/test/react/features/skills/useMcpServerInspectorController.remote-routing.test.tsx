@@ -15,7 +15,7 @@
  *
  * Fix: `getCocClientForWorkspace(workspaceId)` for the MCP calls (now
  * ExtensionService RPCs through `mcpApi(client)`) and `cloneApiBase(startedWs)`
- * for the raw OAuth fetch + the status poller.
+ * for the OAuth sign-in RPCs (start + the status poller).
  *
  * These tests register a remote baseUrl via `registerCloneBaseUrls`, spy `fetch`,
  * and assert every URL carries that base; a local (unregistered) workspace keeps
@@ -38,16 +38,6 @@ const REMOTE_WS = 'ws-remote-1';
 const REMOTE_BASE = 'http://127.0.0.1:4011';
 const LOCAL_WS = 'ws-local-1';
 
-function jsonResponse(data: unknown): Partial<Response> {
-    return {
-        ok: true,
-        status: 200,
-        headers: new Headers({ 'content-type': 'application/json' }),
-        json: async () => data,
-        text: async () => JSON.stringify(data),
-    };
-}
-
 let urls: string[];
 let startPolling: ReturnType<typeof vi.spyOn>;
 
@@ -57,8 +47,8 @@ beforeEach(() => {
     vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
         const url = String(input);
         urls.push(url);
-        if (url.includes('/mcp-oauth/start')) {
-            return Promise.resolve(jsonResponse({ requestId: 'r1', authorizationUrl: 'https://auth.example' }));
+        if (url.includes('/rpc/coc.v1.ExtensionService/CreateMcpAuthRequest')) {
+            return Promise.resolve(new Response(JSON.stringify({ request: { id: 'r1', authorizationUrl: 'https://auth.example' } }), { headers: { 'content-type': 'application/json' } }));
         }
         // Every ExtensionService answer may be empty.
         return Promise.resolve(new Response('{}', { status: 200, headers: { 'content-type': 'application/json' } }));
@@ -165,7 +155,7 @@ describe('MCP server inspector — remote-clone request routing', () => {
 
         expect(result.current.authFlow.srv?.phase).toBe('authorizing');
 
-        const startUrl = urls.find(u => u.includes('/mcp-oauth/start'));
+        const startUrl = rpcUrl('CreateMcpAuthRequest');
         expect(startUrl).toBeTruthy();
         expect(startUrl!.startsWith(REMOTE_BASE)).toBe(true);
 
@@ -178,7 +168,7 @@ describe('MCP server inspector — remote-clone request routing', () => {
         const { result } = renderHook(() => useMcpServerInspectorController(LOCAL_WS, {}));
         await act(async () => { result.current.authenticate('srv'); await new Promise(r => setTimeout(r, 0)); });
 
-        const startUrl = urls.find(u => u.includes('/mcp-oauth/start'));
+        const startUrl = rpcUrl('CreateMcpAuthRequest');
         expect(startUrl).toBeTruthy();
         expect(startUrl!.startsWith('http')).toBe(false);
 

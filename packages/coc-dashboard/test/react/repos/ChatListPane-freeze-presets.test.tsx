@@ -28,8 +28,8 @@ const FOLDERS = [
     },
 ];
 
-const freeze = vi.fn(async () => ({ frozen: true }));
-const unfreeze = vi.fn(async () => ({ unfrozen: true }));
+// Freeze / unfreeze are ChatService.UpdateChat on queue.frozen.
+const updateChat = vi.fn(async (_req: any) => ({}));
 const listChatFolders = vi.fn(async () => ({ folders: FOLDERS }));
 const setGroupFolder = vi.fn(async () => ({ group: null }));
 const createChatFolder = vi.fn(async (_ws: string, body: any) => ({
@@ -42,10 +42,7 @@ const listGroupFolders = vi.fn(async () => ({ groups: mockGroupFolders, assignme
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
         crons: { listAll: vi.fn().mockResolvedValue([]) },
-        queue: {
-            freeze: (...args: any[]) => (freeze as any)(...args),
-            unfreeze: (...args: any[]) => (unfreeze as any)(...args),
-        },
+        chatRpc: { updateChat: (req: any) => updateChat(req) },
         processes: {
             listChatFolders: (...args: any[]) => listChatFolders(...(args as [])),
             listGroupFolders: (...args: any[]) => listGroupFolders(...(args as [])),
@@ -254,7 +251,11 @@ describe('ChatListPane — timed freeze presets (AC-03)', () => {
         const four = [...panel.querySelectorAll('button')].find(b => b.textContent?.trim().includes('4h'))!;
         await act(async () => { fireEvent.click(four); });
 
-        expect(freeze).toHaveBeenCalledWith('q-1', { durationHours: 4 });
+        const req = updateChat.mock.calls[0][0];
+        expect(req.updateMask).toEqual({ paths: ['queue.frozen'] });
+        expect(req.chat).toMatchObject({ id: 'queue_q-1', queue: { frozen: true } });
+        const until = Number(req.chat.queue.frozenUntil.seconds) * 1000;
+        expect(Math.abs(until - (Date.now() + 4 * HOUR_MS))).toBeLessThan(60_000);
     });
 
     it('plain "Freeze" still freezes indefinitely', async () => {
@@ -265,7 +266,9 @@ describe('ChatListPane — timed freeze presets (AC-03)', () => {
             .find(b => b.textContent?.trim().replace(/^❄\s*/, '') === 'Freeze')!;
         await act(async () => { fireEvent.click(plain); });
 
-        expect(freeze).toHaveBeenCalledWith('q-1', undefined);
+        expect(updateChat).toHaveBeenCalledWith({
+            chat: { id: 'queue_q-1', queue: { position: -1, frozen: true, frozenUntil: undefined } }, updateMask: { paths: ['queue.frozen'] },
+        });
     });
 
     it('offers Unfreeze and no preset submenu for an already-frozen task', async () => {

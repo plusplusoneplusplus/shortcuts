@@ -1,6 +1,6 @@
 /**
  * In-process FileService clients for server suites: the generated client and
- * the repo Explorer facade (`createRepoFilesFacade`) over an in-memory Connect
+ * the test copy of the repo Explorer client (`createRepoFilesFacade`) over an in-memory Connect
  * transport, so suites written against the old
  * `/api/repos/:id/{tree,files,search,search/content,search/replace,blob,entry,
  * reveal,file-identity}` routes keep their scenarios. `wire` turns a
@@ -9,7 +9,8 @@
  */
 
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
-import { FileService, createRepoFilesFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService } from '@plusplusoneplusplus/coc-api';
+import { createRepoFilesFacade } from '../../helpers/repo-files-facade';
 import { registerFileService } from '../../../src/server/rpc/file-service';
 import type { RepoTreeService } from '../../../src/server/repos/tree-service';
 import { createProjectFileOps, type ProjectFileOps } from '../../../src/server/workspaces/project-file-ops';

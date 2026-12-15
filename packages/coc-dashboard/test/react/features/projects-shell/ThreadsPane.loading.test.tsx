@@ -6,7 +6,8 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
+import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
@@ -14,7 +15,7 @@ vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => 
     getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], adoptedAt: '2026-12-01T00:00:00Z' }),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
-const sandboxChats = vi.hoisted(() => ({ current: null as RemoteProjectChat[] | null }));
+const sandboxChats = vi.hoisted(() => ({ current: null as SandboxThread[] | null }));
 vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => ({
     ...(await importOriginal<object>()),
     useRemoteProjectChats: () => ({ chats: sandboxChats.current, error: null, reload: vi.fn() }),
@@ -83,10 +84,10 @@ describe('ThreadsPane load states', () => {
 describe('ThreadsPane restart ownership', () => {
     it.each([false, true])('keeps a restart in the project thread panel (sandbox: %s)', async sandbox => {
         window.location.hash = '#repos/group-p/chats/orchestrator';
-        sandboxChats.current = sandbox ? [{ id: 'link', projectId: 'group-p', serverId: 'local', workspaceId: 'sandbox-hidden',
-            title: 'Sandbox failure', state: 'started', processId: 'queue_failed', chatStatus: 'failed',
-            online: true, createdAt: '2026-12-12T00:00:00Z', updatedAt: '2026-12-12T00:00:00Z',
-        } as RemoteProjectChat] : null;
+        sandboxChats.current = sandbox ? [sandboxThread({ id: 'link', projectId: 'group-p', serverId: 'local', workspaceId: 'sandbox-hidden',
+            title: 'Sandbox failure', chatId: 'queue_failed', chatStatus: 'failed',
+            online: true, createdAt: ts('2026-12-12T00:00:00Z'), updatedAt: ts('2026-12-12T00:00:00Z'),
+        })] : null;
         const local = buildChats([{ id: 'failed', workspaceId: 'member-repo', title: 'Local failure', status: 'failed', activityAt: '2026-12-12T00:00:00Z' }]);
         render(<ThreadsPane scope={scope} chats={sandbox ? [] : local} taskId={null} />);
         fireEvent.click(await screen.findByTestId('projects-panel-thread-row'));

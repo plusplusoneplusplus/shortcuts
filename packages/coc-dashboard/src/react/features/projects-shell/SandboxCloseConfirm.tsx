@@ -4,17 +4,12 @@
  * answer (their questions are dropped), and repo work no pull request carries
  * (kept only on the sandbox's branch on its server).
  */
-import type { RemoteProjectChat, SandboxCloseCheck } from '@plusplusoneplusplus/coc-shared/coc';
+import { create } from '@bufbuild/protobuf';
+import { SandboxChatSchema, SandboxCloseCheckSchema, type SandboxCloseCheck, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { Dialog } from '../../ui/Dialog';
 import { Button } from '../../ui/Button';
 
 const RUNNING = new Set(['queued', 'running', 'cancelling']);
-
-/** The host's answer when it has the shape of a close check, else null (older host). */
-export function asCloseCheck(value: unknown): SandboxCloseCheck | null {
-    const v = value as Partial<SandboxCloseCheck> | null | undefined;
-    return v && Array.isArray(v.running) && Array.isArray(v.waiting) && Array.isArray(v.repos) ? v as SandboxCloseCheck : null;
-}
 
 /** True when closing would cut something short, so the user should confirm. */
 export function closeCheckNeedsConfirm(check: SandboxCloseCheck): boolean {
@@ -22,25 +17,25 @@ export function closeCheckNeedsConfirm(check: SandboxCloseCheck): boolean {
 }
 
 /**
- * The same check from the chat listing alone, for hosts without
- * a close check (GetSandbox `close_check`): running and waiting chats only.
+ * The same check from the thread listing alone, for when the host does not
+ * answer GetSandbox's `close_check`: running and waiting chats only.
  */
-export function closeCheckFromListing(chat: RemoteProjectChat): SandboxCloseCheck {
-    const check: SandboxCloseCheck = { running: [], waiting: [], repos: [] };
+export function closeCheckFromListing(chat: SandboxThread): SandboxCloseCheck {
+    const check = create(SandboxCloseCheckSchema);
     const seen = new Set<string>();
-    const add = (processId: string | undefined, title: string | undefined, status: string | undefined, questions: number | undefined) => {
-        if (!processId || seen.has(processId)) {return;}
-        seen.add(processId);
+    const add = (chatId: string, title: string, status: string, questions: number) => {
+        if (!chatId || seen.has(chatId)) {return;}
+        seen.add(chatId);
         if (status && RUNNING.has(status)) {
-            check.running.push({ processId, ...(title ? { title } : {}), status });
-        } else if (questions && questions > 0) {
-            check.waiting.push({ processId, ...(title ? { title } : {}), questions });
+            check.running.push(create(SandboxChatSchema, { chatId, title, status }));
+        } else if (questions > 0) {
+            check.waiting.push(create(SandboxChatSchema, { chatId, title, status: 'waiting', waitingOnYou: true, pendingQuestions: questions }));
         }
     };
-    add(chat.processId, chat.title, chat.chatStatus, chat.pendingAskUserCount);
-    for (const other of chat.sandboxChats ?? []) {
+    add(chat.chatId, chat.title, chat.chatStatus, chat.pendingQuestions);
+    for (const other of chat.sandboxChats) {
         if (other.resolvedAt) {continue;}
-        add(other.processId, other.title || other.promptPreview, other.status, other.pendingAskUserCount);
+        add(other.chatId, other.title || other.promptPreview, other.status, other.pendingQuestions);
     }
     return check;
 }
@@ -83,7 +78,7 @@ export function SandboxCloseConfirmDialog({ check, onConfirm, onCancel }: {
                     <div data-testid="sandbox-close-running">
                         <p className="font-semibold">Still running: {plural(running.length, 'chat')}. Closing stops {running.length === 1 ? 'it' : 'them'} mid-turn.</p>
                         <ul className="ml-4 list-disc">
-                            {running.map(r => <li key={r.processId}>{chatName(r.title)} ({r.status === 'queued' ? 'queued' : 'running'})</li>)}
+                            {running.map(r => <li key={r.chatId}>{chatName(r.title)} ({r.status === 'queued' ? 'queued' : 'running'})</li>)}
                         </ul>
                     </div>
                 )}
@@ -91,7 +86,7 @@ export function SandboxCloseConfirmDialog({ check, onConfirm, onCancel }: {
                     <div data-testid="sandbox-close-waiting">
                         <p className="font-semibold">Waiting on your answer: {plural(waiting.length, 'chat')}. {waiting.length === 1 ? 'Its questions are' : 'Their questions are'} dropped.</p>
                         <ul className="ml-4 list-disc">
-                            {waiting.map(w => <li key={w.processId}>{chatName(w.title)} ({plural(w.questions, 'question')})</li>)}
+                            {waiting.map(w => <li key={w.chatId}>{chatName(w.title)} ({plural(w.pendingQuestions, 'question')})</li>)}
                         </ul>
                     </div>
                 )}

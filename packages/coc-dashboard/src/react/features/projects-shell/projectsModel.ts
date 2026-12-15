@@ -529,10 +529,10 @@ export function linkedChatProcessId(href: string | null | undefined): string | n
 export function projectThreadIdForChat(
     chatId: string,
     threads: readonly { id: string; processId?: string; linkId?: string }[],
-    sandboxLinks: readonly { id: string; processId?: string }[] = [],
+    sandboxLinks: readonly { id: string; chatId: string }[] = [],
 ): string | null {
     if (threads.some(t => t.id === chatId)) {return chatId;}
-    const link = sandboxLinks.find(l => l.processId === chatId);
+    const link = sandboxLinks.find(l => l.chatId === chatId);
     if (link) {return `sandbox:${link.id}`;}
     return threads.find(t => t.linkId && t.processId === chatId)?.id ?? null;
 }

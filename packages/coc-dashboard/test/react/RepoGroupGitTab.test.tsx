@@ -59,7 +59,7 @@ vi.mock('../../src/react/hooks/useWebSocket', () => ({
 }));
 
 function gitInfo(overrides: Record<string, unknown> = {}) {
-    return { branch: 'main', dirty: false, ahead: 0, behind: 0, isGitRepo: true, remoteUrl: null, ...overrides };
+    return { branch: 'main', detached: false, dirty: false, upstream: '', ahead: 0, behind: 0, isGitRepo: true, remoteUrl: '', error: false, ...overrides };
 }
 
 import {
@@ -89,7 +89,7 @@ beforeEach(() => {
     panelProps.length = 0;
     batchSpy.mockReset();
     singleSpy.mockReset();
-    batchSpy.mockResolvedValue({ results: {} });
+    batchSpy.mockResolvedValue({});
     singleSpy.mockResolvedValue(gitInfo());
 });
 
@@ -179,10 +179,8 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
 
     it('reads every badge from ONE batch request, not one call per member', async () => {
         batchSpy.mockResolvedValue({
-            results: {
-                'repo-a': gitInfo({ branch: 'feature/x', dirty: true, ahead: 2 }),
-                'repo-b': gitInfo({ branch: 'main', behind: 3 }),
-            },
+            'repo-a': gitInfo({ branch: 'feature/x', dirty: true, ahead: 2 }),
+            'repo-b': gitInfo({ branch: 'main', behind: 3 }),
         });
 
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
@@ -197,7 +195,7 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
     });
 
     it('refreshes just the changed member on a git-changed event', async () => {
-        batchSpy.mockResolvedValue({ results: { 'repo-a': gitInfo({ ahead: 1 }), 'repo-b': gitInfo() } });
+        batchSpy.mockResolvedValue({ 'repo-a': gitInfo({ ahead: 1 }), 'repo-b': gitInfo() });
         render(<RepoGroupGitTab workspaceId={GROUP_ID} members={[member('repo-a'), member('repo-b')]} />);
         openMemberPicker();
         await waitFor(() => expect(screen.getByTestId('repo-group-git-member-repo-a').textContent).toContain('↑1'));
