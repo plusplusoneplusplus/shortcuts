@@ -1428,8 +1428,8 @@ describe('ChatDetail', () => {
 
         await waitFor(() => expect(screen.getByTestId('agent-selector-chip-btn').getAttribute('aria-label')).toContain('Copilot'));
         expect(mockState.modelLookups.mock.calls.slice(-2)).toEqual([
-            ['copilot', undefined],
-            ['copilot', undefined],
+            ['copilot', undefined, true],
+            ['copilot', undefined, true],
         ]);
         expect((globalThis as any).__useSendMessage_opts.activeProvider).toBe('copilot');
         expect(process.metadata.provider).toBe('codex');
