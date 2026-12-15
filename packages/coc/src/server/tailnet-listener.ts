@@ -79,11 +79,18 @@ export interface TailnetListenerOptions {
     scheduler?: { register(job: { id: string; when: { every: number }; enabled: () => boolean; run: () => Promise<void> | void }): unknown };
 }
 
+/** Where phones dial: the Tailscale address and the port CoC listens on there. */
+export interface TailnetEndpoint { address: string; port: number }
+
+/** Ports tried after CoC's own when that one is taken on the Tailscale address (e.g. by a `tailscale serve` rule). */
+const FALLBACK_PORTS = 10;
+const PORT_FILE = 'tailnet.json';
+
 export interface TailnetListener {
     /** The Tailscale address phones dial, if this machine has one. */
     address(): string | undefined;
     /** Listen on the Tailscale address now (pairing). Throws when there is none. */
-    ensureListening(): Promise<string>;
+    ensureListening(): Promise<TailnetEndpoint>;
     close(): Promise<void>;
 }
 
@@ -96,13 +103,36 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
         OPEN_PATHS.has((req.url ?? '').split('?')[0]) || allowed(req.headers[DEVICE_HEADER] as string | undefined);
 
     let server: http.Server | undefined;
-    let boundTo: string | undefined;
-    let pending: Promise<string> | undefined;
+    let boundTo: TailnetEndpoint | undefined;
+    let pending: Promise<TailnetEndpoint> | undefined;
+    const portFile = path.join(opts.dataDir, PORT_FILE);
+    const savedPort = (): number | undefined => {
+        try {
+            const port = (JSON.parse(fs.readFileSync(portFile, 'utf8')) as { port?: unknown }).port;
+            return typeof port === 'number' && Number.isInteger(port) && port > 0 && port < 65536 ? port : undefined;
+        } catch {
+            return undefined;
+        }
+    };
+
+    function tryListen(next: http.Server, port: number, address: string): Promise<boolean> {
+        return new Promise((resolve, reject) => {
+            const onError = (err: NodeJS.ErrnoException) => {
+                next.off('listening', onListening);
+                if (err.code === 'EADDRINUSE') {resolve(false);} else {reject(err);}
+            };
+            const onListening = () => { next.off('error', onError); resolve(true); };
+            next.once('error', onError);
+            next.once('listening', onListening);
+            next.listen(port, address);
+        });
+    }
     let closed = false;
 
-    async function listenOn(address: string): Promise<string> {
-        if (WILDCARD.has(opts.host) || opts.host === address) {return address;}
-        if (server && boundTo === address) {return address;}
+    async function listenOn(address: string): Promise<TailnetEndpoint> {
+        const main = opts.getPort();
+        if (WILDCARD.has(opts.host) || opts.host === address) {return { address, port: main };}
+        if (server && boundTo?.address === address) {return boundTo;}
         await stop();
         const next = http.createServer((req, res) => {
             if (pass(req)) {opts.main.emit('request', req, res); return;}
@@ -113,14 +143,25 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
             if (pass(req)) {opts.main.emit('upgrade', req, socket, head); return;}
             socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
         });
-        await new Promise<void>((resolve, reject) => {
-            next.once('error', reject);
-            next.listen(opts.getPort(), address, () => { next.off('error', reject); resolve(); });
-        });
+        // Phones keep the URL they paired with, so reuse the port from last time; CoC's own port
+        // may be taken on the Tailscale address (a `tailscale serve` rule, say), then try the next few.
+        const saved = savedPort();
+        const candidates = [...new Set([...(saved ? [saved] : []), ...Array.from({ length: FALLBACK_PORTS + 1 }, (_, i) => main + i)])];
+        let port: number | undefined;
+        for (const candidate of candidates) {
+            if (await tryListen(next, candidate, address)) { port = candidate; break; }
+        }
+        if (port === undefined) {
+            throw new Error(`ports ${main}-${main + FALLBACK_PORTS} are all in use on the Tailscale address ${address}`);
+        }
+        if (port !== saved) {
+            try { fs.mkdirSync(opts.dataDir, { recursive: true }); fs.writeFileSync(portFile, JSON.stringify({ port })); } catch { /* best effort */ }
+        }
         server = next;
-        boundTo = address;
-        process.stderr.write(`[tailnet] phones on your tailnet can reach CoC at http://${address}:${opts.getPort()}\n`);
-        return address;
+        boundTo = { address, port };
+        const note = port === main ? '' : ` (port ${main} is taken there, e.g. by a tailscale serve rule)`;
+        process.stderr.write(`[tailnet] phones on your tailnet can reach CoC at http://${address}:${port}${note}\n`);
+        return boundTo;
     }
 
     async function stop(): Promise<void> {
@@ -133,11 +174,11 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
         }
     }
 
-    function ensureListening(): Promise<string> {
+    function ensureListening(): Promise<TailnetEndpoint> {
         if (closed) {return Promise.reject(new Error('server is shutting down'));}
         const address = findAddress();
         if (!address) {return Promise.reject(new Error('Tailscale is not running on this server'));}
-        pending = (pending ?? Promise.resolve('')).catch(() => '').then(() => listenOn(address));
+        pending = (pending ?? Promise.resolve(undefined as unknown as TailnetEndpoint)).catch(() => undefined).then(() => listenOn(address));
         return pending;
     }
 
@@ -145,7 +186,7 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
     const recheck = () => {
         if (closed || !hasTailscaleDevices(opts.dataDir)) {return;}
         const address = findAddress();
-        if (address && address !== boundTo) {
+        if (address && address !== boundTo?.address) {
             ensureListening().catch(err => process.stderr.write(`[tailnet] listen failed: ${err instanceof Error ? err.message : String(err)}\n`));
         }
     };

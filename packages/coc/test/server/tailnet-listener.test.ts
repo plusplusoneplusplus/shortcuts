@@ -82,6 +82,26 @@ describe('Tailscale pairing', () => {
         expect((await fetch(`${url}/`, { headers: header })).status).toBe(401);
     });
 
+    it('moves to the next free port when its own is taken there, and keeps it after a restart', async () => {
+        const blocker = net.createServer();
+        await new Promise<void>(resolve => blocker.listen(tailnetPort, '127.0.0.1', resolve));
+        try {
+            const payload = decodePairingQr((await local().createPairing({ mode: PairingMode.TAILSCALE })).qrText);
+            const url = payload.connection.case === 'tailscale' ? payload.connection.value.url : '';
+            const port = Number(new URL(url).port);
+            expect(port).toBeGreaterThan(tailnetPort);
+            expect(port).toBeLessThanOrEqual(tailnetPort + 10);
+            expect((await fetch(`${url}/`)).status).toBe(401);
+            // A restart reuses that port, so paired phones keep working.
+            await tailnet.close();
+            await new Promise<void>(resolve => blocker.close(() => resolve()));
+            tailnet = createTailnetListener({ main, dataDir: path.join(tmp, 'data'), host: '::1', getPort: () => tailnetPort, findAddress: () => address });
+            expect((await tailnet.ensureListening()).port).toBe(port);
+        } finally {
+            if (blocker.listening) {await new Promise<void>(resolve => blocker.close(() => resolve()));}
+        }
+    });
+
     it('explains when Tailscale is not running', async () => {
         address = undefined;
         await expect(local().createPairing({ mode: PairingMode.TAILSCALE })).rejects.toMatchObject({ code: Code.FailedPrecondition });
