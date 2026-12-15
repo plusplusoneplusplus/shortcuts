@@ -1366,15 +1366,15 @@ const INTERRUPTION_TEXT: Record<InterruptionKind, { title: string; body: string 
     },
     restart: {
         title: 'Server restarted',
-        body: 'The CoC server restarted while this turn was running, so it stopped partway. Anything it wrote is kept below; send a follow-up to continue.',
+        body: 'The CoC server restarted while this turn was running, so it stopped partway. Anything it wrote is kept above; send a follow-up to continue.',
     },
     timeout: {
         title: 'Timed out',
-        body: 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+        body: 'This turn timed out before completion. The transcript and tool history above are preserved for display and audit; send a new follow-up to continue or retry.',
     },
     other: {
         title: 'Partial response preserved',
-        body: 'This turn ended before it finished. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+        body: 'This turn ended before it finished. The transcript and tool history above are preserved for display and audit; send a new follow-up to continue or retry.',
     },
 };
 
@@ -2241,13 +2241,6 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                             </div>
                         </aside>
                     )}
-                    {!isUser && turn.interrupted && !turn.streaming && (
-                        <InterruptedTurnBanner
-                            reason={turn.interruptionReason}
-                            onContinue={onContinueInterrupted}
-                            action={interruptedAction}
-                        />
-                    )}
                     {isUser && turn.skillNames && turn.skillNames.length > 0 && (
                         <div className="flex flex-wrap gap-1 skill-badges">
                             {turn.skillNames.map(skill => (
@@ -2504,6 +2497,13 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                     )}
                     {turnArtifacts.length > 0 && (
                         <TurnArtifactCards artifacts={turnArtifacts} content={turn.content ?? ''} workspaceId={wsId} chatId={taskId} />
+                    )}
+                    {!isUser && turn.interrupted && !turn.streaming && (
+                        <InterruptedTurnBanner
+                            reason={turn.interruptionReason}
+                            onContinue={onContinueInterrupted}
+                            action={interruptedAction}
+                        />
                     )}
                     {!isUser && turnIndex != null && (
                         <QuickAskTurnLayer
