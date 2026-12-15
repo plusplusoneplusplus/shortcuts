@@ -6,13 +6,14 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code, ConnectError } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
-import { ProjectService, ProviderService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { EventService, ProjectService, ProviderService, createCocClient, createCocTransport, createEventService } from '@plusplusoneplusplus/coc-api';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerProjectService, type ProjectServiceDeps } from '../../src/server/rpc/project-service';
 import { registerProviderService } from '../../src/server/rpc/provider-service';
 import { readRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
+import { watchOne } from '../helpers/rpc-watch';
 
 /** The workspace registry slice repo groups use, in memory. */
 function memoryStore(): ProcessStore {
@@ -64,7 +65,8 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
         codexChecks = 0;
         const runtimeConfigService = new RuntimeConfigService({ fileConfig: { codex: { enabled: true }, claude: { enabled: false } } });
         const handleRpc = createRpcHandler(router => {
-            registerProjectService(router, deps);
+            const projectRpc = registerProjectService(router, deps);
+            router.service(EventService, createEventService({ watchProjects: projectRpc.watchProjects, heartbeatMs: deps.heartbeatMs }));
             registerProviderService(router, {
                 agentProviders: {
                     runtimeConfigService,
@@ -244,14 +246,16 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
             .rejects.toMatchObject({ code: Code.NotFound });
     });
 
-    it('WatchProjects streams the list, synced, changes, removals and heartbeats', async () => {
+    it('a projects subscription streams the list, synced, changes, removals and heartbeats', async () => {
         const projects = client(ProjectService);
         const a = (await projects.createProject({ name: 'Alpha', repoIds: ['ws-app'] })).project!;
         const controller = new AbortController();
         const events: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of projects.watchProjects({}, { signal: controller.signal })) {
+                for await (const res of watchOne(baseUrl, { case: 'projects', value: {} }, controller.signal)) {
+                    // The stream opens with a heartbeat.
+                    if (res.event.case === 'heartbeat' && events.length === 0) {continue;}
                     events.push(res.event.case === 'project' ? `project:${res.event.value.name}` : String(res.event.case));
                     if (res.event.case === 'heartbeat' && events.includes('removedProjectId')) {
                         controller.abort();

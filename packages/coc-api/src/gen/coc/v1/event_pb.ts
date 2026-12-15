@@ -53,7 +53,9 @@ export type Subscription = Message<"coc.v1.Subscription"> & {
    */
   target: {
     /**
-     * Chats matching a ListChats-style filter.
+     * Chats matching a ListChats-style filter: every matching chat first,
+     * then `synced`, then each chat again whole whenever it changes, and
+     * removals.
      *
      * @generated from field: coc.v1.WatchChatsRequest chats = 2;
      */
@@ -61,7 +63,9 @@ export type Subscription = Message<"coc.v1.Subscription"> & {
     case: "chats";
   } | {
     /**
-     * One chat: its record, messages and streamed parts.
+     * One chat. The server subscribes to changes before the first event, so
+     * nothing between the two is lost. It sends the Chat first, then each
+     * Message whole the first time, then PartUpdates while a reply streams.
      *
      * @generated from field: coc.v1.WatchChatRequest chat = 3;
      */
@@ -69,7 +73,8 @@ export type Subscription = Message<"coc.v1.Subscription"> & {
     case: "chat";
   } | {
     /**
-     * The project list.
+     * The project list: every project first, then `synced`, then each
+     * project again whole when it changes, and removals.
      *
      * @generated from field: coc.v1.WatchProjectsRequest projects = 4;
      */

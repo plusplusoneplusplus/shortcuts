@@ -20,7 +20,7 @@ import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { EventService } from '../gen/coc/v1/event_pb';
-import { createEventService } from '../events';
+import { createEventService, type ChatWatches, type ProjectWatches } from '../events';
 import { ServerChangeFeed, watchChanges } from '../change-feed';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { taskChatRequest, taskQueue } from './mock-queue';
@@ -400,7 +400,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         ...createMockVoice(),
     };
 
-    const project: ServiceImpl<typeof ProjectService> = {
+    const project: ServiceImpl<typeof ProjectService> & ProjectWatches = {
         ...createMockProjectContext(defaultMockContext(store.data.projects), id => store.project(id)),
         ...createMockRepos(() => store.data.repos),
         ...createMockChatList(() => store.data.chats),
@@ -580,7 +580,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
-    const chat: ServiceImpl<typeof ChatService> = {
+    const chat: ServiceImpl<typeof ChatService> & ChatWatches = {
         listChats: (req) => {
             if (req.projectFeed) {
                 const project = store.data.projects.find(p => p.id === req.projectId);

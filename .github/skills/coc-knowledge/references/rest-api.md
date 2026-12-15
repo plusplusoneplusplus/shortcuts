@@ -37,7 +37,7 @@ Errors use Connect codes. A not-found resource is `NOT_FOUND`; bad input is `INV
 
 ### Live updates
 
-`EventService.Watch` is the one live stream (see [EventService](#eventservice)). `ChatService.WatchChats`/`WatchChat` and `ProjectService.WatchProjects` are deprecated; they are removed once the iOS app reads `EventService.Watch`.
+`EventService.Watch` is the one live stream (see [EventService](#eventservice)). The old per-resource `ChatService.WatchChats`/`WatchChat` and `ProjectService.WatchProjects` RPCs are gone; their handlers (`ChatWatches`/`ProjectWatches` in `coc-api/src/events.ts`) only feed Watch subscriptions.
 
 ### Tests
 
@@ -48,8 +48,8 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 | Service | Proto | Handler | Covers |
 |---------|-------|---------|--------|
 | `ServerService` | `server.proto` | `rpc/server-service.ts` | Server info (name, version, commit, identity, `methods`, `dashboard_build`, `chat_count`), token usage and turn performance stats, delegation admission and receipts, voice model (install, transcribe), terminals, container link and container sessions |
-| `ProjectService` | `project.proto` | `rpc/project-service.ts` | Projects (repo groups, `group-…` workspaces; pins, order, `usage_limit_auto_retry`, `environment_id`), repos (`ListRepos` with git summaries, `CreateRepo`/`UpdateRepo`/`DeleteRepo`, discovery, access), environments, context items, chat folders, group placements, chat list state (pin order, read-at, unread counts), badge counts, `WatchProjects` (deprecated) |
-| `ChatService` | `chat.proto` | `rpc/chat-service.ts` | Chats and messages (see [ChatService](#chatservice)), queue (`GetQueue`/`UpdateQueue`), Ralph sessions, side-notes and Quick Ask, slash commands, prompt completion and recent prompts, chat groups, terminals, attachments, `WatchChats`/`WatchChat` (deprecated) |
+| `ProjectService` | `project.proto` | `rpc/project-service.ts` | Projects (repo groups, `group-…` workspaces; pins, order, `usage_limit_auto_retry`, `environment_id`), repos (`ListRepos` with git summaries, `CreateRepo`/`UpdateRepo`/`DeleteRepo`, discovery, access), environments, context items, chat folders, group placements, chat list state (pin order, read-at, unread counts), badge counts |
+| `ChatService` | `chat.proto` | `rpc/chat-service.ts` | Chats and messages (see [ChatService](#chatservice)), queue (`GetQueue`/`UpdateQueue`), Ralph sessions, side-notes and Quick Ask, slash commands, prompt completion and recent prompts, chat groups, terminals, attachments |
 | `EventService` | `event.proto` | `coc-api/src/events.ts` | `Watch`: one stream multiplexing subscriptions (see [EventService](#eventservice)) |
 | `FileService` | `file.proto` | `rpc/file-service.ts` | Files in a `Root`: `REPO`, `NOTES`, `PROJECT_FILES`, `TASKS` (see [FileService](#fileservice)); roots, previews, resolve, replace text, reveal |
 | `GitService` | `git.proto` | `rpc/git-service.ts` | Status, diff, commits, compare, blame, branches, worktrees, revisions, patches, long operations, `Run` (stage, commit, push, pull, rebase, cherry-pick...), notes mirror; repo id may be `sandbox-<id>/<repo>` |

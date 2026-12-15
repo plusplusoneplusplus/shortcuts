@@ -13,7 +13,7 @@ import {
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment,
     chatCompactionToProto, commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
     type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
-    type WatchChatResponse, type WatchChatsResponse,
+    type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { HTTP_STATUS_HEADER, TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
 import { connectCodeForStatus, dispatchInProcess } from './in-process-routes';
@@ -454,7 +454,7 @@ export function entryOf(p: AIProcess): ProcessIndexEntry {
  * chat and every other chat there is a thread. Reads come from the process
  * store; writes call this server's REST routes.
  */
-export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): ServiceImpl<typeof ChatService> {
+export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps): ServiceImpl<typeof ChatService> & ChatWatches {
     const { dataDir, store } = deps;
     const pollMs = deps.pollMs ?? 1000;
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
@@ -822,7 +822,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
     }
 
-    const impl: ServiceImpl<typeof ChatService> = {
+    const impl: ServiceImpl<typeof ChatService> & ChatWatches = {
         ...sideNoteHandlers(deps.sideNotes),
         ...createRalphRpc({ ops: deps.ralphSessions, dataDir }),
         async listChats(req) {
