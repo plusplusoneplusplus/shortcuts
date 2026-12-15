@@ -67,7 +67,7 @@ for (const [name, width] of [['narrow side panel', 380], ['wide view', 1400]] as
         // Opened: the whole prompt, as sent.
         await rows.first().getByTestId('relay-row-summary').click();
         await expect(rows.first().getByTestId('relay-item-text')).toContainText('This existing-PR repair is explicitly authorized.');
-        await expect(rows.first().getByTestId('relay-item-text')).toContainText('After pushing, report the new head SHA');
+        await expect(rows.first().getByTestId('relay-item-text')).toContainText('Report the new head SHA');
         await expect(rows.first().getByTestId('relay-show-more')).toHaveCount(0);
         await rows.nth(1).getByTestId('relay-row-summary').click();
         await expect(rows.nth(1).getByTestId('relay-item-text')).toContainText('expected 3 rows, got 2');

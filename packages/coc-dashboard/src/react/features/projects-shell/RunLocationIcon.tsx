@@ -49,10 +49,11 @@ export function projectRunLocation(project: ProjectHost | null | undefined): Run
  * Where a project's sandbox chat runs. A "local" sandbox is local to the
  * server that owns the project, so in a remote project it is that remote.
  */
-export function sandboxRunLocation(project: ProjectHost | null | undefined, chat: Pick<SandboxThread, 'serverId'> & Partial<Pick<SandboxThread, 'serverLabel' | 'branch' | 'sandboxState'>>): RunLocation {
+export function sandboxRunLocation(project: ProjectHost | null | undefined, chat: Pick<SandboxThread, 'serverId'> & Partial<Pick<SandboxThread, 'serverLabel' | 'branch' | 'keptBranches' | 'sandboxState'>>): RunLocation {
     const closed: RunLocation['closed'] = chat.sandboxState === SandboxState.PARKED ? 'parked' : chat.sandboxState === SandboxState.REMOVED ? 'removed' : undefined;
+    const heldOn = closed === 'parked' && chat.keptBranches?.length ? chat.keptBranches.join(', ') : chat.branch;
     const branch = {
-        ...(chat.branch ? { branch: chat.branch } : {}),
+        ...(heldOn ? { branch: heldOn } : {}),
         ...(closed ? { closed } : {}),
     };
     if (chat.serverId === LOCAL_SANDBOX_SERVER_ID) {

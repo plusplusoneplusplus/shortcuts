@@ -458,6 +458,9 @@ message SandboxThread {
   int32 open_decisions = 31;
   // The linked chat's latest run stopped on a usage limit and CoC retries it then.
   google.protobuf.Timestamp usage_limit_retry_at = 32;
+  // Branches that hold the work of a closed (PARKED) sandbox. Empty when the
+  // sandbox branch alone does.
+  repeated string kept_branches = 33;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.
