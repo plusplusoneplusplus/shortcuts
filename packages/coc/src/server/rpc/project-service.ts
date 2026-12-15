@@ -8,7 +8,7 @@ import {
     applyProjectReorder, moveProjectToFront, sortProjectsByOrder,
     type ModelChoice, type Project, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';

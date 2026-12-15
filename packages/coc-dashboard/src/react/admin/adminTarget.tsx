@@ -29,7 +29,8 @@ import {
     useState,
     type ReactNode,
 } from 'react';
-import { CocClient, type RemoteServer } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient, getSpaCocClientErrorMessage, toLegacyFetchInit } from '../api/cocClient';
 import { getServerInfo } from '../api/server';
 import { isDesktopShell } from '../hooks/ui/useDesktopShell';

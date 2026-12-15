@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { enumOf, num } from '../../src/config/setting-spec';
+import { enumOf, num } from '../../../src/coc/config/setting-spec';
 
 describe('leaf helpers', () => {
     it('enumOf only sets nullable/message when given', () => {

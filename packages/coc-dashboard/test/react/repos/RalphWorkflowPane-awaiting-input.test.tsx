@@ -44,7 +44,7 @@ import {
     RalphWorkflowPane,
     type RalphSessionView,
 } from '../../../src/react/features/chat/RalphWorkflowPane';
-import type { RalphPendingInput, RalphSessionRecord } from '@plusplusoneplusplus/coc-client';
+import type { RalphPendingInput, RalphSessionRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
 const PENDING: RalphPendingInput = {
     iteration: 2,

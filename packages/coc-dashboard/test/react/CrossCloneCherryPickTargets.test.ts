@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GitInfoResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { GitInfoResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     buildCrossCloneCherryPickTargetGroups,
     buildCrossCloneCherryPickTargetGroupsFromSources,

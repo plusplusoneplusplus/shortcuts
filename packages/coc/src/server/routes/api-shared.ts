@@ -5,7 +5,7 @@
  */
 
 import type { McpOAuthTokenStore } from '@plusplusoneplusplus/coc-mcp-oauth';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { GitOpsStore } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';

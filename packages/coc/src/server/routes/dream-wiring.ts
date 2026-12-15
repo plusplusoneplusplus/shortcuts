@@ -12,7 +12,7 @@ import { syncDreamRunToTaskGroup } from '../task-groups/feature-sync';
 import type { TaskGroupService } from '../task-groups/task-group-service';
 import { TERMINAL_WORK_ITEM_STATUSES, WORK_ITEM_STATUSES, type WorkItemStore } from '../work-items/types';
 import { type ChatProvider } from '../tasks/task-types';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import { createDreamOps, type DreamOps } from '../dreams/dream-ops';
 import { DreamStore } from '../dreams/dream-store';
 import { DreamRunExecutor, type DreamRunRequestOptions } from '../dreams/dream-runner';

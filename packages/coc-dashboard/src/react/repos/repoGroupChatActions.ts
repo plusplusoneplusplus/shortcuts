@@ -1,4 +1,4 @@
-import type { RepoGroupChatSource } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatSource } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClientErrorMessage } from '../api/cocClient';
 import type { RepoGroupChatRow } from './repoGroupChatFeed';
 import { queueApi } from '../api/queue';

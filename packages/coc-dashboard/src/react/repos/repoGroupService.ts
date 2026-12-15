@@ -13,22 +13,8 @@
  * members are always ids from the one server that owns the group.
  */
 import { fetchRemoteServers } from '../utils/serverRegistry';
-import type {
-    SandboxApplyResult,
-    CocRequestOptions,
-    ExplorerContentSearchOptions,
-    ExplorerRepoGroupContentSearchResponse,
-    ExplorerRepoGroupSearchResponse,
-    ExplorerSearchOptions,
-    ProjectRunOn,
-    ProjectSandboxSetup,
-    RemoteProjectChat,
-    StartRemoteProjectChatRequest,
-    RemoteServer,
-    RepoGroupChatFeedQuery,
-    RepoGroupChatFeedResponse,
-    WorkspaceInfo,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocRequestOptions } from '@plusplusoneplusplus/coc-client';
+import type { SandboxApplyResult, ExplorerContentSearchOptions, ExplorerRepoGroupContentSearchResponse, ExplorerRepoGroupSearchResponse, ExplorerSearchOptions, ProjectRunOn, ProjectSandboxSetup, RemoteProjectChat, StartRemoteProjectChatRequest, RemoteServer, RepoGroupChatFeedQuery, RepoGroupChatFeedResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { sandboxesApi } from '../api/sandboxes';
 import type { ResolvedComposerAiSelection } from '../utils/providerSelection';

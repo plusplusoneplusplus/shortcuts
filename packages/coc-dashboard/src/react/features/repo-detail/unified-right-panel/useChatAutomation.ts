@@ -7,8 +7,9 @@
  */
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient, CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
-import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
+import { readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { isCronEnabled } from '../../../utils/config';
 import { chatTargetForClient, retryUsageLimitNow } from '../../../api/chatUpdates';

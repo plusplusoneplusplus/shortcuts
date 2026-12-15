@@ -11,7 +11,7 @@
  * stays on disk.
  */
 
-import type { ExplorerRepoGroupSearchResponse } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerRepoGroupSearchResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
 import type { NativeRankedFileMatch } from '@plusplusoneplusplus/coc-native';
 import { sendJSON } from '../core/api-handler';

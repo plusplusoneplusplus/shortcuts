@@ -10,7 +10,7 @@ import { createGitRangeContextDragPayload, writePointerContextDragData } from '.
 import { lookupCloneBaseUrl, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { useCloneBaseUrl } from '../../../repos/cloneRouting';
 import { getGitReviewClient } from '../diff/diffSource';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import { popOutOpened } from '../../../utils/popOutWindow';
 import { GitFileReview } from '../diff/GitFileReview';
 import { createBranchRangeDiffSource } from '../diff/diffSource';

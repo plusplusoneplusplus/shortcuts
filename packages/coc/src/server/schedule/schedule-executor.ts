@@ -13,7 +13,7 @@
 import * as crypto from 'crypto';
 import type { QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { repoEventItemKey } from '@plusplusoneplusplus/coc-client';
+import { repoEventItemKey } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload } from '../tasks/task-types';
 import { getErrorMessage } from '../shared/fs-utils';
 import {

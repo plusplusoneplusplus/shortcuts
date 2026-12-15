@@ -11,7 +11,7 @@
 import type { CreateTaskInput } from '@plusplusoneplusplus/forge';
 import { buildRalphIterationTask } from '../ralph/enqueue-iteration';
 import { normalizeChatMode } from '../tasks/task-types';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ScheduleEntry, ScheduleRunRecord } from './schedule-manager-types';
 import { buildFirePayloadBlock, type ScheduleFire } from './schedule-fire';
 

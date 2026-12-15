@@ -1,9 +1,5 @@
 import type { WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import type {
-    PerRepoPreferences,
-    WorkItemSyncProvider as WorkItemSyncProviderName,
-    WorkItemSyncProviderStatus,
-} from '@plusplusoneplusplus/coc-client';
+import type { PerRepoPreferences, WorkItemSyncProvider as WorkItemSyncProviderName, WorkItemSyncProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 export const WORK_ITEM_SYNC_MAX_ITEMS = 200;
 export const DEFAULT_WORK_ITEM_SYNC_PROVIDER: WorkItemSyncProviderName = 'github';

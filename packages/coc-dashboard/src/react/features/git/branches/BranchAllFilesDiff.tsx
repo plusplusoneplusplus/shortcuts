@@ -12,7 +12,7 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { Spinner, TruncatedPath } from '../../../ui';
 import { UnifiedDiffViewer } from '../diff/UnifiedDiffViewer';
 import { STATUS_COLORS, STATUS_LABELS, normalizeStatus } from '../diff/FileTree';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import { gitApi } from '../../../api/git';
 
 export interface BranchRangeFile {

@@ -5,7 +5,7 @@
  * single-flighted and periodically refreshed.
  */
 
-import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { IAccountQuotaResult } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';

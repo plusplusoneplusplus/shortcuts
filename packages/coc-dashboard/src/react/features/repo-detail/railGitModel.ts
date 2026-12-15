@@ -6,7 +6,7 @@
  * merge/rebase conflicts). Group scope uses one `git-info` per member and never
  * names a group branch. Unknown data never renders as clean or 0/0.
  */
-import type { GitInfoResponse, GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitInfoResponse, GitWorkingTreeChangesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type RailGitTone = 'clean' | 'changed' | 'conflict' | 'muted';
 

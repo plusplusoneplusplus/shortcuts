@@ -32,16 +32,7 @@ import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { ChatService, createChatReadsFacade } from '@plusplusoneplusplus/coc-api';
-import type {
-    ApplySandboxRequest,
-    CreateSandboxRequest,
-    SandboxApplyResult,
-    RemoteProjectChat,
-    SandboxChat,
-    SandboxInfo,
-    SandboxRepoRequest,
-    StartRemoteProjectChatRequest,
-} from '@plusplusoneplusplus/coc-client';
+import type { ApplySandboxRequest, CreateSandboxRequest, SandboxApplyResult, RemoteProjectChat, SandboxChat, SandboxInfo, SandboxRepoRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 import { projectFilesRoot, readRepoGroup } from '../workspaces/repo-group-workspace';
@@ -52,7 +43,7 @@ import { buildChatTaskSpec, type SendToConversationEffortTier } from '../llm-too
 import type { ChatProvider } from '../tasks/task-types';
 import { SandboxError, repoKey, type SandboxCopySource, type SandboxService } from './sandbox-service';
 import { parseSandboxRepoUrl } from '@plusplusoneplusplus/coc-sandboxes';
-import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import { findLocalAttachmentPaths, forwardLocalAttachments } from './forward-attachments';
 import { resolveChatImages } from '../processes/chat-image-ids';
 import { callRemoteMcpTool } from '../servers/remote-mcp-client';

@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { CronManagementPanel } from '../../src/react/features/chat/CronManagementPanel';
-import type { CronEntry } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry } from '@plusplusoneplusplus/coc-shared/coc';
 
 function makeCron(overrides: Partial<CronEntry> = {}): CronEntry {
     return {

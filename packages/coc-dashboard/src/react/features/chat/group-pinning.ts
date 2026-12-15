@@ -5,7 +5,7 @@
  * imply child process pin state.
  */
 
-import type { ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupPin, ProcessGroupPinType } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RalphSession } from './ralph-session-grouping';
 
 export type GroupPinnableEntry = RalphSession;

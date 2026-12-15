@@ -2,7 +2,7 @@
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
-import type { CronEntry, Trigger } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry, Trigger } from '@plusplusoneplusplus/coc-shared/coc';
 
 const { client, events } = vi.hoisted(() => {
     const events = new Set<(message: unknown) => void>();

@@ -4,7 +4,7 @@
  */
 
 import { createContext, useContext, useReducer, useRef, type ReactNode, type Dispatch } from 'react';
-import type { QueueRepoGate } from '@plusplusoneplusplus/coc-client';
+import type { QueueRepoGate } from '@plusplusoneplusplus/coc-shared/coc';
 import type { SessionContextAttachmentDragPayload } from '../features/chat/sessionContextDrag';
 import { workspaceReadCacheKey } from '../api/workspaceReads';
 

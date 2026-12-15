@@ -1,11 +1,11 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { DashboardChatReferenceRoute } from '../../../src/react/layout/DashboardChatReferenceRoute';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 import { tagRemoteWorkspaces } from '../../../src/react/repos/remoteWorkspaceAggregation';
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
-import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-client';
+import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { openUnifiedPanelTab } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
 
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen', () => ({

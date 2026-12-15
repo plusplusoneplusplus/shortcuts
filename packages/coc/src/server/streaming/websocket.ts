@@ -18,12 +18,12 @@ import type { AIProcess, ProcessCompactionState } from '@plusplusoneplusplus/for
 import type { MarkdownComment } from '@plusplusoneplusplus/coc-shared';
 import { getServerLogger } from '../logging/server-logger';
 import { isLoopbackOrigin } from '../shared/cors';
-import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectBotControl } from '../processes/bot-control-read-model';
 import { BrowserControlRelay } from './browser-control-relay';
 import { DashboardDiscoveryRelay } from './dashboard-discovery-relay';
-import type { DashboardDiscoveryServerEvent, DashboardDiscoveryClientEvent } from '@plusplusoneplusplus/coc-client';
-import type { BrowserCommandRequest, BrowserCommandReply, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-client';
+import type { DashboardDiscoveryServerEvent, DashboardDiscoveryClientEvent } from '@plusplusoneplusplus/coc-shared/coc';
+import type { BrowserCommandRequest, BrowserCommandReply, BrowserNavigationPrompt } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Types

@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { useRef, useLayoutEffect, type ReactNode } from 'react';
-import type { HealthResponse } from '@plusplusoneplusplus/coc-client';
+import type { HealthResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { groupKey, groupReposByRemote } from '../../../src/react/repos/repoGrouping';
 
 // Mock heavy dependencies before importing the context

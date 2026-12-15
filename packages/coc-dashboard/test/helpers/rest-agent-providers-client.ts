@@ -5,17 +5,8 @@
  * (test/shims/agent-providers.ts, test/shims/provider-models.ts) route there
  * when the client a test hands in has no `agentProviders` fake.
  */
-import type {
-  CocClient,
-  AgentProvidersResponse,
-  ProviderInstallStatus,
-  ProviderModelsResponse,
-  ProviderEnabledModelsResponse,
-  ProviderReasoningEffortsResponse,
-  ProviderEffortTiersResponse,
-  ModelQueryRequest,
-  ProviderModelQueryResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersResponse, ProviderInstallStatus, ProviderModelsResponse, ProviderEnabledModelsResponse, ProviderReasoningEffortsResponse, ProviderEffortTiersResponse, ModelQueryRequest, ProviderModelQueryResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { HttpTransport, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
 
 export interface ProviderInstallStatusResponse {

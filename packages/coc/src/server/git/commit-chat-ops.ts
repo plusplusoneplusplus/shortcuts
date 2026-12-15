@@ -7,7 +7,7 @@
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { isQueueProcessId, toQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { readCommitChatContext } from '@plusplusoneplusplus/coc-client';
+import { readCommitChatContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { badRequest, notFound } from '../errors';
 import { CommitChatBindingStore, type CommitChatBindings } from '../processes/commit-chat-binding-store';
 import { startFreshLensChat } from '../processes/fresh-lens-chat-binding';

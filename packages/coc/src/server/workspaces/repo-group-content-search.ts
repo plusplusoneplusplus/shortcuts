@@ -18,11 +18,7 @@
  *    rather than failing the query; the members that did answer stay visible.
  */
 
-import type {
-    ExplorerRepoGroupContentSearchMember,
-    ExplorerRepoGroupContentSearchFailure,
-    ExplorerRepoGroupContentSearchResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { ExplorerRepoGroupContentSearchMember, ExplorerRepoGroupContentSearchFailure, ExplorerRepoGroupContentSearchResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RepoTreeService } from '../repos/tree-service';
 import { CONTENT_SEARCH_MAX_RESULTS } from '../repos/types';
 import type { ContentMatch, ContentSearchOptions } from '../repos/types';

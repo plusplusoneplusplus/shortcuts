@@ -3,7 +3,7 @@ import { BrowserHostManager } from '../src/browser-host-manager';
 import { BrowserControlPage } from '../src/browser-control-page';
 import { cdpBacked } from './cdp-backed-view';
 import type { RichClipboard } from '../src/browser-rich-clipboard';
-import type { BrowserCommand } from '@plusplusoneplusplus/coc-client';
+import type { BrowserCommand } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserEngineHost, BrowserHostedView, BrowserEventSink, BrowserViewRequest } from '../src/browser-host-contract';
 import { BROWSER_CONTROL_NAVIGATION_CHECK_CHANNEL, BROWSER_CONTROL_REVEAL_CHANNEL, validateBrowserControlPlacement, type BrowserControlPlacement } from '../src/browser-control-command';
 import { BROWSER_VIEW_NEW_TAB_CHANNEL } from '../src/browser-view-policy';

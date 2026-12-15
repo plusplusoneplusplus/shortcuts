@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { AgentProvidersQuotaResponse, AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse, AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     buildRestartOptions,
     pickDefaultRestartProvider,

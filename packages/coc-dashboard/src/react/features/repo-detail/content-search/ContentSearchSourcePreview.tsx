@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { ExplorerBlobResponse } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerBlobResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { splitMatchText } from '../explorer/contentSearchMatchText';
 import type { ContentSearchOverlayMatch } from './ContentSearchOverlay';
 

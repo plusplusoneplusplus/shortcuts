@@ -12,7 +12,7 @@ import { createQueueEnqueueOps } from '../routes/queue-enqueue';
 import { createQueueProviderOps } from '../routes/queue-provider';
 import { createQueueOps, type QueueOps } from './queue-ops';
 import type { ChatProvider } from '../tasks/task-types';
-import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ResolveDefaultProviderOptions } from '../routes/queue-shared';
 
 export { buildContextPrompt, buildSummarizePrompt, serializeConversationForSummary } from '../routes/queue-shared';

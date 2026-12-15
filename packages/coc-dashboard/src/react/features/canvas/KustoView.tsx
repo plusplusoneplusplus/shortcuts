@@ -14,14 +14,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { escapeHtmlAttribute as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
-import type {
-    Canvas,
-    KustoCellValue,
-    KustoChartConfig,
-    KustoChartType,
-    KustoColumn,
-    KustoCanvasState,
-} from '@plusplusoneplusplus/coc-client';
+import type { Canvas, KustoCellValue, KustoChartConfig, KustoChartType, KustoColumn, KustoCanvasState } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../repos/cloneRouting';
 import { InteractiveTable, tableToCsv } from '../../shared/InteractiveTable';
 import { KustoChart, numericColumnNames, seriesColor } from './KustoChart';

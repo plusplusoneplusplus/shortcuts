@@ -6,7 +6,7 @@
  * text-shaped decisions are unit-testable without rendering a canvas.
  */
 
-import type { Canvas, CanvasComment } from '@plusplusoneplusplus/coc-client';
+import type { Canvas, CanvasComment } from '@plusplusoneplusplus/coc-shared/coc';
 import { getMonacoLanguage } from '../repo-detail/explorer/MonacoFileEditor';
 
 export type ViewMode = 'preview' | 'edit';

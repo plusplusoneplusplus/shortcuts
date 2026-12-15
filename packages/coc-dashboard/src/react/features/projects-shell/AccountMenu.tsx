@@ -14,7 +14,7 @@
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn } from '../../ui';
 import { useApp } from '../../contexts/AppContext';
 import { useTheme, type Theme } from '../../layout/ThemeProvider';

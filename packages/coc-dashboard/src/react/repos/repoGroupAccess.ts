@@ -1,4 +1,4 @@
-import type { RepoGroupAccessResponse, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupAccessResponse, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../api/cocClient';
 
 export function getRepoGroupAccess(groupId?: string, baseUrl?: string): Promise<RepoGroupAccessResponse> {

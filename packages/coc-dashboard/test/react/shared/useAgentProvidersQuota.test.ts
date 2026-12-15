@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /// <reference types="vitest/globals" />
 import { renderHook, waitFor, act } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAgentProvidersQuota, AGENT_PROVIDER_QUOTA_POLL_MS } from '../../../src/react/shared/useAgentProvidersQuota';
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';

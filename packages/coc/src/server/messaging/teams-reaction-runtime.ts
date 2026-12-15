@@ -16,7 +16,7 @@ import { normalizeTeamsRobotReaction } from './teams-reaction-evidence';
 import { createTeamsReactionPickup } from './teams-reaction-pickup';
 import { safeErrorDiagnostics } from './safe-error-diagnostics';
 import { getTeamsOutboundComplianceFailure, type TeamsOutboundCompliance } from './teams-outbound-compliance';
-import type { TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-client';
+import type { TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-shared/coc';
 import type { Route } from '../types';
 import { sendJSON } from '../core/api-handler';
 

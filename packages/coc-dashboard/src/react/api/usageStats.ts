@@ -7,13 +7,8 @@
 
 import { timestampDate, type Timestamp, type Value } from '@bufbuild/protobuf/wkt';
 import { ServerService, type Distribution, type TokenUsage as TokenUsageMessage } from '@plusplusoneplusplus/coc-api';
-import type {
-    CocClient,
-    TokenUsageStatsQuery,
-    TokenUsageStatsResponse,
-    TurnPerformanceStatsQuery,
-    TurnPerformanceStatsResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { TokenUsageStatsQuery, TokenUsageStatsResponse, TurnPerformanceStatsQuery, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 
 export interface UsageStatsApi {

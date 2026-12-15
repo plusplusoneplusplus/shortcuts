@@ -24,7 +24,7 @@ import { resolveNotesRoot, isRootResolveError } from './notes-root-resolver';
 import type { ResolvedNotesRoot } from './notes-root-resolver';
 import { loadNativeNotesFs, isNativeNotesPathError } from '@plusplusoneplusplus/coc-native';
 import { readRepoPreferences } from '../preferences-handler';
-import { recognizeArxivUrl } from '@plusplusoneplusplus/coc-client';
+import { recognizeArxivUrl } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Cache directory (relative to the notes root) for ingested papers. */
 export const PAPERS_DIR = '.papers';

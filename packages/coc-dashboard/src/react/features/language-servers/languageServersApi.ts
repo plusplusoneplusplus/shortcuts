@@ -13,14 +13,8 @@
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ConnectError } from '@connectrpc/connect';
 import { ExtensionService, LanguageServerRejectionSchema, type LanguageServers } from '@plusplusoneplusplus/coc-api';
-import type {
-    CocClient,
-    LanguageServerConfigRejection,
-    LanguageServerConfigResponse,
-    LanguageServerConfigUpdate,
-    LanguageServerDefinition,
-    LanguageServerRuntimeStatus,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { LanguageServerConfigRejection, LanguageServerConfigResponse, LanguageServerConfigUpdate, LanguageServerDefinition, LanguageServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from '../../api/notesGit';
 import { createRpcClient } from '../../api/rpc';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';

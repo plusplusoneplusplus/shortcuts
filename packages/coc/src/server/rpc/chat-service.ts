@@ -13,7 +13,7 @@ import {
     type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
-import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readAutoCompact } from '../processes/auto-compact';
 import { PadConflictError, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import type { ChatPad as StoredPad } from '../pad/pad-store';

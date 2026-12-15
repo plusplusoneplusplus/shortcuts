@@ -15,12 +15,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '../../ui';
 import { chatFolderColorHex, type ChatFolderRow } from './chat-folder-tree';
 import type { ChatFolderDropTarget, ChatFolderDropZone } from './chat-folder-drag';
-import {
-    CHAT_FOLDER_COLORS,
-    clampChatFolderNameInput,
-    normalizeChatFolderName,
-    type ChatFolderColor,
-} from '@plusplusoneplusplus/coc-client';
+import { CHAT_FOLDER_COLORS, clampChatFolderNameInput, normalizeChatFolderName, type ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Per-depth indent, in px. v1 renders folders at depth 0 and members at depth 1. */
 export const CHAT_FOLDER_INDENT_PX = 14;

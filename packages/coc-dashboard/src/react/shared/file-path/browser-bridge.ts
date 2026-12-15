@@ -1,4 +1,4 @@
-import type { BrowserCommandRequest, BrowserCommandResult } from '@plusplusoneplusplus/coc-client';
+import type { BrowserCommandRequest, BrowserCommandResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DesktopBrowserAnnotation } from './browser-annotation';
 import { getLinkHandlersConfig } from '../../hooks/useLinkHandlers';
 import { findLinkHandler } from '../../utils/link-handler';
@@ -218,9 +218,9 @@ export interface DesktopBrowserBridge {
         framesSupported?: boolean;
         richPasteSupported?: boolean;
         humanTakeoverSupported?: boolean;
-        takeover?(identity: import('@plusplusoneplusplus/coc-client').BrowserTakeoverState, action: 'take' | 'return' | 'stop', note?: string): Promise<void>;
+        takeover?(identity: import('@plusplusoneplusplus/coc-shared/coc').BrowserTakeoverState, action: 'take' | 'return' | 'stop', note?: string): Promise<void>;
         setTakeoverPolicy?(routingRef: string, enabled: boolean): Promise<void>;
-        onTakeover?(callback: (state: import('@plusplusoneplusplus/coc-client').BrowserTakeoverState) => void): () => void;
+        onTakeover?(callback: (state: import('@plusplusoneplusplus/coc-shared/coc').BrowserTakeoverState) => void): () => void;
         bindScope(workspaceId: string | null, sessionKey: string | null): Promise<{ ownerId: number } | void>;
         /** Keep a background scope controllable while another is selected; `null` drops it. Absent on older desktops. */
         retainScope?(sessionKey: string, workspaceId: string | null): Promise<void>;

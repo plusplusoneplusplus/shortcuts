@@ -2,50 +2,14 @@
  * notesApi - compatibility wrappers over the typed CoC notes client.
  */
 
-import {
-    type CocClient,
-    type CreateNoteNodeResponse,
-    type NoteContentResponse,
-    type NoteFileContentAtRevisionResponse,
-    type NoteFileLogResponse,
-    type NoteFilePreviewResponse,
-    type NoteNodeType,
-    type NoteSearchResponse,
-    type NoteTreeNode,
-    type NoteTreeResponse,
-    type NotesGitAutoCommitStatus,
-    type NotesRootEntry,
-    type NotesRootsResponse,
-    type NotesGitCommitResponse,
-    type NotesGitDiff,
-    type NotesGitLogResponse,
-    type NotesGitStatus,
-    type NotesGitSyncResponse,
-    type RenameNoteNodeResponse,
-    type ReorderNotesResponse,
-    type RestoreNoteVersionResponse,
-    type SaveNoteCheckpointResponse,
-    type SaveNoteContentResponse,
-    type TextAnchor,
-    type UploadNoteImageResponse,
-} from '@plusplusoneplusplus/coc-client';
+import { type CocClient } from '@plusplusoneplusplus/coc-client';
+import { type CreateNoteNodeResponse, type NoteContentResponse, type NoteFileContentAtRevisionResponse, type NoteFileLogResponse, type NoteFilePreviewResponse, type NoteNodeType, type NoteSearchResponse, type NoteTreeNode, type NoteTreeResponse, type NotesGitAutoCommitStatus, type NotesRootEntry, type NotesRootsResponse, type NotesGitCommitResponse, type NotesGitDiff, type NotesGitLogResponse, type NotesGitStatus, type NotesGitSyncResponse, type RenameNoteNodeResponse, type ReorderNotesResponse, type RestoreNoteVersionResponse, type SaveNoteCheckpointResponse, type SaveNoteContentResponse, type TextAnchor, type UploadNoteImageResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { translateSpaCocClientError } from '../../api/cocClient';
 import { notesGit } from '../../api/notesGit';
 import { notesFiles } from '../../api/notesFiles';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 
-export type {
-    CreateNoteNodeResponse,
-    RenameNoteNodeResponse,
-    NoteSearchMatch,
-    NoteSearchResponse,
-    NoteSearchResult,
-    NotesRootEntry,
-    NotesRootsResponse,
-    NoteTreeNode,
-    NoteTreeResponse,
-    TextAnchor,
-} from '@plusplusoneplusplus/coc-client';
+export type { CreateNoteNodeResponse, RenameNoteNodeResponse, NoteSearchMatch, NoteSearchResponse, NoteSearchResult, NotesRootEntry, NotesRootsResponse, NoteTreeNode, NoteTreeResponse, TextAnchor } from '@plusplusoneplusplus/coc-shared/coc';
 
 async function withSpaErrors<T>(request: Promise<T>): Promise<T> {
     try {

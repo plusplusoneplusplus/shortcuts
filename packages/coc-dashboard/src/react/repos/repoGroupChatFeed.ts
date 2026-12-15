@@ -15,11 +15,7 @@
  *
  * Nothing here moves, merges or re-owns chats — it is navigation state only.
  */
-import type {
-    RepoGroupChatCounts,
-    RepoGroupChatFeedResponse,
-    RepoGroupChatSource,
-} from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatCounts, RepoGroupChatFeedResponse, RepoGroupChatSource } from '@plusplusoneplusplus/coc-shared/coc';
 import { ensureQueueProcessId } from '../utils/queue-process-id';
 
 export type RepoGroupChatSection = 'running' | 'queued' | 'history';

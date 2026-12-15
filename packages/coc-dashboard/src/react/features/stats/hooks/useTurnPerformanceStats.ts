@@ -1,9 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import type {
-    TurnPerformanceGroupBy,
-    TurnPerformanceStatsQuery,
-    TurnPerformanceStatsResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { TurnPerformanceGroupBy, TurnPerformanceStatsQuery, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../../admin/adminTarget';
 import { usageStatsApi } from '../../../api/usageStats';
 

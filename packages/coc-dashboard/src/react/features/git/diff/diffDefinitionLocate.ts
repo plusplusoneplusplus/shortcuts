@@ -15,7 +15,7 @@
  * opens current source instead, labeled as such.
  */
 
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DiffEditorSide } from './diffCoords';
 
 export interface SnapshotLocation {

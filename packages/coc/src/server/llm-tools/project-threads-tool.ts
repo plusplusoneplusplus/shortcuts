@@ -11,7 +11,7 @@
 
 import { defineTool, type Tool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 
 export const PROJECT_THREADS_TOOL_NAME = 'project_threads';
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { SkillInfo } from '@plusplusoneplusplus/coc-client';
+import type { SkillInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from './adminTarget';
 import { loadEnabledAdminWorkspaceSkills } from './adminWorkspaceSkills';
 

@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { DreamCard, PerRepoPreferences } from '@plusplusoneplusplus/coc-client';
+import type { DreamCard, PerRepoPreferences } from '@plusplusoneplusplus/coc-shared/coc';
 import { DreamsPanel } from '../../src/react/features/dreams/DreamsPanel';
 
 const mockGetRepo = vi.fn<[], Promise<PerRepoPreferences>>();

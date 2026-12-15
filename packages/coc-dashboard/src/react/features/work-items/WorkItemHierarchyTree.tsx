@@ -16,15 +16,7 @@ import { WorkItemParentPicker } from './WorkItemParentPicker';
 import { ContextMenu } from '../../tasks/comments/ContextMenu';
 import type { ContextMenuItem } from '../../tasks/comments/ContextMenu';
 import { createWorkItemContextDragPayload } from '../chat/sessionContextDrag';
-import {
-    ALLOWED_CHILD_TYPES,
-    type WorkItemSyncProvider,
-    type WorkItemSyncProviderStatus,
-    type WorkItemSyncStatusResponse,
-    type WorkItemTrackerKind,
-    type WorkItemTreeNode,
-    type WorkItemTreeResponse,
-} from '@plusplusoneplusplus/coc-client';
+import { ALLOWED_CHILD_TYPES, type WorkItemSyncProvider, type WorkItemSyncProviderStatus, type WorkItemSyncStatusResponse, type WorkItemTrackerKind, type WorkItemTreeNode, type WorkItemTreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { isWorkItemsSyncEnabled } from '../../utils/config';
 import type { WorkItemTypeLabel } from './WorkItemHierarchyNode';
 import { TYPE_LABELS } from './WorkItemHierarchyNode';

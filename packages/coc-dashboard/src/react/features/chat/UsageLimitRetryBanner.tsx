@@ -5,7 +5,7 @@
  * Cancel. Sending a message yourself also cancels the wait (server side).
  */
 import { useEffect, useState } from 'react';
-import type { UsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import type { UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui/Button';
 import type { ChatProvider } from '../../utils/providerSelection';
 import { getProviderLabel } from './ProviderBadge';

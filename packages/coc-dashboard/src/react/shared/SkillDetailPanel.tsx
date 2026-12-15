@@ -1,9 +1,9 @@
 /** Expanded detail view used by the compact global skills list. */
 
-import type { SkillInfo } from '@plusplusoneplusplus/coc-client';
+import type { SkillInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { SkillVersionBadge } from './SkillMetadata';
 
-export type { SkillInfo } from '@plusplusoneplusplus/coc-client';
+export type { SkillInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface SkillDetailPanelProps {
     detail: SkillInfo | null;

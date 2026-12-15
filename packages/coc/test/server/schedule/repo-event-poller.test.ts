@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     RepoEventPoller,
     LOOP_GUARD_COOLDOWN_MS,

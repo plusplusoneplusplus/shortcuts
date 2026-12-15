@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { TurnPerformanceView } from '../../../../src/react/features/stats/TurnPerformanceView';
-import type { TurnPerformanceGroup, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-client';
+import type { TurnPerformanceGroup, TurnPerformanceStatsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 const mockReload = vi.fn();
 

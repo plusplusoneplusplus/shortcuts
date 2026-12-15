@@ -2,7 +2,7 @@ import { promises as fs } from 'fs';
 import { generatedOwnerRoot, removeManagedPath, assertManagedPath } from './generated-packages';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { CanvasDeclaration } from '@github/copilot-sdk';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DiscoveredCanvasExtension } from './discovery';
 import type { OwnerScriptRunner } from '../executors/owner-script-runner';
 import { runOwnerToolScript } from '../canvas/owner-tool-script-service';

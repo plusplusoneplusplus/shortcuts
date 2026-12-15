@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import * as path from 'node:path';
-import type { BrowserCommand, BrowserControlElement, BrowserControlRuntime } from '@plusplusoneplusplus/coc-client';
-import { BROWSER_TOOL_PARAMETERS } from '@plusplusoneplusplus/coc-client';
+import type { BrowserCommand, BrowserControlElement, BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
+import { BROWSER_TOOL_PARAMETERS } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ToolResultObject } from '@plusplusoneplusplus/coc-agent-sdk';
 import {
     BROWSER_DELTA_LINES, BROWSER_EVAL_CAP, BROWSER_READ_CAP, BROWSER_SCHEMA_CHAR_BUDGET, BROWSER_SNAPSHOT_CAP,

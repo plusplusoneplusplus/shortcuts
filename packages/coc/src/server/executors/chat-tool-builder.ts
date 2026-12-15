@@ -10,7 +10,7 @@ import type { AskUserToolDeps } from '../llm-tools/ask-user-tool';
 import type { WakeupToolDeps, CronToolDeps } from '../llm-tools/cron-tools';
 import type { CreatePullRequestToolDeps } from '../llm-tools/create-pull-request-tool';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
-import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-client';
+import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import { createBrowserTool, type BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { DEFAULT_DISABLED_LLM_TOOLS, filterDisabledLlmTools, isScriptableLlmTool } from '../llm-tools/llm-tool-registry';
 import { createRunToolScriptTool } from '../llm-tools/run-tool-script-tool';

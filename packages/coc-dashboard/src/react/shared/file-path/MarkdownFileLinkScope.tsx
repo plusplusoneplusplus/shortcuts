@@ -1,4 +1,4 @@
-import type { WorkspacesResponse } from '@plusplusoneplusplus/coc-client';
+import type { WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { lazy, Suspense, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useUnifiedPanelHost } from '../../features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { resolveChatFileLink, OPEN_PANEL_DIRECTORY_EVENT } from '../../features/repo-detail/unified-right-panel/resolveChatFileLink';

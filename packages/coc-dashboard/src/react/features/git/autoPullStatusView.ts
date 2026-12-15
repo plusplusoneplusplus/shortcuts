@@ -7,7 +7,7 @@
  * the rounding rules can be unit-tested directly.
  */
 
-import type { GitAutoPullOutcome, GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitAutoPullOutcome, GitAutoPullStatusResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Human wording per terminal outcome, matching the server's AUTO_PULL_MESSAGES intent. */
 const OUTCOME_LABELS: Record<GitAutoPullOutcome, string> = {

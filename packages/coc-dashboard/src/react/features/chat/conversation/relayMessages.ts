@@ -11,7 +11,7 @@
  * "Sent to orchestrator, sent to ‹thread›", never a user bubble.
  */
 
-import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { bareCocToolName } from '../../../utils/conversationScan';
 import { extractInjectedBlocks } from './injectedBlocks';
 

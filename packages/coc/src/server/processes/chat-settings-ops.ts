@@ -11,7 +11,7 @@
 
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import type { AutoCompactSettingsRequest, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-client';
+import type { AutoCompactSettingsRequest, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { APIError } from '../errors';
 import { emitPadUpdated } from '../streaming/sse-handler';

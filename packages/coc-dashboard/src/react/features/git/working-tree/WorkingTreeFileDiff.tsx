@@ -26,7 +26,7 @@
  */
 
 import { useState, useEffect, useCallback, useContext, useRef, useMemo, type RefObject } from 'react';
-import type { GitWorkingTreeFileContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitWorkingTreeFileContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { Spinner, Button, TruncatedPath } from '../../../ui';

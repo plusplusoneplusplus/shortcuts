@@ -7,7 +7,7 @@ import type {
   PinnedTurnsResponse,
   ProcessMessageRequest,
   ProcessMessageResponse,
-} from '../contracts';
+} from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocRequestOptions, NormalizedCocClientOptions, RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
 

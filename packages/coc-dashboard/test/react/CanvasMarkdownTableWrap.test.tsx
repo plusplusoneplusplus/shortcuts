@@ -4,7 +4,7 @@ import { resolve } from 'node:path';
 import { parse } from 'postcss';
 import { cleanup, fireEvent, render, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Canvas, CanvasVersion } from '@plusplusoneplusplus/coc-client';
+import type { Canvas, CanvasVersion } from '@plusplusoneplusplus/coc-shared/coc';
 import { CanvasBodyRenderer } from '../../src/react/features/canvas/components/CanvasBodyRenderer';
 import { canvasKind } from '../../src/react/features/canvas/canvas-panel-model';
 import { chatMarkdownToHtml } from '../../src/react/features/chat/conversation/markdownHtml';

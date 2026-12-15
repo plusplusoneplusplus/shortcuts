@@ -14,15 +14,7 @@
  * machine-local.
  */
 
-import {
-    REPO_EVENT_ACTIONS,
-    REPO_EVENT_FILTER_OPS,
-    parseRepoEventTriggers,
-    type RepoEventFilter,
-    type RepoEventFilterOp,
-    type RepoEventKind,
-    type RepoEventTrigger,
-} from '@plusplusoneplusplus/coc-client';
+import { REPO_EVENT_ACTIONS, REPO_EVENT_FILTER_OPS, parseRepoEventTriggers, type RepoEventFilter, type RepoEventFilterOp, type RepoEventKind, type RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface RepoScheduleTriggers {
     cron?: string;

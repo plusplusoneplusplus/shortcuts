@@ -48,7 +48,7 @@ import {
     USER_STOP_INTERRUPTION_REASON,
     getProcessInfo,
 } from '@plusplusoneplusplus/forge';
-import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     isChatStyleEligiblePayload,
     buildChatStyleBlock,
@@ -60,7 +60,7 @@ import {
     prependChatModeDirective,
     resolveFirstTurnDirectiveMode,
 } from './chat-mode-directive';
-import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-client';
+import type { AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatPayload, ChatProvider } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';

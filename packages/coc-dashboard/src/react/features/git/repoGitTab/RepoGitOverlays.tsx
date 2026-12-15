@@ -13,7 +13,7 @@ import { SkillContextDialog } from '../../chat/SkillContextDialog';
 import { BranchPickerModal, type BranchPickerAnchor } from '../branches/BranchPickerModal';
 import { AmendMessageModal } from '../working-tree/AmendMessageModal';
 import { CrossCloneCherryPickModal } from '../CrossCloneCherryPickModal';
-import type { GitPatchApplyResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitPatchApplyResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ResolvedModalJobAiSelection } from '../../../shared/ModalJobAiControls';
 import type { GitCommitItem } from '../commits/CommitList';
 import type { GitContextMenuState } from './types';

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { DreamCard } from '@plusplusoneplusplus/coc-client';
+import type { DreamCard } from '@plusplusoneplusplus/coc-shared/coc';
 import { UnifiedPanelHostProvider } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelHost';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 

@@ -1,4 +1,4 @@
-import type { ProcessEvent } from './realtime/events';
+import type { ProcessEvent } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type QueryPrimitive = string | number | boolean | undefined | null;
 

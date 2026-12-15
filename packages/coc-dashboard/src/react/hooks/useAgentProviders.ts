@@ -5,7 +5,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { agentProvidersApi } from '../api/agentProviders';
-import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type { AgentProviderStatus };
 

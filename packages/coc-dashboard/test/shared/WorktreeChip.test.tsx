@@ -6,7 +6,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { WorktreeChip } from '../../src/react/shared/WorktreeChip';
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 
 function makeWorktree(overrides: Partial<WorktreeMetadata> = {}): WorktreeMetadata {
     return {

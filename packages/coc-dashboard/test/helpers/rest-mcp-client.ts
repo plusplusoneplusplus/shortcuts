@@ -6,16 +6,8 @@
  * client a test hands in has no `workspaces.getMcpConfig` fake.
  */
 
-import type {
-  CocClient,
-  McpConfigScope,
-  McpServerCreateRequest,
-  McpServerDetail,
-  McpServerUpdateRequest,
-  UpdateWorkspaceMcpConfigRequest,
-  WorkspaceMcpConfigResponse,
-  WorkspaceMcpToolsResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { McpConfigScope, McpServerCreateRequest, McpServerDetail, McpServerUpdateRequest, UpdateWorkspaceMcpConfigRequest, WorkspaceMcpConfigResponse, WorkspaceMcpToolsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { encodePathSegment, HttpTransport, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
 import type { McpApi } from '../../src/react/api/mcp';
 

@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createBrowserSocketRelay } from '../../../src/react/shared/file-path/browser-control-relay';
 import { registerCloneBaseUrls } from '../../../src/react/repos/cloneRegistry';
 import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
-import type { BrowserCommandResult } from '@plusplusoneplusplus/coc-client';
+import type { BrowserCommandResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { renderHook, cleanup } from '@testing-library/react';
 import { useBrowserControlScope } from '../../../src/react/shared/file-path/browser-control-scope';
 import { getBrowserControlActivity, clearBrowserControlActivities } from '../../../src/react/shared/file-path/browser-control-activity';

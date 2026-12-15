@@ -10,7 +10,7 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { capacityJson, createCocClient, createCocTransport, SandboxService } from '@plusplusoneplusplus/coc-api';
-import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
+import type { SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RemoteServerSource } from './workspace-directory';
 
 export const LOCAL_SERVER_ROW_ID = 'local';

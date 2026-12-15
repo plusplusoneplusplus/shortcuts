@@ -32,7 +32,7 @@ import {
     createAnchorData,
     DEFAULT_ANCHOR_MATCH_CONFIG,
 } from '@plusplusoneplusplus/coc-shared/editor/anchor';
-import type { WorkItemPlanVersionComparison } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemPlanVersionComparison } from '@plusplusoneplusplus/coc-shared/coc';
 import { extractDocumentContext } from '../../utils/document-context';
 import { DASHBOARD_AI_COMMANDS } from '../../shared/ai-commands';
 import { resolveWorkItemOriginId } from './workItemOriginScope';

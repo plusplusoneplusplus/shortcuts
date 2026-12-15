@@ -1,6 +1,6 @@
-import { CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { CHAT_STYLE_FOCUS_LINES, resolveChatStylePrompt } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLE_FOCUS_LINES, resolveChatStylePrompt } from '@plusplusoneplusplus/coc-shared/coc';
 import { hasCompactionSince } from './conversation-context-invalidation';
 import type { ChatPayload } from '../tasks/task-types';
 import {

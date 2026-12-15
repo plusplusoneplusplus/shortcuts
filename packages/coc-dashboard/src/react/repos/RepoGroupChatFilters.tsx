@@ -1,4 +1,4 @@
-import type { RepoGroupChatSource, RepoGroupChatStatus } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatSource, RepoGroupChatStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { useBreakpoint } from '../hooks/ui/useBreakpoint';
 import type { RepoGroupChatFeedFilters } from './useRepoGroupChatFeed';
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CocApiError, type GitInfoResponse, type GitPatchApplyResponse, type WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { type GitInfoResponse, type GitPatchApplyResponse, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { listWorkspaces, getWorkspaceGitInfoBatch, listRemoteWorkspaceTargetSources } from '../../repos/repositoryService';
 import { Dialog } from '../../ui/Dialog';

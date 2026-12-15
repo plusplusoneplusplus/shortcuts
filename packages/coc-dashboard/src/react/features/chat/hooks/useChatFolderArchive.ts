@@ -9,7 +9,7 @@
  * unarchiving returns them to it with no extra work.
  */
 import { useCallback, useRef, useState } from 'react';
-import type { ChatFolder } from '@plusplusoneplusplus/coc-client';
+import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     resolveFolderArchiveTargets,
     type FolderArchiveTargets,

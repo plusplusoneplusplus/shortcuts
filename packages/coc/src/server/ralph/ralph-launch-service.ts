@@ -24,9 +24,9 @@ import * as fs from 'node:fs';
 import { getRepoDataPath } from '../paths';
 import { atomicWriteJsonUnique } from '../shared/fs-utils';
 import { processOperationAdmission } from '../processes/process-operation-admission';
-import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-client';
+import { buildRalphGrillingSubmission } from '@plusplusoneplusplus/coc-shared/coc';
 import { prepareRalphGrilling } from './grilling-state';
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface RalphLaunchDeps {
     getRalphEnabled?: () => boolean;

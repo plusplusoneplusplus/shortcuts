@@ -52,7 +52,7 @@ import { resolveChatProvider, resolveChatProviderOrDefault, VALID_CHAT_PROVIDERS
 import type { LaunchRalphFn } from '../ralph/ralph-launch-service';
 import type { MessagingJobOrigin } from '../messaging/job-notices';
 import { APIError } from '../errors';
-import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-client';
+import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ConversationCancellationResult } from '../processes/cancel-conversation';
 import type { RepoGroupModelChoice } from '../workspaces/repo-group-workspace';
 import {
@@ -181,7 +181,7 @@ export interface SendToConversationRuntimeOptions {
     /** Installation identity supplied by server composition, never a transport alias. */
     serverIdentity?: string;
     /** Read-only discovery is late-bound because WebSocket infrastructure starts after routes. */
-    getDashboardDiscovery?: () => import('@plusplusoneplusplus/coc-client').DashboardDiscoveryRuntime | undefined;
+    getDashboardDiscovery?: () => import('@plusplusoneplusplus/coc-shared/coc').DashboardDiscoveryRuntime | undefined;
     /** Shared process/queue cancellation lifecycle, bound on the owning local server. */
     cancelConversation?: (processId: string, workspaceId?: string) => Promise<ConversationCancellationResult>;
     /** Capability check only; routing/quota errors must not trigger fallback. */
@@ -219,7 +219,7 @@ export interface SendToConversationRuntimeOptions {
     /** This machine and the registered remotes with sandbox capacity; powers `list_remote_servers`. */
     listServers?: () => Promise<import('../servers/server-list').ServerListRow[]>;
     /** Start a sandbox thread on this server (sandbox + first chat once ready); powers `/mcp` `send_message` for other servers. */
-    startSandboxThread?: (request: import('@plusplusoneplusplus/coc-client').CreateSandboxRequest) => Promise<import('@plusplusoneplusplus/coc-client').SandboxInfo>;
+    startSandboxThread?: (request: import('@plusplusoneplusplus/coc-shared/coc').CreateSandboxRequest) => Promise<import('@plusplusoneplusplus/coc-shared/coc').SandboxInfo>;
     /** Adds an available repo to a sandbox; powers `add_sandbox_repo` in sandbox chats. */
     sandboxRepos?: import('./add-sandbox-repo-tool').SandboxReposCapability;
 }

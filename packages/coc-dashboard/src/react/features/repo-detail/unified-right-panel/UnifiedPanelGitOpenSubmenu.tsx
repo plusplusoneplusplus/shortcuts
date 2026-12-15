@@ -6,7 +6,7 @@
  */
 
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { GitCommit } from '@plusplusoneplusplus/coc-client';
+import type { GitCommit } from '@plusplusoneplusplus/coc-shared/coc';
 import { GIT_OPEN_RECENT_LIMIT, type GitTabOpenOwner, type UnifiedPanelGitOpenSource } from './panelGitCommit';
 
 const SUBJECT_MAX = 48;

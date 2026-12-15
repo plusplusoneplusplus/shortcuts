@@ -1,4 +1,4 @@
-import type { BotControlPresentation } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation } from '@plusplusoneplusplus/coc-shared/coc';
 
 const SOURCES = {
     teams: { label: 'Teams', controller: 'Teams bridge', host: 'teams.microsoft.com' },

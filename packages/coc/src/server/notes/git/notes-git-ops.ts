@@ -11,7 +11,7 @@ import * as path from 'path';
 import { isWithinDirectory } from '@plusplusoneplusplus/coc-core/platform';
 import { execGitAsync } from '@plusplusoneplusplus/forge/git';
 import { getNotesRoot } from '../notes-paths';
-import type { NoteFileVersion, NotesGitDiff, NotesGitLogEntry, NotesGitStatus } from '@plusplusoneplusplus/coc-client';
+import type { NoteFileVersion, NotesGitDiff, NotesGitLogEntry, NotesGitStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { NotesGitService } from './notes-git-service';
 import { readRepoPreferences, writeRepoPreferences } from '../../preferences-handler';
 import { DEFAULT_AUTOCOMMIT_INTERVAL_MS, type NotesGitTimerManager } from './notes-git-timer-manager';

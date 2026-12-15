@@ -10,11 +10,8 @@
 import { useId } from 'react';
 import { SettingsCard } from './SettingsCard';
 import { AdminRow, AdminToggle, SourceBadge } from './adminControls';
-import {
-    FEATURE_CARD_GROUPS,
-    getFeatureCardSettings,
-} from '@plusplusoneplusplus/coc-client';
-import type { AdminSettingDefinition, FeatureSettingTab } from '@plusplusoneplusplus/coc-client';
+import { FEATURE_CARD_GROUPS, getFeatureCardSettings } from '@plusplusoneplusplus/coc-shared/coc';
+import type { AdminSettingDefinition, FeatureSettingTab } from '@plusplusoneplusplus/coc-shared/coc';
 import { highlightSettingsTerms, useAdminSettingsSearch } from './adminSettingsSearch';
 import type { FeatureValues } from './useAdminFeatureSettings';
 import { AdminWorkspaceSelect } from './AdminWorkspaceSelect';

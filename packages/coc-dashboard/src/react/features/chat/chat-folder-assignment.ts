@@ -7,7 +7,7 @@
  * be asserted without rendering a 4600-line list.
  */
 
-import type { ChatFolder } from '@plusplusoneplusplus/coc-client';
+import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Past this many folders the submenu grows a filter input. Below it the list

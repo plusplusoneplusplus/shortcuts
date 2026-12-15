@@ -3,7 +3,7 @@
  * dedupe, page appends and live-event relevance.
  */
 import { describe, it, expect } from 'vitest';
-import type { RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     allRepoGroupChatRows,
     appendRepoGroupChatFeedPage,

@@ -1,7 +1,7 @@
 import type {
   BrowseWorkspaceFoldersOptions,
   BrowseWorkspaceFoldersResponse,
-} from '../contracts';
+} from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocRequestOptions, RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
 

@@ -25,7 +25,7 @@ import type {
 import type { Attachment } from '@plusplusoneplusplus/coc-agent-sdk';
 import { resolveModelForProvider } from '@plusplusoneplusplus/coc-agent-sdk';
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
-import { CHAT_STYLES, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLES, DEFAULT_CHAT_STYLE, isChatStyle, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import type { ChatProvider } from '../tasks/task-types';
 import {
@@ -34,7 +34,7 @@ import {
     resolveChatProvider,
     VALID_CHAT_PROVIDERS,
 } from '../tasks/task-types';
-import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-client';
+import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildFollowUpChatModeDisplayBlock, prependChatModeDirective } from '../executors/chat-mode-directive';
 import { readActiveProviderSession, turnProviderAttribution } from './active-provider-session';
 import {
@@ -47,7 +47,7 @@ import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from '../streaming/sse-handler';
 import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
 import type { FileAttachmentMeta } from '../core/attachment-utils';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import { hasLiveAskUser } from '../llm-tools/ask-user-resume';
 
 /** Non-terminal statuses where a task may still be executing (mirrors the route). */

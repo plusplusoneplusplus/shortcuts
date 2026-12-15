@@ -22,7 +22,7 @@
 
 import { isPdfUrl, isYouTubeUrl, isEmbeddableMapUrl } from '@plusplusoneplusplus/tiptap-embeds/urls';
 import type { PaperLinkInfo as BasePaperLinkInfo } from '@plusplusoneplusplus/tiptap-embeds/paper';
-import { recognizeArxivUrl, type RecognizedArxiv } from '@plusplusoneplusplus/coc-client';
+import { recognizeArxivUrl, type RecognizedArxiv } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** How a paper link should be rendered by the inline/popout viewers. */
 export type PaperLinkKind = 'arxiv' | 'pdf';

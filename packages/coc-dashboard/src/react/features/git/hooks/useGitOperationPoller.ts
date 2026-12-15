@@ -19,7 +19,7 @@
  */
 
 import { useCallback, useEffect, useRef } from 'react';
-import type { GitOpJob } from '@plusplusoneplusplus/coc-client';
+import type { GitOpJob } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { gitApi } from '../../../api/git';
 

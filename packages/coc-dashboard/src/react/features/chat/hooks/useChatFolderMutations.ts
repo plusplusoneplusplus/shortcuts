@@ -11,7 +11,7 @@
  * dedicated WebSocket events for folder changes, by decision.
  */
 import { useCallback, useRef, useState } from 'react';
-import type { ChatFolder, ChatFolderColor } from '@plusplusoneplusplus/coc-client';
+import type { ChatFolder, ChatFolderColor } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { chatListApi } from '../../../api/chatList';
 import { chatTargetForWorkspace, setChatsFolder } from '../../../api/chatUpdates';

@@ -12,19 +12,8 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createChatReadsFacade } from '@plusplusoneplusplus/coc-api';
-import type {
-    CocClient,
-    CocRequestOptions,
-    ConversationTurnsPage,
-    ProcessDetailResponse,
-    ProcessGetOptions,
-    ProcessListQuery,
-    ProcessListResponse,
-    ProcessSearchQuery,
-    ProcessSearchResponse,
-    ProcessSummariesResponse,
-    ProcessTurnsQuery,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient, CocRequestOptions } from '@plusplusoneplusplus/coc-client';
+import type { ConversationTurnsPage, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 

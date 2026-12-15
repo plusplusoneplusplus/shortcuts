@@ -106,7 +106,7 @@ import { createWorkItemStore } from '../work-items/work-item-store';
 import { WorkItemAzureBoardsPullPoller } from '../work-items/work-item-azure-boards-pull-poller';
 import { WorkItemGitHubPullPoller } from '../work-items/work-item-github-pull-poller';
 import { DEFAULT_CONFIG, getResolvedConfigWithSource, loadConfigFile, writeConfigFile, getConfigFilePath } from '../../config';
-import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
 import type { TerminalSessionManager } from '../terminal/index';
@@ -152,11 +152,7 @@ import type { AgentProvidersRouteContext } from '../agent-providers/agent-provid
 import { QuotaPauseWatcher } from '../agent-providers/quota-pause-watcher';
 import { UsageLimitRetryService, type UsageLimitRetryWakeups } from '../agent-providers/usage-limit-retry';
 import { RestartResumeService } from '../agent-providers/restart-resume';
-import {
-    resolveAutoAgentProvider,
-    type AutoProviderAvailabilityMap,
-    type AutoProviderResolutionResult,
-} from '@plusplusoneplusplus/coc-client';
+import { resolveAutoAgentProvider, type AutoProviderAvailabilityMap, type AutoProviderResolutionResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { registerSyncRoutes } from '../sync/sync-handler';
 import type { SyncEngine } from '../sync/sync-engine';
 import { registerTeamsMessagingRoutes } from '../messaging/teams-messaging-handler';
@@ -259,7 +255,7 @@ export interface RegisterRoutesOptions {
      * uses against the shared store + queue bridge.
      */
     setSendMessage?: (fn: SendMessageFn) => void;
-    setBrowserControl?: (getRuntime: () => import('@plusplusoneplusplus/coc-client').BrowserControlRuntime | undefined, state: BrowserToolStateStore) => void;
+    setBrowserControl?: (getRuntime: () => import('@plusplusoneplusplus/coc-shared/coc').BrowserControlRuntime | undefined, state: BrowserToolStateStore) => void;
     setSendToConversationRuntime?: (runtime: SendToConversationRuntimeOptions) => void;
     /**
      * Publish the bound in-process Ralph launch (the `POST /api/ralph-launch`

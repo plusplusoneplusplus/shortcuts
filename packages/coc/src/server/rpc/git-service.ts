@@ -31,7 +31,7 @@ import { generateCommitMessage } from '../git/commit-message-generator';
 import { createCommitChatOps, type CommitChatOps } from '../git/commit-chat-ops';
 import { resolveDefaultModel } from '../preferences/repository';
 import { createWorktreeOps } from '../worktree/worktree-ops';
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { NotesGitError, notesGitOps } from '../notes/git/notes-git-ops';
 import type { NotesAutoCommitState, NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 

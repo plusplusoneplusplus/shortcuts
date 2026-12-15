@@ -14,7 +14,7 @@
  * Pure utility: no React, no side effects.
  */
 
-import type { ProcessGroupFolder, ProcessGroupFolderType } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupFolder, ProcessGroupFolderType } from '@plusplusoneplusplus/coc-shared/coc';
 import { getTaskIds } from './task-group-grouping';
 
 export interface GroupFolderTarget {

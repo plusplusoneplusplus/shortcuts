@@ -12,7 +12,7 @@ import {
     SandboxApplyMode, SandboxApplyOutcome, SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState, SandboxThreadState,
     capacityJson, closeCheckJson, createCocClient, createCocTransport, createSandboxRequestMessage, sandboxJson, sandboxThreadJson,
 } from '@plusplusoneplusplus/coc-api';
-import type { RemoteProjectChat, SandboxInfo, SandboxManagerStatus } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat, SandboxInfo, SandboxManagerStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerSandboxService, type SandboxServiceDeps } from '../../src/server/rpc/sandbox-service';
 import { SandboxError } from '../../src/server/sandboxes/sandbox-service';

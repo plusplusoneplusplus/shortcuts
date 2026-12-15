@@ -5,7 +5,7 @@
 
 import { type ReactNode } from 'react';
 import { cn } from '../../ui';
-import type { WorkItemTreeNode } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemTreeNode } from '@plusplusoneplusplus/coc-shared/coc';
 import { formatRelativeTime } from '../../utils/format';
 import { WorkItemRemoteMirrorBadge } from './WorkItemGitHubMirrorBadge';
 import { type WorkItemContextDragPayload, writePointerContextDragData } from '../chat/sessionContextDrag';

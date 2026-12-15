@@ -12,7 +12,7 @@ import { describe, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 
 import { RalphWorkflowNode } from '../../../src/react/features/chat/RalphWorkflowNode';
-import type { ParsedProgressSection, RalphIterationRecord } from '@plusplusoneplusplus/coc-client';
+import type { ParsedProgressSection, RalphIterationRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
 const section: ParsedProgressSection = {
     iteration: 1,

@@ -6,7 +6,7 @@ import type {
   SetProcessNoteRequest,
   SetProcessNoteResponse,
   UploadNoteImageResponse,
-} from '../contracts';
+} from '@plusplusoneplusplus/coc-shared/coc';
 import type { RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
 

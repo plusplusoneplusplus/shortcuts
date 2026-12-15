@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { GitFileChange } from '@plusplusoneplusplus/coc-client';
+import type { GitFileChange } from '@plusplusoneplusplus/coc-shared/coc';
 import { getGitReviewClient } from '../diff/diffSource';
 import { gitApi } from '../../../api/git';
 

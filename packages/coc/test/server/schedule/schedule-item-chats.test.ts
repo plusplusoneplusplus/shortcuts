@@ -4,8 +4,8 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
-import type { RepoEvent } from '@plusplusoneplusplus/coc-client';
-import { repoEventItemKey } from '@plusplusoneplusplus/coc-client';
+import type { RepoEvent } from '@plusplusoneplusplus/coc-shared/coc';
+import { repoEventItemKey } from '@plusplusoneplusplus/coc-shared/coc';
 import { ScheduleExecutor } from '../../../src/server/schedule/schedule-executor';
 import { ScheduleRunHistory } from '../../../src/server/schedule/schedule-run-history';
 import { createScheduleItemChats, type ScheduleItemChats } from '../../../src/server/schedule/schedule-item-chats';

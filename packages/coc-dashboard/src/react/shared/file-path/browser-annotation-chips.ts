@@ -1,4 +1,4 @@
-import { serializeBrowserAnnotations } from '@plusplusoneplusplus/coc-client';
+import { serializeBrowserAnnotations } from '@plusplusoneplusplus/coc-shared/coc';
 import { useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { buildScreenshotAttachment } from '../../features/chat/utils/screenshotAttachment';
 import type { AttachmentPayload } from '../../types/attachments';

@@ -8,7 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import { readRestartResumeState } from '@plusplusoneplusplus/coc-client';
+import { readRestartResumeState } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     classifyRestartIntent,
     clearRestartIntent,

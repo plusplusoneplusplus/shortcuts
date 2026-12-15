@@ -6,10 +6,10 @@
  */
 
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
-import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-client';
+import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { shortenHostname } from '../core/hostname-utils';
-import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-client';
-import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { resolveWarmPrewarmDebounceMs, resolveWarmClientTtlMs } from '@plusplusoneplusplus/coc-agent-sdk';
 
 /**

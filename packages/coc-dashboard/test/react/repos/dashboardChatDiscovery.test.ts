@@ -7,7 +7,7 @@ import { searchDashboardChats } from '../../../src/react/shared/dashboard-discov
 import { isRemoteWorkspace, tagRemoteWorkspaces } from '../../../src/react/repos/remoteWorkspaceAggregation';
 import { buildRemoteCloneKey } from '../../../src/react/repos/cloneIdentity';
 import { DashboardDiscoveryRelay } from '../../../../coc/src/server/streaming/dashboard-discovery-relay';
-import type { DashboardChatQuery, WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { DashboardChatQuery, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 const owner = { id: 'owner', name: 'Owner' } as WorkspaceInfo;
 const rows = (kind: 'ssh' | 'devtunnel' = 'ssh', port = 5000, identity = 'destination', offline = false, alias: string = kind) =>

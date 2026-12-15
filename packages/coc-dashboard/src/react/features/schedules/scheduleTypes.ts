@@ -6,9 +6,9 @@ export function normalizePromptScheduleMode(mode: unknown, fallback: PromptSched
     return fallback;
 }
 
-import { describeRepoEventTrigger, type Schedule } from '@plusplusoneplusplus/coc-client';
+import { describeRepoEventTrigger, type Schedule } from '@plusplusoneplusplus/coc-shared/coc';
 
-export type { Schedule, ScheduleRunRecord as RunRecord } from '@plusplusoneplusplus/coc-client';
+export type { Schedule, ScheduleRunRecord as RunRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** What starts the schedule, for list rows and headers. */
 export function describeScheduleTriggers(schedule: Pick<Schedule, 'cronDescription' | 'api' | 'events'>): string {

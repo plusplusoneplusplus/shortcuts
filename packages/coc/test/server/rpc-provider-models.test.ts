@@ -3,7 +3,7 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import { ProviderService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';

@@ -14,7 +14,7 @@ import type {
   UpdateCanvasCommentRequest,
   UpdateNoteCommentRequest,
   UpdateTaskCommentRequest,
-} from '../contracts';
+} from '@plusplusoneplusplus/coc-shared/coc';
 import type {
   GitCreateDiffCommentRequest,
   GitDiffCommentCountsQuery,

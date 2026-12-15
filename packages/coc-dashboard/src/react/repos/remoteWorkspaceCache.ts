@@ -11,7 +11,7 @@
  * port reassignment, since the cached `baseUrl` is only a fallback.
  */
 
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 const CACHE_KEY = 'coc-remote-workspace-cache';
 

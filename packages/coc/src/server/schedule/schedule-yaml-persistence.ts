@@ -11,7 +11,7 @@ import * as path from 'path';
 import * as yaml from 'js-yaml';
 import { getRepoDataPath } from '../paths';
 import type { ScheduleEntry } from './schedule-manager';
-import { parseRepoEventTriggers } from '@plusplusoneplusplus/coc-client';
+import { parseRepoEventTriggers } from '@plusplusoneplusplus/coc-shared/coc';
 import { normalizeChatMode } from '../tasks/task-types';
 import { getServerLogger } from '../logging/server-logger';
 import { getErrorMessage } from '../shared/fs-utils';

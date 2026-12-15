@@ -5,7 +5,7 @@ import {
     SettingDefinitionSchema, SettingRuntime, SettingScopeKind, SettingService, SettingSource, SettingType,
     type SettingDefinition, type SettingScope,
 } from '@plusplusoneplusplus/coc-api';
-import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, getConfigValueAtPath, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RuntimeConfigService, RuntimeConfigSnapshot } from '../../config/runtime-config-service';
 import { applyRepoPreferencesLiveEffects, type RepoPreferencesLiveEffectsOptions } from '../preferences/live-effects';
 import { applyGlobalPreferencesPatch, applyRepoPreferencesPatch } from '../preferences/merge-policy';

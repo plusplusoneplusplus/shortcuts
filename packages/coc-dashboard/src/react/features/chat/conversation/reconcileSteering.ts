@@ -1,4 +1,4 @@
-import type { MessageSteeringPayload, SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { MessageSteeringPayload, SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ClientConversationTurn, ClientTimelineItem } from '../../../types/dashboard';
 import { mergeConsecutiveContentItems } from './timeline-utils';
 

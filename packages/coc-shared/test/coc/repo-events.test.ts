@@ -5,7 +5,7 @@ import {
     parseRepoEventTriggers,
     summarizeRepoEvent,
     type RepoEvent,
-} from '../src/repo-events';
+} from '../../src/coc/repo-events';
 
 const pr: RepoEvent = {
     event: 'pull_request',

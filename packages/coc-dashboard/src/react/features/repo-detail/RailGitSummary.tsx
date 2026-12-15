@@ -5,7 +5,8 @@
  * own branch; it never presents a group branch.
  */
 import { useCallback, useContext, useRef, useState, type ReactNode } from 'react';
-import type { CocClient, GitCommit } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { GitCommit } from '@plusplusoneplusplus/coc-shared/coc';
 import { BranchPickerModal } from '../git/branches/BranchPickerModal';
 import { isExplorerDirty } from './explorer/explorerDirtyStore';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';

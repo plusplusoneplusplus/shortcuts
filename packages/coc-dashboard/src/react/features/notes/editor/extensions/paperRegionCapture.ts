@@ -17,7 +17,7 @@
  * mocked canvas context under jsdom.
  */
 
-import type { PaperRegionAnchor, PaperRect } from '@plusplusoneplusplus/coc-client';
+import type { PaperRegionAnchor, PaperRect } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** A drag rectangle in viewport (client) coordinates. */
 export interface RegionViewportBox {

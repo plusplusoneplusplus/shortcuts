@@ -11,15 +11,8 @@ import { readEffortTierSettingsTarget } from './openConfiguration';
 import { Suspense, lazy, useState, type ReactNode } from 'react';
 import { Spinner } from '../ui';
 import { useAdminSaveShortcut } from './useAdminSaveShortcut';
-import type {
-    ProviderInstallStatus,
-    AgentProvidersQuotaResponse,
-    AdminAutoProviderRoutingConfig,
-    AdminConcreteAgentProvider,
-    AdminDefaultProvider,
-    ProviderQuotaType,
-} from '@plusplusoneplusplus/coc-client';
-import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-client';
+import type { ProviderInstallStatus, AgentProvidersQuotaResponse, AdminAutoProviderRoutingConfig, AdminConcreteAgentProvider, AdminDefaultProvider, ProviderQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
+import { resolveAutoAgentProvider } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     formatQuotaTypeLabel,
     getFiniteQuotaTypes,

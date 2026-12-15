@@ -14,7 +14,7 @@
  * `useChatListDragAutoScroll` (the edge-scroll timer).
  */
 
-import type { ChatFolder } from '@plusplusoneplusplus/coc-client';
+import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
 import { sortChatFolders } from './chat-folder-tree';
 
 /**

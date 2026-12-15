@@ -15,7 +15,7 @@
  * workspace has no CoC-created worktrees.
  */
 import { useCallback, useEffect, useState } from 'react';
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { isGitWorktreeExecutionEnabled } from '../../../utils/config';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';

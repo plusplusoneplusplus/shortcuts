@@ -12,7 +12,7 @@
  * the indentation is part of what the reader is looking at.
  */
 
-import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentMatch } from '@plusplusoneplusplus/coc-shared/coc';
 import { groupMatchesByFile } from './ContentSearchResults';
 import { parseGlobList, type ContentSearchFilters, type ContentSearchModes } from './types';
 

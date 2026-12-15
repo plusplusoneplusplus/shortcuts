@@ -12,19 +12,8 @@ import { ConnectError } from '@connectrpc/connect';
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ChangeStage, FileStatus, GitService, type Commit, type RunRequestSchema, type RunResponse } from '@plusplusoneplusplus/coc-api';
-import type {
-    CocClient,
-    NoteFileContentAtRevisionResponse,
-    NoteFileLogResponse,
-    NotesGitAutoCommitStatus,
-    NotesGitCommitResponse,
-    NotesGitDiff,
-    NotesGitLogResponse,
-    NotesGitStatus,
-    NotesGitSyncResponse,
-    RestoreNoteVersionResponse,
-    SaveNoteCheckpointResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { NoteFileContentAtRevisionResponse, NoteFileLogResponse, NotesGitAutoCommitStatus, NotesGitCommitResponse, NotesGitDiff, NotesGitLogResponse, NotesGitStatus, NotesGitSyncResponse, RestoreNoteVersionResponse, SaveNoteCheckpointResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 import { getWorkspaceSettings, patchWorkspaceSettings } from './settings';
 

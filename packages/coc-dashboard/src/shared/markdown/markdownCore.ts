@@ -13,7 +13,7 @@
  *    descriptions) — every URL sanitized, plain code.
  */
 import { Marked, type Token, type Tokens } from 'marked';
-import { parseTargetHref } from '@plusplusoneplusplus/coc-client';
+import { parseTargetHref } from '@plusplusoneplusplus/coc-shared/coc';
 import { mathMarkedExtension } from '@plusplusoneplusplus/tiptap-kit/math';
 import { escapeHtmlText as escapeHtml } from '@plusplusoneplusplus/tiptap-kit/html';
 import { htmlLineBreakMarkedExtension } from '../htmlLineBreaks';

@@ -6,7 +6,7 @@
  * the rate limit, so polling a quiet repo every minute is nearly free.
  */
 
-import type { RepoEventKind } from '@plusplusoneplusplus/coc-client';
+import type { RepoEventKind } from '@plusplusoneplusplus/coc-shared/coc';
 import type { RepoItem } from './repo-event-diff';
 import {
     MAX_BODY_CHARS,

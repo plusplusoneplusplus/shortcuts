@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useState } from 'react';
-import type { Canvas } from '@plusplusoneplusplus/coc-client';
+import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 import { KustoView, parseKustoContent } from '../features/canvas/KustoView';
 import { withArtifactCsp } from '../features/canvas/HtmlArtifactView';
 import { ImageArtifactView } from '../features/canvas/ImageArtifactView';

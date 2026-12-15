@@ -8,7 +8,7 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import { getSpaCocClient } from '../../../api/cocClient';
 import { isCronEnabled } from '../../../utils/config';
-import type { CronEntry } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { cronsApi } from '../../../api/chatAutomations';
 
 export type ProcessCronState = 'active' | 'paused' | null;

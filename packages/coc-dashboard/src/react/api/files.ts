@@ -14,19 +14,8 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { FileService, createProjectFilesFacade, createRepoFilesFacade } from '@plusplusoneplusplus/coc-api';
-import type {
-    CocClient,
-    ExplorerBlobResponse,
-    ExplorerContentSearchOptions,
-    ExplorerContentSearchResponse,
-    ExplorerDeleteResponse,
-    ExplorerFilesOptions,
-    ExplorerFilesResponse,
-    ExplorerSearchOptions,
-    ExplorerSearchResponse,
-    ExplorerTreeOptions,
-    ExplorerTreeResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerBlobResponse, ExplorerContentSearchOptions, ExplorerContentSearchResponse, ExplorerDeleteResponse, ExplorerFilesOptions, ExplorerFilesResponse, ExplorerSearchOptions, ExplorerSearchResponse, ExplorerTreeOptions, ExplorerTreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 
 type Signal = { signal?: AbortSignal };

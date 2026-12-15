@@ -15,7 +15,7 @@
  *   - anything else malformed -> an error (handlers return HTTP 400).
  */
 
-import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeExecutionRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { baseRefError } from '@plusplusoneplusplus/coc-sandboxes';
 
 export type { WorktreeExecutionRequest };

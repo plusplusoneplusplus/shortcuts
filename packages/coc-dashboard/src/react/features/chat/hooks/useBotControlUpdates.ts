@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation, ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { readBotControl } from '../../../utils/botControl';
 
 export interface BotControlUpdate {

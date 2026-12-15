@@ -2,7 +2,7 @@ import { buildBrowserDomExpression, type BrowserDomCommand, type BrowserDomSnaps
 import { setTimeout as delay } from 'node:timers/promises';
 import { BrowserFrameRegistry } from './browser-frame-registry';
 import { isBrowserControlRelease, lazyBrowserControl, type BrowserControl } from './browser-control-engine';
-import type { BrowserControlFrame } from '@plusplusoneplusplus/coc-client';
+import type { BrowserControlFrame } from '@plusplusoneplusplus/coc-shared/coc';
 import { browserClipRect } from './browser-control-clip';
 import { browserPaste } from './browser-control-paste';
 import { randomUUID } from 'node:crypto';
