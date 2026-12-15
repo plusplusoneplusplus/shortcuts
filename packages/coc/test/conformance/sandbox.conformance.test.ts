@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { SandboxService } from '@plusplusoneplusplus/coc-api';
+import { SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 import { expectCode } from './helpers';
 
@@ -18,8 +18,8 @@ describe.each(conformanceTargets())('SandboxService ($name)', (factory) => {
 
     it('refuses a malformed sandbox id', async () => {
         const client = t.client(SandboxService);
-        await expectCode(client.restoreSandbox({ id: '../x' }), Code.InvalidArgument);
-        await expectCode(client.parkSandbox({ id: '../x' }), Code.InvalidArgument);
+        await expectCode(client.updateSandbox({ sandbox: { id: '../x', state: SandboxState.READY }, updateMask: { paths: ['state'] } }), Code.InvalidArgument);
+        await expectCode(client.updateSandbox({ sandbox: { id: '../x', state: SandboxState.PARKED }, updateMask: { paths: ['state'] } }), Code.InvalidArgument);
         await expectCode(client.deleteSandbox({ id: '../x' }), Code.InvalidArgument);
     });
 
