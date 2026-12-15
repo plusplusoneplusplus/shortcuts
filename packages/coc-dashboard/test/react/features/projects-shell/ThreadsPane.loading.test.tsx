@@ -12,7 +12,7 @@ import type { ShellProject } from '../../../../src/react/features/projects-shell
 
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], adoptedAt: '2026-12-01T00:00:00Z' }),
+    getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], adoptedAt: (await import('../../../helpers/sandbox-rpc')).ts('2026-12-01T00:00:00Z') }),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 const sandboxChats = vi.hoisted(() => ({ current: null as SandboxThread[] | null }));
