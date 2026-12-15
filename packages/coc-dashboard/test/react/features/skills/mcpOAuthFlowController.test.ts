@@ -12,8 +12,10 @@ const TIMEOUT = 1_000;
 
 let fetchMock: ReturnType<typeof vi.fn>;
 
-function pendingResponse(body: unknown) {
-    return { ok: true, json: async () => body };
+/** A GetMcpAuthRequest answer (proto JSON), fresh per call. */
+function pendingResponse(body: { status: 'pending' | 'completed' | 'failed'; error?: string }) {
+    const request = { id: 'req-1', status: `MCP_AUTH_STATUS_${body.status.toUpperCase()}`, ...(body.error ? { error: body.error } : {}) };
+    return async () => new Response(JSON.stringify({ request }), { headers: { 'content-type': 'application/json' } });
 }
 
 function start(
@@ -40,7 +42,7 @@ afterEach(() => {
 
 describe('McpOAuthFlowController', () => {
     it('fires onCompleted once and stops when the server reports completed', async () => {
-        fetchMock.mockResolvedValue(pendingResponse({ status: 'completed' }));
+        fetchMock.mockImplementation(pendingResponse({ status: 'completed' }));
         const controller = new McpOAuthFlowController();
         const onCompleted = vi.fn();
         start(controller, { onCompleted });
@@ -56,7 +58,7 @@ describe('McpOAuthFlowController', () => {
     });
 
     it('fires onFailed with the server error and stops', async () => {
-        fetchMock.mockResolvedValue(pendingResponse({ status: 'failed', error: 'user denied' }));
+        fetchMock.mockImplementation(pendingResponse({ status: 'failed', error: 'user denied' }));
         const controller = new McpOAuthFlowController();
         const onFailed = vi.fn();
         start(controller, { onFailed });
@@ -67,7 +69,7 @@ describe('McpOAuthFlowController', () => {
     });
 
     it('times out when the flow never settles', async () => {
-        fetchMock.mockResolvedValue(pendingResponse({ status: 'pending' }));
+        fetchMock.mockImplementation(pendingResponse({ status: 'pending' }));
         const controller = new McpOAuthFlowController();
         const onFailed = vi.fn();
         start(controller, { onFailed });
@@ -80,7 +82,7 @@ describe('McpOAuthFlowController', () => {
     it('keeps polling through a transient network error', async () => {
         fetchMock
             .mockRejectedValueOnce(new Error('network'))
-            .mockResolvedValue(pendingResponse({ status: 'completed' }));
+            .mockImplementation(pendingResponse({ status: 'completed' }));
         const controller = new McpOAuthFlowController();
         const onCompleted = vi.fn();
         start(controller, { onCompleted });
@@ -94,7 +96,7 @@ describe('McpOAuthFlowController', () => {
     });
 
     it('drops the poll and stops silently when the flow is stale', async () => {
-        fetchMock.mockResolvedValue(pendingResponse({ status: 'completed' }));
+        fetchMock.mockImplementation(pendingResponse({ status: 'completed' }));
         const controller = new McpOAuthFlowController();
         const onCompleted = vi.fn();
         const onFailed = vi.fn();
@@ -108,7 +110,7 @@ describe('McpOAuthFlowController', () => {
     });
 
     it('replaces an existing poller for the same key', async () => {
-        fetchMock.mockResolvedValue(pendingResponse({ status: 'pending' }));
+        fetchMock.mockImplementation(pendingResponse({ status: 'pending' }));
         const controller = new McpOAuthFlowController();
         const firstCompleted = vi.fn();
         const secondCompleted = vi.fn();
@@ -117,14 +119,14 @@ describe('McpOAuthFlowController', () => {
 
         expect(controller.activeKeys()).toEqual(['srv']);
 
-        fetchMock.mockResolvedValue(pendingResponse({ status: 'completed' }));
+        fetchMock.mockImplementation(pendingResponse({ status: 'completed' }));
         await vi.advanceTimersByTimeAsync(INTERVAL);
         expect(firstCompleted).not.toHaveBeenCalled();
         expect(secondCompleted).toHaveBeenCalledTimes(1);
     });
 
     it('stopAll cancels every active poller', async () => {
-        fetchMock.mockResolvedValue(pendingResponse({ status: 'pending' }));
+        fetchMock.mockImplementation(pendingResponse({ status: 'pending' }));
         const controller = new McpOAuthFlowController();
         const onCompleted = vi.fn();
         controller.startPolling(
@@ -140,7 +142,7 @@ describe('McpOAuthFlowController', () => {
         controller.stopAll();
         expect(controller.activeKeys()).toEqual([]);
 
-        fetchMock.mockResolvedValue(pendingResponse({ status: 'completed' }));
+        fetchMock.mockImplementation(pendingResponse({ status: 'completed' }));
         await vi.advanceTimersByTimeAsync(INTERVAL * 3);
         expect(onCompleted).not.toHaveBeenCalled();
     });

@@ -12,7 +12,8 @@
  * dropped and the poller stops itself instead of refreshing the wrong panel.
  */
 
-import { mcpAuthApi } from '../../api/mcpAuth';
+import { ExtensionService, McpAuthStatus } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient } from '../../api/rpc';
 
 export const AUTH_POLL_INTERVAL_MS = 2_000;
 export const AUTH_POLL_TIMEOUT_MS = 10 * 60 * 1_000;
@@ -27,7 +28,7 @@ export interface McpOAuthPollHandlers {
 export interface McpOAuthStartOptions {
     /** Unique key for this poller (typically the server name). */
     key: string;
-    /** OAuth request id returned by `POST /mcp-oauth/start`. */
+    /** Sign-in request id returned by ExtensionService.CreateMcpAuthRequest. */
     requestId: string;
     /** API base, e.g. the result of `getApiBase()`. */
     apiBase: string;
@@ -39,11 +40,6 @@ export interface McpOAuthStartOptions {
      * silently without firing either handler.
      */
     isStale?: () => boolean;
-}
-
-interface PendingEntry {
-    status?: string;
-    error?: string;
 }
 
 /**
@@ -67,23 +63,23 @@ export class McpOAuthFlowController {
         // Replace any existing poller for this key.
         this.stop(key);
 
-        const auth = mcpAuthApi({ apiBase });
+        const rpc = createRpcClient(ExtensionService, { apiBase });
         const startedAt = Date.now();
 
         const tick = async (): Promise<void> => {
             if (isStale?.()) { this.stop(key); return; }
             try {
-                const entry: PendingEntry = await auth.get(requestId);
+                const entry = (await rpc.getMcpAuthRequest({ id: requestId })).request;
                 // The workspace may have switched during the round-trip.
                 if (isStale?.()) { this.stop(key); return; }
-                if (entry.status === 'completed') {
+                if (entry?.status === McpAuthStatus.COMPLETED) {
                     this.stop(key);
                     handlers.onCompleted();
                     return;
                 }
-                if (entry.status === 'failed') {
+                if (entry?.status === McpAuthStatus.FAILED) {
                     this.stop(key);
-                    handlers.onFailed(entry.error ?? 'Authorization failed');
+                    handlers.onFailed(entry.error || 'Authorization failed');
                     return;
                 }
             } catch {
