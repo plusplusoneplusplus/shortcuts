@@ -1,14 +1,18 @@
 /**
  * In-memory cache for per-workspace git-info results.
  *
- * Stale-then-wait policy:
- *   - Fresh entry (age ≤ STALE_THRESHOLD_MS): return cached data immediately.
- *   - Stale / missing entry: await the in-flight fetch (or trigger one) before returning.
+ * Stale-while-revalidate policy:
+ *   - Entry present and not invalidated: return cached data immediately, fresh or stale.
+ *     A stale entry (age > STALE_THRESHOLD_MS) starts one background refresh; a running
+ *     refresh never blocks such a caller.
+ *   - Missing entry, invalidated entry, or explicit refresh: wait for git.
+ *   - A background refresh that finds different data calls the `onChanged` listeners
+ *     (without invalidating), so open pages can update by themselves.
  *
  * A background interval (REFRESH_PERIOD_MS) proactively re-fetches only the workspaces a
  * dashboard client currently has open (the "active" set), so that those views hit the
  * fresh branch.  Workspaces nobody is viewing are not refreshed in the background; they
- * are still served lazily on demand via the stale-then-wait path. When no client is
+ * are still served lazily on demand. When no client is
  * connected (empty active set), the background tick does zero git work.
  *
  * Invalidation:  `invalidate(workspaceId)` marks an entry stale and immediately triggers
@@ -54,6 +58,8 @@ interface GitInfoEntry {
     lastFetchedAt: number;
     /** In-flight fetch promise, or null if idle */
     inflight: Promise<GitInfoResult> | null;
+    /** True once a read has produced data for this workspace (the stub of a first fetch does not count). */
+    loaded: boolean;
     /** True between explicit invalidation and the next successful fetch. */
     invalidated: boolean;
     /** Consecutive fetch failures used to calculate bounded retry backoff. */
@@ -75,6 +81,19 @@ export const ERROR_BACKOFF_BASE_MS = 30_000;
 export const ERROR_BACKOFF_MAX_MS = 300_000;
 
 const BACKGROUND_CONCURRENCY = 4;
+/** Most git reads running at once over the whole server, whoever asked. */
+export const GIT_READ_CONCURRENCY = 4;
+
+function sameGitInfo(a: GitInfoResult, b: GitInfoResult): boolean {
+    return a.branch === b.branch
+        && a.dirty === b.dirty
+        && a.isGitRepo === b.isGitRepo
+        && a.remoteUrl === b.remoteUrl
+        && (a.ahead ?? 0) === (b.ahead ?? 0)
+        && (a.behind ?? 0) === (b.behind ?? 0)
+        && (a.upstream ?? null) === (b.upstream ?? null)
+        && (a.detached ?? false) === (b.detached ?? false);
+}
 
 // ============================================================================
 // GitInfoCacheService
@@ -95,6 +114,11 @@ export class GitInfoCacheService {
     private timer: ReturnType<typeof setInterval> | null = null;
     private fetchFn: ((workspaceId: string) => Promise<GitInfoResult | GitInfoFetchValue>) | null = null;
     private getActiveWorkspaceIds: (() => string[]) | null = null;
+    private changeListeners: Array<(workspaceId: string) => void> = [];
+    private activeReads = 0;
+    private readQueue: Array<() => void> = [];
+
+    constructor(private readonly readConcurrency = GIT_READ_CONCURRENCY) {}
 
     // ──────────────────────────────────────────────────────────────────────────
     // Lifecycle
@@ -126,8 +150,17 @@ export class GitInfoCacheService {
             this.timer = null;
         }
         this.entries.clear();
+        this.changeListeners = [];
         this.fetchFn = null;
         this.getActiveWorkspaceIds = null;
+    }
+
+    /**
+     * Register a listener called when a background refresh finds data that differs from
+     * what was cached. It must not invalidate this cache.
+     */
+    onChanged(listener: (workspaceId: string) => void): void {
+        this.changeListeners.push(listener);
     }
 
     /** Drop all cached entries without stopping the background refresh. Used by tests. */
@@ -159,10 +192,10 @@ export class GitInfoCacheService {
     }
 
     /**
-     * Return git-info for a workspace, applying the stale-then-wait policy.
+     * Return git-info for a workspace, applying the stale-while-revalidate policy.
      *
-     * - Fresh (age ≤ STALE_THRESHOLD_MS): return cached data immediately.
-     * - Stale / missing: await in-flight fetch (or start one) before returning.
+     * - Entry present and not invalidated: return it at once; when stale, refresh in the background.
+     * - Missing or invalidated: wait for git.
      */
     async getOrFetch(workspaceId: string, refresh = false): Promise<GitInfoResult> {
         return (await this.getOrFetchWithOutcome(workspaceId, refresh)).data;
@@ -193,23 +226,32 @@ export class GitInfoCacheService {
             return this.buildRead(data, completed?.failureCount ? 'error-retry' : 'miss', completed, true);
         }
 
-        if (entry.inflight) {
-            const data = await entry.inflight;
-            return this.buildRead(data, entry.invalidated ? 'invalidated' : 'inflight', this.entries.get(workspaceId), false);
+        if (!entry.loaded || entry.invalidated) {
+            if (entry.inflight) {
+                const data = await entry.inflight;
+                return this.buildRead(data, entry.invalidated ? 'invalidated' : 'inflight', this.entries.get(workspaceId), false);
+            }
+            if (!entry.invalidated && entry.retryAfter > Date.now()) {
+                return this.buildRead(entry.data, 'error-retry', entry, false);
+            }
+            const data = await this.triggerFetch(workspaceId);
+            const completed = this.entries.get(workspaceId);
+            const outcome: GitInfoCacheOutcome = entry.invalidated ? 'invalidated' : completed?.failureCount ? 'error-retry' : 'miss';
+            return this.buildRead(data, outcome, completed, true);
         }
 
         if (entry.retryAfter > Date.now()) {
             return this.buildRead(entry.data, 'error-retry', entry, false);
         }
 
-        const age = Date.now() - entry.lastFetchedAt;
-        if (age <= STALE_THRESHOLD_MS) {
+        if (Date.now() - entry.lastFetchedAt <= STALE_THRESHOLD_MS) {
             return this.buildRead(entry.data, 'hit', entry, false);
         }
 
-        const outcome: GitInfoCacheOutcome = entry.invalidated ? 'invalidated' : entry.failureCount > 0 ? 'error-retry' : 'stale';
-        const data = await this.triggerFetch(workspaceId);
-        return this.buildRead(data, outcome, this.entries.get(workspaceId), true);
+        if (!entry.inflight) {
+            this.triggerFetch(workspaceId, true).catch(() => { /* best-effort */ });
+        }
+        return this.buildRead(entry.data, entry.failureCount > 0 ? 'error-retry' : 'stale', entry, false);
     }
 
     // ──────────────────────────────────────────────────────────────────────────
@@ -225,7 +267,7 @@ export class GitInfoCacheService {
         const ids = this.getActiveWorkspaceIds();
         for (let i = 0; i < ids.length; i += BACKGROUND_CONCURRENCY) {
             const batch = ids.slice(i, i + BACKGROUND_CONCURRENCY);
-            await Promise.all(batch.map((id: string) => this.triggerFetch(id).catch(() => { /* per-workspace errors are non-fatal */ })));
+            await Promise.all(batch.map((id: string) => this.triggerFetch(id, true).catch(() => { /* per-workspace errors are non-fatal */ })));
         }
     }
 
@@ -233,7 +275,7 @@ export class GitInfoCacheService {
      * Start (or return the existing) in-flight fetch for a workspace.
      * Resolves/rejects when the fetch completes; updates the entry on success.
      */
-    private triggerFetch(workspaceId: string): Promise<GitInfoResult> {
+    private triggerFetch(workspaceId: string, notifyOnChange = false): Promise<GitInfoResult> {
         if (!this.fetchFn) {
             return Promise.reject(new Error('GitInfoCacheService not started'));
         }
@@ -245,7 +287,7 @@ export class GitInfoCacheService {
 
         const stub: GitInfoResult = { branch: null, dirty: false, isGitRepo: false, remoteUrl: null };
         const startedAt = Date.now();
-        const inflight = this.fetchFn(workspaceId)
+        const inflight = this.limited(() => this.fetchFn!(workspaceId))
             .then(value => {
                 const measuredDurationMs = Math.max(0, Date.now() - startedAt);
                 const wrapped = 'data' in value && 'gitProcessCount' in value;
@@ -258,6 +300,7 @@ export class GitInfoCacheService {
                         data,
                         lastFetchedAt: 0,
                         inflight: null,
+                        loaded: true,
                         invalidated: false,
                         failureCount,
                         retryAfter: Date.now() + backoffMs,
@@ -266,16 +309,21 @@ export class GitInfoCacheService {
                     });
                     return data;
                 }
+                const previous = this.entries.get(workspaceId);
                 this.entries.set(workspaceId, {
                     data,
                     lastFetchedAt: Date.now(),
                     inflight: null,
+                    loaded: true,
                     invalidated: false,
                     failureCount: 0,
                     retryAfter: 0,
                     lastGitProcessCount: wrapped ? value.gitProcessCount : 0,
                     lastGitDurationMs: wrapped ? value.gitDurationMs : measuredDurationMs,
                 });
+                if (notifyOnChange && previous?.loaded && !previous.invalidated && !sameGitInfo(previous.data, data)) {
+                    this.notifyChanged(workspaceId);
+                }
                 return data;
             })
             .catch(() => {
@@ -287,6 +335,7 @@ export class GitInfoCacheService {
                     data,
                     lastFetchedAt: 0,
                     inflight: null,
+                    loaded: current?.loaded ?? false,
                     invalidated: false,
                     failureCount,
                     retryAfter: Date.now() + backoffMs,
@@ -300,6 +349,7 @@ export class GitInfoCacheService {
             data: existing?.data ?? stub,
             lastFetchedAt: existing?.lastFetchedAt ?? 0,
             inflight,
+            loaded: existing?.loaded ?? false,
             invalidated: existing?.invalidated ?? false,
             failureCount: existing?.failureCount ?? 0,
             retryAfter: existing?.retryAfter ?? 0,
@@ -308,6 +358,27 @@ export class GitInfoCacheService {
         });
 
         return inflight;
+    }
+
+    private notifyChanged(workspaceId: string): void {
+        for (const listener of this.changeListeners) {
+            try { listener(workspaceId); } catch { /* listener errors are non-fatal */ }
+        }
+    }
+
+    /** Run a git read once one of the server-wide slots is free. */
+    private async limited<T>(run: () => Promise<T>): Promise<T> {
+        if (this.activeReads >= this.readConcurrency) {
+            await new Promise<void>(resolve => this.readQueue.push(resolve));
+        } else {
+            this.activeReads++;
+        }
+        try {
+            return await run();
+        } finally {
+            const next = this.readQueue.shift();
+            if (next) { next(); } else { this.activeReads--; }
+        }
     }
 
     private buildRead(

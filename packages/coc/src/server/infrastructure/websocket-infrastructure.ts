@@ -52,6 +52,7 @@ export function createWebSocketInfrastructure(
     wsServer.onGitChanged((workspaceId) => {
         gitInfoCache.invalidate(workspaceId);
     });
+    gitInfoCache.onChanged((workspaceId) => wsServer.broadcastGitInfoRefreshed(workspaceId));
 
     // Wire drain events from multi-repo bridge to WebSocket
     bridge.on('drain-start', (event: { queued: number; running: number }) => {

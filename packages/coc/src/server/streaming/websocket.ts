@@ -351,6 +351,23 @@ export class ProcessWebSocketServer {
     }
 
     /**
+     * Tell open pages a background git read found new data. Unlike
+     * `broadcastGitChanged` this does not call the git-changed listeners, so it
+     * does not invalidate the git-info cache or start another read.
+     */
+    broadcastGitInfoRefreshed(workspaceId: string): void {
+        const message: ServerMessage = {
+            type: 'git-changed',
+            workspaceId,
+            trigger: 'git-info-refresh',
+            timestamp: Date.now(),
+        };
+        for (const listener of this.processEventListeners) {
+            try { listener(message, workspaceId); } catch { /* listener errors are non-fatal */ }
+        }
+    }
+
+    /**
      * Publish a file-scoped event (a file comment change) to the change feed.
      *
      * File paths are normalized via `decodeURIComponent` so that callers
