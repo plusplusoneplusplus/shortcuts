@@ -17,7 +17,7 @@ describe('concrete owner actions', () => {
     it('cancels ordinary tasks and queued follow-ups by task id, but process-only queued jobs by owner-scoped process id', async () => {
         const client = getCocClientFor('https://owner.test');
         const cancelQueue = vi.fn().mockResolvedValue({});
-        Object.assign(client.queue, { cancel: cancelQueue });
+        Object.assign(client, { queue: { cancel: cancelQueue } });
         const cancelProcess = ((client.processes as any).cancel = vi.fn()).mockImplementation(async (_id, query) => {
             if (query?.workspace === 'ws-b') throw new Error('Owner B denied');
             return {} as never;
@@ -82,7 +82,8 @@ describe('concrete owner actions', () => {
     it.each(['pause', 'resume', 'delay'] as const)('targets exactly one owner queue for %s', async action => {
         // Queue controls go over ChatService; the test shim routes queueApi
         // to fakes set on client.queue.
-        const queue = getCocClientFor('https://owner.test').queue as unknown as Record<string, unknown>;
+        const client = getCocClientFor('https://owner.test') as unknown as { queue?: Record<string, unknown> };
+        const queue = (client.queue ??= {});
         const pause = vi.fn().mockResolvedValue({});
         const resume = vi.fn().mockResolvedValue({});
         const delay = vi.fn().mockResolvedValue({});

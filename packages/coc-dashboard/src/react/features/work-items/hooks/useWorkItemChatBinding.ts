@@ -4,6 +4,7 @@ import { resolveWorkItemOriginId } from '../workItemOriginScope';
 import type { AttachmentPayload } from '../../../types/attachments';
 import { formatAttachedContext, type AttachedWorkItemContextItem } from '../../chat/hooks/useAttachedContext';
 import { workItemsApi } from '../../../api/workItems';
+import { queueApi } from '../../../api/queue';
 
 export interface UseWorkItemChatBindingOptions {
     workspaceId: string;
@@ -118,7 +119,7 @@ export function useWorkItemChatBinding(opts: UseWorkItemChatBindingOptions): Use
         }
         try {
             const promptWithPointer = prependWorkItemPointer(prompt, { workspaceId, workItemId, status, type, workItemNumber });
-            const res = await cloneClient.queue.enqueue({
+            const res = await queueApi(cloneClient).enqueue({
                 type: 'chat',
                 priority: 'normal',
                 payload: {

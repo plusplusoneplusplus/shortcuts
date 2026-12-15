@@ -7,7 +7,7 @@
  * (`<tmpdir>/coc-attach-XXXX/<name>`). Those paths mean nothing on another
  * machine, so before the first message goes to a remote sandbox each such
  * path is read here and sent along as a normal wire attachment (`dataUrl`),
- * which the remote's `POST /api/queue` decodes into its own temp dir. The
+ * which the remote's ChatService.CreateChat (`task`) decodes into its own temp dir. The
  * path in the prompt is replaced by the file's name.
  *
  * Only files directly inside a `coc-attach-*` folder of this server's temp

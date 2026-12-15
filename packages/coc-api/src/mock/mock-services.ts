@@ -21,6 +21,7 @@ import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { EventService } from '../gen/coc/v1/event_pb';
 import { createEventService } from '../events';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
+import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, type MockData } from './fixtures';
 import { FileService } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
@@ -543,7 +544,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return { results: results.slice(0, limit) };
         },
         getChat: (req) => ({ chat: store.chat(req.id) }),
-        createChat: (req) => {
+        createChat: (request) => {
+            const { req, task } = taskChatRequest(request);
             if (!req.text.trim() && req.attachments.length === 0) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
             const project = req.projectId ? store.project(req.projectId) : undefined;
             skillsOrThrow(req.repoId, req.skills);
@@ -555,6 +557,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 parentChatId: kind === ChatKind.THREAD ? project?.projectChatId ?? '' : '',
                 preview: req.text.slice(0, 120), createdAt: now, updatedAt: now,
             });
+            if (task) {created.queue = taskQueue(created.id, task);}
             const attachments = keptAttachments(req.attachments);
             if (project && kind === ChatKind.PROJECT_CHAT) {project.projectChatId = created.id;}
             store.data.chats.push(created);

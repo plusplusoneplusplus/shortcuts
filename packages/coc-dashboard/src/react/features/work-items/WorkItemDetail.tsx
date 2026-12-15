@@ -45,6 +45,7 @@ import { WorkItemAiDraftApplyDialog } from './WorkItemAiDraftApplyDialog';
 import { ensureQueueProcessId } from '../../utils/queue-process-id';
 import { resolveWorkItemOriginId } from './workItemOriginScope';
 import { workItemsApi } from '../../api/workItems';
+import { queueApi } from '../../api/queue';
 
 const UNSAVED_CHANGES_MESSAGE = 'You have unsaved changes. Leave without saving?';
 const WORK_ITEM_CHAT_PANEL_WIDTH_STORAGE_PREFIX = 'coc.workItemChatPanel.width';
@@ -866,7 +867,7 @@ export function WorkItemDetail({ workItemId, workspaceId, originId, onBack, onEx
         setError(null);
         try {
             const sessionId = createRalphSessionId();
-            const result = await cloneClient.queue.enqueue({
+            const result = await queueApi(cloneClient).enqueue({
                 type: 'chat',
                 priority: 'normal',
                 payload: {

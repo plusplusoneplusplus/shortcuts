@@ -772,6 +772,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async createChat(req) {
+            if (req.task) {return createFromQueue(await queueCall(() => queueOps().create(req.task)));}
             if (req.retryChatId) {return createFromQueue(await queueCall(() => queueOps().retry(req.retryChatId, req.model?.provider ? { provider: req.model.provider } : {})));}
             if (req.summarizeChatIds.length > 0) {
                 const { taskId } = await queueCall(() => queueOps().summarize({
@@ -792,7 +793,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 ...(req.skills.length > 0 ? { skills: req.skills } : {}),
             };
             delete modelPayload.context;
-            const result = await post(base(), '/api/queue', 'POST', {
+            const result = await queueCall(() => queueOps().create({
                 type: 'chat',
                 priority: 'normal',
                 payload: {
@@ -802,8 +803,8 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     ...modelPayload,
                     ...(Object.keys(context).length > 0 ? { context } : {}),
                 },
-            }) as { task?: { id?: string } } | undefined;
-            const taskId = result?.task?.id;
+            }));
+            const taskId = typeof result.task.id === 'string' ? result.task.id : '';
             if (!taskId) {throw new ConnectError('the server did not return the new chat', Code.Internal);}
             const id = toQueueProcessId(taskId);
             const now = timestampFromDate(new Date());
