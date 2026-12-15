@@ -1,8 +1,12 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
-vi.unmock('../../../src/react/api/workspaces');
+vi.unmock('../../../src/react/repos/projectRepos');
+import { create } from '@bufbuild/protobuf';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { RepoSchema, RepoWslSchema } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../../src/react/api/coc-client';
-import { workspacesApi } from '../../../src/react/api/workspaces';
+import { listWorkspaceRows, repoClient, workspaceInfoFromRepo } from '../../../src/react/repos/projectRepos';
+import { updateWorkspace } from '../../../src/react/repos/repositoryService';
 
 function connectResponse(body: unknown): Response {
     return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -17,12 +21,33 @@ function clientAt(baseUrl: string, fetchMock: ReturnType<typeof vi.fn>): CocClie
     return { options: { baseUrl, apiBasePath: '/api', fetch: fetchMock } } as unknown as CocClient;
 }
 
-describe('workspacesApi over ProjectService', () => {
-    it("lists full repo rows in the REST shape on the client's own server", async () => {
+describe('workspaceInfoFromRepo', () => {
+    it('leaves out empty fields and falls back to rootPath for copyPath', () => {
+        expect(workspaceInfoFromRepo(create(RepoSchema, { id: 'a', name: 'A', rootPath: '/a' }))).toEqual({
+            id: 'a', name: 'A', rootPath: '/a', isGitRepo: false, copyPath: '/a',
+        });
+    });
+
+    it('maps every full-row field', () => {
+        const at = new Date('2026-12-01T00:00:00.000Z');
+        expect(workspaceInfoFromRepo(create(RepoSchema, {
+            id: 'b', name: 'B', rootPath: '/b', color: '#fff', remoteUrl: 'https://x/y.git', description: 'about',
+            isGitRepo: true, copyPath: '\\\\wsl$\\Ubuntu\\b', wsl: create(RepoWslSchema, { distro: '' }), virtual: true,
+            projectIcon: 'rocket', projectColor: 'blue', archivedAt: timestampFromDate(at), projectPinned: false, projectSortOrder: 0,
+        }))).toEqual({
+            id: 'b', name: 'B', rootPath: '/b', color: '#fff', remoteUrl: 'https://x/y.git', description: 'about',
+            isGitRepo: true, copyPath: '\\\\wsl$\\Ubuntu\\b', wsl: { distro: null }, virtual: true,
+            projectIcon: 'rocket', projectColor: 'blue', archivedAt: at.toISOString(), projectPinned: false, projectSortOrder: 0,
+        });
+    });
+});
+
+describe('the repo registry over ProjectService', () => {
+    it("lists full repo rows on the client's own server", async () => {
         const fetchMock = vi.fn().mockImplementation(async () => connectResponse({
             repos: [{ id: 'ws-1', name: 'One', rootPath: '/one', isGitRepo: true, copyPath: '/one' }, { id: 'ws-2', name: 'Two', rootPath: '/two' }],
         }));
-        const { workspaces } = await workspacesApi(clientAt('https://remote.test', fetchMock)).list();
+        const workspaces = await listWorkspaceRows(clientAt('https://remote.test', fetchMock));
 
         expect(String(fetchMock.mock.calls[0][0])).toBe('https://remote.test/rpc/coc.v1.ProjectService/ListRepos');
         expect(bodyOf(fetchMock)).toEqual({ all: true });
@@ -34,34 +59,21 @@ describe('workspacesApi over ProjectService', () => {
 
     it('updates only the given fields with a field mask', async () => {
         const fetchMock = vi.fn().mockImplementation(async () => connectResponse({ repo: { id: 'ws-1', name: 'New', rootPath: '/one', remoteUrl: 'https://x/y.git' } }));
-        const { workspace } = await workspacesApi(clientAt('', fetchMock)).update('ws-1', { name: 'New', remoteUrl: 'https://x/y.git' });
+        const workspace = await updateWorkspace('ws-1', { name: 'New', remoteUrl: 'https://x/y.git' }, clientAt('', fetchMock));
 
         expect(String(fetchMock.mock.calls[0][0])).toBe('/rpc/coc.v1.ProjectService/UpdateRepo');
         expect(bodyOf(fetchMock)).toEqual({ repo: { id: 'ws-1', name: 'New', remoteUrl: 'https://x/y.git' }, updateMask: 'name,remoteUrl' });
         expect(workspace).toMatchObject({ id: 'ws-1', name: 'New', remoteUrl: 'https://x/y.git' });
     });
 
-    it('reports the active workspace and clears it with null', async () => {
+    it('reports the active repo and clears it with an empty id', async () => {
         const fetchMock = vi.fn().mockImplementation(async () => connectResponse({ activeRepoIds: ['ws-1'] }));
-        const api = workspacesApi(clientAt('', fetchMock));
-        expect(await api.reportActiveWorkspace({ clientId: 'tab', workspaceId: 'ws-1' })).toEqual({ activeWorkspaceIds: ['ws-1'] });
-        await api.reportActiveWorkspace({ clientId: 'tab', workspaceId: null });
+        const rpc = repoClient(clientAt('', fetchMock));
+        expect((await rpc.reportActiveRepo({ clientId: 'tab', repoId: 'ws-1' })).activeRepoIds).toEqual(['ws-1']);
+        await rpc.reportActiveRepo({ clientId: 'tab', repoId: '' });
 
         expect(String(fetchMock.mock.calls[0][0])).toBe('/rpc/coc.v1.ProjectService/ReportActiveRepo');
         expect(bodyOf(fetchMock, 0)).toEqual({ clientId: 'tab', repoId: 'ws-1' });
         expect(bodyOf(fetchMock, 1)).toEqual({ clientId: 'tab' });
-    });
-
-    it('registers with an explicit id and deletes by id', async () => {
-        const fetchMock = vi.fn()
-            .mockImplementationOnce(async () => connectResponse({ repo: { id: 'fixed', name: 'F', rootPath: '/f' } }))
-            .mockImplementationOnce(async () => connectResponse({}));
-        const api = workspacesApi(clientAt('', fetchMock));
-        expect(await api.register({ id: 'fixed', name: 'F', rootPath: '/f' })).toMatchObject({ id: 'fixed', copyPath: '/f' });
-        await api.delete('fixed');
-
-        expect(bodyOf(fetchMock, 0)).toEqual({ rootPath: '/f', name: 'F', id: 'fixed' });
-        expect(String(fetchMock.mock.calls[1][0])).toBe('/rpc/coc.v1.ProjectService/DeleteRepo');
-        expect(bodyOf(fetchMock, 1)).toEqual({ id: 'fixed' });
     });
 });

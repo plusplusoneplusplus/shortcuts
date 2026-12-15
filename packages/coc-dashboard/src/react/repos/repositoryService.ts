@@ -1,7 +1,7 @@
 import { ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers, getServerHealth } from '../utils/serverRegistry';
 import { CocApiError, CocNetworkError } from '../api/coc-client';
-import { type AIProcessStatus, type BrowseWorkspaceFoldersResponse, type DiscoverWorkspacesResponse, type GlobalPreferences, type ProcessSummariesResponse, type QueueReposResponse, type RegisterWorkspaceRequest, type RemoteServer, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import { type AIProcessStatus, type BrowseWorkspaceFoldersResponse, type DiscoverWorkspacesResponse, type GlobalPreferences, type ProcessSummariesResponse, type QueueReposResponse, type RegisterWorkspaceRequest, type RemoteServer, type WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from './cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { CocClient } from '../api/coc-client';
@@ -11,11 +11,10 @@ import { queueApi } from '../api/queue';
 import { getRepoGit, listRepoGit, type RepoGit } from './repoGitRead';
 import { gitService } from '../features/git/gitService';
 import { serverFiles } from '../features/repo-detail/explorer/repoFiles';
-import { workspacesApi } from '../api/workspaces';
+import { listWorkspaceRows, repoClient, workspaceInfoFromRepo } from './projectRepos';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
-    const response = await workspacesApi(getSpaCocClient()).list();
-    return normalizeWorkspacesResponse(response as WorkspacesResponse);
+    return listWorkspaceRows(getSpaCocClient());
 }
 
 /**
@@ -26,12 +25,24 @@ export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
  * resolves `rootPath` against its own filesystem and computes the workspace id
  * itself, so ids stay server-authoritative.
  */
-export function registerWorkspace(request: RegisterWorkspaceRequest, baseUrl?: string): Promise<WorkspaceInfo> {
-    return workspacesApi(getCocClientFor(baseUrl)).register(request) as Promise<WorkspaceInfo>;
+export async function registerWorkspace(request: RegisterWorkspaceRequest, baseUrl?: string): Promise<WorkspaceInfo> {
+    const { repo } = await repoClient(getCocClientFor(baseUrl)).createRepo({
+        rootPath: request.rootPath ?? '', name: request.name ?? '', color: request.color ?? '', remoteUrl: request.remoteUrl ?? '', id: request.id ?? '',
+    });
+    return workspaceInfoFromRepo(repo!);
 }
 
-export function updateWorkspace(workspaceId: string, updates: Partial<Omit<WorkspaceInfo, 'id'>>): Promise<{ workspace: WorkspaceInfo }> {
-    return workspacesApi(getSpaCocClient()).update(workspaceId, updates) as Promise<{ workspace: WorkspaceInfo }>;
+const UPDATE_MASK = { name: 'name', color: 'color', rootPath: 'root_path', remoteUrl: 'remote_url', description: 'description' } as const;
+type WorkspaceUpdates = Partial<Record<keyof typeof UPDATE_MASK, string>>;
+
+/** Change a workspace's name, color, folder, remote URL or description; only the fields given change. */
+export async function updateWorkspace(workspaceId: string, updates: WorkspaceUpdates, client: Pick<CocClient, 'options'> = getSpaCocClient()): Promise<WorkspaceInfo> {
+    const fields = (Object.keys(UPDATE_MASK) as (keyof typeof UPDATE_MASK)[]).filter(k => updates[k] !== undefined);
+    const { repo } = await repoClient(client).updateRepo({
+        repo: { id: workspaceId, ...Object.fromEntries(fields.map(k => [k, updates[k]])) },
+        updateMask: { paths: fields.map(k => UPDATE_MASK[k]) },
+    });
+    return workspaceInfoFromRepo(repo!);
 }
 
 /**
@@ -43,15 +54,16 @@ export function updateWorkspace(workspaceId: string, updates: Partial<Omit<Works
  * the default page-origin client, unchanged.
  */
 export function removeWorkspace(workspaceId: string): Promise<void> {
-    return workspacesApi(getCocClientForWorkspace(workspaceId)).delete(workspaceId);
+    return repoClient(getCocClientForWorkspace(workspaceId)).deleteRepo({ id: workspaceId }).then(() => undefined);
 }
 
 /**
  * Scan a directory's direct children for git repos. `path` and the results are
  * resolved on whichever server `baseUrl` points at (page origin when omitted).
  */
-export function discoverWorkspaces(path: string, baseUrl?: string): Promise<DiscoverWorkspacesResponse> {
-    return workspacesApi(getCocClientFor(baseUrl)).discover(path) as Promise<DiscoverWorkspacesResponse>;
+export async function discoverWorkspaces(path: string, baseUrl?: string): Promise<DiscoverWorkspacesResponse> {
+    const { repos } = await repoClient(getCocClientFor(baseUrl)).listRepos({ discoverPath: path });
+    return { repos: repos.map(r => ({ path: r.rootPath, name: r.name })) };
 }
 
 /**
@@ -139,7 +151,7 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
             fetch,
             timeoutMs: 15_000,
         });
-        const workspaces = normalizeWorkspacesResponse(await workspacesApi(remoteClient).list() as WorkspacesResponse);
+        const workspaces = await listWorkspaceRows(remoteClient);
         const gitInfoResults = workspaces.length > 0
             ? (await listRepoGit(remoteClient, workspaces.map(workspace => workspace.id)))
             : {};
@@ -216,9 +228,3 @@ export function getRepositoryApiErrorMessage(error: unknown, fallback: string, n
     return fallback;
 }
 
-function normalizeWorkspacesResponse(response: WorkspacesResponse | WorkspaceInfo[]): WorkspaceInfo[] {
-    if (Array.isArray(response)) {
-        return response;
-    }
-    return Array.isArray(response?.workspaces) ? response.workspaces : [];
-}
