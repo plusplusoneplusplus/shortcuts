@@ -63,11 +63,13 @@ function fakeEvaluator(outcome: EvaluationOutcome | (() => EvaluationOutcome)): 
     };
 }
 
-function fakeActionExecutor(): ActionExecutor & { calls: Array<{ trigger: Trigger; action: TriggerAction; prompt: string }> } {
-    const calls: Array<{ trigger: Trigger; action: TriggerAction; prompt: string }> = [];
+type ActionCall = { trigger: Trigger; action: TriggerAction; prompt: string; prAutoFix?: Parameters<ActionExecutor['execute']>[3] };
+
+function fakeActionExecutor(): ActionExecutor & { calls: ActionCall[] } {
+    const calls: ActionCall[] = [];
     return {
         calls,
-        execute: vi.fn(async (trigger, action, prompt) => { calls.push({ trigger, action, prompt }); }),
+        execute: vi.fn(async (trigger, action, prompt, prAutoFix) => { calls.push({ trigger, action, prompt, prAutoFix }); }),
     };
 }
 
@@ -138,6 +140,19 @@ describe('TriggerManager', () => {
         h.timer._fire('trigger_1');
         await flush();
         expect(notify).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the PR auto-fix marker on the durable receipt and hands it to delivery beside the unchanged prompt', async () => {
+        const prAutoFix = { kind: 'conflict' as const, prNumber: '1623', prUrl: 'https://github.com/o/r/pull/1623' };
+        h = makeManager({ evaluate: vi.fn(async t => ({ fire: true, event: t.event, actionPrompt: 'Repair prompt', prAutoFix })) });
+        h.store.insert(makeTrigger());
+        await h.manager.repairNow('trigger_1');
+        expect(h.action.calls).toHaveLength(1);
+        expect(h.action.calls[0].prompt).toBe('Repair prompt');
+        expect(h.action.calls[0].prAutoFix).toEqual(prAutoFix);
+        const event = h.store.getById('trigger_1')!.event;
+        if (event.monitor !== 'ci-failure') throw new Error('Expected CI monitor');
+        expect(event.repairDelivery).toMatchObject({ prompt: 'Repair prompt', prAutoFix });
     });
 
     it('does not release a new PR repair writer on a stale or unqualified completion callback', async () => {

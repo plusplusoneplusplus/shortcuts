@@ -36,6 +36,7 @@ import { runWhenIdle } from '../../../utils/runWhenIdle';
 import { buildCheckRowsFromChecks } from '../../pull-requests/pr-derived-data';
 import type { PrIdentity, PullRequestCheck, PullRequestDiffStats, Reviewer } from '../../pull-requests/pr-utils';
 import {
+    applyAutoMergeNotices,
     authoredJoinKeys,
     detectedPrsNeedingBinding,
     gatherDetectedPrsFromTurns,
@@ -846,5 +847,7 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         return () => clearInterval(intervalId);
     }, [isPolling]);
 
-    return { items, retry, expandChecks, refresh, refreshingKeys, lastUpdatedAt, isPolling };
+    const itemsWithNotices = useMemo(() => applyAutoMergeNotices(items, detected), [items, detected]);
+
+    return { items: itemsWithNotices, retry, expandChecks, refresh, refreshingKeys, lastUpdatedAt, isPolling };
 }

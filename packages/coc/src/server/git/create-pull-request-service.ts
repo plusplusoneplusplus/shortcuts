@@ -24,7 +24,7 @@ import * as fs from 'fs/promises';
 import * as os from 'os';
 import * as path from 'path';
 import { pullRequestGit, type PullRequestGit } from '@plusplusoneplusplus/forge';
-import { ProviderFactory, type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
+import { ProviderFactory, type AutoMergeRefusalReason, type IPullRequestsService } from '@plusplusoneplusplus/coc-git-providers';
 import { readProvidersConfig } from '../providers/providers-config';
 import { AccountNotSignedInError, pullRequestsServiceOptions } from '../accounts/accounts-service';
 
@@ -62,8 +62,27 @@ export interface CreatePullRequestResult {
     base: string;
     /** True when the branch already had an open PR and no new one was created. */
     existing: boolean;
-    autoMerge: { requested: boolean; enabled: boolean; warning?: string };
+    autoMerge: CreatePullRequestAutoMerge;
 }
+
+/**
+ * What auto-merge ended up as. `enabled` is true only when the provider shows
+ * it on when the PR is read back; otherwise `warning` says why and `reason`
+ * names it (`clean`: GitHub refused because the PR can merge right now).
+ */
+export interface CreatePullRequestAutoMerge {
+    requested: boolean;
+    enabled: boolean;
+    warning?: string;
+    reason?: AutoMergeRefusalReason | 'unsupported' | 'unconfirmed' | 'error';
+    /** The merge method the provider reports, when it differs from or confirms the request. */
+    mergeMethod?: string;
+}
+
+/** Waits between auto-merge attempts after a transient refusal (about 12 s in all). */
+export const AUTO_MERGE_RETRY_DELAYS_MS: readonly number[] = [2000, 4000, 6000];
+/** Wait before reading the PR back once more when the first read shows auto-merge off. */
+export const AUTO_MERGE_READBACK_DELAY_MS = 1500;
 
 export type CreatePullRequestErrorCode =
     | 'invalid-input'
@@ -96,6 +115,12 @@ export interface CreatePullRequestDeps {
     dataDir?: string;
     /** Parent directory for temporary worktrees. Defaults to `os.tmpdir()`. */
     tempDir?: string;
+    /** Waits between auto-merge attempts. Defaults to {@link AUTO_MERGE_RETRY_DELAYS_MS}. */
+    autoMergeRetryDelaysMs?: readonly number[];
+    /** Wait before the second read-back. Defaults to {@link AUTO_MERGE_READBACK_DELAY_MS}. */
+    autoMergeReadBackDelayMs?: number;
+    /** Test hook for the waits above. */
+    sleep?: (ms: number) => Promise<void>;
 }
 
 interface PullRequestTarget {
@@ -418,18 +443,95 @@ class PullRequestRun {
         }
     }
 
-    private async enableAutoMerge(target: PullRequestTarget, id: number): Promise<CreatePullRequestResult['autoMerge']> {
+    private async enableAutoMerge(target: PullRequestTarget, id: number): Promise<CreatePullRequestAutoMerge> {
         if (this.input.autoMerge !== true) return { requested: false, enabled: false };
-        if (!target.api.setAutoMerge) {
-            return { requested: true, enabled: false, warning: 'This provider does not support auto-merge; it was not enabled.' };
+        const { api, mergeMethod } = target;
+        if (!api.setAutoMerge) {
+            return { requested: true, enabled: false, reason: 'unsupported', warning: 'This provider does not support auto-merge; it was not enabled.' };
         }
-        try {
-            await target.api.setAutoMerge('', id, true, { mergeMethod: target.mergeMethod });
-            return { requested: true, enabled: true };
-        } catch (err) {
-            return { requested: true, enabled: false, warning: `Pull request created, but auto-merge could not be enabled: ${errorText(err)}` };
+        // Right after a PR opens, GitHub may refuse while it has not yet seen
+        // the PR's checks (it looks "clean") or not finished its merge state.
+        const delays = this.deps.autoMergeRetryDelaysMs ?? AUTO_MERGE_RETRY_DELAYS_MS;
+        for (let attempt = 0; ; attempt++) {
+            try {
+                await api.setAutoMerge('', id, true, { mergeMethod });
+                break;
+            } catch (err) {
+                if (!isTransientAutoMergeFailure(err) || attempt >= delays.length) {
+                    return autoMergeFailure(err, attempt + 1);
+                }
+                await this.sleep(delays[attempt]);
+            }
         }
+        return this.readBackAutoMerge(target, id);
     }
+
+    /** Report `enabled: true` only when the provider shows auto-merge on. */
+    private async readBackAutoMerge(target: PullRequestTarget, id: number): Promise<CreatePullRequestAutoMerge> {
+        let state: Awaited<ReturnType<IPullRequestsService['getPullRequest']>>['autoMerge'];
+        for (let read = 0; read < 2; read++) {
+            if (read > 0) await this.sleep(this.deps.autoMergeReadBackDelayMs ?? AUTO_MERGE_READBACK_DELAY_MS);
+            try {
+                state = (await target.api.getPullRequest('', id)).autoMerge;
+            } catch (err) {
+                return {
+                    requested: true, enabled: false, reason: 'unconfirmed',
+                    warning: `Auto-merge was requested and the provider accepted it, but reading the pull request back failed, so it is not confirmed on: ${errorText(err)}`,
+                };
+            }
+            // Providers that do not report auto-merge state: trust the accepted call.
+            if (!state || state.enabled) break;
+        }
+        if (state && !state.enabled) {
+            return {
+                requested: true, enabled: false, reason: 'not-enabled',
+                warning: 'The provider accepted the auto-merge request, but the pull request still shows auto-merge off.',
+            };
+        }
+        const reported = state?.mergeMethod;
+        if (reported && reported !== target.mergeMethod) {
+            return {
+                requested: true, enabled: true, mergeMethod: reported,
+                warning: `Auto-merge is on, but with merge method ${JSON.stringify(reported)} instead of ${JSON.stringify(target.mergeMethod)}.`,
+            };
+        }
+        return { requested: true, enabled: true, ...(reported ? { mergeMethod: reported } : {}) };
+    }
+
+    private sleep(ms: number): Promise<void> {
+        return this.deps.sleep ? this.deps.sleep(ms) : new Promise(resolve => setTimeout(resolve, ms));
+    }
+}
+
+function refusalReason(err: unknown): AutoMergeRefusalReason | undefined {
+    const reason = (err as { name?: unknown; reason?: unknown })?.reason;
+    return (err as { name?: unknown })?.name === 'AutoMergeRefusedError' && typeof reason === 'string'
+        ? reason as AutoMergeRefusalReason : undefined;
+}
+
+/** A refusal the provider marks as passing, or a 5xx / network failure. */
+function isTransientAutoMergeFailure(err: unknown): boolean {
+    if (refusalReason(err)) return (err as { transient?: unknown }).transient === true;
+    if ((err as { kind?: unknown })?.kind === 'network') return true;
+    const status = (err as { status?: unknown })?.status;
+    return typeof status === 'number' && status >= 500;
+}
+
+function autoMergeFailure(err: unknown, attempts: number): CreatePullRequestAutoMerge {
+    const reason = refusalReason(err);
+    const tries = attempts > 1 ? ` (${attempts} attempts)` : '';
+    if (reason === 'clean') {
+        return {
+            requested: true, enabled: false, reason,
+            warning: 'Auto-merge was not enabled: GitHub refused because the pull request is already clean - it can merge now, '
+                + 'with no required checks or reviews pending, so there is nothing for auto-merge to wait on. '
+                + `Merge it directly, or turn on auto-merge once checks start. GitHub said: ${errorText(err)}${tries}`,
+        };
+    }
+    return {
+        requested: true, enabled: false, reason: reason ?? 'error',
+        warning: `Pull request created, but auto-merge could not be enabled: ${errorText(err)}${tries}`,
+    };
 }
 
 function hasCommits(commits: CreatePullRequestInput['commits']): boolean {

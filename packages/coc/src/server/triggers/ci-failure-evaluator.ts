@@ -7,6 +7,7 @@
  * and delivery retries, and handles expiry. Merged/closed PRs request disarm.
  */
 
+import type { PrAutoFixSource } from '@plusplusoneplusplus/forge';
 import type { ConditionMonitorEvent, Trigger } from './trigger-types';
 import { MAX_CI_FIX_ATTEMPTS, MAX_CONFLICT_FIX_ATTEMPTS, MAX_CONFLICT_FIX_TOTAL } from './trigger-types';
 import type { EvaluationOutcome, EventEvaluator } from './trigger-manager';
@@ -42,6 +43,8 @@ export interface CiCheckSnapshot {
 export interface CiPrChecksSnapshot {
     prStatus: CiPrStatus;
     prNumber: string | number;
+    /** The PR's web page; shown as a link on the auto-fix row. */
+    prUrl?: string;
     /** PR head (source) branch — named in the fix prompt's delivery contract (AC-02/AC-03). */
     headRef?: string;
     /** PR head commit SHA — keys the retry-limit attempt counter (AC-05). */
@@ -199,7 +202,8 @@ export class CiFailureEvaluator implements EventEvaluator {
                 nextEvent.conflictAwaitingHead = snapshot.headSha;
                 nextEvent.conflictBlocked = undefined;
                 nextEvent.repairStatus = 'Repairing confirmed merge conflict';
-                return { fire: true, repairKind: 'conflict', event: nextEvent, actionPrompt: buildConflictRepairPrompt({
+                return { fire: true, repairKind: 'conflict', event: nextEvent,
+                    prAutoFix: prAutoFixSource(snapshot, 'conflict'), actionPrompt: buildConflictRepairPrompt({
                     prNumber: snapshot.prNumber, prKey: snapshot.prKey, headRef: snapshot.headRef,
                     headSha: snapshot.headSha, baseSha: snapshot.baseSha, baseRef: snapshot.baseRef,
                 }) };
@@ -263,6 +267,7 @@ export class CiFailureEvaluator implements EventEvaluator {
         return {
             fire: true,
             repairKind: 'ci',
+            prAutoFix: prAutoFixSource(snapshot, 'ci', failingChecks.length),
             event: { ...nextEvent, attemptCount: attemptCount + 1,
                 repairStatus: 'Repairing current-head CI; provider policies still apply' },
             actionPrompt,
@@ -285,4 +290,15 @@ export class CiFailureEvaluator implements EventEvaluator {
     private noFire(previous: ConditionMonitorEvent, event: ConditionMonitorEvent): EvaluationOutcome {
         return { fire: false, event, changed: previous.repairStatus !== event.repairStatus };
     }
+}
+
+/** What the owner chat shows for this repair turn instead of the prompt text. */
+function prAutoFixSource(snapshot: CiPrChecksSnapshot, kind: PrAutoFixSource['kind'], failingChecks?: number): PrAutoFixSource {
+    const prUrl = snapshot.prUrl && /^https?:\/\//i.test(snapshot.prUrl) ? snapshot.prUrl : undefined;
+    return {
+        kind,
+        prNumber: String(snapshot.prNumber),
+        ...(prUrl ? { prUrl } : {}),
+        ...(failingChecks !== undefined ? { failingChecks } : {}),
+    };
 }

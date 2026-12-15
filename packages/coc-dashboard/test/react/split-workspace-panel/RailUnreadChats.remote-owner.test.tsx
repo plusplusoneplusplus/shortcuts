@@ -41,13 +41,21 @@ class OwnerServer {
             return reply(200, this.seen);
         }
         if (url.pathname === '/api/workspaces/ws-a/seen-state') return reply(200, this.seen);
-        if (url.pathname === '/api/workspaces/ws-a/history') {
-            const offset = Number(url.searchParams.get('offset') ?? 0), limit = Number(url.searchParams.get('limit') ?? 100);
-            const rows = this.supportsUnseen && url.searchParams.get('unseen') === 'true'
+        if (url.pathname === '/rpc/coc.v1.ChatService/ListChats') {
+            const raw = init?.body;
+            const req = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+            if (req.repoId !== 'ws-a') return reply(404, { code: 'not_found', message: `unexpected repo ${req.repoId}` });
+            const offset = Number(req.pageToken || 0), limit = Number(req.pageSize ?? 100);
+            this.requests.push(`ListChats ws-a offset=${offset} limit=${limit}${req.unseenOnly ? ' unseen' : ''}`);
+            // An owner that predates the unread filter ignores unseen_only.
+            const rows = this.supportsUnseen && req.unseenOnly
                 ? this.items.filter(item => this.seen[item.id] !== new Date(item.endTime).toISOString())
                 : this.items;
-            const history = rows.slice(offset, offset + limit).map(item => ({ ...item, seenAt: this.seen[item.id] }));
-            return reply(200, { history, hasMore: offset + limit < rows.length, offset, limit });
+            const chats = rows.slice(offset, offset + limit).map(item => ({
+                id: item.id, title: item.title,
+                detail: { type: item.type, status: item.status, endedAt: new Date(item.endTime).toISOString(), ...(this.seen[item.id] ? { seenAt: this.seen[item.id] } : {}) },
+            }));
+            return reply(200, { chats, ...(offset + limit < rows.length ? { nextPageToken: String(offset + limit) } : {}) });
         }
         return reply(404, { error: `unexpected ${url.pathname}` });
     }
@@ -117,9 +125,7 @@ describe('Mark all read on a remote repository', () => {
         await waitFor(() => expect(trigger()).toHaveAccessibleName('1 unread conversation'));
         markAll();
         await waitFor(() => expect(trigger()).toHaveAccessibleName('0 unread conversations'));
-        expect(remote.requests.filter(r => r.startsWith('GET /api/workspaces/ws-a/history'))).toEqual([
-            'GET /api/workspaces/ws-a/history?limit=100&offset=0&unseen=true',
-        ]);
+        expect(remote.requests.filter(r => r.startsWith('ListChats'))).toEqual(['ListChats ws-a offset=0 limit=100 unseen']);
         expect(remote.requests).toContain('PATCH /api/workspaces/ws-a/seen-state');
         expect(remote.seen.queue_new0).toBe(at(3));
         expect(remote.seen.queue_old0).toBe(at(2));
@@ -134,7 +140,7 @@ describe('Mark all read on a remote repository', () => {
         await waitFor(() => expect(trigger()).toHaveAccessibleName('1 unread conversation'));
         markAll();
         await waitFor(() => expect(trigger()).toHaveAccessibleName('0 unread conversations'));
-        expect(remote.requests.filter(r => r.startsWith('GET /api/workspaces/ws-a/history'))).toHaveLength(3);
+        expect(remote.requests.filter(r => r.startsWith('ListChats'))).toHaveLength(3);
         expect(Object.keys(remote.seen)).toHaveLength(remote.items.length);
         expect(local.requests).toEqual([]);
     });
@@ -158,7 +164,7 @@ describe('Mark all read on a remote repository', () => {
         markAll();
         await waitFor(() => expect(trigger()).toHaveAccessibleName('0 unread conversations'));
         expect(local.seen.queue_local0).toBe(at(4));
-        expect(local.requests).toContain('GET /api/workspaces/ws-a/history?limit=100&offset=0&unseen=true');
+        expect(local.requests).toContain('ListChats ws-a offset=0 limit=100 unseen');
         expect(remote.requests).toEqual([]);
     });
 });

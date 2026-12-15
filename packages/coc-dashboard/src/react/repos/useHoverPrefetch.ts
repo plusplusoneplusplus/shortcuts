@@ -20,7 +20,7 @@ import { getRepoSelectionId } from './cloneIdentity';
 import { useResolveCloneBaseUrl } from './cloneRouting';
 import type { RepoData } from './repoGrouping';
 import { chatReads } from '../api/chatReads';
-import { repoChatList } from '../api/repoChatList';
+import { listRepoChatHistory } from '../features/chat/repoChatRows';
 
 /** How long the pointer must rest before prefetching (skips pass-by hovers). */
 export const HOVER_PREFETCH_DELAY_MS = 150;
@@ -85,7 +85,7 @@ export function useHoverPrefetch(): (target: HoverPrefetchTarget) => HoverPrefet
         if ((lastPrefetchAt.get(key) ?? 0) > now - HOVER_PREFETCH_FRESH_MS) return;
         lastPrefetchAt.set(key, now);
 
-        void repoChatList(client).history(workspaceId, { limit: 100, offset: 0 }, { priority: 'low' })
+        void listRepoChatHistory(client, workspaceId, { limit: 100, offset: 0 })
             .then(data => queueDispatch({
                 type: 'REPO_HISTORY_UPDATED', repoId: workspaceId, source,
                 items: data.history ?? [], hasMore: data.hasMore ?? false,
