@@ -104,6 +104,8 @@ import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/use
 import { SnippetText } from '../../layout/quick-switcher/SnippetText';
 import { queueApi } from '../../api/queue';
 import { chatRpc } from '../../api/chatRpc';
+import { chatIdOfQueueTask } from '@plusplusoneplusplus/coc-api';
+import { addPauseMarker, admitQueuedTask, cancelQueuedTask, freezeQueuedTask, moveQueuedTask, moveQueuedTaskToTop, moveQueuedTaskUp, removePauseMarker } from '../../queue/queueControls';
 export { TASK_TYPE_LABELS, SESSION_CATEGORY_LABELS, isAutomationTask, isScheduledTask, taskInScope, taskMatchesSearch, getTaskTypeIcon, getTaskModeKey, getTaskModeLabel, getTaskPromptPreview } from './chat-list-task-utils';
 export type { ActivityScope } from './chat-list-task-utils';
 export { RALPH_SESSION_RANGE_ID_PREFIX, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, buildHistoryRangeRows, resolveHistoryRangeSelection } from './chat-list-history-range';
@@ -1717,7 +1719,7 @@ export function ChatListPane({
     }, [visibleHistoryRangeRows]);
 
     const handleCancel = async (taskId: string) => {
-        await queueApi(cloneClient).cancel(taskId);
+        await cancelQueuedTask(chatRpc(cloneClient), taskId);
         fetchQueue();
     };
 
@@ -1725,7 +1727,7 @@ export function ChatListPane({
         if (workspaceId) {
             await chatRpc(cloneClient).deleteChat({ id: taskId });
         } else {
-            await queueApi(cloneClient).deleteHistoryEntry(taskId);
+            await chatRpc(cloneClient).deleteChat({ id: chatIdOfQueueTask(taskId) });
         }
         fetchQueue();
     };
@@ -1736,27 +1738,27 @@ export function ChatListPane({
     };
 
     const handleMoveUp = async (taskId: string) => {
-        await queueApi(cloneClient).moveUp(taskId);
+        await moveQueuedTaskUp(chatRpc(cloneClient), taskId);
         fetchQueue();
     };
 
     const handleMoveToTop = async (taskId: string) => {
-        await queueApi(cloneClient).moveToTop(taskId);
+        await moveQueuedTaskToTop(chatRpc(cloneClient), taskId);
         fetchQueue();
     };
 
     const handleMoveToPosition = async (taskId: string, newIndex: number) => {
-        await queueApi(cloneClient).moveToPosition(taskId, newIndex);
+        await moveQueuedTask(chatRpc(cloneClient), taskId, newIndex);
         fetchQueue();
     };
 
     const handleFreeze = async (taskId: string, durationHours?: QueueFreezeDurationHours) => {
-        await queueApi(cloneClient).freeze(taskId, durationHours === undefined ? undefined : { durationHours });
+        await freezeQueuedTask(chatRpc(cloneClient), taskId, true, durationHours);
         fetchQueue();
     };
 
     const handleUnfreeze = async (taskId: string) => {
-        await queueApi(cloneClient).unfreeze(taskId);
+        await freezeQueuedTask(chatRpc(cloneClient), taskId, false);
         fetchQueue();
     };
 
@@ -1765,7 +1767,7 @@ export function ChatListPane({
     const handleAdmit = async (taskId: string) => {
         setIsAdmitting(true);
         try {
-            await queueApi(cloneClient).admit(taskId);
+            await admitQueuedTask(chatRpc(cloneClient), taskId, true);
             await fetchQueue();
         } finally {
             setIsAdmitting(false);
@@ -1773,20 +1775,18 @@ export function ChatListPane({
     };
 
     const handleUnadmit = async (taskId: string) => {
-        await queueApi(cloneClient).unadmit(taskId);
+        await admitQueuedTask(chatRpc(cloneClient), taskId, false);
         fetchQueue();
     };
 
     const handleInsertPauseMarker = async (afterIndex: number, options?: QueuePauseInsertOptions) => {
         setInsertingPauseAt(null);
         setPauseMarkerMenuIndex(null);
-        await queueApi(cloneClient).insertPauseMarker({
+        await addPauseMarker(chatRpc(cloneClient), {
             afterIndex,
-            ...(workspaceId ? { repoId: workspaceId } : {}),
-            ...(options?.durationHours !== undefined ? { durationHours: options.durationHours } : {}),
-            // An all-scoped marker omits `scope` entirely, so the request stays
-            // byte-identical to what pre-scope clients sent.
-            ...(options?.scope === 'autopilot' ? { scope: 'autopilot' as const } : {}),
+            repoId: workspaceId,
+            durationHours: options?.durationHours,
+            scope: options?.scope === 'autopilot' ? 'autopilot' : undefined,
         });
         fetchQueue();
     };
@@ -1797,7 +1797,7 @@ export function ChatListPane({
     }, []);
 
     const handleRemovePauseMarker = async (markerId: string) => {
-        await queueApi(cloneClient).removePauseMarker(markerId);
+        await removePauseMarker(chatRpc(cloneClient), markerId);
         fetchQueue();
     };
 

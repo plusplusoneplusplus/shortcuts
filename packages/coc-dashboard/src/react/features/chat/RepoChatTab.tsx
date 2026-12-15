@@ -52,7 +52,9 @@ import { mergeCompactingConversations, isCompactingProcess } from './compacting-
 import { parseActivityDeepLink, parseTasksDeepLink, parseRalphSessionDeepLink } from '../../layout/Router';
 import { chatReads } from '../../api/chatReads';
 import { queueApi } from '../../api/queue';
+import { chatRpc } from '../../api/chatRpc';
 import { listRepoChatHistory } from './repoChatRows';
+import { releaseRepoGate, setQueuePaused, setQueueTaskDelay, skipQueueTaskDelay } from '../../queue/queueControls';
 
 export interface RepoChatTabProps {
     workspaceId: string;
@@ -866,9 +868,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setIsPauseResumeLoading(true);
         try {
             if (isPaused) {
-                await queueApi(cloneClient).resume({ repoId: workspaceId });
+                await setQueuePaused(chatRpc(cloneClient), workspaceId, false);
             } else {
-                await queueApi(cloneClient).pause({ repoId: workspaceId }, isQueuePauseOptions(options) ? options : undefined);
+                await setQueuePaused(chatRpc(cloneClient), workspaceId, true, { length: isQueuePauseOptions(options) ? options : undefined });
             }
             await fetchQueue(true);
         } finally {
@@ -879,7 +881,7 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     async function handleReleaseRepoGate() {
         setIsRepoGateReleaseLoading(true);
         try {
-            await queueApi(cloneClient).releaseRepoGate({ repoId: workspaceId });
+            await releaseRepoGate(chatRpc(cloneClient), workspaceId);
             await fetchQueue(true);
         } finally {
             setIsRepoGateReleaseLoading(false);
@@ -890,9 +892,9 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
         setIsAutopilotPauseLoading(true);
         try {
             if (isAutopilotPaused) {
-                await queueApi(cloneClient).resumeAutopilot({ repoId: workspaceId });
+                await setQueuePaused(chatRpc(cloneClient), workspaceId, false, { autopilot: true });
             } else {
-                await queueApi(cloneClient).pauseAutopilot({ repoId: workspaceId }, isQueuePauseOptions(options) ? options : undefined);
+                await setQueuePaused(chatRpc(cloneClient), workspaceId, true, { autopilot: true, length: isQueuePauseOptions(options) ? options : undefined });
             }
             await fetchQueue(true);
         } finally {
@@ -901,15 +903,12 @@ export function RepoChatTab({ workspaceId, sourceSelectionId, mode, layout, deta
     }
 
     async function handleSetTaskDelay(scope: 'all' | 'autopilot', delayMinutes: number | null) {
-        await queueApi(cloneClient).setTaskDelay(
-            { scope, delayMinutes },
-            { repoId: workspaceId },
-        );
+        await setQueueTaskDelay(chatRpc(cloneClient), workspaceId, scope, delayMinutes);
         await fetchQueue(true);
     }
 
     async function handleSkipTaskDelay(scope: 'all' | 'autopilot') {
-        await queueApi(cloneClient).skipTaskDelay(scope, { repoId: workspaceId });
+        await skipQueueTaskDelay(chatRpc(cloneClient), workspaceId, scope);
         await fetchQueue(true);
     }
 
