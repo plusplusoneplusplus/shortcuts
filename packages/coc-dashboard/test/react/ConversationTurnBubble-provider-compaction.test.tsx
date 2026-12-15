@@ -57,14 +57,23 @@ describe('provider compaction notices', () => {
         expect(upsertCompactionTimelineItem(settled, { id: 'a2', phase: 'failed', trigger: 'other' })).toHaveLength(2);
     });
 
-    it('renders a notice under the reply for each compaction', () => {
-        const { getAllByTestId } = render(
+    it('shows a finished compaction as a quiet divider with the counts on hover', () => {
+        const { getAllByTestId, queryByTestId } = render(
             <ConversationTurnBubble turn={reply([{ type: 'compaction', timestamp: '2026-12-12T00:00:01Z', compaction: done }])} />,
         );
-        const notices = getAllByTestId('provider-compaction-notice');
-        expect(notices).toHaveLength(1);
-        expect(notices[0].textContent).toContain('Context compacted automatically · 152.0k → 41.0k tokens');
-        expect(notices[0].getAttribute('data-phase')).toBe('completed');
+        const dividers = getAllByTestId('compaction-divider');
+        expect(dividers).toHaveLength(1);
+        expect(dividers[0].getAttribute('role')).toBe('separator');
+        expect(dividers[0].textContent).toBe('Earlier messages summarized');
+        expect(dividers[0].querySelector('[title]')?.getAttribute('title')).toBe('Context compacted automatically · 152.0k → 41.0k tokens');
+        expect(queryByTestId('provider-compaction-notice')).toBeNull();
+    });
+
+    it('keeps a failed compaction as a notice line', () => {
+        const { getByTestId } = render(
+            <ConversationTurnBubble turn={reply([{ type: 'compaction', timestamp: '2026-12-12T00:00:01Z', compaction: { ...done, phase: 'failed', error: 'boom' } }])} />,
+        );
+        expect(getByTestId('provider-compaction-notice').textContent).toContain('Automatic context compaction failed: boom');
     });
 
     it('shows a spinner while a compaction runs in a streaming reply', () => {

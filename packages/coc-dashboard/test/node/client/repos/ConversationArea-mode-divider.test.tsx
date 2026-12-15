@@ -201,3 +201,18 @@ describe('ConversationArea display-only turns', () => {
         expect(screen.queryByTestId('turn-1')).toBeNull();
     });
 });
+
+describe('ConversationArea compaction result turn', () => {
+    it('renders the display-only /compact result as a divider, not a reply bubble', () => {
+        const turns = [
+            makeTurn({ turnIndex: 0, role: 'user' }),
+            makeTurn({ turnIndex: 1, role: 'assistant', displayOnly: true, content: 'Context compacted — removed 4 messages, freed ~600 tokens' }),
+            makeTurn({ turnIndex: 2, role: 'assistant', content: 'Context compacted is just text here' }),
+        ];
+
+        render(<ConversationArea {...baseProps} turns={turns} />);
+        expect(screen.getByTestId('compaction-divider').textContent).toBe('Earlier messages summarized');
+        expect(screen.queryByTestId('turn-1')).toBeNull();
+        expect(screen.getByTestId('turn-2')).toBeTruthy();
+    });
+});
