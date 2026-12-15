@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { llmToolsApi, type LlmToolsConfig } from '../../api/llmTools';
+import type { ListExtensionsResponse } from '@plusplusoneplusplus/coc-api';
+import { isLlmToolOn, listLlmTools } from '../repo-settings/llmTools';
 import { useCocClient, useCloneBaseUrl } from '../../repos/cloneRouting';
 import { getOrFetchConfig, peekConfig, configCacheKey } from '../../api/staticConfigCache';
 import type { AttachedContextItem } from './hooks/useAttachedContext';
@@ -837,12 +838,8 @@ export function validateSessionContextAttachmentsForSend(options: {
 }
 
 /** Derives conversation-retrieval availability from a workspace's LLM-tools config. */
-function deriveRetrievalAvailable(config: LlmToolsConfig): boolean {
-    const hasGetConversation = (config.tools ?? []).some(tool => tool.name === 'get_conversation');
-    const disabled = config.disabledLlmTools ?? [];
-    return config.conversationRetrievalAvailable === true
-        && hasGetConversation
-        && !disabled.includes('get_conversation');
+function deriveRetrievalAvailable(config: ListExtensionsResponse): boolean {
+    return config.conversationRetrievalAvailable === true && isLlmToolOn(config, 'get_conversation');
 }
 
 export function useConversationRetrievalCapability(workspaceId: string | undefined, enabled = true): boolean | null {
@@ -854,7 +851,7 @@ export function useConversationRetrievalCapability(workspaceId: string | undefin
     // switching conversations in the same workspace issues no refetch).
     const [available, setAvailable] = useState<boolean | null>(() => {
         if (!enabled || !workspaceId) return false;
-        const cached = peekConfig<LlmToolsConfig>(configCacheKey.llmToolsConfig(workspaceId, baseUrl));
+        const cached = peekConfig<ListExtensionsResponse>(configCacheKey.llmToolsConfig(workspaceId, baseUrl));
         return cached !== undefined ? deriveRetrievalAvailable(cached) : null;
     });
 
@@ -866,7 +863,7 @@ export function useConversationRetrievalCapability(workspaceId: string | undefin
 
         const key = configCacheKey.llmToolsConfig(workspaceId, baseUrl);
         // Warm cache hit — resolve synchronously, no network round-trip (AC-01).
-        const cached = peekConfig<LlmToolsConfig>(key);
+        const cached = peekConfig<ListExtensionsResponse>(key);
         if (cached !== undefined) {
             setAvailable(deriveRetrievalAvailable(cached));
             return;
@@ -874,7 +871,7 @@ export function useConversationRetrievalCapability(workspaceId: string | undefin
 
         let cancelled = false;
         setAvailable(null);
-        getOrFetchConfig(key, () => llmToolsApi(cloneClient).getLlmToolsConfig(workspaceId))
+        getOrFetchConfig(key, () => listLlmTools(cloneClient, workspaceId))
             .then((config) => {
                 if (cancelled) return;
                 setAvailable(deriveRetrievalAvailable(config));

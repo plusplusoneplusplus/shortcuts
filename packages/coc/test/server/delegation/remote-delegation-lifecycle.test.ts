@@ -85,9 +85,9 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
     async function listen(routes: Route[]) {
         const router = createRouter({ routes, spaHtml: '' });
         const server = http.createServer((req, res) => {
-            // Ralph capabilities come from ChatService.StartRalph (capabilities check).
-            if (req.method === 'POST' && req.url === '/rpc/coc.v1.ChatService/StartRalph') {
-                return sendJson(res, { capabilities: { version: 1, grilling: true, approvedStart: true } });
+            // Ralph capabilities come from AutomationService.CreateAutomation (ralph capabilities check).
+            if (req.method === 'POST' && req.url === '/rpc/coc.v1.AutomationService/CreateAutomation') {
+                return sendJson(res, { ralph: { capabilities: { version: 1, grilling: true, approvedStart: true } } });
             }
             if (req.url?.startsWith('/rpc/coc.v1.ServerService/')) return delegationControls.rpc(req, res);
             return router(req, res);

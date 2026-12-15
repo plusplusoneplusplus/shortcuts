@@ -99,22 +99,6 @@ export interface ListDreamCardsResponse {
   cards: DreamCard[];
 }
 
-export interface DreamCardResponse {
-  card: DreamCard;
-}
-
-export interface DreamRunRequest {
-  provider?: ChatProvider;
-  config?: {
-    model?: string;
-    reasoningEffort?: ReasoningEffort;
-  };
-  confidenceThreshold?: number;
-  maxCandidates?: number;
-  conversationLimit?: number;
-  timeoutMs?: number;
-}
-
 export interface DreamConversationSelectionSummary {
   workspaceId: string;
   conversationCount: number;

@@ -8,7 +8,7 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClien
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { getRepoPreferences } from '../../api/repoPreferences';
 import { formatRelativeTime } from '../../utils/format';
-import { tasksFiles } from '../../api/tasksFiles';
+import { tasksFiles } from '../../tasks/tasksRpc';
 import { chatReads } from '../../api/chatReads';
 import { workspacesApi } from '../../api/workspaces';
 

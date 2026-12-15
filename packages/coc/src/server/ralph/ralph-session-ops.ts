@@ -1,6 +1,6 @@
 /**
  * Every Ralph session read and action behind ChatService's Ralph RPCs
- * (GetRalphSession, ListRalphSessions, RunRalphAction, StartRalph). Each op
+ * (AutomationService Get/List/Run/CreateAutomation `ralph`). Each op
  * throws a RalphOpError carrying the status the old REST route sent.
  */
 

@@ -38,7 +38,7 @@ export function rpcTargetForBaseUrl(baseUrl?: string): { apiBase: string; fetch?
 }
 
 /** The RPC target behind a CocClient: its REST base and its fetch. */
-export function rpcTargetOf(client: { options: { baseUrl?: string; apiBasePath?: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } }): { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } {
-    const { baseUrl, apiBasePath, fetch } = client.options;
+export function rpcTargetOf(client: { options?: { baseUrl?: string; apiBasePath?: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } }): { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } {
+    const { baseUrl, apiBasePath, fetch } = client.options ?? {};
     return { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch };
 }

@@ -18,8 +18,7 @@ import { ConnectError } from '@connectrpc/connect';
 import { GitService, createGitFacade, type GitFacade } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { CleanupWorktreeResponse, GitAsyncJobResponse, GitCommitChatBinding, GitCommitChatFreshResponse, GitCommitChatRebindResponse, GitGenerateCommitMessageResponse, GitPatchApplyResponse, GitPatchExportResponse, ListWorktreesResponse, GitAutoPullStatusResponse, GitBranchesResponse, GitBranchRangeFilesResponse, GitBranchRangeResponse, GitCommit, GitCommitFilesResponse, GitCommitListResponse, GitDiffResponse, GitFileBlameResponse, GitFileDiffContentResponse, GitFileHistoryResponse, GitOpJob, GitRepoState, GitWorkingTreeChangesResponse, GitWorkingTreeFileContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { targetOf } from './notesGit';
-import { createRpcClient } from './rpc';
+import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
 
 /** The old client's answer type for each read. */
 interface GitReads {

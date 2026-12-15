@@ -8,7 +8,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { EventService } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
-import { targetOf } from './notesGit';
+import { rpcTargetOf as targetOf } from './rpc';
 import { createRpcClient } from './rpc';
 
 export type ChangeTopic = 'chats' | 'projects' | 'sandboxes' | 'servers';

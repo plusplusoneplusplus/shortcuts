@@ -15,12 +15,13 @@
  * members are always ids from the one server that owns the group.
  */
 import { fetchRemoteServers } from '../utils/serverRegistry';
-import { projectSearch } from '../api/projectSearch';
+import { readProjectChatFeed, searchProjectContent, searchProjectFiles } from './projectRpc';
 import type { CocRequestOptions } from '../api/coc-client';
 import type { SandboxApplyResult, ExplorerContentSearchOptions, ExplorerRepoGroupContentSearchResponse, ExplorerRepoGroupSearchResponse, ExplorerSearchOptions, ProjectRunOn, ProjectSandboxSetup, RemoteProjectChat, StartRemoteProjectChatRequest, RemoteServer, RepoGroupChatFeedQuery, RepoGroupChatFeedResponse, WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { sandboxesApi } from '../api/sandboxes';
-import { projectActivity } from '../api/projectActivity';
+import { GitService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetForBaseUrl } from '../api/rpc';
 import { repoGroupsApi } from '../api/repoGroups';
 import type { ResolvedComposerAiSelection } from '../utils/providerSelection';
 
@@ -162,7 +163,7 @@ export async function listRepoGroupServerOptions(): Promise<RepoGroupServerOptio
     ];
 }
 
-/** One member's result from `POST /api/repo-groups/:id/git/pull-all`, in member order. */
+/** One member's Pull all result (GitService.Run `pull_all`), in member order. */
 export interface RepoGroupPullResult {
     workspaceId: string;
     name?: string;
@@ -183,7 +184,15 @@ export interface RepoGroupPullResult {
 
 /** Pull --rebase (current branch only) every live member on the group's owning server. */
 export function pullAllRepoGroup(groupId: string, baseUrl?: string): Promise<{ results: RepoGroupPullResult[] }> {
-    return projectActivity(getCocClientFor(baseUrl)).pullAll(groupId) as Promise<{ results: RepoGroupPullResult[] }>;
+    return createRpcClient(GitService, rpcTargetForBaseUrl(baseUrl)).run({ repoId: groupId, op: { case: 'pullAll', value: {} } }).then(res => ({
+        results: res.memberPulls.map(m => ({
+            workspaceId: m.repoId,
+            ...(m.name ? { name: m.name } : {}),
+            outcome: m.outcome as RepoGroupPullResult['outcome'],
+            ...(m.message ? { message: m.message } : {}),
+            ...(m.updated !== undefined ? { updated: m.updated } : {}),
+        })),
+    }));
 }
 
 export function createRepoGroup(request: { name: string; members: string[]; descriptions?: Record<string, string>; readOnly?: Record<string, boolean>; runOn?: ProjectRunOn | null }, baseUrl?: string): Promise<{ workspace: WorkspaceInfo; members: RepoGroupMember[] }> {
@@ -206,7 +215,7 @@ export function getRepoGroupChats(
     baseUrl?: string,
     signal?: AbortSignal,
 ): Promise<RepoGroupChatFeedResponse> {
-    return projectActivity(getCocClientFor(baseUrl)).chats(groupId, query, { signal });
+    return readProjectChatFeed(groupId, query, baseUrl, signal);
 }
 
 export function searchRepoGroupFiles(
@@ -215,7 +224,7 @@ export function searchRepoGroupFiles(
     options?: ExplorerSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupSearchResponse> {
-    return projectSearch(getCocClientFor(baseUrl)).searchFiles(groupId, query, options);
+    return searchProjectFiles(groupId, query, options, baseUrl);
 }
 
 /**
@@ -232,7 +241,7 @@ export function searchRepoGroupContent(
     options?: ExplorerContentSearchOptions & Pick<CocRequestOptions, 'signal'>,
     baseUrl?: string,
 ): Promise<ExplorerRepoGroupContentSearchResponse> {
-    return projectSearch(getCocClientFor(baseUrl)).searchContent(groupId, query, options);
+    return searchProjectContent(groupId, query, options, baseUrl);
 }
 
 /**

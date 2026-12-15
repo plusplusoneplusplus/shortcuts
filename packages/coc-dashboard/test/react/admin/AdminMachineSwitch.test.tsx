@@ -41,6 +41,20 @@ function json(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
 
+const LIST_SERVERS = '/rpc/coc.v1.ServerService/ListRemoteServers';
+const KIND: Record<string, string> = { url: 'REMOTE_SERVER_KIND_URL', devtunnel: 'REMOTE_SERVER_KIND_DEV_TUNNEL', ssh: 'REMOTE_SERVER_KIND_SSH' };
+
+/** A registry entry as ServerService's RemoteServer (Connect JSON). */
+function remoteServer(s: any) {
+    return {
+        id: s.id, label: s.label, kind: KIND[s.kind], address: s.kind === 'url' ? s.url : s.kind === 'devtunnel' ? s.tunnelId : s.host,
+        ...(s.localPort ? { localPort: s.localPort } : {}),
+        status: `REMOTE_SERVER_STATUS_${String(s.status ?? 'idle').toUpperCase()}`,
+        ...(s.effectiveUrl ? { effectiveUrl: s.effectiveUrl } : {}),
+        ...(s.serverIdentity ? { serverIdentity: s.serverIdentity } : {}),
+    };
+}
+
 function server(id: string, label: string, url: string, extra: Record<string, unknown> = {}) {
     return { id, label, kind: 'url', url, effectiveUrl: url, status: 'online', addedAt: 0, updatedAt: 0, serverIdentity: `identity-${id}`, ...extra };
 }
@@ -50,7 +64,7 @@ beforeEach(() => {
     calls = [];
     registry = [server('a', 'build-box', A), server('b', 'build-box', B), server('c', 'laptop', 'http://127.0.0.1:5003', { kind: 'ssh', host: 'laptop', status: 'offline', effectiveUrl: undefined, localPort: 5003 })];
     routes = {
-        'GET /api/servers': () => registry,
+        [`POST ${LIST_SERVERS}`]: () => ({ servers: registry.map(remoteServer) }),
         [`GET ${A}/api/health`]: () => ({ status: 'ok', serverIdentity: 'identity-a', uptime: 1, processCount: 0 }),
         [`GET ${B}/api/health`]: () => ({ status: 'ok', serverIdentity: 'identity-b', uptime: 1, processCount: 0 }),
         [`GET ${A}/api/config/runtime`]: () => ({ revision: 1, features: { serversEnabled: true } }),
@@ -208,7 +222,7 @@ describe('AC-01 selection and lifecycle', () => {
     it('shows the machine selector in the desktop shell', async () => {
         render(<Shell><ConfigProbe /></Shell>);
         expect(await screen.findByTestId('admin-machine-selector')).toBeTruthy();
-        await waitFor(() => expect(calls.some(c => c.url === '/api/servers')).toBe(true));
+        await waitFor(() => expect(calls.some(c => c.url === LIST_SERVERS)).toBe(true));
     });
 
     it('stays off outside the desktop shell', async () => {
@@ -400,7 +414,7 @@ describe('AC-03 dirty edits and unavailable targets', () => {
         expect(await screen.findByTestId('admin-machine-degraded')).toBeTruthy();
         await act(async () => { await expectBlocked(save!(), /no longer registered/); });
         fireEvent.click(screen.getByTestId('admin-machine-retry'));
-        await waitFor(() => expect(calls.filter(c => c.url === '/api/servers').length).toBeGreaterThan(2));
+        await waitFor(() => expect(calls.filter(c => c.url === LIST_SERVERS).length).toBeGreaterThan(2));
         expect(screen.getByTestId('admin-machine-degraded')).toBeTruthy();
         expect(calls.some(c => c.method === 'PUT')).toBe(false);
     });
@@ -443,7 +457,7 @@ describe('owner-scoped Configure tiers entry', () => {
         render(<Shell><ConfigProbe /></Shell>);
         expect(await screen.findByText('remote-b|remote')).toBeTruthy();
         expect(calls.some(call => call.url === '/api/admin/config')).toBe(false);
-        expect(calls.every(call => call.method === 'GET')).toBe(true);
+        expect(calls.every(call => call.method === 'GET' || call.url === LIST_SERVERS)).toBe(true);
         expect(screen.getByTestId('admin-machine-select')).toHaveValue('server:b');
     });
 
@@ -476,13 +490,20 @@ it('closing tier configuration with Escape keeps the underlying modal and draft'
 
 describe('browser approved sites exact machine ownership', () => {
     it('routes list, add and removal only to the selected server with duplicate machine labels', async () => {
-        routes['GET /api/admin/browser-approved-sites'] = () => ({ sites: [] });
-        routes[`GET ${B}/api/admin/browser-approved-sites`] = () => ({ sites: [] });
-        routes[`POST ${B}/api/admin/browser-approved-sites`] = (_url, init) => {
-            expect(JSON.parse(String(init?.body))).toEqual({ url: 'https://docs.example.com/path' });
-            return { site: 'example.com', added: true, sites: ['example.com'] };
+        // `browser.approvedSites` over SettingService, one list per server.
+        const KEY = 'browser.approvedSites';
+        const GET = '/rpc/coc.v1.SettingService/GetSettings';
+        const UPDATE = '/rpc/coc.v1.SettingService/UpdateSettings';
+        const bodyOf = (init?: RequestInit) => JSON.parse(typeof init?.body === 'string' ? init.body : new TextDecoder().decode(init?.body as Uint8Array));
+        let remoteSites: string[] = [];
+        const writes: string[][] = [];
+        routes[`POST ${GET}`] = () => ({ values: { [KEY]: [] } });
+        routes[`POST ${B}${GET}`] = () => ({ values: { [KEY]: remoteSites } });
+        routes[`POST ${B}${UPDATE}`] = (_url, init) => {
+            remoteSites = bodyOf(init).values[KEY];
+            writes.push(remoteSites);
+            return { values: { [KEY]: remoteSites } };
         };
-        routes[`DELETE ${B}/api/admin/browser-approved-sites/example.com`] = () => ({ removed: true, sites: [] });
         render(<Shell><BrowserApprovedSites /></Shell>);
         await screen.findByTestId('browser-approved-sites-empty');
         await selectMachine('server:b');
@@ -492,11 +513,8 @@ describe('browser approved sites exact machine ownership', () => {
         expect(await screen.findByText('Added example.com.')).toBeDefined();
         fireEvent.click(screen.getByRole('button', { name: 'Remove example.com' }));
         await screen.findByTestId('browser-approved-sites-empty');
-        const writes = calls.filter(c => c.method !== 'GET');
-        expect(writes.map(c => `${c.method} ${c.url}`)).toEqual([
-            `POST ${B}/api/admin/browser-approved-sites`,
-            `DELETE ${B}/api/admin/browser-approved-sites/example.com`,
-        ]);
-        expect(calls.some(c => c.url.startsWith(`${A}/api/admin/browser-approved-sites`))).toBe(false);
+        expect(writes).toEqual([['example.com'], []]);
+        expect(calls.filter(c => c.url.endsWith(UPDATE)).map(c => c.url)).toEqual([`${B}${UPDATE}`, `${B}${UPDATE}`]);
+        expect(calls.some(c => c.url.startsWith(`${A}/rpc/coc.v1.SettingService`))).toBe(false);
     });
 });

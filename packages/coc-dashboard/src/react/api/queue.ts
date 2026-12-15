@@ -15,8 +15,7 @@ import { ConnectError } from '@connectrpc/connect';
 import { ChatService, createQueueFacade } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { EnqueueTaskRequest, EnqueueTaskResponse, QueueImagesResponse, QueueResolvedPromptResponse, QueueSummarizeRequest, QueueSummarizeResponse, QueueTaskResponse, QueueHistoryResponse, QueueListResponse, QueueMoveResponse, QueuePauseMarkerResponse, QueueReposResponse, QueueStatsResponse, QueueTaskDelayResponse, QueueTaskMutationResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { targetOf } from './notesGit';
-import { createRpcClient } from './rpc';
+import { rpcTargetOf as targetOf, createRpcClient } from './rpc';
 
 type Scope = string | { workspace?: string; repoId?: string };
 type PauseOptions = { durationHours?: 1 | 2 | 3 | 4 | 8; until?: number | string };

@@ -6,7 +6,7 @@ import { RalphGrillingStore, isValidRalphGoal } from '../ralph/grilling-state';
 import { RalphOpError } from '../ralph/ralph-op-error';
 import type { MultiRepoQueueRouter } from '../queue/multi-repo-queue-router';
 
-/** Source-owned approval reservation for a launch on another workspace/server (ChatService.StartRalph `approval`; was POST /api/processes/:id/ralph-start/approval). */
+/** Source-owned approval reservation for a launch on another workspace/server (AutomationService.CreateAutomation `ralph.approval`; was POST /api/processes/:id/ralph-start/approval). */
 export function createRalphGrillingApprovalOps(deps: { dataDir?: string; store: ProcessStore; getRalphEnabled?: () => boolean; bridge?: MultiRepoQueueRouter; onExecutionAdmitted?: (workspaceId: string, processId: string) => Promise<void> }) {
     return {
         async approveStart(id: string, body: any = {}): Promise<Record<string, unknown>> {

@@ -16,7 +16,7 @@
  */
 
 import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
-import { notesFiles } from '../api/notesFiles';
+import { notesFiles } from '../features/notes/notesFiles';
 import { CocApiError } from '../api/coc-client';
 import { translateSpaCocClientError } from '../api/cocClient';
 import { getCocClientForWorkspace, remoteCloneApiBase } from '../repos/cloneRegistry';
@@ -24,7 +24,7 @@ import { type NoteEditorIO } from '../features/notes/editor/NoteEditorIO';
 import { workspacePreviewClient, workspaceFileApiBase } from '../shared/file-viewer/workspacePreview';
 import { fetchFilePreview } from '../shared/file-viewer/fetchFilePreview';
 import { extractContent } from '../features/chat/source-canvas/previewResponse';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from './tasksRpc';
 
 async function withConflictError<T>(request: Promise<T>): Promise<T> {
     try {

@@ -1,5 +1,5 @@
 /**
- * Ralph `continue` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/continue)
+ * Ralph `continue` action (AutomationService.RunAutomation ralph action; was POST .../ralph-sessions/:sessionId/continue)
  *
  * Extends a completed Ralph session by N additional iterations. Covers:
  *   - `CAP_REACHED` — agent wanted to continue but hit the iteration cap

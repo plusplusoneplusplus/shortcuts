@@ -59,8 +59,15 @@ export function discoverWorkspaces(path: string, baseUrl?: string): Promise<Disc
  * interpreted by the target server, so `~` expands to the REMOTE box's home
  * when a remote `baseUrl` is given.
  */
-export function browseWorkspaceFolders(path: string, baseUrl?: string): Promise<BrowseWorkspaceFoldersResponse> {
-    return serverFiles(getCocClientFor(baseUrl)).browseFolders(path);
+export async function browseWorkspaceFolders(path: string, baseUrl?: string): Promise<BrowseWorkspaceFoldersResponse> {
+    const res = await serverFiles(getCocClientFor(baseUrl)).listFolders(path);
+    return {
+        path: res.rootPath,
+        parent: res.parent || null,
+        entries: res.files.map(f => ({ name: f.name, type: 'directory' as const, isGitRepo: f.isGitRepo })),
+        ...(res.drives.length ? { drives: res.drives } : {}),
+        ...(res.browseRoots.length ? { browseRoots: res.browseRoots.map(r => ({ label: r.label, path: r.path })) } : {}),
+    };
 }
 
 export interface CloneRepositoryRequest {
