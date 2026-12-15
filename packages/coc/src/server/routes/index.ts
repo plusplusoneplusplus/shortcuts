@@ -154,7 +154,7 @@ import {
     type AutoProviderAvailabilityMap,
     type AutoProviderResolutionResult,
 } from '@plusplusoneplusplus/coc-client';
-import { registerSyncRoutes } from '../sync/sync-handler';
+import { createNotesMirrorOps, type NotesMirrorOps } from '../sync/notes-mirror-ops';
 import type { SyncEngine } from '../sync/sync-engine';
 import { registerTeamsMessagingRoutes } from '../messaging/teams-messaging-handler';
 import { TeamsMessagingManager } from '../messaging/teams-messaging-manager';
@@ -293,6 +293,7 @@ export interface RpcRouteDeps {
     gitWrites: Pick<GitServiceDeps, 'bridge' | 'getGitWorktreeExecutionEnabled'>;
     /** Private table of the Teams/WhatsApp connection handlers (rpc/messaging-connections.ts). */
     messagingRoutes: Route[];
+    notesMirror: NotesMirrorOps;
     notesRoots: NotesRootOps;
     preferences: Omit<SettingServiceDeps, 'runtimeConfig'>;
     projectFiles: ProjectFileOps;
@@ -1500,9 +1501,8 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     // Wire queue task completion → work item status update + commit collection
     wireWorkItemTaskCompletion({ bridge, store, workItemStore, dataDir, getWsServer, getWorkflowEnabled: workItemArea.getWorkflowEnabled });
 
-    // Sync routes (notes git sync — per-workspace)
-    registerSyncRoutes(
-        routes,
+    // Notes mirror of virtual workspaces (GitService.GetNotesMirror / SyncNotesMirror)
+    const notesMirror = createNotesMirrorOps(
         (workspaceId) => opts.syncEngines?.get(workspaceId),
         (workspaceId) => {
             try {
@@ -1539,6 +1539,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             repoChatHistory,
             chatAutomations,
             comments: commentOps,
+            notesMirror,
             notesRoots: createNotesRootOps(store, dataDir),
             filePreviews: createFilePreviewOps(store, dataDir),
             noteChats: createNoteChatOps(() => store.getDatabase()),

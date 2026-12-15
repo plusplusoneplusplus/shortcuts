@@ -16,7 +16,8 @@ Ordering mistakes delete remote notes or record a baseline for a push that never
 - `planUnionMerge` in `sync-reconcile.ts` is native (`planSyncUnionMerge`); markers, commit messages, summaries and `applyMergePlan` stay TypeScript.
 - `sync-conflict.ts` — AI, then simple, then keep-remote, plus the audit marker.
 - `sync-transaction.ts` — steady-state tick and one-time reconcile. `backupTagStamp` lives here.
-- `sync-scheduler.ts`, `sync-lock.ts` (PID file, reclaim dead PIDs), `sync-reconcile.ts`, `sync-constants.ts`, `sync-handler.ts`.
+- `sync-scheduler.ts`, `sync-lock.ts` (PID file, reclaim dead PIDs), `sync-reconcile.ts`, `sync-constants.ts`.
+- `notes-mirror-ops.ts` — status and sync-now for GitService `GetNotesMirror` / `SyncNotesMirror` (my_work only; no REST route).
 
 ## Order
 
@@ -30,4 +31,4 @@ Ordering mistakes delete remote notes or record a baseline for a push that never
 
 From `packages/coc`:
 
-`npx vitest run test/server/sync-engine.test.ts test/server/sync-kernels.test.ts test/server/sync-reconcile.test.ts test/server/sync-handler.test.ts test/server/sync-git-native.test.ts test/server/sync-git-native-required.test.ts test/server/sync-mirror-parity.test.ts`
+`npx vitest run test/server/sync-engine.test.ts test/server/sync-kernels.test.ts test/server/sync-reconcile.test.ts test/server/rpc-git-notes-mirror.test.ts test/server/sync-git-native.test.ts test/server/sync-git-native-required.test.ts test/server/sync-mirror-parity.test.ts`

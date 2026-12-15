@@ -1,5 +1,3 @@
-import type { RequestAdapter } from '../types';
-
 /**
  * What the one-time initial merge did with a single note.
  *
@@ -99,16 +97,4 @@ export interface SyncStatus {
     lastPushError: string | null;
     /** What the most recent steady-state auto-merge did, or null if none has run. */
     lastResolution: SyncResolutionReport | null;
-}
-
-export class SyncClient {
-    constructor(private readonly transport: RequestAdapter) {}
-
-    getStatus(workspaceId: string): Promise<SyncStatus> {
-        return this.transport.request<SyncStatus>(`/workspaces/${encodeURIComponent(workspaceId)}/sync/status`);
-    }
-
-    trigger(workspaceId: string): Promise<SyncStatus> {
-        return this.transport.request<SyncStatus>(`/workspaces/${encodeURIComponent(workspaceId)}/sync/trigger`, { method: 'POST' });
-    }
 }
