@@ -1,6 +1,6 @@
 /**
  * Projects messaging each other: `list_projects`, `send_message` `project`
- * (tracked locally, delivered remotely), the reply's "Result from" payload,
+ * (tracked locally and remotely), the reply's "Result from" payload,
  * `project_threads` `project`, and the refusal that keeps other projects'
  * chats out of reach otherwise.
  */
@@ -114,15 +114,29 @@ describe('send_message project', () => {
         expect(cap.abandon).toHaveBeenCalledWith(ME, cap.register.mock.calls[0][0].id, 'chat is archived');
     });
 
-    it('delivers to a remote project chat untracked', async () => {
-        const postRemoteChat = vi.fn().mockResolvedValue({ serverIdentity: 'vm-id', processId: 'queue_gamma-orch', turnIndex: -1, delivery: 'queued' });
+    it('asks a remote project chat to return its reply to the sending chat', async () => {
+        const postRemoteChat = vi.fn().mockResolvedValue({ serverIdentity: 'vm-id', processId: 'queue_gamma-orch', turnIndex: -1,
+            resultDelivery: { status: 'tracked', jobId: 'remote:abc', remote: { serverIdentity: 'vm-id', requestId: 'abc' } } });
         const cap = capability();
         const { sendMessage, deliver } = makeTools({ cap, dir: directory({ postRemoteChat }) });
         const result = await sendMessage.handler!({ project: 'Gamma@vm', content: 'ping' }, invocation) as any;
-        expect(postRemoteChat).toHaveBeenCalledWith({ serverId: 'vm', workspaceId: 'group-gamma', processId: 'queue_gamma-orch', content: 'ping', deliveryMode: 'enqueue' });
+        const sent = postRemoteChat.mock.calls[0][0];
+        expect(sent).toMatchObject({ serverId: 'vm', workspaceId: 'group-gamma', processId: 'queue_gamma-orch', deliveryMode: 'enqueue',
+            resultOrigin: { parent: { workspaceId: ME, processId: expect.any(String) }, title: 'Gamma', purpose: 'project-message' } });
+        expect(sent.content).toContain('ping');
+        expect(sent.content).toContain('sent back automatically');
+        expect(sent.resultOrigin.requestId).toMatch(/^[0-9a-f-]{36}$/);
         expect(cap.register).not.toHaveBeenCalled();
         expect(deliver).not.toHaveBeenCalled();
-        expect(result).toMatchObject({ project: 'Gamma', thread: 'queue_gamma-orch', resultDelivery: { status: 'unavailable' } });
+        expect(result).toMatchObject({ project: 'Gamma', thread: 'queue_gamma-orch', resultDelivery: { status: 'tracked', jobId: 'remote:abc' } });
+    });
+
+    it('reports a remote project that cannot return replies as delivered untracked', async () => {
+        const postRemoteChat = vi.fn().mockResolvedValue({ serverIdentity: 'vm-id', processId: 'queue_gamma-orch', turnIndex: -1, delivery: 'queued',
+            resultDelivery: { status: 'unavailable', code: 'unsupported', reason: 'Destination does not support sender-polling remote result return; upgrade the destination server.' } });
+        const { sendMessage } = makeTools({ dir: directory({ postRemoteChat }) });
+        const result = await sendMessage.handler!({ project: 'Gamma@vm', content: 'ping' }, invocation) as any;
+        expect(result).toMatchObject({ resultDelivery: { status: 'unavailable', reason: expect.stringContaining('upgrade the destination') } });
     });
 
     it('refuses its own project, a project without a chat, unknown projects and extra fields', async () => {

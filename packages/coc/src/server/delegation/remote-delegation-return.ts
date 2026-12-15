@@ -26,6 +26,11 @@ export interface RemoteResultOrigin {
     title: string;
     requestId?: string;
     messagingOrigin?: MessagingJobOrigin;
+    /**
+     * A message to another project's project chat. Tracked even while general
+     * remote result return is off, and from any chat (not only Sentinel).
+     */
+    purpose?: 'project-message';
 }
 export interface UnavailableRemoteResult {
     status: 'unavailable';
@@ -102,7 +107,8 @@ export class RemoteDelegationReturn {
         diagnostic: { phase: string }, expectedIdentity?: string) {
         const existing = origin.requestId
             ? this.deps.requests.list(origin.parent.workspaceId).find(row => row.requestId === origin.requestId) : undefined;
-        if (!existing && !this.deps.enabled()) return undefined;
+        const projectMessage = (existing ?? origin).purpose === 'project-message';
+        if (!existing && !projectMessage && !this.deps.enabled()) return undefined;
         diagnostic.phase = 'validation';
         const parent = await this.deps.store.getProcess(origin.parent.processId, origin.parent.workspaceId);
         if (parent?.id !== origin.parent.processId || parent.type !== 'chat' || parent.archived
@@ -111,7 +117,7 @@ export class RemoteDelegationReturn {
                 ? 'Originating conversation is unavailable. Inspect the recorded remote work; it will not be repeated.'
                 : 'Originating conversation is unavailable. No remote work was sent.', existing ? 'uncertain' : 'not-started');
         }
-        if (parent.metadata.mode !== 'sentinel') {
+        if (!projectMessage && parent.metadata.mode !== 'sentinel') {
             if (existing) throw new RemoteChatAdmissionError('Originating Sentinel changed; inspect existing work, which will not be repeated.', 'uncertain');
             return undefined;
         }
@@ -167,7 +173,8 @@ export class RemoteDelegationReturn {
         }
         const currentParent = await this.deps.store.getProcess(origin.parent.processId, origin.parent.workspaceId);
         if (currentParent?.id !== origin.parent.processId || currentParent.archived || currentParent.type !== 'chat'
-            || currentParent.metadata?.workspaceId !== origin.parent.workspaceId || currentParent.metadata.mode !== 'sentinel') {
+            || currentParent.metadata?.workspaceId !== origin.parent.workspaceId
+            || (!projectMessage && currentParent.metadata.mode !== 'sentinel')) {
             throw new RemoteChatAdmissionError('Originating Sentinel changed before admission. No remote work was sent.', 'not-started');
         }
         let captured: ReturnType<typeof captureRemoteDelegationIntent>;
