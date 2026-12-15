@@ -14,7 +14,7 @@ import {
 import { isQueueProcessId, toTaskId } from '@plusplusoneplusplus/forge';
 import { QueueOpError, type QueueOps } from '../queue/queue-ops';
 
-const CODES: Record<QueueOpError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
+const CODES: Record<QueueOpError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition, 500: Code.Internal };
 
 export async function queueCall<T>(run: () => T | Promise<T>): Promise<T> {
     try {

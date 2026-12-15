@@ -61,7 +61,6 @@ import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { registerQuickAskAnswerRoutes } from '../processes/chat-sidenotes/quick-ask-answer-handler';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
-import { registerCanvasExtensionRoutes } from '../canvas-extensions/routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 import { createSkillOps } from '../skills/skill-ops';
 import { createMcpConfigOps } from './mcp-config-ops';
@@ -113,7 +112,7 @@ import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
 import type { RuntimeConfigService } from '../../config/runtime-config-service';
 import { type ChatMode, type ChatProvider } from '../tasks/task-types';
 import type { TerminalSessionManager } from '../terminal/index';
-import { registerRemoteServerRoutes } from '../servers/remote-server-routes';
+import { createRemoteServers, type RemoteServers } from '../servers/remote-servers';
 import { createWorkspaceDirectory, type RemoteServerSource } from '../servers/workspace-directory';
 import { RemoteServerStore } from '../servers/remote-server-store';
 import { DevTunnelConnector } from '../servers/devtunnel-connector';
@@ -123,7 +122,6 @@ import { prepareRalphGrilling } from '../ralph/grilling-state';
 import { launchRalphSession, type LaunchRalphFn } from '../ralph/ralph-launch-service';
 import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-launch';
 import type { GitServiceDeps } from '../rpc/git-service';
-import { registerRemoteProjectChatRoutes, registerSandboxRoutes } from '../sandboxes/sandbox-routes';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
@@ -146,6 +144,7 @@ import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manag
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, registerMcpOauthRoutes } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
 import type { ProjectServiceDeps } from '../rpc/project-service';
+import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { ProviderServiceDeps } from '../rpc/provider-service';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
 import type { SettingServiceDeps } from '../rpc/setting-service';
@@ -301,8 +300,10 @@ export interface RpcRouteDeps {
     pullRequestActions: PullRequestActions;
     queue: QueueOps;
     ralphSessions: RalphSessionOps;
+    remoteServers: RemoteServers;
     repoChatHistory: RepoChatHistoryOps;
     repoFiles: FileServiceDeps['repos'];
+    sandboxes: SandboxServiceDeps;
     stats: StatsOps;
     tasks: TasksFileOps;
     turnActions: TurnActions;
@@ -651,7 +652,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     repoTreeService.trackWorkspaces(store);
     registerRepoRoutes(routes, dataDir, repoTreeService);
     const pullRequestActions = createPullRequestActions(dataDir, repoTreeService, store);
-    const remoteServerRuntime = registerRemoteServerRoutes(routes, {
+    const remoteServers = createRemoteServers({
         store: opts.remoteServerStore ?? new RemoteServerStore(store.getDatabase(), dataDir),
         connector: opts.remoteServerConnector ?? new DevTunnelConnector(),
         sshConnector: opts.remoteServerSshConnector,
@@ -665,6 +666,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             });
         },
     });
+    const remoteServerRuntime = remoteServers.runtime;
     // Local + remote repo directory behind `list_workspaces`, `send_message`
     // name / remote clone-key targets, and messaging `list remotes`.
     const remoteReturn = new RemoteDelegationReturn({
@@ -814,7 +816,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         createArtifactCommentKind(dataDir),
     ]);
     const canvasMutations = registerCanvasRoutes(routes, dataDir, getWsServer, store, isKustoEnabled, () => bridge.runOwnerScript);
-    registerCanvasExtensionRoutes(routes, { dataDir, processStore: store, runtime: opts.canvasExtensionRuntime });
     const adminDataOps = registerAdminRoutes(routes, {
         beforeDataWipe: () => opts.canvasExtensionRuntime?.hosts.prepareDataWipe() ?? Promise.resolve(),
         store,
@@ -1325,6 +1326,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
 
     // Repo sandbox host: other CoC servers' projects run chats here in fresh
     // worktree sets cloned from repo URLs (sandboxes.hostEnabled, default off).
+    const sandboxRpc: SandboxServiceDeps = {};
     if (dataDir && store) {
         const sandboxesConfig = () => opts.runtimeConfigService?.config.sandboxes ?? opts.resolvedConfig?.sandboxes;
         const enqueueChatSpec = async (taskSpec: Record<string, unknown>): Promise<string> => {
@@ -1368,7 +1370,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             projectName: projectId => readRepoGroup(dataDir, projectId)?.name,
             serverLabel: identity => remoteServerRuntime.list().find(server => server.serverIdentity === identity)?.label,
         });
-        registerSandboxRoutes(routes, sandboxService);
+        sandboxRpc.host = sandboxService;
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
@@ -1422,11 +1424,12 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
             }),
         });
-        registerRemoteProjectChatRoutes(routes, remoteProjectChats);
+        sandboxRpc.threads = remoteProjectChats;
         // A project orchestrator's new threads start in the project's sandboxes.
         sendToConversationRuntime.projectThreads = {
             start: ({ projectId, ...request }) => remoteProjectChats.startThread(projectId, request),
             list: projectId => remoteProjectChats.list(projectId),
+            reportingThread: (projectId, target) => remoteProjectChats.reportingThread(projectId, target),
         };
     }
 
@@ -1553,6 +1556,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ralphSessions,
             chatSettings,
             turnActions,
+            remoteServers,
             repoChatHistory,
             chatAutomations,
             comments: commentOps,
@@ -1562,6 +1566,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             queue: queueOps,
             chatGroups: taskGroupService,
             repoFiles: { tree: repoTreeService, isDeleteEnabled: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.features?.explorerDelete !== false },
+            sandboxes: sandboxRpc,
             projectFiles: createProjectFileOps({
                 dataDir,
                 onPinsChanged: id => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: id, action: 'updated', timestamp: Date.now() }),

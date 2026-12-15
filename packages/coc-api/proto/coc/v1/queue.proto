@@ -48,6 +48,13 @@ message QueueTask {
   // The task's whole server record (payload, config, bot control and the
   // rest), for clients that show its details.
   google.protobuf.Struct details = 13;
+  // Only on GetChat with include_queue_images: the task's image attachments
+  // as data URLs (queued tasks keep them outside the row).
+  repeated string images = 14;
+  // Only on GetChat with include_resolved_prompt: the prompt the task runs
+  // with, in the old REST shape (taskId, type, planFilePath,
+  // planFileContent, promptFilePath, promptFileContent, resolvedPrompt).
+  google.protobuf.Struct resolved_prompt = 15;
 }
 
 // A stop line in the queue: the queue pauses when it reaches it.

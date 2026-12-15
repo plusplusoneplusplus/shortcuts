@@ -47,6 +47,11 @@ export interface ProjectThreadsCapability {
     }): Promise<RemoteProjectChat | undefined>;
     /** The project's sandbox chats, newest first. */
     list(projectId: string): Promise<RemoteProjectChat[]>;
+    /**
+     * The thread id when a remote chat is a project thread that reports each
+     * finished run back to `parentProcessId`; undefined otherwise.
+     */
+    reportingThread?(projectId: string, target: { serverId: string; workspaceId: string; processId: string; parentProcessId: string }): string | undefined;
 }
 
 export interface ProjectThreadRow {

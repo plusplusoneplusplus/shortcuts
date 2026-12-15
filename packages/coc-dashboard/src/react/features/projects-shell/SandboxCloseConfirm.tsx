@@ -23,7 +23,7 @@ export function closeCheckNeedsConfirm(check: SandboxCloseCheck): boolean {
 
 /**
  * The same check from the chat listing alone, for hosts without
- * `GET /api/sandboxes/:id/close-check`: running and waiting chats only.
+ * a close check (GetSandbox `close_check`): running and waiting chats only.
  */
 export function closeCheckFromListing(chat: RemoteProjectChat): SandboxCloseCheck {
     const check: SandboxCloseCheck = { running: [], waiting: [], repos: [] };

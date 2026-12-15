@@ -15,7 +15,6 @@
 import { fetchRemoteServers } from '../utils/serverRegistry';
 import type {
     SandboxApplyResult,
-    SandboxApplyResponse,
     CocRequestOptions,
     ExplorerContentSearchOptions,
     ExplorerRepoGroupContentSearchResponse,
@@ -24,8 +23,6 @@ import type {
     ProjectRunOn,
     ProjectSandboxSetup,
     RemoteProjectChat,
-    RemoteProjectChatResponse,
-    RemoteProjectChatsResponse,
     StartRemoteProjectChatRequest,
     RemoteServer,
     RepoGroupChatFeedQuery,
@@ -33,6 +30,7 @@ import type {
     WorkspaceInfo,
 } from '@plusplusoneplusplus/coc-client';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
+import { sandboxesApi } from '../api/sandboxes';
 import type { ResolvedComposerAiSelection } from '../utils/providerSelection';
 
 /** A group member as resolved against the live workspace registry. */
@@ -276,25 +274,21 @@ export function deleteRepoGroup(groupId: string, baseUrl?: string): Promise<void
 }
 
 /** A project's sandbox chats, from the server that owns the project (`baseUrl`; omit for this one). */
-export async function listRemoteProjectChats(groupId: string, baseUrl?: string): Promise<RemoteProjectChat[]> {
-    const res = await getCocClientFor(baseUrl).request<RemoteProjectChatsResponse>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats`);
-    return res.chats ?? [];
+export function listRemoteProjectChats(groupId: string, baseUrl?: string): Promise<RemoteProjectChat[]> {
+    return sandboxesApi(baseUrl).listThreads(groupId);
 }
 
 /** Ask the project's remote to make a sandbox and start a chat in it. */
-export async function startRemoteProjectChat(groupId: string, body: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
-    const res = await getSpaCocClient().request<RemoteProjectChatResponse>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats`, { method: 'POST', body });
-    return res.chat;
+export function startRemoteProjectChat(groupId: string, body: StartRemoteProjectChatRequest): Promise<RemoteProjectChat> {
+    return sandboxesApi().startThread(groupId, body);
 }
 
 /** Forget a remote chat link (the remote sandbox is left as is). */
 export function forgetRemoteProjectChat(groupId: string, chatId: string): Promise<void> {
-    return getSpaCocClient().request<void>(`/repo-groups/${encodeURIComponent(groupId)}/remote-chats/${encodeURIComponent(chatId)}`, { method: 'DELETE' });
+    return sandboxesApi().deleteThread(groupId, chatId);
 }
 
 /** Bring a local sandbox chat's commits into the project's own folders (squash by default). */
-export async function applySandboxChat(groupId: string, chatId: string, mode: 'squash' | 'merge' = 'squash'): Promise<SandboxApplyResult[]> {
-    const res = await getSpaCocClient().request<SandboxApplyResponse>(
-        `/repo-groups/${encodeURIComponent(groupId)}/remote-chats/${encodeURIComponent(chatId)}/apply`, { method: 'POST', body: { mode } });
-    return res.results;
+export function applySandboxChat(groupId: string, chatId: string, mode: 'squash' | 'merge' = 'squash'): Promise<SandboxApplyResult[]> {
+    return sandboxesApi().applyThread(groupId, chatId, mode);
 }

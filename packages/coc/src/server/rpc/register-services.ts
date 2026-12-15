@@ -45,6 +45,7 @@ export interface RpcServerContext {
     /** Values for DeviceService pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
     canvases: DocumentServiceDeps['canvases'];
+    canvasExtensions: NonNullable<DocumentServiceDeps['canvasExtensions']>;
     notes: FileServiceDeps['notes'] & DocumentServiceDeps['notes'];
     scheduleManager: AutomationServiceDeps['manager'];
     teamsChats: MessagingServiceDeps;
@@ -77,6 +78,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         getLocalBaseUrl: ctx.getLocalBaseUrl,
         pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
         activity: deps.chatActivity,
+        canvasExtensions: ctx.canvasExtensions,
         chatActions: deps.chatActions,
         chatGroups: deps.chatGroups,
         chatSettings: deps.chatSettings,
@@ -100,6 +102,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     registerDocumentService(router, {
         store: ctx.store,
         canvases: ctx.canvases,
+        canvasExtensions: ctx.canvasExtensions,
         notes: ctx.notes,
     });
 
@@ -109,7 +112,10 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         onProjectChanged: deps.projects.onProjectChanged,
     });
 
-    registerExtensionService(router, deps.extensions);
+    registerExtensionService(router, {
+        ...deps.extensions,
+        canvasExtensions: ctx.canvasExtensions,
+    });
 
     registerFileService(router, {
         getLocalBaseUrl: ctx.getLocalBaseUrl,
@@ -141,12 +147,10 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     });
 
     registerRemoteServerService(router, {
-        getLocalBaseUrl: ctx.getLocalBaseUrl,
+        remoteServers: deps.remoteServers,
     });
 
-    registerSandboxService(router, {
-        getLocalBaseUrl: ctx.getLocalBaseUrl,
-    });
+    registerSandboxService(router, deps.sandboxes);
 
     registerServerService(router, {
         ...ctx.server,

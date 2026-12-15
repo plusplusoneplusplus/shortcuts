@@ -9,27 +9,6 @@ export type CanvasEditor = 'ai' | 'user';
 
 export type CanvasType = 'markdown' | 'code' | 'excalidraw' | 'html' | 'image' | 'kusto' | 'copilot-extension';
 
-/** A discovered Copilot canvas extension, as listed for the panel's "+" menu. */
-export interface CopilotExtensionSummary {
-  extensionKey: string;
-  name: string;
-  description?: string;
-}
-
-export interface ListCopilotExtensionsResponse {
-  extensions: CopilotExtensionSummary[];
-}
-
-export interface OpenCopilotExtensionResponse {
-  success: true;
-  canvasId: string;
-  instanceId: string;
-  title: string;
-  url?: string;
-  embed: string;
-  extensionKey: string;
-}
-
 // ---------------------------------------------------------------------------
 // Kusto query canvases (type 'kusto')
 //
