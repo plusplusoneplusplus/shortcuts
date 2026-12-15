@@ -532,8 +532,8 @@ describe('applyOutcome', () => {
 
 describe('SandboxSetupEditor', () => {
     const members = [
-        { workspaceId: 'ws-app', name: 'app', stale: false },
-        { workspaceId: 'ws-docs', name: 'docs', stale: false },
+        { id: 'ws-app', name: 'app', missing: false },
+        { id: 'ws-docs', name: 'docs', missing: false },
     ];
     beforeEach(() => { request.mockReset(); resetProjectRpc(); });
 

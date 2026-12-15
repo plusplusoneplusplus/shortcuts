@@ -9,12 +9,12 @@
  * nothing and stay unavailable.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
 import { readWorkspaceGitInfo, workspaceReadSource } from '../../api/workspaceReads';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import { isRemoteWorkspace } from '../../repos/remoteWorkspaceAggregation';
-import type { RepoGroupMember } from '../../repos/repoGroupService';
 import {
     summarizeWorkingTree,
     type GroupRailGitInput,
@@ -113,10 +113,10 @@ export function useRepoRailGit({ client, routingRef, enabled, workspaceId }: Own
     return { input: value, refresh };
 }
 
-export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerOptions & { members: readonly RepoGroupMember[] | undefined }) {
+export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerOptions & { members: readonly Repo[] | undefined }) {
     const baseUrl = client.options?.baseUrl;
     const unresolved = !!parseRemoteCloneKey(routingRef) && !baseUrl;
-    const liveIds = useMemo(() => (members ?? []).filter(m => !m.stale).map(m => m.workspaceId), [members]);
+    const liveIds = useMemo(() => (members ?? []).filter(m => !m.missing).map(m => m.id), [members]);
     const idsKey = liveIds.join('\u0000');
     const ownerKey = `${routingRef}\u0000${workspaceReadSource(client)}\u0000${idsKey}`;
     const initial = { read: IDLE as RailGitRead<Record<string, RepoGit | null>> };
@@ -157,11 +157,11 @@ export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerO
     const input = useMemo<GroupRailGitInput>(() => {
         const results = value.read.data;
         const rows: GroupRailGitMember[] | undefined = members?.map(member => ({
-            id: member.workspaceId,
-            name: member.name || member.workspaceId,
-            stale: member.stale,
+            id: member.id,
+            name: member.name || member.id,
+            stale: member.missing,
             // A failed first read is unavailable, not "still reading".
-            info: results ? results[member.workspaceId] ?? null : value.read.failed ? null : undefined,
+            info: results ? results[member.id] ?? null : value.read.failed ? null : undefined,
         }));
         return { members: rows, read: value.read };
     }, [members, value.read]);

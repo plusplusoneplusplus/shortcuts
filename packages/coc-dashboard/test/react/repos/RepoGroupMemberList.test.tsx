@@ -39,8 +39,8 @@ import { writerConflictError } from '../../helpers/project-rpc';
 const GROUP_ID = 'group-frontend';
 
 const MEMBERS = [
-    { workspaceId: 'r1', stale: false, name: 'api', rootPath: '/r/api', readOnly: false },
-    { workspaceId: 'r2', stale: false, name: 'web', rootPath: '/r/web', description: 'The dashboard SPA', readOnly: true },
+    { id: 'r1', missing: false, name: 'api', rootPath: '/r/api', readOnly: false },
+    { id: 'r2', missing: false, name: 'web', rootPath: '/r/web', description: 'The dashboard SPA', readOnly: true },
 ];
 
 function field(memberId: string): HTMLInputElement {
@@ -95,7 +95,7 @@ describe('RepoGroupMemberList', () => {
     });
 
     it('lists every member with its name, path and stale badge', () => {
-        renderList([...MEMBERS, { workspaceId: 'r3', stale: true, staleReason: 'workspace-removed', name: 'gone' }]);
+        renderList([...MEMBERS, { id: 'r3', missing: true, missingReason: 'workspace-removed', name: 'gone' }]);
 
         expect(screen.getByTestId('repo-group-member-row-r1').textContent).toContain('/r/api');
         expect(screen.getByTestId('repo-group-stale-badge').textContent).toBe('removed');

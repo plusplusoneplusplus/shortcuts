@@ -5,13 +5,13 @@
  */
 
 import { useCallback, useState } from 'react';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { useAppOptional } from '../contexts/AppContext';
-import type { RepoGroupMember } from './repoGroupService';
 import type { PersistedGitView } from '../features/git/repoGitTab/types';
 
 /** Members that can actually back a git panel: registered and present on disk. */
-export function healthyRepoGroupMembers(members: readonly RepoGroupMember[]): RepoGroupMember[] {
-    return members.filter(member => !member.stale);
+export function healthyRepoGroupMembers(members: readonly Repo[]): Repo[] {
+    return members.filter(member => !member.missing);
 }
 
 /**
@@ -20,12 +20,12 @@ export function healthyRepoGroupMembers(members: readonly RepoGroupMember[]): Re
  * member wins, and `undefined` means "nothing to show".
  */
 export function resolveRepoGroupGitMember(
-    members: readonly RepoGroupMember[] | undefined,
+    members: readonly Repo[] | undefined,
     preferred: string | null | undefined,
 ): string | undefined {
     const healthy = healthyRepoGroupMembers(members ?? []);
-    if (preferred && healthy.some(member => member.workspaceId === preferred)) return preferred;
-    return healthy[0]?.workspaceId;
+    if (preferred && healthy.some(member => member.id === preferred)) return preferred;
+    return healthy[0]?.id;
 }
 
 /**
@@ -34,12 +34,12 @@ export function resolveRepoGroupGitMember(
  * the remembered preference decides.
  */
 export function selectedRepoGroupGitMember(
-    members: readonly RepoGroupMember[] | undefined,
+    members: readonly Repo[] | undefined,
     explicitMemberId: string | null | undefined,
     preferred: string | null | undefined,
 ): string | undefined {
     if (explicitMemberId) {
-        return healthyRepoGroupMembers(members ?? []).some(member => member.workspaceId === explicitMemberId)
+        return healthyRepoGroupMembers(members ?? []).some(member => member.id === explicitMemberId)
             ? explicitMemberId
             : undefined;
     }
@@ -48,12 +48,12 @@ export function selectedRepoGroupGitMember(
 
 /** A pick switches the Git page only when it names another healthy member. */
 export function canSwitchRepoGroupGitMember(
-    members: readonly RepoGroupMember[] | undefined,
+    members: readonly Repo[] | undefined,
     selectedId: string | undefined,
     memberId: string,
 ): boolean {
     return memberId !== selectedId
-        && healthyRepoGroupMembers(members ?? []).some(member => member.workspaceId === memberId);
+        && healthyRepoGroupMembers(members ?? []).some(member => member.id === memberId);
 }
 
 /**

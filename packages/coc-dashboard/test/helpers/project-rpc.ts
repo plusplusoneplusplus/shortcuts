@@ -74,17 +74,17 @@ export function repo(init: MessageInitShape<typeof RepoSchema> = {}): Repo {
 type ModelJson = { provider?: string; model?: string; reasoningEffort?: string; effortTier?: string; autoProviderRouting?: boolean };
 const modelChoice = (m?: ModelJson) => m && ({ provider: m.provider ?? '', model: m.model ?? '', effort: m.reasoningEffort ?? '', effortTier: m.effortTier ?? '', auto: m.autoProviderRouting === true });
 
-/** A test fixture written as a group (`members`, `runOn`, `orchestratorProcessId`, ISO times...) as a proto Project. */
+/** A test fixture written as a group (`members` as old members or Repo-shaped objects, `runOn`, `orchestratorProcessId`, ISO times...) as a proto Project. */
 export function groupProject(group: Record<string, any>): Project {
     return project({
         id: group.id ?? 'group-a',
         name: group.name ?? '',
         repos: (group.members ?? []).map((m: any) => ({
-            id: m.workspaceId,
+            id: m.workspaceId ?? m.id,
             name: m.name ?? '',
             rootPath: m.rootPath ?? '',
-            missing: m.stale === true,
-            missingReason: m.staleReason ?? '',
+            missing: (m.stale ?? m.missing) === true,
+            missingReason: m.staleReason ?? m.missingReason ?? '',
             ...(m.description !== undefined ? { description: m.description } : {}),
             ...(m.readOnly !== undefined ? { readOnly: m.readOnly } : {}),
         })),

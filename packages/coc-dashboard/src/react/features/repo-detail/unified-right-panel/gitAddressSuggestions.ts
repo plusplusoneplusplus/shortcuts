@@ -17,7 +17,7 @@
  */
 
 import { useSyncExternalStore } from 'react';
-import type { RepoGroupMember } from '../../../repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import type { PersistedGitView } from '../../git/repoGitTab/types';
 import { formatCocAddress, isCocAddressText, parseCocAddress, type CocAddress } from './unifiedPanelAddresses';
 
@@ -86,7 +86,7 @@ export function useGitAddressData(workspaceId: string | undefined): GitAddressDa
 
 // ── Friendly member names ───────────────────────────────────────────────────
 
-function memberName(member: RepoGroupMember): string | undefined {
+function memberName(member: Repo): string | undefined {
     return member.name?.trim() || undefined;
 }
 
@@ -95,27 +95,27 @@ function memberName(member: RepoGroupMember): string | undefined {
  * healthy member whose name matches case-insensitively. Undefined when nothing
  * or more than one member matches.
  */
-export function resolveGitMemberRef(ref: string, members: readonly RepoGroupMember[] | undefined): string | undefined {
+export function resolveGitMemberRef(ref: string, members: readonly Repo[] | undefined): string | undefined {
     if (!members) return undefined;
-    if (members.some(member => member.workspaceId === ref)) return ref;
+    if (members.some(member => member.id === ref)) return ref;
     const wanted = ref.toLowerCase();
-    const matches = members.filter(member => !member.stale && memberName(member)?.toLowerCase() === wanted);
-    return matches.length === 1 ? matches[0].workspaceId : undefined;
+    const matches = members.filter(member => !member.missing && memberName(member)?.toLowerCase() === wanted);
+    return matches.length === 1 ? matches[0].id : undefined;
 }
 
 /**
  * The text an address box shows for a member: its name when that name resolves
  * back to it alone (and does not collide with another member's id), else its id.
  */
-export function gitMemberDisplayRef(memberId: string, members: readonly RepoGroupMember[] | undefined): string {
-    const member = members?.find(candidate => candidate.workspaceId === memberId);
+export function gitMemberDisplayRef(memberId: string, members: readonly Repo[] | undefined): string {
+    const member = members?.find(candidate => candidate.id === memberId);
     const name = member && memberName(member);
-    if (!name || members!.some(candidate => candidate.workspaceId === name)) return memberId;
+    if (!name || members!.some(candidate => candidate.id === name)) return memberId;
     return resolveGitMemberRef(name, members) === memberId ? name : memberId;
 }
 
 /** A Git address as its address box shows it: members by name where unambiguous. */
-export function formatGitAddressForDisplay(address: GitAddress, members: readonly RepoGroupMember[] | undefined): string {
+export function formatGitAddressForDisplay(address: GitAddress, members: readonly Repo[] | undefined): string {
     if (!address.gitMemberId) return formatCocAddress(address);
     return formatCocAddress({ ...address, gitMemberId: gitMemberDisplayRef(address.gitMemberId, members) });
 }
@@ -125,7 +125,7 @@ export function formatGitAddressForDisplay(address: GitAddress, members: readonl
  * page resolves the stable id form. Anything else (web URLs, other pages, an
  * id, an unknown name) passes through unchanged.
  */
-export function resolveGitAddressText(text: string, members: readonly RepoGroupMember[] | undefined): string {
+export function resolveGitAddressText(text: string, members: readonly Repo[] | undefined): string {
     if (!members || !isCocAddressText(text)) return text;
     const address = parseCocAddress(text);
     if ('error' in address || address.kind !== 'git' || !address.gitMemberId) return text;
@@ -141,14 +141,14 @@ const MAX_REPOS = 4;
 
 export interface GitAddressSuggestionInput {
     /** The group's members; undefined for a single repository. */
-    members?: readonly RepoGroupMember[];
+    members?: readonly Repo[];
     /** The member the page shows now (a group), if any. */
     currentMemberId?: string;
     /** The shown repository's published data; null while it has not loaded. */
     data: GitAddressData | null;
 }
 
-function viewAddress(memberId: string | undefined, view: PersistedGitView, members: readonly RepoGroupMember[] | undefined): string {
+function viewAddress(memberId: string | undefined, view: PersistedGitView, members: readonly Repo[] | undefined): string {
     return formatGitAddressForDisplay({ kind: 'git', ...(memberId ? { gitMemberId: memberId } : {}), view }, members);
 }
 
@@ -163,13 +163,13 @@ export function gitAddressSuggestions(query: string, input: GitAddressSuggestion
     const { members, currentMemberId, data } = input;
     const rows: (AddressSuggestion & { search: string; hash?: string })[] = [];
     for (const member of members ?? []) {
-        if (member.stale || member.workspaceId === currentMemberId) continue;
-        const name = memberName(member) ?? member.workspaceId;
+        if (member.missing || member.id === currentMemberId) continue;
+        const name = memberName(member) ?? member.id;
         rows.push({
             group: 'Repositories',
             title: name,
             detail: member.rootPath,
-            url: viewAddress(member.workspaceId, { type: 'branch-range' }, members),
+            url: viewAddress(member.id, { type: 'branch-range' }, members),
             search: `${name} ${member.rootPath ?? ''}`,
         });
     }

@@ -26,42 +26,6 @@ import {
 } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetForBaseUrl, rpcTargetOf } from '../api/rpc';
 
-/** A group member as resolved against the live workspace registry. */
-export interface RepoGroupMember {
-    workspaceId: string;
-    /** True when the member cannot currently be used for context injection. */
-    stale: boolean;
-    /** Why the member is stale; absent for live members. */
-    staleReason?: 'workspace-removed' | 'path-missing';
-    /** Registry workspace name; absent when the workspace was removed. */
-    name?: string;
-    /** Registry absolute root path; absent when the workspace was removed. */
-    rootPath?: string;
-    /**
-     * Free-form note about this repo's role in THIS group; absent when unset.
-     * Scoped to the membership, so the same repo can read differently in another
-     * group. The server appends it to the member listing it injects into chats.
-     */
-    description?: string;
-    /** Whether provider tools enforce this member root as read-only. */
-    readOnly: boolean;
-}
-
-/** A project's member repos in the member list shape. */
-export function repoGroupMembers(repos: readonly Repo[]): RepoGroupMember[] {
-    return repos.map(r => {
-        const removed = r.missingReason === 'workspace-removed';
-        return {
-            workspaceId: r.id,
-            stale: r.missing,
-            ...(r.missingReason ? { staleReason: r.missingReason as RepoGroupMember['staleReason'] } : {}),
-            ...(removed ? {} : { name: r.name, ...(r.rootPath ? { rootPath: r.rootPath } : {}) }),
-            ...(r.description ? { description: r.description } : {}),
-            readOnly: r.readOnly === true,
-        };
-    });
-}
-
 /** Max length of a member description, mirrored from the server. */
 export const REPO_GROUP_DESCRIPTION_MAX_LENGTH = 280;
 
