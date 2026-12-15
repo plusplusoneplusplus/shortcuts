@@ -10,7 +10,7 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
-    CommentService, commentTarget, commentToRecord, createCocClient, createCocTransport, encodeCommentId, replyToRecord,
+    CommentService, CommentView, commentTarget, commentToRecord, createCocClient, createCocTransport, encodeCommentId, replyToRecord,
 } from '@plusplusoneplusplus/coc-api';
 import { createCommentOps, type CommentKindHandler } from '../../src/server/comments/comment-ops';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
@@ -67,7 +67,7 @@ export async function commentRequest(url: string, options: { method?: string; bo
     try {
         if (second === 'counts' || second === 'totals') {
             if (method !== 'GET') {return json(404, { error: 'Not found' });}
-            const res = await rpc.countComments({ target, totals: second === 'totals' });
+            const res = await rpc.listComments({ target, view: second === 'totals' ? CommentView.TOTALS : CommentView.COUNTS });
             return json(200, { [second]: Object.fromEntries(Object.entries(res.counts).map(([k, n]) => [k, Number(n)])) });
         }
         if (second === 'resolve') {
@@ -81,8 +81,8 @@ export async function commentRequest(url: string, options: { method?: string; bo
         }
         const commentId = decodeURIComponent(second);
         if (sub === 'ask-ai' && method === 'POST') {
-            const res = await rpc.askCommentAI({ id: idOf(commentId), data: body as never });
-            return json(200, { aiResponse: res.answer, reply: res.reply ? replyToRecord(res.reply) : undefined });
+            const res = await rpc.createComment({ parentId: idOf(commentId), askAi: true, data: body as never });
+            return json(200, { aiResponse: res.answer, reply: res.comment ? replyToRecord(res.comment) : undefined });
         }
         if (sub === 'replies' && !replyId && method === 'POST') {
             return json(201, { reply: replyToRecord((await rpc.createComment({ parentId: idOf(commentId), data: body as never })).comment!) });

@@ -59,6 +59,7 @@ describe('commentsApi over CommentService', () => {
     it('answers counts as plain numbers', async () => {
         const fetchMock = vi.fn().mockImplementation(async () => connectResponse({ counts: { 'a.ts': '2' } }));
         expect(await commentsApi(clientAt('', fetchMock)).counts('ws-1', 'diff', { oldRef: 'a', newRef: 'b', status: ['open'] })).toEqual({ 'a.ts': 2 });
-        expect(bodyOf(fetchMock)).toEqual({ target: { repoId: 'ws-1', kind: 'diff', params: { oldRef: 'a', newRef: 'b', status: 'open' } } });
+        expect(bodyOf(fetchMock)).toEqual({ target: { repoId: 'ws-1', kind: 'diff', params: { oldRef: 'a', newRef: 'b', status: 'open' } }, view: 'COMMENT_VIEW_COUNTS' });
+        expect(String(fetchMock.mock.calls[0][0])).toMatch(/CommentService\/ListComments$/);
     });
 });
