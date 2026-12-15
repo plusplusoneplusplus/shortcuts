@@ -17,7 +17,7 @@ import { RailJobMetadata } from './RailJobMetadata';
 import { getChatRowTitle } from './chatRowHelpers';
 import { loadedPinKeys, pinnedJobKey, selectRailPinnedJobs, type PinnedSnapshot, type RailPinnedTab } from './rail-pinned-jobs';
 import { ToastContext } from '../../contexts/ToastContext';
-import { repoChatList } from '../../api/repoChatList';
+import { listRepoPinnedChats } from './repoChatRows';
 
 const REFETCH_DEBOUNCE_MS = 300;
 
@@ -73,7 +73,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
         if (unresolvedRemote) { throw new Error('The owning server is unavailable.'); }
         let response;
         try {
-            response = await repoChatList(client).pinned(workspaceId);
+            response = await listRepoPinnedChats(client, workspaceId);
         } catch (error) {
             if (request !== revision.current || owner.current !== scope) { return; }
             throw error;
@@ -88,7 +88,7 @@ export function RailPinnedJobs({ workspaceId, routeId, client, running, history,
         return () => { onRefreshReady?.(null); revision.current++; };
     }, [onRefreshReady, refresh]);
     useEffect(() => {
-        if (unresolvedRemote || typeof client.workspaces?.pinned !== 'function') return;
+        if (unresolvedRemote) return;
         const delay = fetched.current === scope ? REFETCH_DEBOUNCE_MS : 0;
         const timer = setTimeout(() => {
             const currentScope = scope;
