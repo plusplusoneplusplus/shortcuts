@@ -21,6 +21,7 @@ import { getCocClientForWorkspace, remoteCloneApiBase } from '../repos/cloneRegi
 import { type NoteEditorIO } from '../features/notes/editor/NoteEditorIO';
 import { workspacePreviewClient, workspaceFileApiBase } from '../shared/file-viewer/workspacePreview';
 import { tasksFiles } from '../api/tasksFiles';
+import { filePreviews } from '../api/filePreviews';
 
 async function withConflictError<T>(request: Promise<T>): Promise<T> {
     try {
@@ -82,7 +83,7 @@ export function createWorkspaceFileNoteEditorIO(routingRef?: string | null): Not
     return {
         async loadContent(workspaceId, path) {
             const res = await withSpaErrors(
-                client(workspaceId).tasks.previewWorkspaceFile(workspaceId, path, { lines: 0 }),
+                filePreviews(client(workspaceId)).previewWorkspaceFile(workspaceId, path, { lines: 0 }),
             );
             const content = extractContent(res as { content?: unknown; lines?: unknown });
             const mtime = typeof (res as { mtime?: unknown }).mtime === 'number'

@@ -6,6 +6,7 @@ import { sourceLinkTabInput, sourceLinkWorkspaces, type SourceLinkTabInputArgs }
 import { noteTabInput } from './unifiedNoteTabs';
 import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
 import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
+import { filePreviews } from '../../../api/filePreviews';
 
 export const OPEN_PANEL_DIRECTORY_EVENT = 'coc-open-panel-directory';
 
@@ -37,11 +38,8 @@ export async function resolveChatFileLink(
         const owner = candidates.find(ws => ws.id === resolved.wsId);
         const route = getRemoteCloneKey(owner)
             ?? routingRefForPanelOwner(args.sourceSelectionId ?? null, resolved.wsId);
-        const metadata = await workspacePreviewClient(resolved.wsId, route).request<{
-            path: string; resolvedWorkspaceId: string; type: string;
-        }>(`/workspaces/${encodeURIComponent(resolved.wsId)}/files/preview`, {
-            query: { path: resolved.path, resolve: true }, signal,
-        });
+        const metadata = await filePreviews(workspacePreviewClient(resolved.wsId, route))
+            .resolveWorkspaceFile(resolved.wsId, resolved.path, { signal });
         if (typeof metadata.path !== 'string' || !isAbsolutePath(metadata.path)
             || typeof metadata.resolvedWorkspaceId !== 'string' || !metadata.resolvedWorkspaceId
             || (metadata.type !== 'file' && metadata.type !== 'directory')) {

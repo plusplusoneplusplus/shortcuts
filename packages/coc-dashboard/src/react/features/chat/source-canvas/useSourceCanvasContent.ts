@@ -27,6 +27,7 @@ import { toFileBlob, type PreviewResponse } from './previewResponse';
 import { workspacePreviewClient } from '../../../shared/file-viewer/workspacePreview';
 import { SOURCE_CANVAS_LOADING as LOADING } from './types';
 import type { SourceCanvasContentState, SourceCanvasFileRef } from './types';
+import { filePreviews } from '../../../api/filePreviews';
 
 // Re-exported so the panel/dock/index import sites stay put; the shape itself
 // lives with the folder's other public vocabulary.
@@ -76,8 +77,8 @@ export function useSourceCanvasContent(
         const client = routingRef
             ? workspacePreviewClient(target.wsId, routingRef)
             : owner ? ownerClient : getCocClientForWorkspace(target.wsId);
-        const r = await client
-            .tasks.previewWorkspaceFile(target.wsId, target.path, { lines: 0 })
+        const r = await filePreviews(client)
+            .previewWorkspaceFile(target.wsId, target.path, { lines: 0 })
             // Transport-specific message mapping stays next to the transport.
             .catch((err: unknown) => {
                 throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load file'));
