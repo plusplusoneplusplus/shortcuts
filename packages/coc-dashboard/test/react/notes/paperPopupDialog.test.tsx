@@ -33,7 +33,7 @@ import type { PaperLinkInfo } from '../../../src/react/features/notes/editor/ext
 
 const ARXIV: PaperLinkInfo = { kind: 'pdf', href: 'https://example.org/pdf/2104.04473.pdf' };
 
-const CACHE_URL = '/api/workspaces/ws1/notes/image?path=.papers%2F2104.04473.pdf';
+const CACHE_URL = '/api/raw?root=notes&id=ws1&path=.papers%2F2104.04473.pdf';
 
 beforeEach(() => {
     vi.restoreAllMocks();

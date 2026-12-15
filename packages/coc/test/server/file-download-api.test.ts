@@ -36,7 +36,7 @@ describe('File download API', () => {
         const routes: Route[] = [];
         registerTaskRoutes(routes, store, dataDir);
         const rest = createRouter({ routes, spaHtml: '' });
-        // Previews and resolves are FileService RPCs; downloads stay REST.
+        // Previews and resolves are FileService RPCs; downloads are GET /api/raw.
         const rpc = createRpcHandler(router => router.service(FileService, createFileService({
             previews: createFilePreviewOps(store, dataDir),
         } as unknown as FileServiceDeps)));
@@ -60,7 +60,10 @@ describe('File download API', () => {
             const r = await filePreviewRequest(url);
             return { status: r.status, headers: new Headers({ 'content-type': 'application/json' }), body: Buffer.from(r.body) };
         }
-        const response = await fetch(url);
+        const raw = new URLSearchParams({ root: 'repo', id: workspaceId });
+        if (download === 'true') raw.set('download', '1');
+        if (filePath !== undefined) raw.set('path', filePath);
+        const response = await fetch(`${baseUrl}/api/raw?${raw}`);
         return {
             status: response.status,
             headers: response.headers,

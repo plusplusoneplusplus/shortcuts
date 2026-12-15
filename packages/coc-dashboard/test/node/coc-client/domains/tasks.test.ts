@@ -11,7 +11,7 @@ describe('TasksClient', () => {
     await client.openFile('repo/a', { path: 'task.md' });
 
     expect(adapter.calls).toMatchObject([
-      { path: '/workspaces/repo%2Fa/files/html', options: { query: { path: 'outputs/chart.html' } } },
+      { path: '/raw', options: { query: { root: 'repo', id: 'repo/a', as: 'html', path: 'outputs/chart.html' } } },
       { path: '/workspaces/repo%2Fa/open-file', options: { method: 'POST', body: { path: 'task.md' } } },
     ]);
   });

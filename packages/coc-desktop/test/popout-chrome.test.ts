@@ -58,7 +58,7 @@ describe('isPopOutChildUrl', () => {
         expect(isPopOutChildUrl(`${appUrl}/files/report.PDF`, appUrl)).toBe(true);
         expect(
             isPopOutChildUrl(
-                `${appUrl}/api/workspaces/ws-1/notes/image?path=.attachments%2Freport.pdf`,
+                `${appUrl}/api/raw?root=notes&id=ws-1&path=.attachments%2Freport.pdf`,
                 appUrl,
             ),
         ).toBe(true);

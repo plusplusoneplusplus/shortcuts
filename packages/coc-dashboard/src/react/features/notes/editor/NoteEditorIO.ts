@@ -6,6 +6,7 @@
  * depend on the generic shared MarkdownDocumentIO contract directly.
  */
 
+import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { notesApi } from '../notesApi';
 import { cloneApiBase, lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
 import type { MarkdownDocumentIO } from '../../../shared/markdown-document/MarkdownDocumentIO';
@@ -35,12 +36,10 @@ export const defaultNoteEditorIO: NoteEditorIO = {
         notesApi.saveContent(workspaceId, path, markdown, expectedMtime, root),
     uploadImage: (workspaceId, fileName, dataUrl, root?) =>
         notesApi.uploadImage(workspaceId, fileName, dataUrl, root),
-    imageApiUrl: (workspaceId, relativePath, root?) => {
-        const base = `${notesApiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/image?path=${encodeURIComponent(relativePath)}`;
-        return root ? `${base}&root=${encodeURIComponent(root)}` : base;
-    },
+    imageApiUrl: (workspaceId, relativePath, root?) =>
+        `${notesApiBase(workspaceId)}${rawFilePath({ root: 'notes', id: workspaceId, name: root, path: relativePath })}`,
     localImageApiUrl: (workspaceId, absolutePath) =>
-        `${notesApiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/local-image?path=${encodeURIComponent(absolutePath)}`,
+        `${notesApiBase(workspaceId)}${rawFilePath({ root: 'repo', id: workspaceId, path: absolutePath })}`,
 };
 
 // ── HTML image-src rewriter ─────────────────────────────────────────────────

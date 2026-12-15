@@ -90,12 +90,7 @@ These are every REST route the server registers (`registerAllRoutes` in `package
 | GET | `/api/admin/export` | Full data export as a file download |
 | POST | `/api/admin/import?mode=replace\|merge` | Data import as a file upload. Takes only an `application/json` body, so a cross-site page can't send one without a CORS preflight; the dashboard previews the file itself |
 | POST | `/api/workspaces/:id/schedules/:scheduleId/fire` | Fires a schedule with its bearer API token (external callers) |
-| GET | `/api/workspaces/:id/files/preview` | File download (`?download=true`) |
-| GET | `/api/workspaces/:id/files/html`, `/files/image` | Raw HTML and image bytes for previews |
-| GET/POST | `/api/workspaces/:id/notes/image` | Note image bytes; image upload |
-| GET | `/api/workspaces/:id/notes/local-image` | Image bytes from a local path a note links to |
-| GET | `/api/workspaces/:id/artifacts/:artifactId/raw` | Artifact bytes by URL |
-| GET | `/api/repo-groups/:id/files/content` | Project file bytes by URL |
+| GET | `/api/raw?root=&id=[&name=][&download=1][&as=html]&path=` | File bytes a browser loads by URL (`<img>`, `<iframe>`, `<a download>`). The query names the file like FileService: `root=repo` (images and PDFs inline, any file with `download=1`, opted-in HTML with `as=html`), `root=notes` (`name` = notes root; attachments), `root=project-files`, `root=artifact` (`name` = artifact id). Build URLs with `rawFilePath` (coc-shared). Note attachments are uploaded with FileService `CreateFile` (`binary`) on a `NOTES` root |
 
 ### Other endpoints
 

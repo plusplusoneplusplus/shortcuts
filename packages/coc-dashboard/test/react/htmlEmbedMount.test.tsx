@@ -32,7 +32,7 @@ describe('mountHtmlEmbeds', () => {
         expect(iframe.getAttribute('referrerpolicy')).toBe('no-referrer');
         expect(iframe.getAttribute('loading')).toBe('lazy');
         await waitFor(() => {
-            expect(iframe.getAttribute('src')).toBe('/api/workspaces/ws%201/files/html?path=outputs%2Fchart.html');
+            expect(iframe.getAttribute('src')).toBe('/api/raw?root=repo&id=ws+1&as=html&path=outputs%2Fchart.html');
         });
         expect(document.querySelector('.md-html-embed')?.getAttribute('data-mounted')).toBe('1');
     });
@@ -89,7 +89,7 @@ describe('mountHtmlEmbeds', () => {
         await waitFor(() => {
             expect(document.querySelector('.md-html-embed-error')?.textContent).toContain('Could not load preview');
         });
-        expect(document.querySelector('.md-html-embed-error a')?.getAttribute('href')).toContain('/api/workspaces/ws1/files/html');
+        expect(document.querySelector('.md-html-embed-error a')?.getAttribute('href')).toContain('/api/raw?root=repo&id=ws1&as=html');
     });
 
     it('maximizes the iframe into a floating dialog and restores it on close', async () => {

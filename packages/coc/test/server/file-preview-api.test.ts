@@ -14,7 +14,7 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
-import { filePreviewRequest, isFilePreviewUrl } from '../helpers/file-preview-rpc-request';
+import { filePreviewRequest, isFilePreviewUrl, rawDownloadUrl } from '../helpers/file-preview-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -28,6 +28,8 @@ function request(
     if (isRepoGroupWireRequest(url, options.method)) {return repoGroupRequest(url, options) as never;}
     // The preview routes are gone: run the old wire over FileService.
     if (isFilePreviewUrl(url)) {return filePreviewRequest(url).then(r => ({ headers: {}, ...r }));}
+    // Downloads are GET /api/raw.
+    url = rawDownloadUrl(url) ?? url;
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

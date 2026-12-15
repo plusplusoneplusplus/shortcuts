@@ -1,11 +1,11 @@
 /**
- * Tests for PromptScheduleForm — simplified prompt-first schedule creation.
+ * Tests for ScheduleForm — simplified prompt-first schedule creation.
  * Covers default form rendering, required fields, preset payload generation,
- * mode/model selection, edit prefill, duplicate prefill, and advanced fallback.
+ * mode/model selection, edit prefill, duplicate prefill, and Script schedules.
  */
 
 import { beforeEach, describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 const { mockSchedulesClient, mockModelsClient, mockAgentProvidersClient } = vi.hoisted(() => ({
@@ -44,23 +44,21 @@ vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ schedules: mockSchedulesClient, models: mockModelsClient, agentProviders: mockAgentProvidersClient }),
 }));
 
-async function renderPromptForm(overrides: Partial<Parameters<typeof import('../../../src/react/features/schedules/PromptScheduleForm').PromptScheduleForm>[0]> = {}) {
-    const { PromptScheduleForm } = await import(
-        '../../../src/react/features/schedules/PromptScheduleForm'
+async function renderPromptForm(overrides: Partial<Parameters<typeof import('../../../src/react/features/schedules/ScheduleForm').ScheduleForm>[0]> = {}) {
+    const { ScheduleForm } = await import(
+        '../../../src/react/features/schedules/ScheduleForm'
     );
     const onCreated = vi.fn();
     const onCancel = vi.fn();
-    const onAdvanced = vi.fn();
     const result = render(
-        <PromptScheduleForm
+        <ScheduleForm
             workspaceId="ws-test"
             onCreated={onCreated}
             onCancel={onCancel}
-            onAdvanced={onAdvanced}
             {...overrides}
         />,
     );
-    return { ...result, onCreated, onCancel, onAdvanced };
+    return { ...result, onCreated, onCancel };
 }
 
 beforeEach(() => {
@@ -76,7 +74,7 @@ beforeEach(() => {
     mockAgentProvidersClient.listModels.mockResolvedValue({ models: [] });
 });
 
-describe('PromptScheduleForm — default rendering', () => {
+describe('ScheduleForm — default rendering', () => {
     it('renders the prompt form with name, instructions, schedule chips, and summary', async () => {
         await renderPromptForm();
 
@@ -102,20 +100,38 @@ describe('PromptScheduleForm — default rendering', () => {
         expect(screen.queryByTestId('prompt-mode-plan')).toBeNull();
     });
 
-    it('shows the "Other automation" link', async () => {
+    it('switches to Script: a command field, no prompt-only controls', async () => {
         await renderPromptForm();
 
-        expect(screen.getByTestId('switch-to-advanced')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('schedule-kind-script'));
+
+        expect(screen.getByText('Command')).toBeTruthy();
+        expect(screen.queryByTestId('prompt-mode-ask')).toBeNull();
+        expect(screen.queryByTestId('prompt-refine-btn')).toBeNull();
+        expect(screen.queryByTestId('automation-templates')).toBeNull();
     });
 
-    it('hides "Other automation" in edit mode', async () => {
-        await renderPromptForm({
-            mode: 'edit',
-            scheduleId: 'sched-1',
-            initialValues: { name: 'Test', target: 'Do work', cron: '0 9 * * *' },
-        });
+    it('creates a script schedule with its working directory', async () => {
+        await renderPromptForm();
 
-        expect(screen.queryByTestId('switch-to-advanced')).toBeNull();
+        fireEvent.click(screen.getByTestId('schedule-kind-script'));
+        fireEvent.change(screen.getByTestId('prompt-name-input'), { target: { value: 'nightly' } });
+        fireEvent.change(screen.getByTestId('prompt-instructions-input'), { target: { value: 'npm run nightly' } });
+        fireEvent.click(screen.getByTestId('prompt-options-toggle'));
+        fireEvent.change(screen.getByTestId('schedule-working-directory'), { target: { value: 'packages/app' } });
+        fireEvent.click(screen.getByTestId('prompt-submit-btn'));
+
+        await waitFor(() => expect(mockSchedulesClient.create).toHaveBeenCalled());
+        const payload = mockSchedulesClient.create.mock.calls[0][1];
+        expect(payload).toMatchObject({
+            name: 'nightly',
+            target: 'npm run nightly',
+            targetType: 'script',
+            params: { workingDirectory: 'packages/app' },
+        });
+        expect(payload.mode).toBeUndefined();
+        expect(payload.provider).toBeUndefined();
+        expect(payload.outputFolder).toBeUndefined();
     });
 
     it('shows the local-only notice bar', async () => {
@@ -125,7 +141,7 @@ describe('PromptScheduleForm — default rendering', () => {
     });
 });
 
-describe('PromptScheduleForm — schedule presets', () => {
+describe('ScheduleForm — schedule presets', () => {
     it('shows time picker for Daily', async () => {
         const user = userEvent.setup();
         await renderPromptForm();
@@ -194,7 +210,7 @@ describe('PromptScheduleForm — schedule presets', () => {
     });
 });
 
-describe('PromptScheduleForm — validation', () => {
+describe('ScheduleForm — validation', () => {
     it('disables Create button when name is empty', async () => {
         await renderPromptForm();
 
@@ -222,7 +238,7 @@ describe('PromptScheduleForm — validation', () => {
     });
 });
 
-describe('PromptScheduleForm — payload generation', () => {
+describe('ScheduleForm — payload generation', () => {
     it('submits a daily prompt schedule with correct cron', async () => {
         const user = userEvent.setup();
         const { onCreated } = await renderPromptForm();
@@ -301,7 +317,7 @@ describe('PromptScheduleForm — payload generation', () => {
     });
 });
 
-describe('PromptScheduleForm — provider selection', () => {
+describe('ScheduleForm — provider selection', () => {
     it('renders a provider select defaulting to Default (server default)', async () => {
         await renderPromptForm();
 
@@ -379,7 +395,7 @@ describe('PromptScheduleForm — provider selection', () => {
     });
 });
 
-describe('PromptScheduleForm — edit mode', () => {
+describe('ScheduleForm — edit mode', () => {
     it('pre-fills name, instructions, and infers preset from cron', async () => {
         await renderPromptForm({
             mode: 'edit',
@@ -397,7 +413,7 @@ describe('PromptScheduleForm — edit mode', () => {
         expect(screen.getByTestId('prompt-preset-weekdays').className).toContain('border-[#5b4bdb]');
         expect(screen.getByTestId('prompt-mode-ask').className).toContain('bg-[#5b4bdb]');
         expect(screen.queryByTestId('prompt-mode-plan')).toBeNull();
-        expect(screen.getByText('Edit Prompt Routine')).toBeTruthy();
+        expect(screen.getByText('Edit Routine')).toBeTruthy();
     });
 
     it('calls update API in edit mode', async () => {
@@ -453,7 +469,7 @@ describe('PromptScheduleForm — edit mode', () => {
     });
 });
 
-describe('PromptScheduleForm — AI refine instructions', () => {
+describe('ScheduleForm — AI refine instructions', () => {
     it('disables the refine button when instructions are empty', async () => {
         await renderPromptForm();
 
@@ -514,17 +530,7 @@ describe('PromptScheduleForm — AI refine instructions', () => {
     });
 });
 
-describe('PromptScheduleForm — advanced fallback', () => {
-    it('calls onAdvanced when "Other automation" is clicked', async () => {
-        const user = userEvent.setup();
-        const { onAdvanced } = await renderPromptForm();
-
-        await user.click(screen.getByTestId('switch-to-advanced'));
-        expect(onAdvanced).toHaveBeenCalled();
-    });
-});
-
-describe('PromptScheduleForm — additional options', () => {
+describe('ScheduleForm — additional options', () => {
     it('keeps additional options collapsed by default', async () => {
         await renderPromptForm();
 
@@ -557,7 +563,7 @@ describe('PromptScheduleForm — additional options', () => {
     });
 });
 
-describe('PromptScheduleForm — store picker (My/Repo)', () => {
+describe('ScheduleForm — store picker (My/Repo)', () => {
     it('hides the store picker by default (classic tab)', async () => {
         await renderPromptForm();
         expect(screen.queryByTestId('prompt-store-picker')).toBeNull();
@@ -614,7 +620,7 @@ describe('PromptScheduleForm — store picker (My/Repo)', () => {
     });
 });
 
-describe('PromptScheduleForm — onDirtyChange', () => {
+describe('ScheduleForm — onDirtyChange', () => {
     it('reports dirty=true once a field diverges from its initial value and false when reverted', async () => {
         const user = userEvent.setup();
         const onDirtyChange = vi.fn();
@@ -669,7 +675,7 @@ describe('PromptScheduleForm — onDirtyChange', () => {
     });
 });
 
-describe('PromptScheduleForm — starter templates', () => {
+describe('ScheduleForm — starter templates', () => {
     it('fills the form from an event template and creates it with its repo events and no timer', async () => {
         const user = userEvent.setup();
         const { onCreated } = await renderPromptForm();

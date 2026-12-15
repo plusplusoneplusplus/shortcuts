@@ -12,9 +12,9 @@ function normalized(rawUrl: string): string {
 
 describe('classifyPdfBlockUrl', () => {
     it.each([
-        '/api/workspaces/ws%2Fspecial/notes/image?path=.attachments%2Fsample.pdf',
-        '/api/workspaces/ws-2/notes/image?path=.images%2Fsample.PDF&root=repo-root',
-        `/api/workspaces/ws-3/notes/local-image?path=${encodeURIComponent('C:\\notes\\sample.pdf')}`,
+        '/api/raw?root=notes&id=ws%2Fspecial&path=.attachments%2Fsample.pdf',
+        '/api/raw?root=notes&id=ws-2&name=repo-root&path=.images%2Fsample.PDF',
+        `/api/raw?root=repo&id=ws-3&path=${encodeURIComponent('C:\\notes\\sample.pdf')}`,
     ])('allows a same-origin Notes PDF route inline: %s', (rawUrl) => {
         expect(classifyPdfBlockUrl(rawUrl, APP_ORIGIN)).toEqual({
             kind: 'inline',
@@ -23,13 +23,15 @@ describe('classifyPdfBlockUrl', () => {
     });
 
     it.each([
-        '/api/workspaces/ws-1/notes/image?path=.attachments%2Fsample.png',
-        '/api/workspaces/ws-1/notes/image',
-        '/api/workspaces/ws-1/notes/image?path=first.pdf&path=second.pdf',
-        '/api/workspaces/ws-1/notes/image/?path=.attachments%2Fsample.pdf',
-        '/api/workspaces/ws-1/notes/image?path=.attachments%2Fsample.pdf%23payload',
-        '/api/workspaces/ws-1/notes/image?path=.attachments%2Fsample.pdf%3Fpayload',
-        '/api/workspaces/ws-1/notes/image?path=.attachments%2Fsample.pdf%20',
+        '/api/raw?root=notes&id=ws-1&path=.attachments%2Fsample.png',
+        '/api/raw?root=notes&id=ws-1',
+        '/api/raw?root=project-files&id=p-1&path=sample.pdf',
+        '/api/raw?root=notes&root=repo&id=ws-1&path=sample.pdf',
+        '/api/raw?root=notes&id=ws-1&path=first.pdf&path=second.pdf',
+        '/api/raw/?root=notes&id=ws-1&path=.attachments%2Fsample.pdf',
+        '/api/raw?root=notes&id=ws-1&path=.attachments%2Fsample.pdf%23payload',
+        '/api/raw?root=notes&id=ws-1&path=.attachments%2Fsample.pdf%3Fpayload',
+        '/api/raw?root=notes&id=ws-1&path=.attachments%2Fsample.pdf%20',
     ])('rejects a Notes route that is not one exact PDF request: %s', (rawUrl) => {
         expect(classifyPdfBlockUrl(rawUrl, APP_ORIGIN)).toEqual({ kind: 'invalid' });
     });
@@ -61,7 +63,7 @@ describe('classifyPdfBlockUrl', () => {
         'https://user:password@files.example/report.pdf',
         'http://[::1',
         'https://files.example/report.txt',
-        'https://files.example/api/workspaces/ws-1/notes/image?path=sample.pdf',
+        'https://files.example/api/raw?root=notes&id=ws-1&path=sample.pdf',
     ])('rejects an unsafe, malformed, or non-PDF URL: %s', (rawUrl) => {
         expect(classifyPdfBlockUrl(rawUrl, APP_ORIGIN)).toEqual({ kind: 'invalid' });
     });
