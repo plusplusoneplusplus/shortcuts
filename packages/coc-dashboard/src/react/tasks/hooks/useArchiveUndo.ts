@@ -8,7 +8,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { tasksFiles } from '../../api/tasksFiles';
+import { tasksFiles } from '../tasksRpc';
 
 export interface ArchiveUndoResult {
     undoAvailable: boolean;

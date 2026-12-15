@@ -59,7 +59,6 @@ export * from './sandboxes-compat';
 export * from './search';
 export * from './skills-compat';
 export * from './task-generation';
-export * from './tasks-compat';
 export * from './tool-output';
 export * from './turns';
 export * from './work-items-compat';

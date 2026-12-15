@@ -15,7 +15,7 @@ import { RunSkillPanel } from './RunSkillPanel';
 import type { SkillItem } from './RunSkillPanel';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import { skillsApi } from '../api/skills';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from '../tasks/tasksRpc';
 import { recordSkillUsage } from '../api/skillUsage';
 import { queueApi } from '../api/queue';
 
