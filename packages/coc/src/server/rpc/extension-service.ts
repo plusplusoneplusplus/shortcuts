@@ -3,7 +3,8 @@
  * over the plugin store (`plugins/`), off (FailedPrecondition) while the
  * `plugins.enabled` flag is off; and skills and skill folders over
  * `skills/skill-ops.ts`, and MCP servers over `rpc/mcp-extensions.ts`,
- * always on; and the built-in LLM tools over `rpc/llm-tool-extensions.ts`.
+ * always on; the built-in LLM tools over `rpc/llm-tool-extensions.ts`; and
+ * agent providers over `rpc/provider-extensions.ts`.
  */
 
 import { create } from '@bufbuild/protobuf';
@@ -27,6 +28,7 @@ import { createMcpAuthRpcs } from './mcp-auth';
 import type { McpOauthOps } from '../mcp-oauth/mcp-oauth-ops';
 import { getPromptExtension, listPromptExtensions } from './prompt-extensions';
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
+import { createProviderExtensions, type ProviderExtensionDeps } from './provider-extensions';
 
 export interface ExtensionServiceDeps {
     dataDir: string;
@@ -46,6 +48,8 @@ export interface ExtensionServiceDeps {
     mcpAuthOps?: McpOauthOps;
     /** Copilot extensions that open canvases; listed empty without it. */
     canvasExtensions?: Pick<CanvasExtensionOps, 'list'>;
+    /** Agent providers (rpc/provider-extensions.ts); without it provider calls fail (FailedPrecondition). */
+    providers?: ProviderExtensionDeps;
 }
 
 type Enablement = Awaited<ReturnType<PluginStore['enablement']>>;
@@ -63,7 +67,7 @@ export const marketplaceExtensionId = (name: string) => `marketplace:${name}`;
 
 const PREFIX: Record<string, ExtensionKind> = {
     'plugin': ExtensionKind.PLUGIN, 'marketplace': ExtensionKind.MARKETPLACE, 'skill': ExtensionKind.SKILL, 'skill-folder': ExtensionKind.SKILL_FOLDER,
-    'mcp': ExtensionKind.MCP_SERVER, 'prompt': ExtensionKind.PROMPT, 'tool': ExtensionKind.LLM_TOOL,
+    'mcp': ExtensionKind.MCP_SERVER, 'prompt': ExtensionKind.PROMPT, 'tool': ExtensionKind.LLM_TOOL, 'provider': ExtensionKind.PROVIDER,
 };
 const isSkill = (kind: ExtensionKind) => kind === ExtensionKind.SKILL || kind === ExtensionKind.SKILL_FOLDER;
 const isOwn = (kind: ExtensionKind) => isSkill(kind) || kind === ExtensionKind.MCP_SERVER;
@@ -247,12 +251,19 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
         get: () => () => { throw new ConnectError('LLM tools are not served here', Code.FailedPrecondition); },
     });
     const SKILL_PATHS = ['global_setting', 'repo_setting'];
+    const unserved = () => { throw new ConnectError('agent providers are not served here', Code.FailedPrecondition); };
+    const providers = deps.providers ? createProviderExtensions(deps.providers) : { list: unserved, get: unserved, install: unserved, update: unserved, queryModel: unserved };
 
     return {
         ...createMcpAuthRpcs(deps.mcpAuthOps),
         ...createLanguageServerRpcs(deps.languageServers),
+        queryModel: (req, context) => providers.queryModel(req, context),
         async listExtensions(req) {
             const kinds = req.kinds.length ? req.kinds : KINDS;
+            if (kinds.includes(ExtensionKind.PROVIDER)) {
+                if (kinds.length > 1) {throw new ConnectError('list providers on their own', Code.InvalidArgument);}
+                return providers.list(req);
+            }
             if (kinds.includes(ExtensionKind.MCP_SERVER)) {
                 if (kinds.length > 1) {throw new ConnectError('list MCP servers on their own', Code.InvalidArgument);}
                 return mcp.list(req);
@@ -291,11 +302,13 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (kind === ExtensionKind.MCP_SERVER) {return mcp.get(req, key);}
             if (kind === ExtensionKind.PROMPT) {return { extension: getPromptExtension(key) };}
             if (kind === ExtensionKind.LLM_TOOL) {return { extension: await llmTools.get(req.repoId, key) };}
+            if (kind === ExtensionKind.PROVIDER) {return { extension: await providers.get(key) };}
             return plugins.getExtension(req);
         },
 
         async installExtension(req) {
             if (req.kind === ExtensionKind.MCP_SERVER) {return mcp.install(req);}
+            if (req.kind === ExtensionKind.PROVIDER) {return { extension: await providers.install(req.source.trim()) };}
             if (req.kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are not installed', Code.InvalidArgument);}
             if (req.kind === ExtensionKind.LLM_TOOL) {throw new ConnectError('built-in LLM tools are not installed', Code.InvalidArgument);}
             if (!isSkill(req.kind)) {return plugins.installExtension(req);}
@@ -317,6 +330,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (!x?.id && x?.kind === ExtensionKind.LLM_TOOL) {return llmTools.update(req);}
             const kind = x?.id ? parseId(x.id).kind : undefined;
             if (kind === ExtensionKind.LLM_TOOL) {return llmTools.update(req);}
+            if (kind === ExtensionKind.PROVIDER) {return { extension: await providers.update(req, parseId(x!.id).key) };}
             if (kind === ExtensionKind.MCP_SERVER) {return mcp.update(req, parseId(x!.id).key);}
             if (kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are read-only', Code.InvalidArgument);}
             if (kind === undefined || !isOwn(kind)) {return plugins.updateExtension(req);}
@@ -341,6 +355,7 @@ export function createExtensionService(deps: ExtensionServiceDeps): ServiceImpl<
             if (kind === ExtensionKind.MCP_SERVER) {await mcp.delete(req.repoId, key); return {};}
             if (kind === ExtensionKind.PROMPT) {throw new ConnectError('built-in prompts are read-only', Code.InvalidArgument);}
             if (kind === ExtensionKind.LLM_TOOL) {throw new ConnectError('built-in LLM tools cannot be deleted; turn them off instead', Code.InvalidArgument);}
+            if (kind === ExtensionKind.PROVIDER) {throw new ConnectError('agent providers cannot be deleted; turn them off in settings instead', Code.InvalidArgument);}
             return plugins.deleteExtension(req);
         },
     };

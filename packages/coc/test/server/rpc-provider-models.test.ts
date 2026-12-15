@@ -2,12 +2,13 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { ProviderService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ExtensionKind, ExtensionService, createCocClient, createCocTransport, type EffortTier } from '@plusplusoneplusplus/coc-api';
 import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ModelInfo } from '@plusplusoneplusplus/coc-shared';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerProviderService, toModel } from '../../src/server/rpc/provider-service';
+import { registerExtensionService } from '../../src/server/rpc/extension-service';
+import { toModel } from '../../src/server/rpc/provider-extensions';
 import type { AgentProvidersRouteContext } from '../../src/server/agent-providers/agent-providers-routes';
 
 const catalog: ModelInfo[] = [];
@@ -16,7 +17,7 @@ vi.mock('@plusplusoneplusplus/coc-agent-sdk', async (importOriginal) => {
     return { ...actual, modelMetadataStore: { getAll: () => catalog } };
 });
 
-describe('Connect RPC: ProviderService', () => {
+describe('Connect RPC: ExtensionService agent providers', () => {
     let rpc: http.Server;
     let baseUrl: string;
     let config: CLIConfig;
@@ -50,7 +51,10 @@ describe('Connect RPC: ProviderService', () => {
             writeConfigFile: (_p, c) => { config = c; },
             getConfigFilePath: () => '/fake/config.yaml',
         };
-        const handleRpc = createRpcHandler(router => registerProviderService(router, { agentProviders: ctx, getDefaultProvider: () => 'copilot' }));
+        const handleRpc = createRpcHandler(router => registerExtensionService(router, {
+            dataDir: '/fake', isEnabled: () => false, skills: {} as never,
+            providers: { agentProviders: ctx, getDefaultProvider: () => 'copilot' },
+        }));
         rpc = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpc.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpc.address() as AddressInfo).port}`;
@@ -61,11 +65,18 @@ describe('Connect RPC: ProviderService', () => {
         await new Promise<void>(resolve => rpc.close(() => resolve()));
     });
 
-    const providers = () => createCocClient(ProviderService, createCocTransport({ baseUrl }));
+    const ext = () => createCocClient(ExtensionService, createCocTransport({ baseUrl }));
+    const get = async (provider: string) => (await ext().getExtension({ id: `provider:${provider}` })).extension!.agentProvider!;
+    const update = async (provider: string, agentProvider: object, path: string) =>
+        (await ext().updateExtension({ extension: { id: `provider:${provider}`, agentProvider }, updateMask: { paths: [`agent_provider.${path}`] } })).extension!.agentProvider!;
+    const list = (flags: object = {}) => ext().listExtensions({ kinds: [ExtensionKind.PROVIDER], ...flags });
+    const idOf = (id: string) => id.replace(/^provider:/, '');
+    const setTiers = (tiers: Record<string, Partial<EffortTier>>) => update('copilot', { effortTiers: tiers }, 'effort_tiers');
 
-    it('lists the whole catalog with limits, billing, efforts and the enabled flag', async () => {
+    it('gets the whole catalog with limits, billing, efforts and the enabled flag', async () => {
         config = { models: { providers: { copilot: { enabled: ['gpt-5'] } } } } as CLIConfig;
-        const { models } = await providers().listModels({ provider: 'copilot' });
+        const { models, enabledModels } = await get('copilot');
+        expect(enabledModels).toEqual(['gpt-5']);
         expect(models.map(m => [m.id, m.name, m.enabled])).toEqual([['gpt-5', 'GPT-5', true], ['mini', 'mini', false]]);
         expect(models[0]).toMatchObject({
             defaultEffort: 'high', vision: true, contextWindowTokens: 400000n, maxPromptTokens: 272000n, billingMultiplier: 1, longContextMaxTokens: 1000000n,
@@ -75,100 +86,102 @@ describe('Connect RPC: ProviderService', () => {
     });
 
     it('saves enabled models and per-model efforts in the config', async () => {
-        expect((await providers().setEnabledModels({ provider: 'copilot', modelIds: ['mini'] })).modelIds).toEqual(['mini']);
-        expect((await providers().listModels({ provider: 'copilot' })).models.map(m => m.enabled)).toEqual([false, true]);
-        expect((await providers().setModelEffort({ provider: 'copilot', modelId: 'gpt-5', effort: 'low' })).efforts).toEqual({ 'gpt-5': 'low' });
-        expect((await providers().listModelEfforts({ provider: 'copilot' })).efforts).toEqual({ 'gpt-5': 'low' });
-        expect((await providers().setModelEffort({ provider: 'copilot', modelId: 'gpt-5', effort: '' })).efforts).toEqual({});
+        expect((await update('copilot', { enabledModels: ['mini'] }, 'enabled_models')).models.map(m => m.enabled)).toEqual([false, true]);
+        expect((await update('copilot', { modelEfforts: { 'gpt-5': 'low' } }, 'model_efforts')).modelEfforts).toEqual({ 'gpt-5': 'low' });
+        expect((await get('copilot')).modelEfforts).toEqual({ 'gpt-5': 'low' });
+        expect((await update('copilot', { modelEfforts: {} }, 'model_efforts')).modelEfforts).toEqual({});
         expect(config.models?.providers?.copilot).toMatchObject({ enabled: ['mini'], reasoningEfforts: {} });
+        await expect(ext().updateExtension({ extension: { id: 'provider:copilot' }, updateMask: { paths: ['name'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
-    it('answers InvalidArgument for an unknown or missing provider', async () => {
-        await expect(providers().listModels({ provider: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(providers().listModels({ provider: '' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(providers().getEffortTiers({ provider: 'nope' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+    it('answers NotFound for an unknown provider', async () => {
+        await expect(get('nope')).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(update('nope', {}, 'effort_tiers')).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(ext().getExtension({ id: 'provider:' })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('drops a default effort the model does not accept', () => {
         expect(toModel({ id: 'm', supportedReasoningEfforts: ['low'], defaultReasoningEffort: 'high' } as never).defaultEffort).toBe('');
     });
 
-    it('lists provider statuses, turned-off ones only when asked', async () => {
-        const on = await providers().listProviders({ statusOnly: true });
-        expect(on.providers.map(p => [p.id, p.enabled, p.available, p.unavailableReason])).toEqual([
+    it('lists provider statuses with the enabled flag, models only when asked', async () => {
+        const all = await list();
+        expect(all.extensions.map(p => [idOf(p.id), p.kind, p.enabled])).toEqual([
+            ['copilot', ExtensionKind.PROVIDER, true], ['codex', ExtensionKind.PROVIDER, true], ['claude', ExtensionKind.PROVIDER, false],
+            ['opencode', ExtensionKind.PROVIDER, false], ['freehand', ExtensionKind.PROVIDER, false],
+        ]);
+        expect(all.extensions.slice(0, 2).map(p => [idOf(p.id), p.enabled, p.agentProvider?.available, p.agentProvider?.unavailableReason])).toEqual([
             ['copilot', true, true, ''],
             ['codex', true, false, 'not signed in'],
         ]);
-        expect(on.providers[0]).toMatchObject({ locked: true, models: [] });
-        expect(on.defaultProvider).toBe('copilot');
+        expect(all.extensions[0].agentProvider).toMatchObject({ locked: true, models: [] });
+        expect(all.defaultProvider).toBe('copilot');
+        expect(all.extensions.find(p => p.id === 'provider:claude')).toMatchObject({ enabled: false, agentProvider: { installStatus: expect.any(String) } });
 
-        const all = await providers().listProviders({ statusOnly: true, includeDisabled: true });
-        expect(all.providers.map(p => p.id)).toEqual(['copilot', 'codex', 'claude', 'opencode', 'freehand']);
-        expect(all.providers.find(p => p.id === 'claude')).toMatchObject({ enabled: false, installStatus: expect.any(String) });
-
-        const withModels = await providers().listProviders({});
-        expect(withModels.providers[0].models.map(m => m.id)).toEqual(['gpt-5', 'mini']);
+        const withModels = await list({ providerModels: true });
+        expect(withModels.extensions[0].agentProvider!.models.map(m => m.id)).toEqual(['gpt-5', 'mini']);
     });
 
     it('reads default effort tiers and replaces the saved ones', async () => {
-        const fresh = await providers().getEffortTiers({ provider: 'copilot' });
-        expect(Object.keys(fresh.tiers).sort()).toEqual(['high', 'low', 'medium', 'very-low']);
-        expect(fresh.tiers.low.source).toBe('default');
-        expect(fresh.defaults.low.model).toBe(fresh.tiers.low.model);
+        const fresh = await get('copilot');
+        expect(Object.keys(fresh.effortTiers).sort()).toEqual(['high', 'low', 'medium', 'very-low']);
+        expect(fresh.effortTiers.low.source).toBe('default');
+        expect(fresh.effortTierDefaults.low.model).toBe(fresh.effortTiers.low.model);
 
-        const saved = await providers().setEffortTiers({ provider: 'copilot', tiers: { low: { model: 'gpt-5', effort: 'high' }, medium: { model: 'mini' } } });
-        expect(saved.tiers.low).toMatchObject({ model: 'gpt-5', effort: 'high', source: 'config' });
-        expect(saved.tiers.medium).toMatchObject({ model: 'mini', effort: '', source: 'config' });
-        expect(saved.tiers.high.source).toBe('default');
+        const saved = await setTiers({ low: { model: 'gpt-5', effort: 'high' }, medium: { model: 'mini' } });
+        expect(saved.effortTiers.low).toMatchObject({ model: 'gpt-5', effort: 'high', source: 'config' });
+        expect(saved.effortTiers.medium).toMatchObject({ model: 'mini', effort: '', source: 'config' });
+        expect(saved.effortTiers.high.source).toBe('default');
         expect(config.models?.providers?.copilot?.effortTiers).toEqual({
             low: { model: 'gpt-5', reasoningEffort: 'high' },
             medium: { model: 'mini', reasoningEffort: null },
         });
-        expect((await providers().getEffortTiers({ provider: 'copilot' })).tiers.low.model).toBe('gpt-5');
+        expect((await get('copilot')).effortTiers.low.model).toBe('gpt-5');
     });
 
     it('rejects tiers with unknown keys, models or efforts', async () => {
-        await expect(providers().setEffortTiers({ provider: 'copilot', tiers: { ultra: { model: 'gpt-5' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(providers().setEffortTiers({ provider: 'copilot', tiers: { low: { model: 'nope' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(providers().setEffortTiers({ provider: 'copilot', tiers: { low: { model: 'gpt-5', effort: 'medium' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(setTiers({ ultra: { model: 'gpt-5' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(setTiers({ low: { model: 'nope' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(setTiers({ low: { model: 'gpt-5', effort: 'medium' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('queries a model outside any chat', async () => {
-        const res = await providers().queryModel({ provider: 'copilot', prompt: ' ping ', model: 'gpt-5', timeoutMs: 500 });
+        const res = await ext().queryModel({ provider: 'copilot', prompt: ' ping ', model: 'gpt-5', timeoutMs: 500 });
         expect(res).toMatchObject({ response: 'pong', model: 'gpt-5', sessionId: 's-1' });
         expect(sendMessage).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'ping', model: 'gpt-5', timeoutMs: 1000, mode: 'interactive' }));
 
         sendMessage.mockResolvedValueOnce({ success: false, error: JSON.stringify({ error: { message: 'quota exceeded' } }) });
-        await expect(providers().queryModel({ provider: 'copilot', prompt: 'ping' })).rejects.toMatchObject({ code: Code.Unknown, rawMessage: 'quota exceeded' });
-        await expect(providers().queryModel({ provider: 'copilot', prompt: '  ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(providers().queryModel({ provider: 'claude', prompt: 'ping' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        await expect(providers().queryModel({ provider: 'codex', prompt: 'ping' })).rejects.toMatchObject({ code: Code.Unavailable });
+        await expect(ext().queryModel({ provider: 'copilot', prompt: 'ping' })).rejects.toMatchObject({ code: Code.Unknown, rawMessage: 'quota exceeded' });
+        await expect(ext().queryModel({ provider: 'copilot', prompt: '  ' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(ext().queryModel({ provider: 'claude', prompt: 'ping' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        await expect(ext().queryModel({ provider: 'codex', prompt: 'ping' })).rejects.toMatchObject({ code: Code.Unavailable });
     });
 
     it('answers Unimplemented for installs when the server has no install directory', async () => {
-        await expect(providers().installProvider({ provider: 'codex' })).rejects.toMatchObject({ code: Code.Unimplemented });
+        await expect(ext().installExtension({ kind: ExtensionKind.PROVIDER, source: 'codex' })).rejects.toMatchObject({ code: Code.Unimplemented });
     });
-    it('answers account quota on ListProviders only when asked, from the quota cache', async () => {
-        const plain = await providers().listProviders({ includeDisabled: true, statusOnly: true });
-        expect(plain.providers.some(p => p.quota)).toBe(false);
+
+    it('answers account quota only when asked, from the quota cache', async () => {
+        const plain = await list();
+        expect(plain.extensions.some(p => p.agentProvider?.quota)).toBe(false);
         expect(plain.quotaUpdatedAt).toBe('');
         expect(getAccountQuota).not.toHaveBeenCalled();
 
-        const res = await providers().listProviders({ includeDisabled: true, statusOnly: true, quota: true });
-        const copilot = res.providers.find(p => p.id === 'copilot');
-        expect(copilot?.quota?.snapshots).toEqual([expect.objectContaining({
+        const res = await list({ providerQuota: true });
+        const quotaOf = (id: string) => res.extensions.find(p => p.id === `provider:${id}`)?.agentProvider?.quota;
+        expect(quotaOf('copilot')?.snapshots).toEqual([expect.objectContaining({
             type: 'premium_interactions', unlimited: false, usedRequests: 30, entitlementRequests: 300, remainingPercentage: 0.9,
             usageAllowedWithExhaustedQuota: true, resetDate: '2027-01-01T00:00:00Z',
         })]);
-        expect(copilot?.quota?.error).toBe('');
+        expect(quotaOf('copilot')?.error).toBe('');
         // Codex is on but has no quota service here: an empty quota, not an error.
-        expect(res.providers.find(p => p.id === 'codex')?.quota?.snapshots).toEqual([]);
-        expect(res.providers.find(p => p.id === 'claude')?.quota).toBeUndefined();
+        expect(quotaOf('codex')?.snapshots).toEqual([]);
+        expect(quotaOf('claude')).toBeUndefined();
         expect(Date.parse(res.quotaUpdatedAt)).not.toBeNaN();
 
-        await providers().listProviders({ statusOnly: true, quota: true });
+        await list({ providerQuota: true });
         expect(getAccountQuota).toHaveBeenCalledTimes(1);
-        await providers().listProviders({ statusOnly: true, quota: true, refreshQuota: true });
+        await list({ providerQuota: true, refresh: true });
         expect(getAccountQuota).toHaveBeenCalledTimes(2);
     });
 });

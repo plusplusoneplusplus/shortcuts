@@ -1,6 +1,6 @@
 /**
  * The REST-era agent-provider client, kept for tests only. The server serves
- * providers over ProviderService now, but component tests still fake provider
+ * providers over ExtensionService now, but component tests still fake provider
  * reads as fetches to the old `/api/agent-providers*` routes; the shims
  * (test/shims/agent-providers.ts, test/shims/provider-models.ts) route there
  * when the client a test hands in has no `agentProviders` fake.

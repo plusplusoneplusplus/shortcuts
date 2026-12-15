@@ -7,7 +7,8 @@ import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
 import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
 import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
 import { EnvironmentSchema, ProjectSchema, RepoSchema, type Environment, type Project, type Repo } from '../gen/coc/v1/project_pb';
-import { ProviderSchema, type Provider } from '../gen/coc/v1/provider_pb';
+import { ModelSchema } from '../gen/coc/v1/provider_pb';
+import type { MockProvider } from './mock-providers';
 import { AutomationActionKind, AutomationRunStatus, AutomationSchema, AutomationSource, AutomationState, type Automation } from '../gen/coc/v1/automation_pb';
 
 /** Everything the mock server serves. Tests may build their own instead. */
@@ -19,7 +20,7 @@ export interface MockData {
     environments: Environment[];
     chats: Chat[];
     messages: Message[];
-    providers: Provider[];
+    providers: MockProvider[];
     /** Documents with their content. */
     documents: { document: Document; content: string }[];
     automations: Automation[];
@@ -159,13 +160,13 @@ export function defaultMockData(now: Date = new Date()): MockData {
         ] }),
     ];
 
-    const providers = [
-        create(ProviderSchema, { id: 'claude', name: 'Claude', available: true, defaultModel: 'sonnet', models: [
-            { id: 'sonnet', name: 'Sonnet', defaultEffort: 'medium', efforts: [{ id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }] },
-            { id: 'opus', name: 'Opus', defaultEffort: 'high', efforts: [{ id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }] },
-        ] }),
-        create(ProviderSchema, { id: 'copilot', name: 'Copilot', available: true, defaultModel: 'gpt-5', models: [{ id: 'gpt-5', name: 'GPT-5' }] }),
-        create(ProviderSchema, { id: 'codex', name: 'Codex', available: false, unavailableReason: 'Not signed in' }),
+    const providers: MockProvider[] = [
+        { id: 'claude', name: 'Claude', available: true, defaultModel: 'sonnet', models: [
+            create(ModelSchema, { id: 'sonnet', name: 'Sonnet', defaultEffort: 'medium', efforts: [{ id: 'low', name: 'Low' }, { id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }] }),
+            create(ModelSchema, { id: 'opus', name: 'Opus', defaultEffort: 'high', efforts: [{ id: 'medium', name: 'Medium' }, { id: 'high', name: 'High' }] }),
+        ] },
+        { id: 'copilot', name: 'Copilot', available: true, defaultModel: 'gpt-5', models: [create(ModelSchema, { id: 'gpt-5', name: 'GPT-5' })] },
+        { id: 'codex', name: 'Codex', available: false, unavailableReason: 'Not signed in', models: [] },
     ];
 
     const doc = (init: Omit<MessageInitShape<typeof DocumentSchema>, '$typeName'> & { id: string; title: string }, content: string, minutesAgo: number) => ({

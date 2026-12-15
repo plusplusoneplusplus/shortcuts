@@ -2,57 +2,48 @@ syntax = "proto3";
 
 package coc.v1;
 
-// ProviderService lists the AI providers a chat can use, and each
-// provider's model catalog with the user's model settings.
-service ProviderService {
-  rpc ListProviders(ListProvidersRequest) returns (ListProvidersResponse);
-  // Every model the provider offers, turned on or not.
-  rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
-  // Which models the model pickers offer.
-  rpc SetEnabledModels(SetEnabledModelsRequest) returns (SetEnabledModelsResponse);
-  // The effort each model runs at when a chat doesn't pick one.
-  rpc ListModelEfforts(ListModelEffortsRequest) returns (ListModelEffortsResponse);
-  rpc SetModelEffort(SetModelEffortRequest) returns (SetModelEffortResponse);
-  // The model and effort each effort tier (very-low, low, medium, high) runs.
-  rpc GetEffortTiers(GetEffortTiersRequest) returns (GetEffortTiersResponse);
-  // Replaces the saved tiers; tiers left out fall back to the defaults.
-  rpc SetEffortTiers(SetEffortTiersRequest) returns (SetEffortTiersResponse);
-  // Installs (or re-registers) an optional provider's SDK package. The
-  // install runs in the background: poll ListProviders for install_status.
-  rpc InstallProvider(InstallProviderRequest) returns (InstallProviderResponse);
-  // Sends one prompt to a provider's model, outside any chat.
-  rpc QueryModel(QueryModelRequest) returns (QueryModelResponse);
-}
+// Agent providers and their models, served by ExtensionService
+// (EXTENSION_KIND_PROVIDER).
 
-message Provider {
-  // Id used in ModelChoice.provider, for example "claude".
-  string id = 1;
-  string name = 2;
+// An agent provider's own fields on its Extension (the provider id is the
+// key of the extension id; Extension.enabled says it is turned on).
+message AgentProvider {
   // False when the provider is installed but signed out or turned off.
-  bool available = 3;
+  bool available = 1;
   // Why it isn't available, for display.
-  string unavailable_reason = 4;
-  repeated Model models = 5;
+  string unavailable_reason = 2;
+  // List with provider_models: what the pickers offer (id, name, efforts).
+  // Get: the whole catalog, each with enabled, limits and billing.
+  repeated Model models = 3;
   // Model a new chat gets when none is picked; empty when the provider
   // chooses its own default (the chat then reports what it ran on).
-  string default_model = 6;
-  // Turned on in the server's settings. Always true unless
-  // ListProvidersRequest.include_disabled is set.
-  bool enabled = 7;
+  string default_model = 4;
   // Can't be turned off (Copilot).
-  bool locked = 8;
+  bool locked = 5;
   // Optional SDK package state: "not-installed", "installing", "installed",
   // "install-failed"; empty for providers that need no install.
-  string install_status = 9;
+  string install_status = 6;
   // Why the last install failed, when install_status is "install-failed".
-  string install_error = 10;
-  // Account quota; set only when ListProvidersRequest.quota is set and the
-  // server checks this provider's quota.
-  optional ProviderQuota quota = 11;
-  // With ListProvidersRequest.check_sdk: the provider's SDK answers, whether
+  string install_error = 7;
+  // Account quota; set only with ListExtensionsRequest.provider_quota when
+  // the server checks this provider's quota.
+  optional ProviderQuota quota = 8;
+  // With ListExtensionsRequest.check_sdk: the provider's SDK answers, whether
   // or not the provider is turned on, and why not when it doesn't.
-  bool sdk_available = 12;
-  string sdk_error = 13;
+  bool sdk_available = 9;
+  string sdk_error = 10;
+  // Get, and Update with "agent_provider.enabled_models": the models the
+  // pickers offer.
+  repeated string enabled_models = 11;
+  // Get, and Update with "agent_provider.model_efforts" (whole replace):
+  // model id -> the effort it runs at when a chat doesn't pick one.
+  map<string, string> model_efforts = 12;
+  // Get, and Update with "agent_provider.effort_tiers" (whole replace; tiers
+  // left out fall back to the defaults): tier key ("very-low", "low",
+  // "medium", "high") -> the model and effort it runs.
+  map<string, EffortTier> effort_tiers = 13;
+  // Get: the provider's built-in tiers.
+  map<string, EffortTier> effort_tier_defaults = 14;
 }
 
 // A provider account's quota, from the server's quota cache.
@@ -82,9 +73,9 @@ message Model {
   // Effort levels this model accepts, lowest first; empty = none.
   repeated Effort efforts = 3;
   string default_effort = 4;
-  // ListModels only: whether the model pickers offer it.
+  // Get only: whether the model pickers offer it.
   bool enabled = 5;
-  // ListModels only; 0 when unknown.
+  // Get only; 0 when unknown.
   int64 context_window_tokens = 6;
   int64 max_prompt_tokens = 7;
   bool vision = 8;
@@ -99,106 +90,12 @@ message Effort {
   string name = 2;
 }
 
-message ListProvidersRequest {
-  // Also list providers turned off in the server's settings.
-  bool include_disabled = 1;
-  // Read status only (no model lists, no cache): what the admin page polls.
-  bool status_only = 2;
-  // Also answer each provider's account quota (Provider.quota) from the
-  // server's quota cache, refreshed in the background when stale.
-  bool quota = 3;
-  // With quota: read every provider's quota live now (and update the cache).
-  bool refresh_quota = 4;
-  // Also check every provider's SDK, turned-off ones too (Provider.sdk_available).
-  bool check_sdk = 5;
-}
-
-message ListProvidersResponse {
-  repeated Provider providers = 1;
-  // The server's default choice for a new chat.
-  string default_provider = 2;
-  // With ListProvidersRequest.quota: ISO 8601 time of the quota read the
-  // answer came from; empty before the first read.
-  string quota_updated_at = 3;
-}
-
-message ListModelsRequest {
-  string provider = 1;
-}
-
-message ListModelsResponse {
-  repeated Model models = 1;
-}
-
-message SetEnabledModelsRequest {
-  string provider = 1;
-  repeated string model_ids = 2;
-}
-
-message SetEnabledModelsResponse {
-  repeated string model_ids = 1;
-}
-
-message ListModelEffortsRequest {
-  string provider = 1;
-}
-
-message ListModelEffortsResponse {
-  // Model id -> effort id, for models with a saved effort.
-  map<string, string> efforts = 1;
-}
-
-message SetModelEffortRequest {
-  string provider = 1;
-  string model_id = 2;
-  // Empty clears the saved effort.
-  string effort = 3;
-}
-
-message SetModelEffortResponse {
-  map<string, string> efforts = 1;
-}
-
 message EffortTier {
   string model = 1;
   // Empty = the model's own default effort.
   string effort = 2;
   // "config" when saved by the user, "default" when the provider default.
   string source = 3;
-}
-
-message GetEffortTiersRequest {
-  string provider = 1;
-}
-
-message GetEffortTiersResponse {
-  // Tier key ("very-low", "low", "medium", "high") -> what it runs.
-  map<string, EffortTier> tiers = 1;
-  // The provider's built-in tiers.
-  map<string, EffortTier> defaults = 2;
-}
-
-message SetEffortTiersRequest {
-  string provider = 1;
-  // Tier key -> model and effort; source is ignored.
-  map<string, EffortTier> tiers = 2;
-}
-
-message SetEffortTiersResponse {
-  // The tiers as saved, merged over the defaults.
-  map<string, EffortTier> tiers = 1;
-  map<string, EffortTier> defaults = 2;
-}
-
-message InstallProviderRequest {
-  string provider = 1;
-}
-
-message InstallProviderResponse {
-  // "installing" when the install started, "installed" when the package
-  // was already there.
-  string status = 1;
-  string message = 2;
 }
 
 message QueryModelRequest {

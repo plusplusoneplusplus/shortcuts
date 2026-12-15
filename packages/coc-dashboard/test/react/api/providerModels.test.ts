@@ -15,7 +15,7 @@ function connectResponse(body: unknown, status = 200): Response {
 
 const bodyText = (body: unknown) => typeof body === 'string' ? body : body ? new TextDecoder().decode(body as Uint8Array) : '{}';
 
-describe('providerModels over ProviderService RPC', () => {
+describe('providerModels over ExtensionService providers', () => {
     let fetchMock: ReturnType<typeof vi.fn>;
     const target = { apiBase: 'https://remote.test/api', fetch: (...args: Parameters<typeof fetch>) => fetchMock(...args) };
 
@@ -24,8 +24,8 @@ describe('providerModels over ProviderService RPC', () => {
     });
     afterEach(() => vi.restoreAllMocks());
 
-    it('maps ListModels to the old catalog shape', async () => {
-        fetchMock.mockResolvedValueOnce(connectResponse({
+    it('maps the provider catalog to the dashboard catalog shape', async () => {
+        fetchMock.mockResolvedValueOnce(connectResponse({ extension: { id: 'provider:copilot', agentProvider: {
             models: [
                 {
                     id: 'gpt-5', name: 'GPT-5', efforts: [{ id: 'low' }, { id: 'high' }], defaultEffort: 'high',
@@ -34,10 +34,10 @@ describe('providerModels over ProviderService RPC', () => {
                 },
                 { id: 'mini', name: 'mini' },
             ],
-        }));
+        } } }));
         const res = await listProviderModels('copilot', target);
-        expect(String(fetchMock.mock.calls[0][0])).toBe('https://remote.test/rpc/coc.v1.ProviderService/ListModels');
-        expect(JSON.parse(bodyText(fetchMock.mock.calls[0][1]?.body))).toEqual({ provider: 'copilot' });
+        expect(String(fetchMock.mock.calls[0][0])).toBe('https://remote.test/rpc/coc.v1.ExtensionService/GetExtension');
+        expect(JSON.parse(bodyText(fetchMock.mock.calls[0][1]?.body))).toEqual({ id: 'provider:copilot' });
         expect(res).toEqual({
             provider: 'copilot',
             models: [
@@ -62,39 +62,26 @@ describe('providerModels over ProviderService RPC', () => {
     });
 
     it('saves enabled models and efforts', async () => {
+        const answer = (agentProvider: object) => connectResponse({ extension: { id: 'provider:codex', agentProvider } });
         fetchMock
-            .mockResolvedValueOnce(connectResponse({ modelIds: ['a'] }))
-            .mockResolvedValueOnce(connectResponse({ efforts: { a: 'low' } }))
-            .mockResolvedValueOnce(connectResponse({ efforts: { a: 'high' } }));
+            .mockResolvedValueOnce(answer({ enabledModels: ['a'] }))
+            .mockResolvedValueOnce(answer({ modelEfforts: { a: 'low', b: 'low' } }))
+            .mockResolvedValueOnce(answer({ modelEfforts: { a: 'low', b: 'low' } }))
+            .mockResolvedValueOnce(answer({ modelEfforts: { a: 'high', b: 'low' } }));
         expect(await setEnabledModels('codex', ['a'], target)).toEqual({ provider: 'codex', enabledModels: ['a'] });
-        expect(await getModelEfforts('codex', target)).toEqual({ provider: 'codex', reasoningEfforts: { a: 'low' } });
-        expect(await setModelEffort('codex', 'a', 'high', target)).toEqual({ provider: 'codex', reasoningEfforts: { a: 'high' } });
-        const calls = fetchMock.mock.calls.map(([url, init]) => [String(url).replace(/^.*ProviderService\//, ''), JSON.parse(bodyText(init?.body))]);
+        expect(await getModelEfforts('codex', target)).toEqual({ provider: 'codex', reasoningEfforts: { a: 'low', b: 'low' } });
+        expect(await setModelEffort('codex', 'a', 'high', target)).toEqual({ provider: 'codex', reasoningEfforts: { a: 'high', b: 'low' } });
+        const calls = fetchMock.mock.calls.map(([url, init]) => [String(url).replace(/^.*ExtensionService\//, ''), JSON.parse(bodyText(init?.body))]);
         expect(calls).toEqual([
-            ['SetEnabledModels', { provider: 'codex', modelIds: ['a'] }],
-            ['ListModelEfforts', { provider: 'codex' }],
-            ['SetModelEffort', { provider: 'codex', modelId: 'a', effort: 'high' }],
+            ['UpdateExtension', { extension: { id: 'provider:codex', agentProvider: { enabledModels: ['a'] } }, updateMask: 'agentProvider.enabledModels' }],
+            ['GetExtension', { id: 'provider:codex' }],
+            ['GetExtension', { id: 'provider:codex' }],
+            ['UpdateExtension', { extension: { id: 'provider:codex', agentProvider: { modelEfforts: { a: 'high', b: 'low' } } }, updateMask: 'agentProvider.modelEfforts' }],
         ]);
     });
 
-    it('quietly uses the REST route on a server too old for the RPC', async () => {
-        fetchMock
-            .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
-            .mockResolvedValueOnce(connectResponse({ provider: 'copilot', models: [{ id: 'old', enabled: true }] }));
-        const res = await listProviderModels('copilot', target);
-        expect(res.models.map(m => m.id)).toEqual(['old']);
-        expect(String(fetchMock.mock.calls[1][0])).toBe('https://remote.test/api/agent-providers/copilot/models');
-
-        fetchMock
-            .mockResolvedValueOnce(new Response('Not Found', { status: 404 }))
-            .mockResolvedValueOnce(connectResponse({ provider: 'copilot', reasoningEfforts: { old: 'low' } }));
-        await setModelEffort('copilot', 'old', 'low', target);
-        expect(String(fetchMock.mock.calls[3][0])).toBe('https://remote.test/api/agent-providers/copilot/models/reasoning-efforts');
-        expect(JSON.parse(String(fetchMock.mock.calls[3][1]?.body))).toEqual({ modelId: 'old', effort: 'low' });
-    });
-
     it('turns a Connect error into a plain Error with the server message', async () => {
-        fetchMock.mockResolvedValueOnce(connectResponse({ code: 'invalid_argument', message: 'Unknown provider: nope' }, 400));
-        await expect(listProviderModels('nope', target)).rejects.toThrow('Unknown provider: nope');
+        fetchMock.mockResolvedValueOnce(connectResponse({ code: 'invalid_argument', message: 'unknown provider nope' }, 404));
+        await expect(listProviderModels('nope', target)).rejects.toThrow('unknown provider nope');
     });
 });

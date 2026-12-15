@@ -2,6 +2,7 @@ syntax = "proto3";
 
 package coc.v1;
 
+import "coc/v1/provider.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/struct.proto";
 import "google/protobuf/timestamp.proto";
@@ -31,6 +32,17 @@ import "google/protobuf/timestamp.proto";
 //
 // Prompts are the server's built-in prompt texts (no repo_id), read-only:
 // List and Get only.
+//
+// Agent providers ("provider:<id>", for example "provider:claude") are the AI
+// providers a chat can use. List answers each one's status (enabled = turned
+// on in the server's settings); with provider_models also the models the
+// pickers offer. Get answers the whole model catalog (with each model's
+// enabled flag) and the user's model settings: saved efforts and effort
+// tiers. Update writes agent_provider.enabled_models,
+// agent_provider.model_efforts and agent_provider.effort_tiers (each a whole
+// replace). Install installs (or re-registers) an optional provider's SDK
+// package in the background: source is the provider id; poll List for
+// agent_provider.install_status.
 service ExtensionService {
   // ListExtensions lists installed extensions, by kind when `kinds` is set
   // (empty = plugins and marketplaces). Pass project_id and/or chat_id to get
@@ -133,6 +145,9 @@ service ExtensionService {
   // RetryLanguageServer restarts one session. NOT_FOUND for an unknown
   // session, UNAVAILABLE when the language-server runtime is off.
   rpc RetryLanguageServer(RetryLanguageServerRequest) returns (RetryLanguageServerResponse);
+
+  // QueryModel sends one prompt to an agent provider's model, outside any chat.
+  rpc QueryModel(QueryModelRequest) returns (QueryModelResponse);
 }
 
 enum ExtensionKind {
@@ -152,6 +167,8 @@ enum ExtensionKind {
   // canvas extensions are turned off. List only: open one with
   // DocumentService.OpenDocument.
   EXTENSION_KIND_CANVAS_EXTENSION = 8;
+  // An AI provider chats run on ("provider:<id>"); see the service comment.
+  EXTENSION_KIND_PROVIDER = 9;
 }
 
 // Where a skill, or a skill folder, comes from.
@@ -298,6 +315,9 @@ message Extension {
   LlmTool llm_tool = 49;
   // Update of the repo's LLM tool lists (empty id, kind LLM_TOOL).
   LlmToolPolicy llm_tool_policy = 50;
+
+  // Agent providers (name = label; enabled = turned on in the server's settings).
+  AgentProvider agent_provider = 51;
 }
 
 message LlmToolParam {
@@ -439,6 +459,16 @@ message ListExtensionsRequest {
   bool refresh = 7;
   // MCP servers: connect to every enabled server and list its tools.
   bool discover_tools = 8;
+  // Agent providers: also list each available one's models (id, name and
+  // efforts: what the model pickers offer).
+  bool provider_models = 9;
+  // Agent providers: also answer each one's account quota
+  // (agent_provider.quota) from the server's quota cache, refreshed in the
+  // background when stale; with refresh, read it live now.
+  bool provider_quota = 10;
+  // Agent providers: also check every provider's SDK
+  // (agent_provider.sdk_available).
+  bool check_sdk = 11;
 }
 
 message ListExtensionsResponse {
@@ -456,6 +486,10 @@ message ListExtensionsResponse {
   // conversations (get_conversation / search_conversations).
   LlmToolPolicy llm_tool_policy = 7;
   bool conversation_retrieval_available = 8;
+  // Agent providers: the server's default provider for a new chat, and with
+  // provider_quota the ISO 8601 time of the quota read (empty before the first).
+  string default_provider = 9;
+  string quota_updated_at = 10;
 }
 
 message GetExtensionRequest {

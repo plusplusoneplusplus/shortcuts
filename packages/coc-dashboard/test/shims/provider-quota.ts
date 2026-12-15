@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-// Provider quota goes over ProviderService.ListProviders `quota`
+// Provider quota goes over ExtensionService.ListExtensions `provider_quota`
 // (api/providerQuota). Component tests fake it either as
 // `client.admin.getAgentProvidersQuota` on the client they hand in (or a
 // mocked getSpaCocClient / getCocClientFor), or as fetches to the old

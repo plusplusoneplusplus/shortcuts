@@ -1,13 +1,10 @@
 /**
- * Provider account quota over ProviderService.ListProviders (`quota`), aimed
- * at the same server (and through the same fetch) as the `CocClient` the caller
- * holds. Answers in the REST-era `/api/agent-providers/quota` shape.
- *
- * A server from before the RPC answered quota ignores `quota` and sends no
- * `quota_updated_at`; for it, read its old quota route instead.
+ * Provider account quota over ExtensionService.ListExtensions
+ * (`provider_quota`), aimed at the same server (and through the same fetch)
+ * as the `CocClient` the caller holds, in the dashboard's quota shape.
  */
 
-import { ProviderService, createProviderQuotaFacade, type ProvidersQuotaRecord } from '@plusplusoneplusplus/coc-api';
+import { ExtensionKind, ExtensionService } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
@@ -18,18 +15,34 @@ export interface ProviderQuotaApi {
 
 export function providerQuotaApi(client: Pick<CocClient, 'options'>): ProviderQuotaApi {
     const { baseUrl, apiBasePath, fetch: clientFetch } = client.options;
-    const apiBase = `${baseUrl ?? ''}${apiBasePath ?? '/api'}`;
-    const doFetch = clientFetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
-    const facade = createProviderQuotaFacade(createRpcClient(ProviderService, { apiBase, fetch: clientFetch }));
+    const rpc = createRpcClient(ExtensionService, { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch: clientFetch });
     return {
         async getAgentProvidersQuota(options = {}) {
-            const answer: ProvidersQuotaRecord = await facade.getAgentProvidersQuota(options);
-            if (answer.lastUpdated !== null || answer.providers.length > 0) {return answer as AgentProvidersQuotaResponse;}
-            try {
-                const res = await doFetch(`${apiBase}/agent-providers/quota${options.force ? '?force=1' : ''}`, options.signal ? { signal: options.signal } : undefined);
-                if (res.ok) {return await res.json() as AgentProvidersQuotaResponse;}
-            } catch { /* keep the RPC answer */ }
-            return answer as AgentProvidersQuotaResponse;
+            const res = await rpc.listExtensions(
+                { kinds: [ExtensionKind.PROVIDER], providerQuota: true, refresh: options.force === true },
+                options.signal ? { signal: options.signal } : undefined,
+            );
+            return {
+                providers: res.extensions.flatMap(x => {
+                    const quota = x.agentProvider?.quota;
+                    if (!quota) {return [];}
+                    return [{
+                        id: x.id.replace(/^provider:/, ''),
+                        quotaTypes: quota.snapshots.map(q => ({
+                            type: q.type,
+                            isUnlimitedEntitlement: q.unlimited,
+                            usedRequests: q.usedRequests,
+                            entitlementRequests: q.entitlementRequests,
+                            remainingPercentage: q.remainingPercentage,
+                            usageAllowedWithExhaustedQuota: q.usageAllowedWithExhaustedQuota,
+                            overage: q.overage,
+                            ...(q.resetDate ? { resetDate: q.resetDate } : {}),
+                        })),
+                        ...(quota.error ? { error: quota.error } : {}),
+                    }];
+                }),
+                lastUpdated: res.quotaUpdatedAt || null,
+            } as AgentProvidersQuotaResponse;
         },
     };
 }

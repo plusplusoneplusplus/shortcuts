@@ -1,6 +1,6 @@
 /**
  * Agent provider status, model settings, effort tiers and model queries.
- * ProviderService (rpc/provider-service.ts) serves these, and account quota
+ * ExtensionService (rpc/provider-extensions.ts, EXTENSION_KIND_PROVIDER) serves these, and account quota
  * (ListProviders `quota`, from quota-cache.ts); there are no REST routes.
  *
  * Provider status covers Copilot, Codex, Claude, OpenCode and Freehand.
@@ -349,7 +349,7 @@ async function getProviderCatalog(ctx: AgentProvidersRouteContext, provider: str
     }
 }
 
-// ── Provider model settings (ProviderService) ───────────────────────────────
+// ── Provider model settings (ExtensionService providers) ───────────────────────────────
 
 function checkProvider(provider: string): void {
     if (!VALID_PROVIDERS.has(provider)) {
@@ -377,19 +377,19 @@ export function getProviderModelEfforts(ctx: AgentProvidersRouteContext, provide
     return getProviderModelSettings(ctx.loadConfigFile(ctx.configPath), provider).reasoningEfforts;
 }
 
-/** Saves (or, with an empty effort, clears) a model's default effort. */
-export function setProviderModelEffort(ctx: AgentProvidersRouteContext, provider: string, modelId: string, effort: string): Record<string, string> {
+/** The models the model pickers offer. */
+export function getProviderEnabledModels(ctx: AgentProvidersRouteContext, provider: string): string[] {
     checkProvider(provider);
-    if (!modelId) {throw new ConnectError('modelId is required', Code.InvalidArgument);}
+    return [...getProviderModelSettings(ctx.loadConfigFile(ctx.configPath), provider).enabled];
+}
+
+/** Replaces the saved default efforts (model id -> effort); empty efforts are dropped. */
+export function replaceProviderModelEfforts(ctx: AgentProvidersRouteContext, provider: string, efforts: Record<string, string>): Record<string, string> {
+    checkProvider(provider);
+    const next = Object.fromEntries(Object.entries(efforts).filter(([model, effort]) => model && effort));
     const cfg = ctx.loadConfigFile(ctx.configPath) ?? {};
-    const existing = { ...getProviderModelSettings(cfg, provider).reasoningEfforts };
-    if (effort === '') {
-        delete existing[modelId];
-    } else {
-        existing[modelId] = effort;
-    }
-    ctx.writeConfigFile(ctx.getConfigFilePath(), writeProviderModelSettings(cfg, provider, { reasoningEfforts: existing }));
-    return existing;
+    ctx.writeConfigFile(ctx.getConfigFilePath(), writeProviderModelSettings(cfg, provider, { reasoningEfforts: next }));
+    return next;
 }
 
 export interface ProviderEffortTiers {
