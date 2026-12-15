@@ -145,7 +145,7 @@ import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { useStickToBottom } from './hooks/useStickToBottom';
 import { skillsApi } from '../../api/skills';
-import { queueApi } from '../../api/queue';
+import { readQueueTask, retryQueueTask } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { cancelQueuedTask, moveQueuedTaskToTop } from '../../queue/queueControls';
 
@@ -2046,7 +2046,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // Fetch full task data for pending tasks (metadata + payload)
     useEffect(() => {
         if (!taskId || !isPending) { setFullTask(null); return; }
-        queueApi(client).getTask(bareTaskId)
+        readQueueTask(client, bareTaskId)
             .then((data: any) => setFullTask(data?.task || null))
             .catch(() => setFullTask(null));
     }, [client, taskId, isPending, queueState.refreshVersion, bareTaskId]);
@@ -2180,7 +2180,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 }
 
                 // Queue fetch path — taskId may be bare or a processId that fell through
-                const queueData = await queueApi(client).getTask(bareTaskId);
+                const queueData = await readQueueTask(client, bareTaskId);
                 if (loadCounterRef.current !== loadId) return;
                 const loadedTask = queueData?.task ?? null;
 
@@ -2359,7 +2359,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     // Fall through to queue fetch with bare taskId
                 }
 
-                const queueData = await queueApi(client).getTask(bareTaskId);
+                const queueData = await readQueueTask(client, bareTaskId);
                 if (!active) return;
                 const refreshedTask = queueData?.task ?? null;
 
@@ -2663,7 +2663,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (retryingTask) return;
         setRetryingTask(true);
         try {
-            const res = await queueApi(client).retry(bareTaskId, provider ? { provider } : undefined);
+            const res = await retryQueueTask(client, bareTaskId, provider || undefined);
             const newId = res?.task?.id;
             if (newId) {
                 openChatProcess(toQueueProcessId(String(newId)));

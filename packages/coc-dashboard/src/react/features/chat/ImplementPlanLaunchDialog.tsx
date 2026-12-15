@@ -39,7 +39,7 @@ import type { ImplementationRecord, ImplementTarget } from './ImplementPlanCard'
 import { canvasesApi } from '../../api/canvases';
 import { chatRpc } from '../../api/chatRpc';
 import type { JsonObject } from '@bufbuild/protobuf';
-import { queueApi } from '../../api/queue';
+import { enqueueTask } from '../../queue/queueRpc';
 import { serverFiles } from '../../api/files';
 
 // ── Remote AI data helpers ─────────────────────────────────────────────
@@ -400,7 +400,7 @@ export function ImplementPlanLaunchDialog({
                 }
                 : undefined;
 
-            const result = await queueApi(targetClient).enqueue({
+            const result = await enqueueTask(targetClient, {
                 type: 'chat',
                 priority: 'normal',
                 payload: {

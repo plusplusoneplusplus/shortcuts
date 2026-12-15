@@ -7,7 +7,7 @@ import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { CocClient } from '../api/coc-client';
 import { getUserPreferences, patchUserPreferences } from '../api/settings';
 import { chatReads } from '../api/chatReads';
-import { queueApi } from '../api/queue';
+import { readQueueRepos } from '../queue/queueRpc';
 import { repoGitApi } from '../api/repoGit';
 import { gitApi } from '../api/git';
 import { serverFiles } from '../api/files';
@@ -183,7 +183,7 @@ export async function listProcessSummaries(): Promise<ProcessSummariesResponse> 
 }
 
 export function listQueueRepos(): Promise<QueueReposResponse> {
-    return queueApi(getSpaCocClient()).repos();
+    return readQueueRepos(getSpaCocClient());
 }
 
 export function getGlobalPreferences(): Promise<GlobalPreferences> {
