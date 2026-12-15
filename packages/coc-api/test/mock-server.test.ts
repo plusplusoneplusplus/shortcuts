@@ -462,6 +462,12 @@ describe('mock CoC server', () => {
             name: 'Weekly post', triggers: [{ kind: { case: 'cron', value: { expression: '0 9 * * 1' } } }], action: { prompt: 'Draft a post' } } })).automation!;
         expect(made).toMatchObject({ repoId: 'repo-blog', state: AutomationState.ACTIVE });
         await expect(automations.createAutomation({ automation: { name: 'x', action: { prompt: 'y' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const before = (await automations.listAutomations({})).automations.length;
+        const refined = await automations.createAutomation({ repoId: 'repo-blog', validateOnly: true, refinePrompt: true, refineHint: 'Be short.', automation: { action: { prompt: '  draft   a post ' } } });
+        expect(refined.automation?.action?.prompt).toBe('draft a post\n\nBe short.');
+        await expect(automations.createAutomation({ repoId: 'repo-blog', refinePrompt: true, automation: { action: { prompt: 'x' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect((await automations.createAutomation({ repoId: 'repo-blog', validateOnly: true, automation: { name: 'Dry', action: { prompt: 'y' } } })).automation?.name).toBe('Dry');
+        expect((await automations.listAutomations({})).automations).toHaveLength(before);
         await automations.deleteAutomation({ id: made.id });
         await expect(automations.getAutomation({ id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
