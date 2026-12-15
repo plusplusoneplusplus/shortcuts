@@ -34,6 +34,7 @@ vi.mock('fs', async (importOriginal) => {
 import type { QueuedTask, TaskQueueManager } from '@plusplusoneplusplus/forge';
 import { CLITaskExecutor } from '../../src/server/queue/queue-executor-bridge';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
+import { cancelConversation } from '../../src/server/processes/cancel-conversation';
 import { createMockProcessStore, createCompletedProcessWithSession } from '../helpers/mock-process-store';
 import type { PendingMessage } from '@plusplusoneplusplus/forge';
 
@@ -172,6 +173,42 @@ describe('Follow-up FIFO — server orchestration', () => {
             .toHaveLength(1);
         expect(queueManager.enqueue).toHaveBeenCalledOnce();
         expect(queueManager.enqueue.mock.calls[0][0].payload).toHaveProperty('relayRequestId', 'origin-789');
+    });
+
+    it('Stop keeps a queued thread result and delivers it once after the chat\'s next turn', async () => {
+        const proc = createCompletedProcessWithSession('proc-stop', 'sess-stop');
+        proc.status = 'running';
+        proc.pendingMessages = [
+            makePendingMessage('typed while running'),
+            { id: 'receipt-1', relayRequestId: 'receipt-1', content: '<coc-thread-result>done</coc-thread-result>', createdAt: new Date().toISOString() },
+        ];
+        await store.addProcess(proc);
+
+        const stopped = await cancelConversation(store, {
+            cancelProcess: vi.fn(async () => { await store.updateProcess('proc-stop', { status: 'cancelled' }); }),
+            getTask: vi.fn(() => undefined),
+            findTaskByProcessId: vi.fn(() => undefined),
+        } as never, 'proc-stop');
+        expect(stopped.restoredMessages).toEqual(['typed while running']);
+        expect((await store.getProcess('proc-stop'))?.pendingMessages?.map(m => m.id)).toEqual(['receipt-1']);
+        // Stop itself starts nothing for the kept result.
+        expect(queueManager.enqueue).not.toHaveBeenCalled();
+
+        // The user's next message runs; when it completes the result drains.
+        const next = followUpTask({ processId: 'proc-stop', content: 'continue please' });
+        queueManager.tasks.set(next.id, next);
+        await executor.execute(next);
+        expect(queueManager.enqueue).toHaveBeenCalledOnce();
+        expect(queueManager.enqueue.mock.calls[0][0].payload).toMatchObject({ relayRequestId: 'receipt-1' });
+        expect((await store.getProcess('proc-stop'))?.pendingMessages ?? []).toEqual([]);
+
+        // Running the drained result does not deliver it again.
+        const drained = queueManager.enqueue.mock.calls[0][0] as QueuedTask;
+        queueManager.tasks.set(drained.id, { ...drained, status: 'running' });
+        await executor.execute({ ...drained, status: 'running' });
+        expect(queueManager.enqueue).toHaveBeenCalledOnce();
+        const resultTurns = (await store.getProcess('proc-stop'))?.conversationTurns?.filter(t => t.relayRequestId === 'receipt-1') ?? [];
+        expect(resultTurns).toHaveLength(1);
     });
 
     it('drains message A before message B across successive completions', async () => {

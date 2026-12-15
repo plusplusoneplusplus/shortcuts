@@ -5,6 +5,7 @@ import { THREAD_STAGE_LABELS, THREAD_STATE_LABELS, type ThreadStage, type Thread
 const DOT: Record<ThreadState, string> = {
     'needs-you': 'bg-[#c2410c]',
     working: 'bg-[#5b4bdb] motion-safe:animate-pulse',
+    residual: 'border-[1.5px] border-[#5b4bdb] bg-transparent',
     queued: 'bg-[#848484]',
     done: 'bg-[#16a34a]',
     failed: 'bg-[#dc2626]',
@@ -14,6 +15,7 @@ const DOT: Record<ThreadState, string> = {
 const BADGE: Record<ThreadState, string> = {
     'needs-you': 'text-[#9a3412] bg-[#fff7ed] dark:text-[#fdba74] dark:bg-[#431407]',
     working: 'text-[#4a3bcc] bg-[#f2f1fd] dark:text-[#93c5fd] dark:bg-[#172554]',
+    residual: 'text-[#4a3bcc] bg-transparent border border-[#d4d0f5] dark:text-[#b4abff] dark:border-[#3b3566]',
     queued: 'text-[#525252] bg-[#f4f4f5] dark:text-[#d4d4d4] dark:bg-[#2d2d2d]',
     done: 'text-[#15803d] bg-[#f0fdf4] dark:text-[#86efac] dark:bg-[#052e16]',
     failed: 'text-[#b91c1c] bg-[#fef2f2] dark:text-[#fca5a5] dark:bg-[#450a0a]',
@@ -44,7 +46,9 @@ const STAGE_BADGE: Record<ThreadStage, string> = {
     failed: 'text-[#dc2626] bg-[#fef2f2] dark:text-[#fca5a5] dark:bg-[#450a0a]',
     waiting: 'text-[#9a3412] bg-[#fff7ed] dark:text-[#fdba74] dark:bg-[#431407]',
     working: 'text-[#4a3bcc] bg-[#f2f1fd] dark:text-[#93c5fd] dark:bg-[#172554]',
+    residual: 'text-[#4a3bcc] bg-transparent border border-[#d4d0f5] dark:text-[#b4abff] dark:border-[#3b3566]',
     idle: 'text-[#525252] bg-[#f4f4f5] dark:text-[#d4d4d4] dark:bg-[#2d2d2d]',
+    stopped: 'text-[#525252] bg-[#f4f4f5] dark:text-[#d4d4d4] dark:bg-[#2d2d2d]',
     resolved: 'text-[#737373] bg-transparent border border-[#e5e5e5] dark:text-[#a3a3a3] dark:border-[#3c3c3c]',
 };
 
@@ -53,7 +57,9 @@ const STAGE_DOT: Record<ThreadStage, string> = {
     failed: 'bg-[#dc2626]',
     waiting: 'bg-[#c2410c]',
     working: 'bg-[#5b4bdb] motion-safe:animate-pulse',
+    residual: 'border-[1.5px] border-[#5b4bdb] bg-transparent',
     idle: 'border-[1.5px] border-[#a3a3a3] bg-transparent',
+    stopped: 'bg-[#a3a3a3]',
     resolved: 'bg-[#d4d4d4] dark:bg-[#525252]',
 };
 

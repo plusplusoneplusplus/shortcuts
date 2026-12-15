@@ -145,6 +145,12 @@ export interface BackgroundTasksInfo {
     backgroundTotalActive: number;
     /** True when the session has deferred settlement because of active tasks. */
     backgroundWaitingForDrain: boolean;
+    /**
+     * True when the agent finished its reply and only these tasks keep the
+     * turn open: the agent is idle, so a new message is delivered at once
+     * (steered) instead of waiting for the tasks to end.
+     */
+    agentIdle?: boolean;
 }
 
 /** Options passed to StreamingSession.run(). */

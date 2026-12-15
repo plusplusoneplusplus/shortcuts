@@ -54,10 +54,12 @@ vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', asyn
     ),
     };
 });
-vi.mock('../../../../src/react/features/projects-shell/ArtifactStrip', () => ({
-    useArtifacts: () => [{ id: 'art1', title: 'Plan doc', kind: 'markdown' }],
-    ArtifactStrip: (props: { artifacts: { id: string; title: string }[]; onOpen: (a: unknown) => void }) => (
-        <div>{props.artifacts.map(a => <button key={a.id} type="button" data-testid="mock-artifact-card" onClick={() => props.onOpen(a)}>{a.title}</button>)}</div>
+// Artifacts are proto Files; the real artifactIdOf / artifactKindOf read them.
+vi.mock('../../../../src/react/features/projects-shell/ArtifactStrip', async importOriginal => ({
+    ...(await importOriginal<object>()),
+    useArtifacts: () => [{ path: 'art1', name: 'Plan doc', document: { format: 'markdown' } }],
+    ArtifactStrip: (props: { artifacts: { path: string; name: string }[]; onOpen: (a: unknown) => void }) => (
+        <div>{props.artifacts.map(a => <button key={a.path} type="button" data-testid="mock-artifact-card" onClick={() => props.onOpen(a)}>{a.name}</button>)}</div>
     ),
 }));
 vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({

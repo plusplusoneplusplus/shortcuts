@@ -340,6 +340,9 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
      */
     protected registerTurnAbortController(processId: string, provider: ChatProvider): AbortController {
         const controller = new AbortController();
+        // A new turn is active work: drop any "reply finished, still running"
+        // line an earlier turn (or a server restart) left behind.
+        this.writeResidualLiveStatus(processId, undefined, true);
         this.runtime.inFlightTurns?.set(processId, {
             provider,
             controller,
@@ -348,6 +351,11 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
                 : this.steerRunningTurn(processId, steeringId, dispatch),
         });
         return controller;
+    }
+
+    /** Messages queued for the chat go in now: the agent is idle, only background tasks run. */
+    protected override onBackgroundAgentIdle(processId: string): void {
+        this.runtime.onAgentIdle?.(processId);
     }
 
     /** Record the live session of this turn so a steer can reach it before the id is persisted. */
@@ -746,7 +754,23 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
         this.turnPerformance.abandon(processId);
         // Background tasks cannot outlive the turn; drop the replay snapshot
         // on every exit path, including a drain-cap abort that never settles.
-        this.backgroundTasks.clear(processId);
+        // Tell live viewers too: a Stop must not leave "Waiting for background
+        // tasks" and its task list on screen.
+        if (this.backgroundTasks.get(processId)) {
+            this.backgroundTasks.clear(processId);
+            try {
+                this.store.emitProcessEvent(processId, {
+                    type: 'background-tasks',
+                    backgroundAgents: [],
+                    backgroundShells: [],
+                    backgroundTotalActive: 0,
+                    backgroundWaitingForDrain: false,
+                });
+            } catch {
+                // Non-fatal
+            }
+        }
+        this.writeResidualLiveStatus(processId, undefined);
         // Rejected images never reached the provider, so no child can need them.
         if (opts.imagesAccepted) cleanupChatAttachmentTempDir(opts.imageTempDir, opts.attachments, opts.images);
         else if (opts.imageTempDir) cleanupTempDir(opts.imageTempDir);

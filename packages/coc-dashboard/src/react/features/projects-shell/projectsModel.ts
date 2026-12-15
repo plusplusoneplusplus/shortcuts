@@ -11,7 +11,7 @@
  */
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
-import { isPullRequestSettled, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
+import { isPullRequestSettled, isResidualTasksStatus, parseDashboardChatReference, type RemoteServerRuntimeStatus, type SandboxPullRequestState } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRemoteCloneKey, getWorkspaceSelectionId } from '../../repos/cloneIdentity';
 import { isRepoGroupWorkspaceId, isVirtualWorkspaceId } from '../../repos/virtualWorkspaceIds';
 import { decodeSegment, encodeSegment, hashSegments } from '../../layout/routePath';
@@ -192,15 +192,21 @@ export function findProject(sections: readonly ProjectSection[], selectionId: st
 
 // ── Chats and threads ────────────────────────────────────────────────────────
 
-export type ThreadState = 'needs-you' | 'working' | 'queued' | 'done' | 'failed' | 'cancelled';
+/**
+ * `residual`: the reply is finished but background work the agent started (a
+ * dev server, a long test run) still runs, so the turn is still open. Kept
+ * apart from `working`, which means the agent itself is busy.
+ */
+export type ThreadState = 'needs-you' | 'working' | 'residual' | 'queued' | 'done' | 'failed' | 'cancelled';
 
 export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
     'needs-you': 'Needs you',
     working: 'Working',
     queued: 'Queued',
+    residual: 'Still running',
     done: 'Done',
     failed: 'Failed',
-    cancelled: 'Cancelled',
+    cancelled: 'Stopped',
 };
 
 /** Minimal fields read from a `processes.summaries` entry. */
@@ -235,14 +241,16 @@ export interface ThreadResolution {
 }
 
 /** Where a chat stands, as the Projects look lists it. */
-export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'idle' | 'resolved';
+export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'residual' | 'idle' | 'stopped' | 'resolved';
 
 export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
     review: 'Ready for review',
     waiting: 'Waiting on you',
     failed: 'Failed',
     working: 'Working',
+    residual: 'Finished · still running',
     idle: 'Idle',
+    stopped: 'Stopped',
     resolved: 'Resolved',
 };
 
@@ -262,14 +270,14 @@ export function hasPullRequestsToReview(pullRequests: StageInput['pullRequests']
 }
 
 /**
- * Whether a chat counts as resolved: cancelled, or finished (done or failed)
- * with no activity since its cutoff. The cutoff is its own Resolve mark, none
+ * Whether a chat counts as resolved: finished (done, failed or stopped) with
+ * no activity since its cutoff. The cutoff is its own Resolve mark, none
  * after a Reopen, else `adoptedAt` (a project's switch to the Projects look).
- * A view rule only: continuing a resolved chat reopens it by itself.
+ * Stopping a chat does not resolve it: Stop interrupts work, it does not
+ * finish it. A view rule only: continuing a resolved chat reopens it by itself.
  */
 export function isThreadResolved(item: StageInput, adoptedAt?: string): boolean {
-    if (item.state === 'cancelled') {return true;}
-    if (item.state !== 'done' && item.state !== 'failed') {return false;}
+    if (item.state !== 'done' && item.state !== 'failed' && item.state !== 'cancelled') {return false;}
     const mark = item.resolution;
     const cutoff = mark ? (mark.resolved ? mark.at : undefined) : adoptedAt;
     if (!cutoff) {return false;}
@@ -282,8 +290,10 @@ export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
     if (isThreadResolved(item, adoptedAt)) {return 'resolved';}
     switch (item.state) {
         case 'working': case 'queued': return 'working';
+        case 'residual': return 'residual';
         case 'needs-you': return 'waiting';
         case 'failed': return 'failed';
+        case 'cancelled': return 'stopped';
         default: return hasPullRequestsToReview(item.pullRequests) ? 'review' : 'idle';
     }
 }
@@ -306,6 +316,7 @@ export function summaryStageInput(summary: ProcessSummaryLike): StageInput {
 export function threadState(summary: ProcessSummaryLike): ThreadState {
     if ((summary.openDecisionCount ?? 0) > 0 && summary.status !== 'cancelled') {return 'needs-you';}
     if ((summary.status === 'running' || summary.status === 'cancelling') && (summary.pendingAskUserCount ?? 0) > 0) {return 'needs-you';}
+    if (summary.status === 'running' && isResidualTasksStatus(summary.liveStatus)) {return 'residual';}
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';
         case 'queued': return 'queued';
@@ -537,13 +548,15 @@ export function projectThreadIdForChat(
     return threads.find(t => t.linkId && t.processId === chatId)?.id ?? null;
 }
 
-/** A project sandbox chat link, as `projectThreadPageHash` reads it. */
+/** A project sandbox chat link (a `SandboxThread`), as `projectThreadPageHash` reads it. */
 export interface SandboxThreadLink {
     id: string;
-    processId?: string;
+    /** The linked chat. */
+    chatId?: string;
     workspaceId?: string;
     sandboxId?: string;
-    sandboxChats?: readonly { processId: string }[];
+    /** Other chats in the link's sandbox. */
+    sandboxChats?: readonly { chatId: string }[];
 }
 
 /**
@@ -562,8 +575,8 @@ export function projectThreadPageHash(
     href?: string | null,
 ): string | null {
     for (const link of sandboxLinks) {
-        if (link.processId === chatId) {return remoteChatHash(selectionId, link.id);}
-        if (link.sandboxChats?.some(c => c.processId === chatId)) {return remoteChatHash(selectionId, link.id, chatId);}
+        if (link.chatId === chatId) {return remoteChatHash(selectionId, link.id);}
+        if (link.sandboxChats?.some(c => c.chatId === chatId)) {return remoteChatHash(selectionId, link.id, chatId);}
     }
     const reference = href?.startsWith('#chat-references/') ? parseDashboardChatReference(href) : null;
     const workspace = reference?.workspaceId ?? '';
