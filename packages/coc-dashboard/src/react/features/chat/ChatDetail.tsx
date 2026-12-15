@@ -1724,6 +1724,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         });
     }, [sendFollowUp, selectedMode, metadataProcess]);
 
+    // Until the chat's record is in, mode, provider, model and effort would show
+    // defaults and a send would carry them; hold both back instead.
+    const composerSettingsPending = !readError && !(task && processDetails);
+
     const reviewAutopilotUnavailable = selectedMode === 'ask' && (
         !(effectiveAllowedModes ?? ['ask', 'autopilot']).includes('autopilot')
         || !!getRalphContext(task)
@@ -2320,7 +2324,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // later snapshot (real process / queue refresh) delivers the mode.
     // `modeSyncDoneRef` makes the sync one-shot so it never overrides a mode
     // the user picked in the composer.
-    useEffect(() => {
+    useLayoutEffect(() => {
         if (!task || modeSyncDoneRef.current) {
             return;
         }
@@ -3263,6 +3267,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     modelCommand={modelCommand}
                     sessionModel={composerSessionModel}
                     hideModeSelector={hideModeSelector || isProjectOrchestrator}
+                    settingsPending={composerSettingsPending}
                     allowedModes={effectiveAllowedModes}
                     workingDirectory={workingDirectory}
                     sessionTokenLimit={sessionTokenLimit}

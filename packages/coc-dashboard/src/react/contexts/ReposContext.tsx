@@ -71,6 +71,8 @@ type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconn
 export interface ReposContextValue {
     repos: RepoData[];
     loading: boolean;
+    /** True when the latest list load failed; cleared by the next successful load. */
+    loadError: boolean;
     /** Non-fatal remote aggregation failures from the latest repository refresh. */
     remoteWarnings?: string[];
     /**
@@ -127,6 +129,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
     const [repos, setRepos] = useState<RepoData[]>([]);
     const [loading, setLoading] = useState(true);
+    const [loadError, setLoadError] = useState(false);
     const [remoteWarnings, setRemoteWarnings] = useState<string[]>([]);
     const [remoteGroupWorkspaces, setRemoteGroupWorkspaces] = useState<RemoteWorkspaceInfo[]>([]);
     const [remoteFailures, setRemoteFailures] = useState<RemoteSourceFailure[]>([]);
@@ -351,6 +354,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             const workspaces = workspaceRows?.workspaces;
             const planCounts = workspaceRows?.planCounts ?? {};
             if (!Array.isArray(workspaces)) {
+                setLoadError(true);
                 setRepos([]);
                 setLoading(false);
                 return;
@@ -364,6 +368,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             const visibleWorkspaces = workspaces.filter((ws: any) => !ws.virtual);
 
             // Update global workspace list
+            setLoadError(false);
             dispatch({ type: 'WORKSPACES_LOADED', workspaces });
             // A bare id this server owns routes local even when a remote server
             // has a workspace with the same id (project ids are name slugs).
@@ -492,6 +497,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 setRepos(prev => prev.map(r => ({ ...r, gitInfoLoading: false })));
             });
         } catch {
+            setLoadError(true);
             setRepos([]);
             setRemoteWarnings([]);
             setLoading(false);
@@ -668,8 +674,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     })), [badgeGroups, groupBadges]);
 
     const value = useMemo<ReposContextValue>(
-        () => ({ repos, loading, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts }),
-        [repos, loading, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts]
+        () => ({ repos, loading, loadError, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts }),
+        [repos, loading, loadError, remoteWarnings, remoteGroupWorkspaces, remoteFailures, fetchRepos, unseenCounts, ralphAttentionCounts, badgeCounts, badgePartial, refreshUnseenCounts]
     );
 
     return <ReposContext.Provider value={value}>

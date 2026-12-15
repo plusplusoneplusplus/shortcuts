@@ -1,4 +1,5 @@
 import { requestNewChatFocus } from '../chat/newChatFocus';
+import { ProjectListProblem, type ProjectListState } from './ProjectListStatus';
 /**
  * ProjectSidebar — the Projects shell's left column, laid out like the Claude
  * app: New, Search, Projects, Artifacts, Scheduled and Inbox at the top, then Pinned
@@ -58,6 +59,8 @@ const KEYBOARD_STEP = 16;
 export interface ProjectSidebarProps {
     /** Projects (repo groups) per server: Local first. */
     projectSections: ProjectSection[];
+    /** Whether the project list has loaded; "Create your first project" shows only once it has, with no projects. Default ready. */
+    projectsState?: ProjectListState;
     /** Single repos, for the collapsed Repos section. */
     repos: ShellProject[];
     /** Global chats (no project), newest first. */
@@ -222,7 +225,7 @@ function RepoChats({ repo, taskId }: { repo: ShellProject; taskId: string | null
 }
 
 export function ProjectSidebar({
-    projectSections, repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin, onReorderProjects,
+    projectSections, projectsState = 'ready', repos, recents, route, activeSelectionId, inboxCount, messagesUnread = null, pinned, runningProjects, onTogglePin, onReorderProjects,
     onNewProject, onRetryProjects, footer, className, macTitleBar = false, titleBarNav, archived = [], onProjectAction, onRenameProject,
 }: ProjectSidebarProps) {
     const [reposOpen, setReposOpen] = useState(() => readOpen(REPOS_OPEN_KEY));
@@ -435,7 +438,10 @@ export function ProjectSidebar({
                         +
                     </button>
                 </div>
-                {projectCount === 0 && (
+                {projectCount === 0 && projectsState !== 'ready' && (
+                    <ProjectListProblem state={projectsState} retry={onRetryProjects} className="px-2 py-1 text-[12px] text-[#616161] dark:text-[#a0a0a0]" />
+                )}
+                {projectCount === 0 && projectsState === 'ready' && (
                     <button type="button" onClick={onNewProject} className="px-2 py-1 text-left text-[12px] text-[#5b4bdb] hover:underline dark:text-[#8577f5]">
                         Create your first project
                     </button>

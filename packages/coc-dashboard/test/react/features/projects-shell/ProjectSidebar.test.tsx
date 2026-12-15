@@ -103,6 +103,22 @@ describe('ProjectSidebar', () => {
         expect(screen.queryByTestId('projects-repos-toggle')).toBeNull();
     });
 
+    it('does not say there are no projects while the list loads', () => {
+        const empty = [{ label: 'Local', remote: false, projects: [] }];
+        renderSidebar({ projectSections: empty, projectsState: 'loading' });
+        expect(screen.queryByText('Create your first project')).toBeNull();
+        expect(screen.getByTestId('projects-list-status-loading')).toBeTruthy();
+    });
+
+    it('says the list failed and retries, instead of offering a first project', () => {
+        const onRetryProjects = vi.fn();
+        renderSidebar({ projectSections: [{ label: 'Local', remote: false, projects: [] }], projectsState: 'error', onRetryProjects });
+        expect(screen.queryByText('Create your first project')).toBeNull();
+        expect(screen.getByTestId('projects-list-status-error').textContent).toContain('Could not load projects');
+        fireEvent.click(screen.getByTestId('projects-list-status-retry'));
+        expect(onRetryProjects).toHaveBeenCalledOnce();
+    });
+
     it('links Artifacts and shows pinned projects and chats first, out of Recents', () => {
         renderSidebar({ pinned: ['chat:p1', 'project:group-p', 'chat:gone'] });
         expect(screen.getByTestId('projects-artifacts').getAttribute('href')).toBe('#artifacts');

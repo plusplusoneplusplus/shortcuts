@@ -144,6 +144,8 @@ export interface FollowUpInputAreaProps {
     sessionModel?: string;
     /** When true, the ask/autopilot mode selector is hidden */
     hideModeSelector?: boolean;
+    /** The chat's own mode, provider, model and effort are not loaded yet: show none of them and do not send. */
+    settingsPending?: boolean;
     /** When set, restricts mode selector to only these modes */
     allowedModes?: ChatMode[];
     /** Working directory the chat operates in. Drives the cwd chip in the toolbar's meta strip. */
@@ -267,6 +269,7 @@ export function FollowUpInputArea({
     modelCommand,
     sessionModel,
     hideModeSelector = false,
+    settingsPending = false,
     allowedModes,
     workingDirectory,
     workspaceRoot,
@@ -306,7 +309,7 @@ export function FollowUpInputArea({
     const dictation = useDictationDraft(() => followUpInputRef.current, setFollowUpInput);
     function onSend(content?: string, mode?: DeliveryMode): Promise<void> {
         // The recording note below says why; the draft stays in the composer.
-        if (demoCapturing) return Promise.resolve();
+        if (demoCapturing || settingsPending) return Promise.resolve();
         // Sending ends voice dictation; the draft as shown is what goes out.
         dictation.stop();
         return mode === undefined ? send(content) : send(content, mode);
@@ -545,7 +548,7 @@ export function FollowUpInputArea({
         if (promptHistory.handleKeyDown(e)) {
             return;
         }
-        if (e.key === 'Tab' && e.shiftKey && !hideModeSelector) {
+        if (e.key === 'Tab' && e.shiftKey && !hideModeSelector && !settingsPending) {
             e.preventDefault();
             setSelectedMode(cycleMode(selectedMode, allowedModes));
             return;
@@ -1021,7 +1024,7 @@ export function FollowUpInputArea({
                         >
                             {/* The active session stays unchanged until Send. A different
                                  composer selection is accepted only through the warning. */}
-                            <AgentSelectorChip
+                            {!settingsPending && <AgentSelectorChip
                                 providers={providerOptions}
                                 loading={providerOptionsLoading}
                                 selected={composerProvider}
@@ -1032,13 +1035,13 @@ export function FollowUpInputArea({
                                 iconOnly
                                 buttonRef={providerChipRef}
                                 model={composerModel}
-                            />
-                            <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
+                            />}
+                            {!settingsPending && <span aria-hidden="true" data-testid="chat-toolbar-divider-provider" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />}
                             {/* Mode pill selector — desktop (≥1024px viewport) with
                                  a pane wide enough for the segmented control. When
                                  the toolbar's own container is tight, the pills give
                                  way to the same cycle button phones use. */}
-                            {!hideModeSelector && !isToolbarTight && (
+                            {!hideModeSelector && !settingsPending && !isToolbarTight && (
                                 <div data-testid="mode-selector" className="shrink-0 mr-0.5 hidden lg:flex">
                                     <ModePillSelector
                                         options={primaryPillOptions}
@@ -1053,7 +1056,7 @@ export function FollowUpInputArea({
                                  ModePillSelector is too wide for a single row in
                                  either case, so it collapses to a single
                                  tap-to-cycle button here. */}
-                            {!hideModeSelector && (
+                            {!hideModeSelector && !settingsPending && (
                                 <button
                                     type="button"
                                     onClick={() => setSelectedMode(cycleMode(selectedMode, allowedModes))}
@@ -1070,13 +1073,13 @@ export function FollowUpInputArea({
                                 </button>
                             )}
                             {/* Divider between the mode zone and the model/tier zone. */}
-                            {!hideModeSelector && (modelCommand || useEffortTierMode) && (
+                            {!hideModeSelector && !settingsPending && (modelCommand || useEffortTierMode) && (
                                 <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                             )}
                             {/* Effort Tier selector — shown when effortLevels.enabled is true
                                  and the active provider has at least one configured tier.
                                  Replaces the model picker chip and effort pill. */}
-                            {useEffortTierMode && selectedEffortTier && onEffortTierChange && effortTierMap && (
+                            {!settingsPending && useEffortTierMode && selectedEffortTier && onEffortTierChange && effortTierMap && (
                                 <EffortTierSelector
                                     workspaceId={attachmentDestinationId ?? browserRoutingRef}
                                     provider={selectedProvider ?? activeProvider}
@@ -1094,7 +1097,7 @@ export function FollowUpInputArea({
                             )}
                             {/* Style chip — how the response is written. Presentation
                                  only; never affects model, effort, tools, or permissions. */}
-                            {chatStyle && onChatStyleChange && (
+                            {!settingsPending && chatStyle && onChatStyleChange && (
                                 <ChatStyleSelector
                                     selectedStyle={chatStyle}
                                     onChange={onChatStyleChange}
@@ -1105,7 +1108,7 @@ export function FollowUpInputArea({
                             )}
                             {/* Model selector chip — shows the active model
                                  (override or session). Hidden when tier mode is active. */}
-                            {!useEffortTierMode && modelCommand && (
+                            {!settingsPending && !useEffortTierMode && modelCommand && (
                                 <div className="relative shrink-0" data-testid="model-picker-chip-container">
                                     <button
                                         type="button"
@@ -1181,7 +1184,7 @@ export function FollowUpInputArea({
                                  `reasoningEffort` sent with this follow-up.
                                  Hidden when the parent has not wired
                                  `onEffortChange` or when tier mode is active. */}
-                            {!useEffortTierMode && onEffortChange && (
+                            {!settingsPending && !useEffortTierMode && onEffortChange && (
                                 <EffortPillSelector
                                     value={effortOverride}
                                     onChange={onEffortChange}
@@ -1342,7 +1345,7 @@ export function FollowUpInputArea({
                             {isActiveGeneration && deliveryModeHint}
                             {isActiveGeneration ? stopButton : (
                                 <QueueFollowUpButton
-                                    disabled={inputDisabled || sending}
+                                    disabled={inputDisabled || sending || settingsPending}
                                     ctrlHeld={modHeld}
                                     onSend={(dm) => { void onSend(undefined, dm); }}
                                     label={selectedMode === 'ralph' ? 'Promote to Ralph' : 'Send'}
