@@ -13,6 +13,7 @@
  *     📄 api.md   4.1 KB             1d ago  ⋯
  *   Project storage  38 MB used · 10.7 GB free
  */
+import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { useCallback, useEffect, useRef, useState, type DragEvent } from 'react';
 import { cn } from '../../ui';
 import { formatFileSize } from '../../types/attachments';
@@ -28,7 +29,7 @@ import {
     pinProjectFile,
     projectFileUrl,
     uploadProjectFile,
-    type ProjectFileEntry,
+    type ProjectFile,
     type ProjectFilesListing,
 } from './projectFilesService';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
@@ -121,13 +122,13 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
         a.click();
     };
 
-    const menuItems = (entry: ProjectFileEntry): RowMenuItem[] => [
-        ...(entry.type === 'file' ? [{ id: 'open', label: 'Open' }] : []),
-        ...(entry.type === 'file' && canEdit ? [{ id: isPinned(entry.path) ? 'unpin' : 'pin', label: isPinned(entry.path) ? 'Unpin' : 'Pin' }] : []),
-        ...(entry.type === 'file' ? [{ id: 'download', label: 'Download' }] : []),
+    const menuItems = (entry: ProjectFile): RowMenuItem[] => [
+        ...(!entry.isDir ? [{ id: 'open', label: 'Open' }] : []),
+        ...(!entry.isDir && canEdit ? [{ id: isPinned(entry.path) ? 'unpin' : 'pin', label: isPinned(entry.path) ? 'Unpin' : 'Pin' }] : []),
+        ...(!entry.isDir ? [{ id: 'download', label: 'Download' }] : []),
         ...(canEdit ? [{ id: 'rename', label: 'Rename' }, { id: 'delete', label: 'Delete', danger: true, separatorBefore: true }] : []),
     ];
-    const onMenu = (entry: ProjectFileEntry, id: string) => {
+    const onMenu = (entry: ProjectFile, id: string) => {
         if (id === 'open') openFile(entry.path);
         else if (id === 'pin' || id === 'unpin') void act(() => pinProjectFile(groupId, entry.path, id === 'pin', baseUrl), 'Could not change the pin.');
         else if (id === 'download') downloadFile(entry.path);
@@ -243,28 +244,28 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                             }} />
                     ) : confirmDelete === entry.path ? (
                         <div key={entry.path} className="flex items-center gap-2 rounded-md bg-[#fef2f2] px-2 py-1.5 text-[12.5px] dark:bg-[#3a1d1d]" data-testid="projects-files-confirm-delete">
-                            <span className="min-w-0 flex-1 truncate">Delete {entry.name}{entry.type === 'folder' ? ' and everything in it' : ''}?</span>
+                            <span className="min-w-0 flex-1 truncate">Delete {entry.name}{entry.isDir ? ' and everything in it' : ''}?</span>
                             <button type="button" className="text-[12px] font-semibold text-[#dc2626]" data-testid="projects-files-delete-yes"
                                 onClick={() => { setConfirmDelete(null); void act(() => deleteProjectFile(groupId, entry.path, baseUrl), 'Could not delete.'); }}>Delete</button>
                             <button type="button" className="text-[12px]" onClick={() => setConfirmDelete(null)}>Cancel</button>
                         </div>
                     ) : (
                         <div key={entry.path} data-testid="projects-file-row" data-path={entry.path}
-                            draggable={entry.type === 'file' && canEdit}
+                            draggable={!entry.isDir && canEdit}
                             onDragStart={e => { e.dataTransfer.setData(PROJECT_FILE_DRAG_TYPE, entry.path); e.dataTransfer.effectAllowed = 'copy'; }}
                             className="group flex items-center gap-2 border-b border-[#eeeeee] px-1 py-1.5 last:border-b-0 hover:bg-[#f3f3f3] dark:border-[#2b2b2b] dark:hover:bg-[#2a2a2a]">
                             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
-                                onClick={() => entry.type === 'folder' ? setFolder(entry.path) : openFile(entry.path)}>
-                                <span aria-hidden="true" className="w-4 flex-none text-center">{entry.type === 'folder' ? '📁' : '📄'}</span>
+                                onClick={() => entry.isDir ? setFolder(entry.path) : openFile(entry.path)}>
+                                <span aria-hidden="true" className="w-4 flex-none text-center">{entry.isDir ? '📁' : '📄'}</span>
                                 <span className="flex min-w-0 flex-col">
                                     <span className="truncate text-[12.5px]">
                                         {entry.name}
                                         {isPinned(entry.path) && <span className="ml-1.5 text-[11px] text-[#5b4bdb]" data-testid="projects-file-pinned">● pinned</span>}
                                     </span>
-                                    <span className={MUTED}>{entry.type === 'folder' ? 'Folder' : formatFileSize(entry.size ?? 0)}</span>
+                                    <span className={MUTED}>{entry.isDir ? 'Folder' : formatFileSize(Number(entry.size))}</span>
                                 </span>
                             </button>
-                            <span className="flex-none text-[11px] text-[#8a8a8a]">{timeAgo(entry.modifiedAt)}</span>
+                            <span className="flex-none text-[11px] text-[#8a8a8a]">{timeAgo(entry.updatedAt ? timestampDate(entry.updatedAt).toISOString() : undefined)}</span>
                             <RowMenuButton items={menuItems(entry)} onSelect={id => onMenu(entry, id)} name={entry.name}
                                 buttonTestId="projects-file-menu" menuTestId="projects-file-menu-list" itemTestIdPrefix="projects-file-menu-" />
                         </div>
@@ -277,7 +278,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
                 <div className="flex items-center gap-2 border-t border-[#e0e0e0] pt-2 text-[12px] dark:border-[#2b2b2b]" data-testid="projects-files-storage">
                     <span className="font-medium">Project storage</span>
                     <span className={MUTED}>
-                        {formatFileSize(storage.usedBytes)} used{storage.freeBytes !== undefined ? ` · ${formatGigabytes(storage.freeBytes)} free` : ''}
+                        {formatFileSize(Number(storage.usedBytes))} used{storage.freeBytes !== undefined ? ` · ${formatGigabytes(Number(storage.freeBytes))} free` : ''}
                     </span>
                 </div>
             )}

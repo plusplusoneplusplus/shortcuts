@@ -96,8 +96,9 @@ export const explorerApi = {
         return repoFiles(getCocClientForWorkspace(ref)).reveal(workspaceId, path);
     },
 
-    readTrustedBlob(path: string, options?: Pick<CocRequestOptions, 'signal'>): Promise<ExplorerBlobResponse> {
+    async readTrustedBlob(path: string, options?: Pick<CocRequestOptions, 'signal'>): Promise<ExplorerBlobResponse> {
         // Trusted-blob reads are not workspace-scoped; keep them on the local client.
-        return serverFiles(getSpaCocClient()).readTrustedBlob(path, options);
+        const res = await serverFiles(getSpaCocClient()).readFile(path, options);
+        return { content: res.content, encoding: res.binary ? 'base64' : 'utf-8', mimeType: res.mimeType };
     },
 };
