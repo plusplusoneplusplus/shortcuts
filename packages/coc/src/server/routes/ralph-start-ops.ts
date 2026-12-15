@@ -1,5 +1,5 @@
 /**
- * Start from an interview (ChatService.StartRalph `interview`; was POST
+ * Start from an interview (AutomationService.CreateAutomation `ralph.interview`; was POST
  * /api/processes/:id/ralph-start) — validate a completed grilling-phase
  * process, initialize the per-session journal, and enqueue the first Ralph
  * execution task.

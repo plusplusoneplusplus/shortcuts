@@ -1,5 +1,5 @@
 /**
- * Ralph `resume` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/resume)
+ * Ralph `resume` action (AutomationService.RunAutomation ralph action; was POST .../ralph-sessions/:sessionId/resume)
  *
  * Resumes a Ralph session that is stuck in `phase=executing` with no
  * in-flight task (i.e. the last iteration failed, was cancelled, or the

@@ -1,5 +1,5 @@
 /**
- * Ralph `new-loop` action (ChatService.RunRalphAction; was POST .../ralph-sessions/:sessionId/new-loop)
+ * Ralph `new-loop` action (AutomationService.RunAutomation ralph action; was POST .../ralph-sessions/:sessionId/new-loop)
  *
  * Starts a new goal-loop inside an existing Ralph session that reached
  * `RALPH_COMPLETE`. The session's `progress.md` (and therefore the full
