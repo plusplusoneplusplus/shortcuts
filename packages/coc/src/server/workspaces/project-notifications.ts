@@ -134,7 +134,7 @@ export function createProjectNotifier(deps: ProjectNotifierDeps): ProjectNotifie
             return { kind: 'ask', body: oneLine(question?.question) || 'Waiting for your answer' };
         }
         const newDecision = (process.decisions ?? []).find(d => d.state === 'open' && !before.decisions.has(d.id));
-        if (newDecision) return { kind: 'decision', body: `Decision: ${oneLine(newDecision.question)}` };
+        if (newDecision) return { kind: 'decision', body: newDecision.kind === 'not-authorized' ? oneLine(newDecision.question) : `Decision: ${oneLine(newDecision.question)}` };
         if (before.status === 'running' && after.status === 'failed') return { kind: 'failed', body: oneLine(process.error) || 'The turn failed' };
         if (before.status === 'running' && after.status === 'completed') return { kind: 'finished', body: oneLine(process.result) || 'Finished' };
         return undefined;

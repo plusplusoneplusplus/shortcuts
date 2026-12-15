@@ -167,8 +167,26 @@ export function detectPullRequestProvider(remoteUrl: string): PullRequestProvide
 /** Git or provider output that means the remote refused the credentials CoC sent. */
 const AUTH_REFUSED = /permission to \S+ denied|authentication failed|bad credentials|resource not accessible by|could not read username|requires authentication|returned error: 40[13]\b|\b40[13] (?:forbidden|unauthorized)\b|TF40102[79]/i;
 
+const RATE_LIMITED = /rate limit|abuse detection|too many requests/i;
+
+/** GitHub answers rate limits with 403/429; those are not a credential refusal. */
+function isRateLimit(err: unknown): boolean {
+    const e = err as { status?: unknown; response?: { headers?: unknown }; headers?: unknown } | null;
+    if (e?.status === 429) return true;
+    if (RATE_LIMITED.test(errorText(err))) return true;
+    const headers = (e?.response?.headers ?? e?.headers) as Record<string, unknown> | { get?: (k: string) => string | null } | undefined;
+    const read = (k: string): string | undefined => {
+        if (!headers) return undefined;
+        if (typeof (headers as { get?: unknown }).get === 'function') return (headers as { get: (k: string) => string | null }).get(k) ?? undefined;
+        const v = (headers as Record<string, unknown>)[k];
+        return v == null ? undefined : String(v);
+    };
+    return read('x-ratelimit-remaining') === '0' || read('retry-after') !== undefined;
+}
+
 /** True when `err` (a Git failure or a provider API error) is the remote refusing CoC's credentials. */
 export function isAuthRefusal(err: unknown): boolean {
+    if (isRateLimit(err)) return false;
     const status = (err as { status?: unknown } | null)?.status;
     return status === 401 || status === 403 || AUTH_REFUSED.test(errorText(err));
 }
