@@ -15,7 +15,7 @@ import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationS
 import { snippetAround } from '../search';
 import { parseDocumentId } from '../document-ids';
 import { encodePairingQr } from '../pairing';
-import { MAX_REORDER_PROJECTS, ProjectReorderError, applyProjectReorder, moveProjectToFront, sortProjectsByOrder } from '../project-order';
+import { moveProjectToFront, moveProjectToPlace, sortProjectsByOrder } from '../project-order';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
 import { API_VERSION } from '../api-version';
 import { servedMethods } from '../methods';
@@ -57,8 +57,8 @@ import { applyAutomationExtras, MOCK_AUTOMATION_EXTRA_PATHS, mockEventStatus, mo
 import { createMockTerminals } from './mock-terminals';
 import { createMockVoice } from './mock-voice';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
-import { createMockRepos } from './mock-repos';
-import { createMockChatList } from './mock-chat-list';
+import { createMockRepos, mockDiscoverRepos } from './mock-repos';
+import { createMockChatList, mockUnreadCount } from './mock-chat-list';
 import { createMockSideNotes } from './mock-side-notes';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
 import type { Timestamp } from '@bufbuild/protobuf/wkt';
@@ -334,7 +334,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const delayMs = options.replyDelayMs ?? 60;
     const heartbeatMs = options.heartbeatMs ?? 15_000;
     const changedProject = (p: Project) => { restampProjects(p.id); store.emit({ project: p }); return p; };
-    /** The saved project order (ReorderProjects), as the real server keeps it. */
+    /** The saved project order (UpdateProject sort_order), as the real server keeps it. */
     let projectOrder: string[] = [];
     /** Recompute every sort_order; projects whose place moved (other than `skip`) are sent again. */
     const restampProjects = (skip?: string) => {
@@ -429,10 +429,14 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const paths = req.updateMask?.paths ?? [];
             if (paths.length === 0) {throw new ConnectError('update_mask names no fields', Code.InvalidArgument);}
             const handled = applyMockProjectGroupMask(target, before, req.project, paths, store.data.repos);
-            applyMask(target, req.project, { ...req.updateMask!, paths: paths.filter(p => !handled.includes(p)) }, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'environmentId', 'savedEnvironmentId']);
+            applyMask(target, req.project, { ...req.updateMask!, paths: paths.filter(p => !handled.includes(p) && p !== 'sort_order') }, ['name', 'icon', 'color', 'pinned', 'archivedAt', 'instructions', 'projectChatModel', 'threadModel', 'usageLimitAutoRetry', 'environmentId', 'savedEnvironmentId']);
             if (target.pinned !== wasPinned) {
                 // A pin or unpin lands the project on top of its new section.
                 projectOrder = moveProjectToFront(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id);
+            }
+            if (paths.includes('sort_order')) {
+                if (req.project.sortOrder < 0) {throw new ConnectError('sort_order must be 0 or more', Code.InvalidArgument);}
+                projectOrder = moveProjectToPlace(sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id), target.id, req.project.sortOrder);
             }
             target.updatedAt = timestampFromDate(new Date());
             return { project: changedProject(target) };
@@ -454,13 +458,18 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 });
         },
         listRepos: (req) => {
+            if (req.discoverPath) {return { repos: mockDiscoverRepos(store.data.repos, req.discoverPath) };}
+            if (req.access && req.accessProjectId) {store.project(req.accessProjectId);}
             const all = [...store.data.repos].sort((a, b) => a.name.localeCompare(b.name));
             const picked = req.ids.length ? req.ids.flatMap(id => all.filter(r => r.id === id)) : all;
             // Mock git summary: every repo is a clean checkout of main.
             const git = (r: Repo) => create(RepoGitSchema, { isGitRepo: true, branch: 'main', upstream: 'origin/main', remoteUrl: r.remoteUrl });
             // `all`: every mock repo is a git checkout with a copyable path.
             const full = (r: Repo) => req.all ? { ...clone(RepoSchema, r), isGitRepo: true, copyPath: r.copyPath || r.rootPath } : r;
-            return { repos: picked.map(full).map(r => req.git ? { ...clone(RepoSchema, r), git: git(r) } : r) };
+            // Badges: unread chats only (the mock keeps no Ralph sessions). Access: the
+            // exclusive-writer setting is off in the mock.
+            const badges = (r: Repo) => req.badges ? { ...clone(RepoSchema, r), unreadCount: mockUnreadCount(store.data.chats, r.id), ralphAwaitingInput: 0 } : r;
+            return { repos: picked.map(full).map(r => req.git ? { ...clone(RepoSchema, r), git: git(r) } : r).map(badges), exclusiveWriter: false };
         },
         createRepo: (req) => {
             const rootPath = req.rootPath.trim().replace(/[\\/]+$/, '');
@@ -484,22 +493,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
             return {};
         },
         listEnvironments: () => ({ environments: store.data.environments }),
-        listRepoAccess: (req) => {
-            if (req.projectId) {store.project(req.projectId);}
-            return { enabled: false, repos: [] };
-        },
-        reorderProjects: (req) => {
-            if (req.projectIds.length > MAX_REORDER_PROJECTS) {throw new ConnectError(`at most ${MAX_REORDER_PROJECTS} projects`, Code.InvalidArgument);}
-            const current = sortProjectsByOrder(store.data.projects, projectOrder).map(p => p.id);
-            try {
-                projectOrder = applyProjectReorder(current, req.projectIds);
-            } catch (err) {
-                if (err instanceof ProjectReorderError) {throw new ConnectError(err.message, Code.InvalidArgument);}
-                throw err;
-            }
-            restampProjects();
-            return { projects: store.data.projects.filter(p => !p.archivedAt).sort(bySortOrder) };
-        },
         deleteProject: (req) => {
             store.project(req.id);
             store.data.projects = store.data.projects.filter(p => p.id !== req.id);

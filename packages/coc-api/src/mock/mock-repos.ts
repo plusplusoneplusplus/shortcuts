@@ -1,15 +1,13 @@
-import { clone } from '@bufbuild/protobuf';
+import { clone, create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { RepoSchema, type ProjectService, type Repo } from '../gen/coc/v1/project_pb';
 
-type RepoMethods = Pick<ServiceImpl<typeof ProjectService>, 'updateRepo' | 'discoverRepos' | 'reportActiveRepo'>;
+type RepoMethods = Pick<ServiceImpl<typeof ProjectService>, 'updateRepo' | 'reportActiveRepo'>;
 
 const UPDATABLE = new Set(['name', 'color', 'root_path', 'remote_url', 'description']);
 
 /**
- * Repo edits, folder discovery and active-repo reports over the mock's repo
- * list. DiscoverRepos answers one unregistered repo under any absolute path
- * (none under a path containing "empty").
+ * Repo edits and active-repo reports over the mock's repo list.
  */
 export function createMockRepos(repos: () => Repo[]): RepoMethods {
     const active = new Map<string, string>();
@@ -29,14 +27,6 @@ export function createMockRepos(repos: () => Repo[]): RepoMethods {
             if (paths.has('description')) {target.description = req.repo.description;}
             return { repo: clone(RepoSchema, target) };
         },
-        discoverRepos: (req) => {
-            const dir = req.path.trim().replace(/[\\/]+$/, '');
-            if (!dir) {throw new ConnectError('path is required', Code.InvalidArgument);}
-            if (!dir.startsWith('/') && !/^[a-zA-Z]:[\\/]/.test(dir)) {throw new ConnectError('path does not exist', Code.InvalidArgument);}
-            if (dir.includes('empty')) {return { repos: [] };}
-            const path = `${dir}/new-repo`;
-            return { repos: repos().some(r => r.rootPath === path) ? [] : [{ path, name: 'new-repo' }] };
-        },
         reportActiveRepo: (req) => {
             if (!req.clientId.trim()) {throw new ConnectError('client_id is required', Code.InvalidArgument);}
             if (req.repoId && !repos().some(r => r.id === req.repoId)) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
@@ -44,4 +34,17 @@ export function createMockRepos(repos: () => Repo[]): RepoMethods {
             return { activeRepoIds: [...new Set(active.values())].sort() };
         },
     };
+}
+
+/**
+ * ListRepos `discover_path` in the mock: one unregistered repo under any
+ * absolute path (none under a path containing "empty").
+ */
+export function mockDiscoverRepos(repos: readonly Repo[], path: string): Repo[] {
+    const dir = path.trim().replace(/[\\/]+$/, '');
+    if (!dir) {throw new ConnectError('discover_path is required', Code.InvalidArgument);}
+    if (!dir.startsWith('/') && !/^[a-zA-Z]:[\\/]/.test(dir)) {throw new ConnectError('path does not exist', Code.InvalidArgument);}
+    if (dir.includes('empty')) {return [];}
+    const rootPath = `${dir}/new-repo`;
+    return repos.some(r => r.rootPath === rootPath) ? [] : [create(RepoSchema, { name: 'new-repo', rootPath })];
 }

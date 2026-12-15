@@ -124,9 +124,9 @@ export async function restartProjectChat(projectId: string, baseUrl?: string): P
     await projectRpc(baseUrl).restartProjectChat({ projectId });
 }
 
-/** Save a section's new project order on its server (the given projects take the places they hold). */
-export async function reorderProjects(projectIds: string[], baseUrl?: string): Promise<void> {
-    await projectRpc(baseUrl).reorderProjects({ projectIds });
+/** Move a project to a place in its server's project order (drag and drop); the ones between shift by one. */
+export async function moveProject(projectId: string, sortOrder: number, baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).updateProject({ project: { id: projectId, sortOrder }, updateMask: { paths: ['sort_order'] } });
 }
 
 /**

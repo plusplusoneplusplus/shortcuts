@@ -1136,7 +1136,7 @@ describe('mock CoC server: project context', () => {
         })).items.find(i => i.id === site.id)!;
         expect(pinned).toMatchObject({ branch: '', pinnedFiles: ['docs/plan.md'] });
 
-        const cloned = (await api.cloneContextItem({ projectId: 'proj-coc', itemId: site.id })).items.find(i => i.id === site.id)!;
+        const cloned = (await api.updateContextItem({ projectId: 'proj-coc', item: { id: site.id, checkout: CheckoutState.CLONING }, updateMask: { paths: ['checkout'] } })).items.find(i => i.id === site.id)!;
         expect(cloned.checkout).toBe(CheckoutState.MANAGED);
 
         expect((await api.deleteContextItem({ projectId: 'proj-coc', itemId: site.id })).items).toHaveLength(3);

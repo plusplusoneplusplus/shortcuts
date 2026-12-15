@@ -3,7 +3,7 @@
  * (`GET`/`POST /api/workspaces`, `PATCH`/`DELETE /api/workspaces/:id`,
  * `GET /api/workspaces/discover`, `POST /api/workspaces/active`) through
  * ProjectService (ListRepos `all`, CreateRepo, UpdateRepo, DeleteRepo,
- * DiscoverRepos, ReportActiveRepo) on the same server, and answers in that
+ * ListRepos `discover_path`, ReportActiveRepo) on the same server, and answers in that
  * wire's shape: the HTTP status the route used to send and its JSON body.
  *
  * Those routes are gone; this keeps the many suites that register a
