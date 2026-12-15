@@ -5,6 +5,7 @@ vi.mock('../../../src/react/features/chat/ChatPluginsButton', () => ({ ChatPlugi
  * workspace isolation, duplicate rejection and focus.
  */
 /* @vitest-environment jsdom */
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent } from '@testing-library/react';
 import React, { createRef } from 'react';
@@ -67,9 +68,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({
-        preferences: {
-            getLlmToolsConfig: mockGetLlmToolsConfig,
-        },
+        options: llmToolsOptions((repoId: string) => mockGetLlmToolsConfig(repoId)),
     }),
 }));
 
@@ -102,8 +101,8 @@ beforeEach(() => {
     mockRalphEnabled.value = false;
     mockSessionContextAttachmentsEnabled.value = false;
     mockGetLlmToolsConfig.mockResolvedValue({
-        tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],
-        disabledLlmTools: [],
+        extensions: [{ name: 'get_conversation' }],
+        llmToolPolicy: { disabled: [] },
         conversationRetrievalAvailable: true,
     });
     // JSDOM does not implement scrollIntoView

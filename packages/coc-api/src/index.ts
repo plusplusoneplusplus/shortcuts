@@ -45,7 +45,6 @@ export * from './errors';
 export * from './change-feed';
 export * from './files-compat';
 export * from './git-compat';
-export * from './llm-tools-compat';
 export * from './mcp-compat';
 export * from './methods';
 export * from './notes-compat';
