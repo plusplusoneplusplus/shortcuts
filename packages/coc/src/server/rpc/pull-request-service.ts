@@ -4,7 +4,7 @@ import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@conne
 import {
     AutoMergeState, CheckSchema, CheckState, Mergeability, PullRequestAccessErrorSchema, PullRequestFilter, PullRequestSchema,
     PullRequestService, PullRequestState, RecentPullRequestSchema, ReviewEvent, ReviewProgressSchema, ReviewThreadKind, ReviewThreadSchema, ReviewVote,
-    checkLogTailLines, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
+    checkLogTailLines, isResolvedThreadStatus, requestedThreadStatus, validateUpdateReviewer, validateCreateReviewThread, validateReplyToReviewThread, validateResolveReviewThread, validateSubmitReview,
     type ReviewComment, type ReviewCommentPosition as ApiReviewCommentPosition,
     type Check, type Person, type PullRequest, type PullRequestCommit, type PullRequestFileSide, type Reviewer, type ReviewThread,
 } from '@plusplusoneplusplus/coc-api';
@@ -157,6 +157,7 @@ export function toComment(c: CommentJson): ReviewComment {
 
 const REVIEW_EVENT: Partial<Record<ReviewEvent, ProviderReviewEvent>> = {
     [ReviewEvent.APPROVE]: 'approve', [ReviewEvent.REQUEST_CHANGES]: 'request-changes', [ReviewEvent.COMMENT]: 'comment',
+    [ReviewEvent.APPROVE_WITH_SUGGESTIONS]: 'approve-with-suggestions', [ReviewEvent.REJECT]: 'reject', [ReviewEvent.RESET_VOTE]: 'reset-vote',
 };
 
 const position = (p: ApiReviewCommentPosition): ReviewCommentPosition => ({
@@ -173,7 +174,7 @@ export function toThread(t: ThreadJson): ReviewThread {
     const start = ctx.startLine ?? ctx.line ?? 0;
     return create(ReviewThreadSchema, {
         id: String(t.id),
-        resolved: t.status === 'resolved' || t.status === 'closed',
+        resolved: isResolvedThreadStatus(t.status),
         path: ctx.filePath ?? '',
         startLine: start,
         endLine: ctx.endLine ?? ctx.line ?? start,
@@ -378,8 +379,14 @@ export function createPullRequestService(deps: PullRequestServiceDeps): ServiceI
 
         async resolveReviewThread(req) {
             validateResolveReviewThread(req);
-            await act(a => a.setThreadResolved(req.repoId, pr(req.number), req.threadId, req.resolved));
+            await act(a => a.setThreadStatus(req.repoId, pr(req.number), req.threadId, requestedThreadStatus(req)));
             return {};
+        },
+
+        async updateReviewer(req) {
+            validateUpdateReviewer(req);
+            const reviewer = await act(a => a.setReviewerRequired(req.repoId, pr(req.number), req.reviewerId, req.required)) as ReviewerJson;
+            return { reviewer: toReviewer(reviewer) };
         },
 
         async getCheckLog(req) {

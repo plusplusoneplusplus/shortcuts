@@ -2,8 +2,22 @@ import { Code, ConnectError } from '@connectrpc/connect';
 import {
     ReviewEvent,
     type CreateReviewThreadRequest, type GetCheckLogRequest, type ReplyToReviewThreadRequest, type ResolveReviewThreadRequest,
-    type ReviewCommentPosition, type SubmitReviewRequest,
+    type ReviewCommentPosition, type SubmitReviewRequest, type UpdateReviewerRequest,
 } from './gen/coc/v1/pull_request_pb';
+
+/** The thread states ResolveReviewThread's `status` takes (Azure DevOps has all of them). */
+export const REVIEW_THREAD_STATUSES = ['active', 'resolved', 'wont-fix', 'closed', 'by-design', 'pending'] as const;
+export type ReviewThreadStatus = typeof REVIEW_THREAD_STATUSES[number];
+
+/** Whether a thread in this state counts as resolved (done with), not waiting on anyone. */
+export function isResolvedThreadStatus(status: string | undefined): boolean {
+    return status === 'resolved' || status === 'closed' || status === 'wont-fix' || status === 'by-design';
+}
+
+/** The state ResolveReviewThread sets: `status` when given, else from `resolved`. */
+export function requestedThreadStatus(req: ResolveReviewThreadRequest): ReviewThreadStatus {
+    return (req.status || (req.resolved ? 'resolved' : 'active')) as ReviewThreadStatus;
+}
 
 /** GetCheckLog's default and largest tail_lines. */
 export const CHECK_LOG_DEFAULT_LINES = 200;
@@ -63,6 +77,15 @@ export function validateResolveReviewThread(req: ResolveReviewThreadRequest): vo
     need(req.repoId, 'repo_id');
     needNumber(req.number);
     need(req.threadId, 'thread_id');
+    if (req.status && !(REVIEW_THREAD_STATUSES as readonly string[]).includes(req.status)) {
+        throw invalid(`status must be one of ${REVIEW_THREAD_STATUSES.join(', ')}`);
+    }
+}
+
+export function validateUpdateReviewer(req: UpdateReviewerRequest): void {
+    need(req.repoId, 'repo_id');
+    needNumber(req.number);
+    need(req.reviewerId, 'reviewer_id');
 }
 
 /** Validates the request and answers how many lines to return. */

@@ -34,6 +34,7 @@ import type {
     MergePullRequestResult,
     ReviewCommentPosition,
     ReviewEvent,
+    CommentThreadStatus,
     SubmitReviewInput,
     SubmittedReview,
 } from '../providers/types';
@@ -394,7 +395,10 @@ function mapAdoThread(t: GitPullRequestCommentThread): CommentThread {
     const statusMap: Record<number, CommentThread['status']> = {
         1: 'active',
         2: 'resolved',
+        3: 'wont-fix',
         4: 'closed',
+        5: 'by-design',
+        6: 'pending',
     };
     // CommentType 3 = system: votes, policy and push notes ADO writes itself.
     const comments = t.comments ?? [];
@@ -445,8 +449,16 @@ function adoNewThread(body: string, position?: ReviewCommentPosition): GitPullRe
 
 const REVIEW_VOTE: Record<ReviewEvent, number | undefined> = {
     'approve': 10,
+    'approve-with-suggestions': 5,
     'request-changes': -5,
+    'reject': -10,
+    'reset-vote': 0,
     'comment': undefined,
+};
+
+/** ADO CommentThreadStatus numbers. */
+const ADO_THREAD_STATUS: Record<CommentThreadStatus, number> = {
+    'active': 1, 'resolved': 2, 'wont-fix': 3, 'closed': 4, 'by-design': 5, 'pending': 6,
 };
 
 /** `buildId` from an Azure Pipelines results URL (`..._build/results?buildId=42`). */
@@ -991,13 +1003,30 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
     }
 
     async setThreadResolved(repositoryId: string, pullRequestId: number | string, threadId: string, resolved: boolean): Promise<void> {
+        await this.setThreadStatus(repositoryId, pullRequestId, threadId, resolved ? 'resolved' : 'active');
+    }
+
+    async setThreadStatus(repositoryId: string, pullRequestId: number | string, threadId: string, status: CommentThreadStatus): Promise<void> {
         const effectiveRepo = this.repo ?? repositoryId;
-        // CommentThreadStatus: 1 active, 2 fixed.
         await this.service.updateThread(
             effectiveRepo, Number(pullRequestId), Number(threadId),
-            { status: resolved ? 2 : 1 } as GitPullRequestCommentThread,
+            { status: ADO_THREAD_STATUS[status] } as GitPullRequestCommentThread,
             this.project,
         );
+    }
+
+    async setReviewerRequired(repositoryId: string, pullRequestId: number | string, reviewerId: string, required: boolean): Promise<Reviewer> {
+        const effectiveRepo = this.repo ?? repositoryId;
+        const id = Number(pullRequestId);
+        const current = await this.service.getReviewers(effectiveRepo, id, this.project);
+        const existing = current.find(r => r.id === reviewerId);
+        if (!existing) {
+            throw Object.assign(new Error(`Reviewer ${reviewerId} is not on pull request ${id}`), { status: 404 });
+        }
+        getLogger().info(LogCategory.ADO, `setReviewerRequired: repo=${effectiveRepo} PR #${id} reviewer=${reviewerId} required=${required}`);
+        const updated = await this.service.setReviewerRequired(effectiveRepo, id, reviewerId, required, existing.vote ?? 0, this.project);
+        this.forgetPullRequest(pullRequestId);
+        return mapAdoReviewer({ ...existing, ...updated, isRequired: updated.isRequired ?? required });
     }
 
     async getCheckLog(_repositoryId: string, _pullRequestId: number | string, check: PullRequestCheck, tailLines: number): Promise<CheckLog> {

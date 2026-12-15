@@ -28,7 +28,7 @@ import { AuthError, loadNativeGit, NativeAddonLoadError } from '@plusplusoneplus
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { PullRequestPreconditionError } from '@plusplusoneplusplus/coc-git-providers';
 import type {
-    CheckLog, CreateReviewThreadInput, MergePullRequestInput, MergePullRequestResult, SubmitReviewInput, SubmittedReview,
+    CheckLog, CommentThreadStatus, CreateReviewThreadInput, MergePullRequestInput, MergePullRequestResult, SubmitReviewInput, SubmittedReview,
 } from '@plusplusoneplusplus/coc-git-providers';
 import type { IPullRequestsService, ProviderPullRequest, ProviderPullRequestAutoMerge, ProviderPullRequestCheck, ProviderPullRequestStatus } from '@plusplusoneplusplus/coc-git-providers';
 import {
@@ -811,6 +811,13 @@ export interface PullRequestActions {
     /** Reply to a thread; answers the comment in the provider's shape. */
     replyToThread(repoId: string, prId: string, threadId: string, body: string): Promise<unknown>;
     setThreadResolved(repoId: string, prId: string, threadId: string, resolved: boolean): Promise<void>;
+    /**
+     * Set a thread's state. Providers with only resolve/reopen (GitHub) take
+     * `active` and `resolved`; other states answer 409.
+     */
+    setThreadStatus(repoId: string, prId: string, threadId: string, status: CommentThreadStatus): Promise<void>;
+    /** Mark a reviewer required or optional; answers the reviewer in the provider's shape. */
+    setReviewerRequired(repoId: string, prId: string, reviewerId: string, required: boolean): Promise<unknown>;
     /** The end of one check's log, for a check id `checks` answers. */
     checkLog(repoId: string, prId: string, checkId: string, tailLines: number): Promise<CheckLog>;
     /** Whether the account the server uses for the repo wrote the pull request; undefined when unknown. */
@@ -1286,6 +1293,16 @@ export function createPullRequestActions(
             prSvc => prSvc.replyToThread?.(repoId, prId, threadId, body), 'threads'),
         setThreadResolved: (repoId, prId, threadId, resolved) => providerWrite(repoId, prId, 'Resolving threads',
             prSvc => prSvc.setThreadResolved?.(repoId, prId, threadId, resolved), 'threads'),
+        setThreadStatus: (repoId, prId, threadId, status) => providerWrite(repoId, prId, 'Changing thread state',
+            prSvc => {
+                if (prSvc.setThreadStatus) {return prSvc.setThreadStatus(repoId, prId, threadId, status);}
+                if (status !== 'active' && status !== 'resolved') {
+                    return Promise.reject(new PullRequestPreconditionError(`This repository's threads can only be resolved or reopened, not set to ${status}`));
+                }
+                return prSvc.setThreadResolved?.(repoId, prId, threadId, status === 'resolved');
+            }, 'threads'),
+        setReviewerRequired: (repoId, prId, reviewerId, required) => providerWrite(repoId, prId, 'Changing reviewers',
+            prSvc => prSvc.setReviewerRequired?.(repoId, prId, reviewerId, required), 'all'),
         async checkLog(repoId, prId, checkId, tailLines) {
             const o = await readOptions(repoId, positiveNumber(prId));
             const prSvc = await serviceForRepo(o.repo);
