@@ -80,3 +80,42 @@ describe('useRemoteProjectChats on a slow server', () => {
         expect(result.current.chats).toEqual([{ id: 'fresh' }]);
     });
 });
+
+describe('useRemoteProjectChats shared between views', () => {
+    beforeEach(() => {
+        listRemoteProjectChats.mockReset();
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        vi.useRealTimers();
+    });
+
+    it('runs one refresh loop for every view of the same project', async () => {
+        listRemoteProjectChats.mockResolvedValue([{ id: 'rc1' }]);
+        const first = renderHook(() => useRemoteProjectChats('group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        const second = renderHook(() => useRemoteProjectChats('group-a'));
+        expect(second.result.current.chats).toEqual([{ id: 'rc1' }]);
+        expect(listRemoteProjectChats).toHaveBeenCalledTimes(1);
+
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS); });
+        expect(listRemoteProjectChats).toHaveBeenCalledTimes(2);
+        expect(first.result.current.chats).toEqual([{ id: 'rc1' }]);
+
+        first.unmount();
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS); });
+        expect(listRemoteProjectChats).toHaveBeenCalledTimes(3);
+        second.unmount();
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_CHATS_REFRESH_MS * 2); });
+        expect(listRemoteProjectChats).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps separate loops for different projects', async () => {
+        listRemoteProjectChats.mockResolvedValue([]);
+        const a = renderHook(() => useRemoteProjectChats('group-a'));
+        const b = renderHook(() => useRemoteProjectChats('group-b'));
+        expect(listRemoteProjectChats.mock.calls.map(c => c[0])).toEqual(['group-a', 'group-b']);
+        a.unmount();
+        b.unmount();
+    });
+});
