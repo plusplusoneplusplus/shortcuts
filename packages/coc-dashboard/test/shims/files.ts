@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-// Repo files go over FileService (api/files `repoFiles(client)`), but component
+// Repo files go over FileService (explorer/repoFiles `repoFiles(client)`), but component
 // tests fake them as `client.explorer.<op>` (tree, readBlob, searchFiles, ...)
 // on the client they hand in or that getCocClientForWorkspace returns. Route
 // `repoFiles(client)` to that fake; anything the fake lacks uses the real
@@ -13,9 +13,9 @@ import { vi } from 'vitest';
 // fetches to `/api/fs/browse`, `/api/fs/blob`, `/api/repos/:id/search/replace`,
 // `/api/repos/:id/reveal` and `/api/repos/:id/file-identity`. Route them to
 // those fakes (a fake method wins, else the old route through `client.request`
-// or the global fetch). Tests of api/files itself call `vi.unmock` on it.
-vi.mock('../../src/react/api/files', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('../../src/react/api/files')>();
+// or the global fetch). Tests of explorer/repoFiles itself call `vi.unmock` on it.
+vi.mock('../../src/react/features/repo-detail/explorer/repoFiles', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../src/react/features/repo-detail/explorer/repoFiles')>();
     type Fn = (...args: any[]) => Promise<any>;
     type Fake = {
         explorer?: Record<string, unknown>;

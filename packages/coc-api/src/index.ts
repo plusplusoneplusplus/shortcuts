@@ -43,7 +43,6 @@ export * from './document-ids';
 export * from './events';
 export * from './errors';
 export * from './change-feed';
-export * from './files-compat';
 export * from './git-compat';
 export * from './mcp-compat';
 export * from './methods';
