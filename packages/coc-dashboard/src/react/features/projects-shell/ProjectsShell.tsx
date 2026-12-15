@@ -317,7 +317,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={pageSources} unreachable={unreachable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
+        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxRead !== undefined && inboxRead.status !== 'loading'} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
     } else if (route.kind === 'process-link') {
         main = <ProcessLinkRoute key={route.hash} hash={route.hash} resolveHref={resolveProcessHref} />;
     } else if (route.kind === 'chat-reference') {
