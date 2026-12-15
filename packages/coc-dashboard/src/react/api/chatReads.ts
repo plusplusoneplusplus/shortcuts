@@ -13,7 +13,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createChatReadsFacade } from '@plusplusoneplusplus/coc-api';
 import type { CocClient, CocRequestOptions } from '@plusplusoneplusplus/coc-client';
-import type { ConversationTurnsPage, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ConversationTurnsPage, PinnedTurnsResponse, ProcessDetailResponse, ProcessGetOptions, ProcessListQuery, ProcessListResponse, ProcessSearchQuery, ProcessSearchResponse, ProcessSummariesResponse, ProcessTurnsQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 
@@ -37,6 +37,8 @@ export function chatReads(client: CocClient) {
             call(() => reads.get(id, query ?? {}, { signal: options?.signal })),
         listTurns: (id: string, query?: ProcessTurnsQuery, options?: CallOptions): Promise<ConversationTurnsPage> =>
             call(() => reads.listTurns(id, query ?? {}, { signal: options?.signal })),
+        pinnedTurns: (id: string, query?: { workspace?: string }, options?: Pick<CocRequestOptions, 'signal'>): Promise<PinnedTurnsResponse> =>
+            call(() => reads.pinnedTurns(id, query ?? {}, { signal: options?.signal })),
         list: (query?: ProcessListQuery): Promise<ProcessListResponse> =>
             call(() => reads.list({ ...query, status: query?.status as string | string[] | undefined })),
         summaries: (query?: ProcessListQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ProcessSummariesResponse> =>

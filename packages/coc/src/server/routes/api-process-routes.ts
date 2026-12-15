@@ -49,7 +49,7 @@ import {
 import type { FollowUpMessageInput } from '../processes/process-message-delivery-service';
 import type { ApiRouteContext } from './api-shared';
 import { createRoute, asString } from './route-utils';
-import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-bindings-handler';
+import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-binding-ops';
 import { getNotesRoot } from '../notes/notes-paths';
 import { readActiveProviderSession } from '../processes/active-provider-session';
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';

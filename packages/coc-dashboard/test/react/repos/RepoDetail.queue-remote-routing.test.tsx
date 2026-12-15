@@ -84,9 +84,8 @@ vi.mock('../../../src/react/features/notes/hooks/useNotesAutoCommit', () => ({
     useNotesAutoCommit: () => false,
 }));
 
-// fetchApi stays mocked: RepoDetail still uses it for /chat/launch-terminal, which is
-// deliberately NOT clone-routed. If a queue call ever regresses back to it, the fetch
-// spy below sees nothing and the assertions fail.
+// fetchApi stays mocked: if a queue call ever regresses back to the page-origin
+// fetch helper, the fetch spy below sees nothing and the assertions fail.
 vi.mock('../../../src/react/hooks/useApi', () => ({
     fetchApi: vi.fn().mockResolvedValue(null),
 }));

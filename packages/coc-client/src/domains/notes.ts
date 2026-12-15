@@ -1,8 +1,6 @@
 import type {
   CreateNoteChatRequest,
   CreateNoteChatResponse,
-  NoteChatBindingResponse,
-  NoteChatBindingsResponse,
   SetProcessNoteRequest,
   SetProcessNoteResponse,
   UploadNoteImageResponse,
@@ -82,41 +80,4 @@ export class NotesClient {
       { method: 'POST', body: { ...request } },
     );
   }
-
-  // ──────────────────────────────────────────────────────────────────────
-  // Per-note chat bindings
-  // ──────────────────────────────────────────────────────────────────────
-
-  listChatBindings(workspaceId: string): Promise<NoteChatBindingsResponse> {
-    return this.transport.request<NoteChatBindingsResponse>(
-      workspaceNotesPath(workspaceId, '/chat-bindings'),
-    );
-  }
-
-  getChatBindingByPath(workspaceId: string, notePath: string): Promise<NoteChatBindingResponse> {
-    return this.transport.request<NoteChatBindingResponse>(
-      workspaceNotesPath(workspaceId, '/chat-bindings/by-path'),
-      { query: { path: notePath } },
-    );
-  }
-
-  /**
-   * Bind an existing chat task to a path. Used when widening a per-note chat to
-   * section scope: there is no new enqueue to create the folder-keyed row, so
-   * without this write the conversation would disappear on the next sibling click.
-   */
-  setChatBindingByPath(workspaceId: string, notePath: string, taskId: string): Promise<NoteChatBindingResponse> {
-    return this.transport.request<NoteChatBindingResponse>(
-      workspaceNotesPath(workspaceId, '/chat-bindings/by-path'),
-      { method: 'PUT', query: { path: notePath }, body: { taskId } },
-    );
-  }
-
-  deleteChatBindingByPath(workspaceId: string, notePath: string): Promise<void> {
-    return this.transport.request<void>(
-      workspaceNotesPath(workspaceId, '/chat-bindings/by-path'),
-      { method: 'DELETE', query: { path: notePath } },
-    );
-  }
-
 }

@@ -31,7 +31,7 @@ async function enableQuickAsk(page: import('@playwright/test').Page): Promise<vo
             body: JSON.stringify({ ...json, server: { ...json.server, features } }),
         });
     });
-    await page.route('**/api/quick-ask/answer?**', async (route) => {
+    await page.route('**/rpc/coc.v1.ChatService/QuickAsk', async (route) => {
         await route.fulfill({
             status: 200,
             contentType: 'application/json',

@@ -27,7 +27,7 @@ import {
     type SummarizeConversation,
 } from './queue-shared';
 import { NoteChatBindingStore } from '../notes/note-chat-binding-store';
-import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-bindings-handler';
+import { normalizeRelativeNotePath, noteSectionPath } from '../notes/note-chat-binding-ops';
 import { isChatPayload, isDreamRunPayload, isInheritedLensChatMode, normalizeChatMode, resolveChatProvider, VALID_CHAT_PROVIDERS, type ChatPayload, type ChatProvider, type DreamRunPayload } from '../tasks/task-types';
 import { availableEffortTier } from '../tasks/available-effort-tier';
 import { isAutoProviderRoutingRequested } from '../tasks/auto-provider-routing';

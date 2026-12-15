@@ -84,3 +84,24 @@ describe('qualified artifact reference navigation', () => {
         expect(location.hash).not.toContain('/chats/chat');
     });
 });
+
+describe('chat reference to a workspace its server no longer lists', () => {
+    it('says the workspace is gone right away instead of waiting for it, while its server is connected', async () => {
+        const fetcher = serve();
+        const gone = '#chat-references/destination/sandbox-closed/queue_1';
+        window.history.replaceState(null, '', gone);
+        render(<DashboardChatReferenceRoute hash={gone} />);
+        expect((await screen.findByTestId('chat-reference-gone')).textContent).toContain('no longer on Owner');
+        expect(fetcher).not.toHaveBeenCalled();
+        expect(location.hash).toBe(gone);
+    });
+
+    it('keeps waiting while the server itself is not known yet', async () => {
+        serve();
+        const unknown = '#chat-references/not-seen-yet/ws/queue_1';
+        window.history.replaceState(null, '', unknown);
+        render(<DashboardChatReferenceRoute hash={unknown} />);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(screen.getByRole('status').textContent).toContain('Checking referenced chat');
+    });
+});

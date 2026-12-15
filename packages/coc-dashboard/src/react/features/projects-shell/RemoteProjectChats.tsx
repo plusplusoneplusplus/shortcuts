@@ -120,6 +120,8 @@ export function remoteChatNote(chat: RemoteProjectChat): string | null {
     if (!chat.chatStatus && chat.state === 'failed') return chat.error ? `Could not start: ${chat.error}` : 'Could not start.';
     if (!chat.chatStatus && chat.state === 'uncertain') return `${where} did not confirm the chat. Check it there before trying again.`;
     if (chat.online === false) return `${where} is offline.`;
+    // Off this server, a started chat is read through its host's URL, which a listing gives only while the host answers.
+    if (chat.state === 'started' && !isLocalSandboxChat(chat) && !chat.baseUrl) return `${where} can't be reached right now. The thread shows here once it is back.`;
     if (chat.sandboxStatus === 'removed') return 'The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.';
     if (chat.sandboxStatus === 'parked') return `The sandbox is closed; its work is kept on ${chat.branch ?? 'its branch'}. Send a message to continue and it comes back.`;
     return null;
