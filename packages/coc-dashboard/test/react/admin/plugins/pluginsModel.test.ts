@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, updateLabel, versionLabel } from '../../../../src/react/admin/plugins/pluginsModel';
+import { componentSummary, filterCatalog, isGloballyOn, marketplaceSourceLabel, runsCode, SUGGESTED_MARKETPLACES, suggestedMarketplaces, updateLabel, versionLabel } from '../../../../src/react/admin/plugins/pluginsModel';
 import type { CatalogEntryView, InstalledPluginView, MarketplaceView, PluginComponentsView } from '../../../../src/react/admin/plugins/pluginsApi';
 
 const none: PluginComponentsView = { skills: [], agents: [], commands: [], mcpServers: [], hooks: false, lspServers: false, bin: false };
@@ -65,5 +65,16 @@ describe('isPluginsState', () => {
         expect(isPluginsState({})).toBe(false);
         expect(isPluginsState(null)).toBe(false);
         expect(isPluginsState({ plugins: [] })).toBe(false);
+    });
+});
+
+describe('suggestedMarketplaces', () => {
+    it('leaves out suggestions already added, whatever the URL form or ref', () => {
+        const left = suggestedMarketplaces([
+            { source: 'https://github.com/Anthropics/claude-plugins-official.git' },
+            { source: 'github/copilot-plugins#main' },
+        ]).map(s => s.source);
+        expect(left).toEqual(['github/awesome-copilot']);
+        expect(suggestedMarketplaces([]).map(s => s.source)).toEqual(SUGGESTED_MARKETPLACES.map(s => s.source));
     });
 });
