@@ -177,7 +177,7 @@ sections are reached with `selectOption('settings:appearance')`.
 ### Admin machine target
 
 With `features.adminMachineSwitch` (default on; an explicit false opts out) in
-the desktop shell, outside container mode, `AdminDialog` wraps `AdminPanel` in
+the desktop shell, `AdminDialog` wraps `AdminPanel` in
 `AdminTargetProvider` + `AdminTargetGate` (`admin/adminTarget.tsx`). The flag is read once per open from
 the connected server. A machine `<select>` (status dot + name, aria-label "Machine to
 configure") in the Admin top bar lists the connected server first, then the connected

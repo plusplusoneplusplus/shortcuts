@@ -12,7 +12,7 @@ const ownerIds = new WeakMap<object, number>();
 let nextOwnerId = 0;
 
 function preferencesKey(client: PreferencesOwner, workspaceId: string): string {
-    // Include the API prefix: container agents can share an origin but own different preferences.
+    // Include the API prefix: servers sharing an origin own different preferences.
     let owner: string;
     if (typeof client.options?.baseUrl === 'string' && typeof client.options?.apiBasePath === 'string') {
         owner = JSON.stringify([client.options.baseUrl.replace(/\/+$/, ''), client.options.apiBasePath]);

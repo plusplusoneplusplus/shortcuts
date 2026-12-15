@@ -223,14 +223,6 @@ describe('AC-01 selection and lifecycle', () => {
         expect(calls.some(c => c.url === '/api/servers')).toBe(false);
     });
 
-    it('stays off when the connected server is a container', async () => {
-        (window as any).__DASHBOARD_CONFIG__.containerMode = true;
-        render(<Shell><ConfigProbe /></Shell>);
-        expect(await screen.findByText('local|local')).toBeTruthy();
-        expect(screen.queryByTestId('admin-machine-selector')).toBeNull();
-        expect(calls.some(c => c.url === '/api/servers')).toBe(false);
-    });
-
     it('stays off outside the desktop shell', async () => {
         delete (window as any).cocDesktop;
         render(<Shell><ConfigProbe /></Shell>);

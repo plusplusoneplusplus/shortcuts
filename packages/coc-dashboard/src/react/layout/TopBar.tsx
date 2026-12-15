@@ -84,9 +84,8 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
 
     const isOnReposTab = state.activeTab === 'repos';
     const selectedRepo = useMemo(() => {
-        const scopedRepos = repos.filter(r => !state.currentAgentId || !r.workspace.agentId || r.workspace.agentId === state.currentAgentId);
-        return findRepoBySelectionId(scopedRepos, state.selectedRepoId) || findRepoBySelectionId(repos, state.selectedRepoId);
-    }, [repos, state.currentAgentId, state.selectedRepoId]);
+        return findRepoBySelectionId(repos, state.selectedRepoId);
+    }, [repos, state.selectedRepoId]);
     // Repo whose identity the scope switcher's workspace segment shows. When a
     // virtual scope (My Work / My Life) is active, `selectedRepo` is undefined
     // (the id is virtual), so fall back to the last-active workspace so the
@@ -96,9 +95,8 @@ export function TopBar({ onAdminOpen }: TopBarProps = {}) {
         if (selectedRepo) return selectedRepo;
         const rememberedId = state.lastWorkspaceRepoId;
         if (!rememberedId) return undefined;
-        const scopedRepos = repos.filter(r => !state.currentAgentId || !r.workspace.agentId || r.workspace.agentId === state.currentAgentId);
-        return findRepoBySelectionId(scopedRepos, rememberedId) || findRepoBySelectionId(repos, rememberedId) || undefined;
-    }, [selectedRepo, state.lastWorkspaceRepoId, state.currentAgentId, repos]);
+        return findRepoBySelectionId(repos, rememberedId) || undefined;
+    }, [selectedRepo, state.lastWorkspaceRepoId, repos]);
     // The remote-first header is used on every desktop page, regardless of
     // whether a concrete repository is selected. The
     // header design stays stable across cold loads and the Admin page; repository

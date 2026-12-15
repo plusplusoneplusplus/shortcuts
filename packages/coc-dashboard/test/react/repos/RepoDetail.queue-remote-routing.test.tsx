@@ -102,7 +102,6 @@ vi.mock('../../../src/react/layout/MobileTabBar', () => ({ MobileTabBar: () => n
 
 vi.mock('../../../src/react/utils/config', () => ({
     isSchedulerDelayHintEnabled: () => false,
-    isContainerMode: () => false,
     getApiBase: () => '',
     getHostname: () => 'Local',
     isRalphEnabled: () => false,

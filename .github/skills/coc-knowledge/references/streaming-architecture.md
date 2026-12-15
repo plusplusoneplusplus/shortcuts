@@ -13,8 +13,7 @@ communication.
 
 ### Shared frames and writers
 
-`@plusplusoneplusplus/forge/sse` is the browser-safe framing module for CoC, its SPA,
-and coccontainer. `parseSseBlock` joins `data:` lines with newlines, removes leading
+`@plusplusoneplusplus/forge/sse` is the browser-safe framing module for CoC and its SPA. `parseSseBlock` joins `data:` lines with newlines, removes leading
 whitespace using `trimStart`, preserves trailing whitespace and empty data, and ignores
 blocks without data. `parseSseBuffer` accepts LF/CRLF delimiters and returns complete
 frames plus the unconsumed `rest`. Metadata fields are optional; comments and `retry:`
@@ -417,47 +416,6 @@ LLM API (external)
       → ProcessStore.onProcessChange → wsServer.broadcastProcessEvent() → browser WebSocket
 ```
 
-## Data flow — container mode (call-home)
-
-The agent connects outbound to the container over WebSocket (the agent knows the container's
-public IP); the container never contacts the agent's IP.
-
-```
-Browser ←─ SSE (HTTP) ─── Container ←─ WebSocket ─── Agent ──→ LLM API
-Browser ←─ WebSocket ──── Container ←─ WebSocket ─── Agent
-Browser ──→ REST (HTTP) → Container ──→ WebSocket ──→ Agent
-```
-
-### Container link protocol
-
-The single agent↔container WebSocket carries both token streaming and global events:
-
-| Message Type | Direction | Maps To |
-|---|---|---|
-| `{type:"request", ...}` | Container → Agent | Proxied REST request |
-| `{type:"response", ...}` | Agent → Container | REST response |
-| `{type:"subscribe-sse", processId}` | Container → Agent | Start streaming this process |
-| `{type:"unsubscribe-sse", processId}` | Agent → Container | Stop streaming |
-| `{type:"sse-event", processId, data}` | Agent → Container | Token/tool events, re-served as SSE |
-| `{type:"event", data}` | Agent → Container | Global notifications, re-served via WebSocket |
-| `{type:"heartbeat"}` | Both | Keep-alive (30s interval) |
-| `{type:"register/registered"}` | Agent → Container | Initial handshake |
-
-The container translates: `sse-event` becomes `event: chunk\ndata: ...\n\n` on the browser's SSE
-response; `event` is forwarded through `wsServer.broadcastProcessEvent()` to the browser's
-WebSocket.
-
-### Event forwarding path
-
-When a container link is active, broadcasts fan out via `wsServer.onBroadcast()`:
-`broadcastProcessEvent()` / `broadcastGitChanged()` sends to local
-browser WS clients and passes the same serialized data to registered `onBroadcast` listeners.
-`server/index.ts` subscribes the container link
-(`wsServer.onBroadcast(data => containerLink.forwardEvent(data))`);
-`ContainerLinkClient.forwardEvent()` wraps it as `{type:"event", payload:{data}}` over the
-call-home socket; the container's `AgentManager` emits `agent-event` and relays to its browser
-WS clients via `wsRelay.emit('message', ...)`.
-
 ## Key Files
 
 | File | Role |
@@ -466,8 +424,5 @@ WS clients via `wsRelay.emit('message', ...)`.
 | `packages/coc/src/server/streaming/websocket.ts` | `ProcessWebSocketServer`, `broadcastProcessEvent()` |
 | `packages/coc/src/server/infrastructure/websocket-infrastructure.ts` | Wires `store.onProcessChange` and the queue bridge → wsServer |
 | `packages/coc/src/server/infrastructure/watcher-infrastructure.ts` | File watchers → wsServer |
-| `packages/coc/src/server/container-link/container-client.ts` | Agent-side WS client (call-home) |
-| `packages/coc/src/server/container-link/protocol.ts` | Protocol message types |
-| `packages/coccontainer/src/inbound/agent-manager.ts` | Container-side WS handler (`AgentManager`) |
 | `packages/coc-dashboard/src/react/hooks/useWebSocket.ts` | SPA WebSocket hook |
 | `packages/coc-dashboard/src/react/features/chat/hooks/useChatSSE.ts` | SPA SSE hook |

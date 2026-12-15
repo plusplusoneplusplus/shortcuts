@@ -4,7 +4,6 @@ import { CocApiError, CocNetworkError } from '../api/coc-client';
 import { type AIProcessStatus, type BrowseWorkspaceFoldersResponse, type DiscoverWorkspacesResponse, type GitInfoBatchResponse, type GitInfoResponse, type GlobalPreferences, type ProcessSummariesResponse, type QueueReposResponse, type RegisterWorkspaceRequest, type RemoteServer, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from './cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
-import { isContainerMode, getRawApiBase } from '../utils/config';
 import { CocClient } from '../api/coc-client';
 import { getUserPreferences, patchUserPreferences } from '../api/settings';
 import { chatReads } from '../api/chatReads';
@@ -15,17 +14,6 @@ import { serverFiles } from '../api/files';
 import { workspacesApi } from '../api/workspaces';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
-    // In container mode, always fetch the aggregated workspace list from the
-    // container-level endpoint (no agent prefix) regardless of which agent is active.
-    if (isContainerMode()) {
-        const rawBase = getRawApiBase();
-        // coccontainer's own aggregated list (not an agent RPC).
-        const response = await fetch(`${rawBase}/workspaces`);
-        if (!response.ok) {
-            throw new CocApiError({ message: `CoC API request failed: ${response.status}`, status: response.status, statusText: response.statusText, url: `${rawBase}/workspaces` });
-        }
-        return normalizeWorkspacesResponse(await response.json() as WorkspacesResponse);
-    }
     const response = await workspacesApi(getSpaCocClient()).list();
     return normalizeWorkspacesResponse(response as WorkspacesResponse);
 }

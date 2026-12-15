@@ -814,10 +814,6 @@ export const CONFIG_SPEC = {
             },
         }),
     },
-    /** Container default agent — smart routing session. Disabled by default. */
-    containerDefaultAgent: {
-        enabled: bool({ default: false, runtime: 'live', runtimeFlag: 'containerDefaultAgentEnabled' }),
-    },
     /** Auto agent provider routing configuration. */
     agentProviderRouting: {
         auto: typed<AutoProviderRoutingConfig, ResolvedAutoProviderRoutingConfig>()(setting({

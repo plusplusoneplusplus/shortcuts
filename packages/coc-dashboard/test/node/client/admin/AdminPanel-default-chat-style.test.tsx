@@ -20,7 +20,6 @@ vi.mock('@plusplusoneplusplus/forge', () => ({}));
 
 vi.mock('../../../../src/react/utils/config', () => ({
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isServersEnabled: () => false,

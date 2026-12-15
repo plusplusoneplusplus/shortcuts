@@ -33,7 +33,6 @@ export type ResolvedConfigNamespaceValues = Pick<
     | 'canvas'
     | 'kusto'
     | 'LLMToolSystemOne'
-    | 'containerDefaultAgent'
     | 'agentProviderRouting'
     | 'codex'
     | 'claude'

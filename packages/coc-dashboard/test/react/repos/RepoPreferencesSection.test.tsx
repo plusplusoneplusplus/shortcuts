@@ -21,7 +21,6 @@ vi.mock('../../../src/react/contexts/ReposContext', () => ({
 }));
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     getActiveProvider: () => 'copilot' as const,

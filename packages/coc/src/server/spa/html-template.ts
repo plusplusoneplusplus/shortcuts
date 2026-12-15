@@ -165,7 +165,6 @@ export function generateDashboardHtml(options: DashboardOptions = {}): string {
         wsPath = '/ws',
         apiBasePath = '/api',
         features,
-        containerMode,
         reviewFilePath,
         projectDir,
         bindAddress,
@@ -198,8 +197,7 @@ ${getBundleCss()}
             wsPath: '${escapeHtml(wsPath)}',
             version: '${escapeHtml(getBundleETag())}',
             buildId: '${escapeHtml(getDashboardBuildId())}'${hostname ? `,
-            hostname: '${escapeHtml(hostname)}'` : ''},
-            containerMode: ${!!containerMode}${bindAddress ? `,
+            hostname: '${escapeHtml(hostname)}'` : ''}${bindAddress ? `,
             bindAddress: '${escapeHtml(bindAddress)}'` : ''},
             features: ${safeJsonForScript(features)}
         };

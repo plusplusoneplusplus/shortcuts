@@ -21,7 +21,7 @@ CoC's API is a set of Protobuf services served with Connect RPC. A few REST rout
 
 ### Transport
 
-Every RPC is `POST /rpc/coc.v1.<Service>/<Method>` (Connect JSON or binary). Server-streaming RPCs use the Connect streaming protocol over the same path. `/rpc` applies the REST CORS policy and answers preflights. The coccontainer proxy maps `/api/agent/:id/rpc/*` to an agent's `/rpc/*`.
+Every RPC is `POST /rpc/coc.v1.<Service>/<Method>` (Connect JSON or binary). Server-streaming RPCs use the Connect streaming protocol over the same path. `/rpc` applies the REST CORS policy and answers preflights.
 
 ### Versioning and feature detection
 
@@ -47,7 +47,7 @@ The dashboard loads per-area shims from `test/shims/*.ts`; a test's `client.<are
 
 | Service | Proto | Handler | Covers |
 |---------|-------|---------|--------|
-| `ServerService` | `server.proto` | `rpc/server-service.ts` | Server info (name, version, commit, identity, `methods`, `dashboard_build`, `chat_count`), token usage and turn performance stats, delegation admission and receipts, voice model (install, transcribe), terminals, container link and container sessions |
+| `ServerService` | `server.proto` | `rpc/server-service.ts` | Server info (name, version, commit, identity, `methods`, `dashboard_build`, `chat_count`), token usage and turn performance stats, delegation admission and receipts, voice model (install, transcribe), terminals |
 | `ProjectService` | `project.proto` | `rpc/project-service.ts` | Projects (repo groups, `group-…` workspaces; pins, order, `usage_limit_auto_retry`, `environment_id`), repos (`ListRepos` with git summaries, `CreateRepo`/`UpdateRepo`/`DeleteRepo`, discovery, access), environments, context items, chat folders, group placements, chat list state (pin order, read-at, unread counts), badge counts |
 | `ChatService` | `chat.proto` | `rpc/chat-service.ts` | Chats and messages (see [ChatService](#chatservice)), queue (`GetQueue`/`UpdateQueue`), Ralph sessions, side-notes and Quick Ask, slash commands, prompt completion and recent prompts, chat groups, terminals, attachments |
 | `EventService` | `event.proto` | `coc-api/src/events.ts` | `Watch`: one stream multiplexing subscriptions (see [EventService](#eventservice)) |
@@ -101,7 +101,6 @@ These are every REST route the server registers (`registerAllRoutes` in `package
 | GET | `/api/workspaces/:id/notes/local-image` | Image bytes from a local path a note links to |
 | GET | `/api/workspaces/:id/artifacts/:artifactId/raw` | Artifact bytes by URL |
 | GET | `/api/repo-groups/:id/files/content` | Project file bytes by URL |
-| GET | `/api/fs/browse-helper` | Native folder picker helper |
 
 ### Other endpoints
 

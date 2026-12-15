@@ -20,7 +20,6 @@
     "packages/coc-dashboard",
     "packages/devtunnel",
     "packages/coc-desktop",
-    "packages/coccontainer",
     "packages/coc-connector"
   ],
   "scripts": {
@@ -34,7 +33,7 @@
     "test:all": "npm run test",
     "coverage": "npm run coverage -w packages/coc-core && npm run coverage -w packages/coc-shared && npm run coverage -w packages/coc-git-providers && npm run coverage -w packages/coc-agent-sdk && npm run coverage -w packages/forge && npm run coverage -w packages/coc",
     "coverage:diff": "npm run coverage:diff -w packages/coc-agent-sdk && npm run coverage:diff -w packages/forge && npm run coverage:diff -w packages/coc",
-    "build:packages": "npm run build -w packages/coc-core && npm run build -w packages/coc-shared && npm run build -w packages/coc-native && npm run build -w packages/coc-agent-sdk && npm run build -w packages/forge && npm run build -w packages/coc-git-providers && npm run build -w packages/coc-api && npm run build -w packages/coc-sandboxes && npm run build -w packages/monaco-kit && npm run build -w packages/coc-connector && npm run build -w packages/coc-mcp-oauth && npm run build -w packages/coc && npm run build -w packages/coccontainer && npm run build -w packages/coc-desktop",
+    "build:packages": "npm run build -w packages/coc-core && npm run build -w packages/coc-shared && npm run build -w packages/coc-native && npm run build -w packages/coc-agent-sdk && npm run build -w packages/forge && npm run build -w packages/coc-git-providers && npm run build -w packages/coc-api && npm run build -w packages/coc-sandboxes && npm run build -w packages/monaco-kit && npm run build -w packages/coc-connector && npm run build -w packages/coc-mcp-oauth && npm run build -w packages/coc && npm run build -w packages/coc-desktop",
     "dev:desktop": "npm run build -w packages/coc && npm run build -w packages/coc-desktop && npm run start -w packages/coc-desktop",
     "ensure:native": "npm run ensure:native -w packages/coc-native",
     "build:desktop": "npm run build -w packages/coc && npm run build -w packages/coc-desktop && npm run dist -w packages/coc-desktop",

@@ -5,8 +5,7 @@
  * is unreachable), pre-selection from the launching remote context, the dropdown
  * locking once the flow leaves the 'pick' phase, routing browse/scan/register to
  * the selected server, remote failures naming the server, the add-loop stopping
- * at the first failure while reporting added vs not-added, and the container
- * agent path staying intact for Local.
+ * at the first failure while reporting added vs not-added.
  *
  * @vitest-environment jsdom
  */
@@ -29,25 +28,6 @@ vi.mock('../../../src/react/repos/repoGroupService', () => ({
     LOCAL_REPO_GROUP_SERVER_ID: 'local',
     LOCAL_REPO_GROUP_SERVER: { id: 'local', label: 'Local' },
     listRepoGroupServerOptions: listServerOptions,
-}));
-
-const configMocks = vi.hoisted(() => ({
-    isContainerMode: vi.fn(() => false),
-    setCurrentAgentId: vi.fn(),
-    getCurrentAgentId: vi.fn(() => null as string | null),
-}));
-vi.mock('../../../src/react/utils/config', async importOriginal => ({
-    ...(await importOriginal<Record<string, unknown>>()),
-    ...configMocks,
-}));
-
-const containerAgents = vi.hoisted(() => ({ agents: [] as Array<{ id: string; name: string; address: string }> }));
-vi.mock('../../../src/react/contexts/ContainerAgentContext', () => ({
-    useContainerAgents: () => ({
-        agents: containerAgents.agents,
-        loading: false,
-        refresh: async () => {},
-    }),
 }));
 
 import { AddFolderDialog } from '../../../src/react/repos/AddFolderDialog';
@@ -79,9 +59,6 @@ async function scan() {
 
 beforeEach(() => {
     vi.clearAllMocks();
-    containerAgents.agents = [];
-    configMocks.isContainerMode.mockReturnValue(false);
-    configMocks.getCurrentAgentId.mockReturnValue(null);
     listServerOptions.mockResolvedValue(REMOTE_OPTIONS);
     repositoryServiceMocks.browseWorkspaceFolders.mockResolvedValue({ path: '/srv/code', parent: '/srv', entries: [] });
     repositoryServiceMocks.discoverWorkspaces.mockResolvedValue({ repos: DISCOVERED });
@@ -245,99 +222,37 @@ describe('remote failures', () => {
     });
 });
 
-describe('container-agent mode', () => {
-    beforeEach(() => {
-        configMocks.isContainerMode.mockReturnValue(true);
-        containerAgents.agents = [{ id: 'agent-1', name: 'Agent One', address: 'https://agent-1.test' }];
-    });
-
-    it('restarts a pending initial browse on the newly selected agent and enables Scan', async () => {
-        containerAgents.agents.push({ id: 'agent-2', name: 'Agent Two', address: 'https://agent-2.test' });
-        let finishOldBrowse!: (data: unknown) => void;
-        repositoryServiceMocks.browseWorkspaceFolders
-            .mockImplementationOnce(() => new Promise(resolve => { finishOldBrowse = resolve; }))
-            .mockResolvedValueOnce({ path: '/second-agent/projects', entries: [] });
-        renderDialog();
-        await waitFor(() => expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenCalledTimes(1));
-        const agentSelect = screen.getAllByRole('combobox').find(select => select !== serverSelect())!;
-        fireEvent.change(agentSelect, { target: { value: 'agent-2' } });
-        await waitFor(() => expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenCalledTimes(2));
-        await waitFor(() => expect(screen.getByTestId('scan-folder-btn')).not.toBeDisabled());
-        expect(configMocks.setCurrentAgentId).toHaveBeenCalledWith('agent-2');
-        expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenLastCalledWith('~', undefined);
-        await act(async () => { finishOldBrowse({ path: '/first-agent/stale', entries: [] }); });
-        fireEvent.click(screen.getByTestId('scan-folder-btn'));
-        await waitFor(() => expect(repositoryServiceMocks.discoverWorkspaces).toHaveBeenCalledWith('/second-agent/projects', undefined));
-    });
-
-    it('preserves the current directory intent when switching agents after browsing', async () => {
-        containerAgents.agents.push({ id: 'agent-2', name: 'Agent Two', address: 'https://agent-2.test' });
-        repositoryServiceMocks.browseWorkspaceFolders.mockResolvedValueOnce({
-            path: '/srv/code', entries: [{ name: 'nested' }],
-        });
-        renderDialog();
-        await screen.findByText('nested');
-        repositoryServiceMocks.browseWorkspaceFolders.mockResolvedValueOnce({ path: '/srv/code/nested', entries: [] });
-        fireEvent.click(screen.getByTestId('folder-browser-entry'));
-        await waitFor(() => expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenCalledWith('/srv/code/nested', undefined));
-        const agentSelect = screen.getAllByRole('combobox').find(select => select !== serverSelect())!;
-        fireEvent.change(agentSelect, { target: { value: 'agent-2' } });
-        await waitFor(() => expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenNthCalledWith(3, '/srv/code/nested', undefined));
-        await waitFor(() => expect(screen.getByTestId('scan-folder-btn')).not.toBeDisabled());
-    });
-
-    describe('dialog session ownership', () => {
-        it('ignores a scan from the old server after switching owners and clears its loading state', async () => {
-            let finishScan!: (data: unknown) => void;
-            repositoryServiceMocks.discoverWorkspaces.mockImplementationOnce(() => new Promise(resolve => { finishScan = resolve; }));
-            renderDialog();
-            await waitFor(() => expect(serverSelect().options.length).toBe(2));
-            await waitFor(() => expect(screen.getByTestId('scan-folder-btn')).not.toBeDisabled());
-            fireEvent.click(screen.getByTestId('scan-folder-btn'));
-            fireEvent.change(serverSelect(), { target: { value: 'srv-dev' } });
-            await waitFor(() => expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenLastCalledWith('~', REMOTE_URL));
-            await act(async () => { finishScan({ repos: DISCOVERED }); });
-            expect(screen.queryByTestId('repo-checklist')).toBeNull();
-            expect(screen.getByTestId('scan-folder-btn')).not.toBeDisabled();
-            expect(serverSelect()).toHaveValue('srv-dev');
-        });
-
-        it('does not resume an old bulk-add loop into a reopened dialog', async () => {
-            let finishRegister!: (data: unknown) => void;
-            repositoryServiceMocks.registerWorkspace.mockImplementationOnce(() => new Promise(resolve => { finishRegister = resolve; }));
-            const onClose = vi.fn();
-            const onAdded = vi.fn();
-            const { rerender } = renderDialog({ onClose, onAdded });
-            await scan();
-            fireEvent.click(screen.getByTestId('add-selected-btn'));
-            expect(repositoryServiceMocks.registerWorkspace).toHaveBeenCalledTimes(1);
-            rerender(<AddFolderDialog open={false} onClose={onClose} onAdded={onAdded} />);
-            rerender(<AddFolderDialog open onClose={onClose} onAdded={onAdded} />);
-            await act(async () => { finishRegister({ id: 'created' }); });
-            expect(repositoryServiceMocks.registerWorkspace).toHaveBeenCalledTimes(1);
-            expect(screen.queryByTestId('adding-done')).toBeNull();
-            expect(screen.getByTestId('scan-folder-btn')).toBeTruthy();
-            expect(onAdded).not.toHaveBeenCalled();
-        });
-    });
-
-    it('switches to the selected agent on the Local path', async () => {
+describe('dialog session ownership', () => {
+    it('ignores a scan from the old server after switching owners and clears its loading state', async () => {
+        let finishScan!: (data: unknown) => void;
+        repositoryServiceMocks.discoverWorkspaces.mockImplementationOnce(() => new Promise(resolve => { finishScan = resolve; }));
         renderDialog();
         await waitFor(() => expect(serverSelect().options.length).toBe(2));
-        await scan();
-        await act(async () => { fireEvent.click(screen.getByTestId('add-selected-btn')); });
-
-        expect(configMocks.setCurrentAgentId).toHaveBeenCalledWith('agent-1');
-        expect(repositoryServiceMocks.discoverWorkspaces).toHaveBeenCalledWith('/srv/code', undefined);
+        await waitFor(() => expect(screen.getByTestId('scan-folder-btn')).not.toBeDisabled());
+        fireEvent.click(screen.getByTestId('scan-folder-btn'));
+        fireEvent.change(serverSelect(), { target: { value: 'srv-dev' } });
+        await waitFor(() => expect(repositoryServiceMocks.browseWorkspaceFolders).toHaveBeenLastCalledWith('~', REMOTE_URL));
+        await act(async () => { finishScan({ repos: DISCOVERED }); });
+        expect(screen.queryByTestId('repo-checklist')).toBeNull();
+        expect(screen.getByTestId('scan-folder-btn')).not.toBeDisabled();
+        expect(serverSelect()).toHaveValue('srv-dev');
     });
 
-    it('bypasses the agent branch and hides the agent picker when a remote is selected', async () => {
-        renderDialog({ serverId: 'srv-dev', baseUrl: REMOTE_URL });
-        await waitFor(() => expect(serverSelect().value).toBe('srv-dev'));
+    it('does not resume an old bulk-add loop into a reopened dialog', async () => {
+        let finishRegister!: (data: unknown) => void;
+        repositoryServiceMocks.registerWorkspace.mockImplementationOnce(() => new Promise(resolve => { finishRegister = resolve; }));
+        const onClose = vi.fn();
+        const onAdded = vi.fn();
+        const { rerender } = renderDialog({ onClose, onAdded });
         await scan();
-        await act(async () => { fireEvent.click(screen.getByTestId('add-selected-btn')); });
-
-        expect(configMocks.setCurrentAgentId).not.toHaveBeenCalled();
-        expect(screen.queryByText('Agent')).toBeNull();
+        fireEvent.click(screen.getByTestId('add-selected-btn'));
+        expect(repositoryServiceMocks.registerWorkspace).toHaveBeenCalledTimes(1);
+        rerender(<AddFolderDialog open={false} onClose={onClose} onAdded={onAdded} />);
+        rerender(<AddFolderDialog open onClose={onClose} onAdded={onAdded} />);
+        await act(async () => { finishRegister({ id: 'created' }); });
+        expect(repositoryServiceMocks.registerWorkspace).toHaveBeenCalledTimes(1);
+        expect(screen.queryByTestId('adding-done')).toBeNull();
+        expect(screen.getByTestId('scan-folder-btn')).toBeTruthy();
+        expect(onAdded).not.toHaveBeenCalled();
     });
 });

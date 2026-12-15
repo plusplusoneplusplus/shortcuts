@@ -20,8 +20,6 @@ export interface DashboardOptions {
     reviewFilePath?: string;
     /** Server project directory (for display in review editor). */
     projectDir?: string;
-    /** When true, the SPA runs in container mode (multi-agent aggregation). */
-    containerMode?: boolean;
     /**
      * Raw bind address the server is listening on (e.g., '0.0.0.0', '::',
      * '127.0.0.1', or a specific interface IP). Exposed to the SPA so it can
@@ -30,8 +28,7 @@ export interface DashboardOptions {
     bindAddress?: string;
     /**
      * When true, bundle.css and bundle.js are inlined into the page (a single
-     * self-contained document, for hosts that don't serve `/assets/*`, such
-     * as CoCContainer). Default false: the page links the hashed, cacheable
+     * self-contained document, for hosts that don't serve `/assets/*`). Default false: the page links the hashed, cacheable
      * `/assets/bundle.<hash>.{css,js}` URLs served by the CoC server.
      */
     inlineAssets?: boolean;

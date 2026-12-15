@@ -8,7 +8,6 @@ import { useProcessSearch } from '../../src/react/processes/hooks/useProcessSear
 
 // Stub config
 vi.mock('../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
 }));
