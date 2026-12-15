@@ -1,6 +1,5 @@
 import type { CocClient } from './coc-client';
 import { readQueue } from '../queue/queueRpc';
-import { queueApi } from './queue';
 import { getRepoGit } from '../repos/repoGitRead';
 
 export function workspaceReadSource(client: CocClient): string {
