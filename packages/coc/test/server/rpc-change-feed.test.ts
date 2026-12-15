@@ -41,9 +41,9 @@ describe('ServerChangeFeed', () => {
 describe('signalsOfServerMessage', () => {
     it('maps process, topology and order events', () => {
         expect(signalsOfServerMessage({ type: 'process-updated', process: { id: 'p1' } } as never)).toEqual({ topics: ['chats', 'projects'], ids: ['p1'] });
-        expect(signalsOfServerMessage({ type: 'workspace-topology-changed' }).topics).toEqual(['chats', 'projects', 'sandboxes']);
-        expect(signalsOfServerMessage({ type: 'server-topology-changed' }).topics).toEqual(['chats', 'projects', 'sandboxes', 'servers']);
-        expect(signalsOfServerMessage({ type: 'project-order-changed' }).topics).toEqual(['projects']);
+        expect(signalsOfServerMessage({ type: 'workspace-topology-changed' }).topics).toEqual(['chats', 'projects', 'repos', 'sandboxes']);
+        expect(signalsOfServerMessage({ type: 'server-topology-changed' }).topics).toEqual(['chats', 'projects', 'repos', 'sandboxes', 'servers']);
+        expect(signalsOfServerMessage({ type: 'project-order-changed' }).topics).toEqual(['projects', 'repos']);
     });
 
     it('maps the other store events to their topics', () => {

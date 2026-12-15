@@ -61,6 +61,8 @@ message ChangesRequest {
   // Topics to signal. Empty = all.
   //   "chats"      any chat added, changed or removed (ids: the chat ids)
   //   "projects"   the project list or a project's fields
+  //   "repos"      the repo list: a repo added, removed or changed, or the
+  //                project order or pins
   //   "sandboxes"  sandboxes or their threads, here or on a remote server
   //                this one relays for
   //   "servers"    the remote server list, or a remote's status or identity

@@ -1129,8 +1129,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
             changes.notifyItems('chats', undefined, [e.removedChatId]);
             changes.notify('projects');
         }
-        else if (e.project) {changes.notifyIn(e.project.id, 'projects');}
-        else if (e.removedProjectId) {changes.notify('projects');}
+        else if (e.project) {changes.notifyIn(e.project.id, 'projects', 'repos');}
+        else if (e.removedProjectId) {changes.notify('projects', 'repos');}
     });
     const events = createEventService({
         heartbeatMs,

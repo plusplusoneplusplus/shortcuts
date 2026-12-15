@@ -37,13 +37,13 @@ export function signalsOfServerMessage(message: { type: string }): { topics: Cha
             return { topics: ['chats', 'projects'] };
         case 'data-wiped':
         case 'data-imported':
-            return { topics: ['chats', 'projects', 'queue', 'tasks', 'notes', 'schedules', 'work_items', 'ralph', 'crons', 'comments', 'canvases'] };
+            return { topics: ['chats', 'projects', 'repos', 'queue', 'tasks', 'notes', 'schedules', 'work_items', 'ralph', 'crons', 'comments', 'canvases'] };
         case 'workspace-topology-changed':
-            return { topics: ['chats', 'projects', 'sandboxes'] };
+            return { topics: ['chats', 'projects', 'repos', 'sandboxes'] };
         case 'server-topology-changed':
-            return { topics: ['chats', 'projects', 'sandboxes', 'servers'] };
+            return { topics: ['chats', 'projects', 'repos', 'sandboxes', 'servers'] };
         case 'project-order-changed':
-            return { topics: ['projects'] };
+            return { topics: ['projects', 'repos'] };
         case 'queue-updated':
             // Every repo snapshot comes with an all-repos aggregate (no repoId): signal the repo's only.
             return { topics: (m.queue as { repoId?: unknown } | undefined)?.repoId ? ['queue'] : [] };

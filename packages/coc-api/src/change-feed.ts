@@ -11,7 +11,7 @@ import type { ChangedSchema, ChangesRequest } from './gen/coc/v1/event_pb';
 import type { MessageInitShape } from '@bufbuild/protobuf';
 
 export const CHANGE_TOPICS = [
-    'chats', 'projects', 'sandboxes', 'servers', 'queue', 'tasks', 'notes', 'schedules',
+    'chats', 'projects', 'repos', 'sandboxes', 'servers', 'queue', 'tasks', 'notes', 'schedules',
     'work_items', 'ralph', 'crons', 'git', 'comments', 'canvases', 'config',
 ] as const;
 
