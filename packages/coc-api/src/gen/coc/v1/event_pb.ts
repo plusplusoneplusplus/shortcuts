@@ -16,7 +16,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file coc/v1/event.proto.
  */
 export const file_coc_v1_event: GenFile = /*@__PURE__*/
-  fileDesc("ChJjb2MvdjEvZXZlbnQucHJvdG8SBmNvYy52MSI7CgxXYXRjaFJlcXVlc3QSKwoNc3Vic2NyaXB0aW9ucxgBIAMoCzIULmNvYy52MS5TdWJzY3JpcHRpb24ixwIKDFN1YnNjcmlwdGlvbhIKCgJpZBgBIAEoCRIqCgVjaGF0cxgCIAEoCzIZLmNvYy52MS5XYXRjaENoYXRzUmVxdWVzdEgAEigKBGNoYXQYAyABKAsyGC5jb2MudjEuV2F0Y2hDaGF0UmVxdWVzdEgAEjAKCHByb2plY3RzGAQgASgLMhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0SAASMAoIbWVzc2FnZXMYBSABKAsyHC5jb2MudjEuV2F0Y2hNZXNzYWdlc1JlcXVlc3RIABIpCgdjaGFuZ2VzGAYgASgLMhYuY29jLnYxLkNoYW5nZXNSZXF1ZXN0SAASPAoNbm90aWZpY2F0aW9ucxgHIAEoCzIjLmNvYy52MS5Qcm9qZWN0Tm90aWZpY2F0aW9uc1JlcXVlc3RIAEIICgZ0YXJnZXQiIAoOQ2hhbmdlc1JlcXVlc3QSDgoGdG9waWNzGAEgAygJIi8KB0NoYW5nZWQSDQoFdG9waWMYASABKAkSFQoNd29ya3NwYWNlX2lkcxgCIAMoCSKcBAoNV2F0Y2hSZXNwb25zZRIXCg9zdWJzY3JpcHRpb25faWQYASABKAkSHAoEY2hhdBgCIAEoCzIMLmNvYy52MS5DaGF0SAASGQoPcmVtb3ZlZF9jaGF0X2lkGAMgASgJSAASIgoHbWVzc2FnZRgEIAEoCzIPLmNvYy52MS5NZXNzYWdlSAASIgoEcGFydBgFIAEoCzISLmNvYy52MS5QYXJ0VXBkYXRlSAASHAoScmVtb3ZlZF9tZXNzYWdlX2lkGAYgASgJSAASIgoHcHJvamVjdBgHIAEoCzIPLmNvYy52MS5Qcm9qZWN0SAASHAoScmVtb3ZlZF9wcm9qZWN0X2lkGAggASgJSAASMgoJbWVzc2FnaW5nGAkgASgLMh0uY29jLnYxLldhdGNoTWVzc2FnZXNSZXNwb25zZUgAEhAKBnN5bmNlZBgKIAEoCEgAEhMKCWhlYXJ0YmVhdBgLIAEoCEgAEioKBWVuZGVkGAwgASgLMhkuY29jLnYxLlN1YnNjcmlwdGlvbkVuZGVkSAASKAoIYWN0aXZpdHkYDSABKAsyFC5jb2MudjEuQ2hhdEFjdGl2aXR5SAASIgoHY2hhbmdlZBgOIAEoCzIPLmNvYy52MS5DaGFuZ2VkSAASMwoMbm90aWZpY2F0aW9uGA8gASgLMhsuY29jLnYxLlByb2plY3ROb3RpZmljYXRpb25IAEIHCgVldmVudCIyChFTdWJzY3JpcHRpb25FbmRlZBIMCgRjb2RlGAEgASgJEg8KB21lc3NhZ2UYAiABKAkyRgoMRXZlbnRTZXJ2aWNlEjYKBVdhdGNoEhQuY29jLnYxLldhdGNoUmVxdWVzdBoVLmNvYy52MS5XYXRjaFJlc3BvbnNlMAFiBnByb3RvMw", [file_coc_v1_chat, file_coc_v1_messaging, file_coc_v1_project]);
+  fileDesc("ChJjb2MvdjEvZXZlbnQucHJvdG8SBmNvYy52MSI7CgxXYXRjaFJlcXVlc3QSKwoNc3Vic2NyaXB0aW9ucxgBIAMoCzIULmNvYy52MS5TdWJzY3JpcHRpb24i8wIKDFN1YnNjcmlwdGlvbhIKCgJpZBgBIAEoCRIqCgVjaGF0cxgCIAEoCzIZLmNvYy52MS5XYXRjaENoYXRzUmVxdWVzdEgAEigKBGNoYXQYAyABKAsyGC5jb2MudjEuV2F0Y2hDaGF0UmVxdWVzdEgAEjAKCHByb2plY3RzGAQgASgLMhwuY29jLnYxLldhdGNoUHJvamVjdHNSZXF1ZXN0SAASMAoIbWVzc2FnZXMYBSABKAsyHC5jb2MudjEuV2F0Y2hNZXNzYWdlc1JlcXVlc3RIABIpCgdjaGFuZ2VzGAYgASgLMhYuY29jLnYxLkNoYW5nZXNSZXF1ZXN0SAASPAoNbm90aWZpY2F0aW9ucxgHIAEoCzIjLmNvYy52MS5Qcm9qZWN0Tm90aWZpY2F0aW9uc1JlcXVlc3RIABIqCgVmaWxlcxgIIAEoCzIZLmNvYy52MS5XYXRjaEZpbGVzUmVxdWVzdEgAQggKBnRhcmdldCIkChFXYXRjaEZpbGVzUmVxdWVzdBIPCgdyZXBvX2lkGAEgASgJIiAKDkNoYW5nZXNSZXF1ZXN0Eg4KBnRvcGljcxgBIAMoCSI8CgdDaGFuZ2VkEg0KBXRvcGljGAEgASgJEhUKDXdvcmtzcGFjZV9pZHMYAiADKAkSCwoDaWRzGAMgAygJIiwKDEZpbGVzQ2hhbmdlZBIMCgRkaXJzGAEgAygJEg4KBnJlc2NhbhgCIAEoCCLLBAoNV2F0Y2hSZXNwb25zZRIXCg9zdWJzY3JpcHRpb25faWQYASABKAkSHAoEY2hhdBgCIAEoCzIMLmNvYy52MS5DaGF0SAASGQoPcmVtb3ZlZF9jaGF0X2lkGAMgASgJSAASIgoHbWVzc2FnZRgEIAEoCzIPLmNvYy52MS5NZXNzYWdlSAASIgoEcGFydBgFIAEoCzISLmNvYy52MS5QYXJ0VXBkYXRlSAASHAoScmVtb3ZlZF9tZXNzYWdlX2lkGAYgASgJSAASIgoHcHJvamVjdBgHIAEoCzIPLmNvYy52MS5Qcm9qZWN0SAASHAoScmVtb3ZlZF9wcm9qZWN0X2lkGAggASgJSAASMgoJbWVzc2FnaW5nGAkgASgLMh0uY29jLnYxLldhdGNoTWVzc2FnZXNSZXNwb25zZUgAEhAKBnN5bmNlZBgKIAEoCEgAEhMKCWhlYXJ0YmVhdBgLIAEoCEgAEioKBWVuZGVkGAwgASgLMhkuY29jLnYxLlN1YnNjcmlwdGlvbkVuZGVkSAASKAoIYWN0aXZpdHkYDSABKAsyFC5jb2MudjEuQ2hhdEFjdGl2aXR5SAASIgoHY2hhbmdlZBgOIAEoCzIPLmNvYy52MS5DaGFuZ2VkSAASMwoMbm90aWZpY2F0aW9uGA8gASgLMhsuY29jLnYxLlByb2plY3ROb3RpZmljYXRpb25IABItCg1maWxlc19jaGFuZ2VkGBAgASgLMhQuY29jLnYxLkZpbGVzQ2hhbmdlZEgAQgcKBWV2ZW50IjIKEVN1YnNjcmlwdGlvbkVuZGVkEgwKBGNvZGUYASABKAkSDwoHbWVzc2FnZRgCIAEoCTJGCgxFdmVudFNlcnZpY2USNgoFV2F0Y2gSFC5jb2MudjEuV2F0Y2hSZXF1ZXN0GhUuY29jLnYxLldhdGNoUmVzcG9uc2UwAWIGcHJvdG8z", [file_coc_v1_chat, file_coc_v1_messaging, file_coc_v1_project]);
 
 /**
  * @generated from message coc.v1.WatchRequest
@@ -106,6 +106,17 @@ export type Subscription = Message<"coc.v1.Subscription"> & {
      */
     value: ProjectNotificationsRequest;
     case: "notifications";
+  } | {
+    /**
+     * Live changes to one repo's file tree, for an open file explorer. The
+     * server watches the repo while any such subscription is open: `synced`
+     * once its watcher runs, then `files_changed`. A server that cannot watch
+     * the repo ends the subscription with "unavailable"; poll instead.
+     *
+     * @generated from field: coc.v1.WatchFilesRequest files = 8;
+     */
+    value: WatchFilesRequest;
+    case: "files";
   } | { case: undefined; value?: undefined };
 };
 
@@ -117,15 +128,48 @@ export const SubscriptionSchema: GenMessage<Subscription> = /*@__PURE__*/
   messageDesc(file_coc_v1_event, 1);
 
 /**
+ * @generated from message coc.v1.WatchFilesRequest
+ */
+export type WatchFilesRequest = Message<"coc.v1.WatchFilesRequest"> & {
+  /**
+   * The repo (workspace id) to watch.
+   *
+   * @generated from field: string repo_id = 1;
+   */
+  repoId: string;
+};
+
+/**
+ * Describes the message coc.v1.WatchFilesRequest.
+ * Use `create(WatchFilesRequestSchema)` to create a new message.
+ */
+export const WatchFilesRequestSchema: GenMessage<WatchFilesRequest> = /*@__PURE__*/
+  messageDesc(file_coc_v1_event, 2);
+
+/**
  * @generated from message coc.v1.ChangesRequest
  */
 export type ChangesRequest = Message<"coc.v1.ChangesRequest"> & {
   /**
-   * Topics to signal: "chats" (any chat added, changed or removed),
-   * "projects" (the project list or a project's fields) and "sandboxes"
-   * (sandboxes or their threads, here or on a remote server this one relays
-   * for) and "servers" (the remote server list, or a remote's status or
-   * identity). Empty = all.
+   * Topics to signal. Empty = all.
+   *   "chats"      any chat added, changed or removed (ids: the chat ids)
+   *   "projects"   the project list or a project's fields
+   *   "sandboxes"  sandboxes or their threads, here or on a remote server
+   *                this one relays for
+   *   "servers"    the remote server list, or a remote's status or identity
+   *   "queue"      a repo's queue (workspace: the repo) or a queue drain
+   *   "tasks"      task files or workflows of a repo
+   *   "notes"      notes files (ids: the changed note paths)
+   *   "schedules"  schedules or their runs
+   *   "work_items" work items
+   *   "ralph"      Ralph sessions (ids: the session ids)
+   *   "crons"      a chat's crons, triggers or wakeups (ids: the chat ids)
+   *   "git"        a Git operation ran in a repo (commit, stage, checkout...)
+   *   "comments"   file comments (ids: the commented file paths) or diff
+   *                comments (workspace: the repo)
+   *   "canvases"   a canvas changed (ids: the canvas ids)
+   *   "config"     the server's settings or runtime features
+   * Unknown topics are ignored.
    *
    * @generated from field: repeated string topics = 1;
    */
@@ -137,7 +181,7 @@ export type ChangesRequest = Message<"coc.v1.ChangesRequest"> & {
  * Use `create(ChangesRequestSchema)` to create a new message.
  */
 export const ChangesRequestSchema: GenMessage<ChangesRequest> = /*@__PURE__*/
-  messageDesc(file_coc_v1_event, 2);
+  messageDesc(file_coc_v1_event, 3);
 
 /**
  * One topic changed. Sent at most once per second per topic; a client
@@ -158,6 +202,15 @@ export type Changed = Message<"coc.v1.Changed"> & {
    * @generated from field: repeated string workspace_ids = 2;
    */
   workspaceIds: string[];
+
+  /**
+   * The items that changed since the last signal of this topic, where the
+   * topic names them (see ChangesRequest). Empty when some change named
+   * none: re-read all.
+   *
+   * @generated from field: repeated string ids = 3;
+   */
+  ids: string[];
 };
 
 /**
@@ -165,7 +218,38 @@ export type Changed = Message<"coc.v1.Changed"> & {
  * Use `create(ChangedSchema)` to create a new message.
  */
 export const ChangedSchema: GenMessage<Changed> = /*@__PURE__*/
-  messageDesc(file_coc_v1_event, 3);
+  messageDesc(file_coc_v1_event, 4);
+
+/**
+ * A WatchFilesRequest subscription's change.
+ *
+ * @generated from message coc.v1.FilesChanged
+ */
+export type FilesChanged = Message<"coc.v1.FilesChanged"> & {
+  /**
+   * Repo-relative directories ("/" separators, "" = the root) whose listing
+   * changed.
+   *
+   * @generated from field: repeated string dirs = 1;
+   */
+  dirs: string[];
+
+  /**
+   * The change could not be placed (a folder was created, removed or
+   * renamed, a .gitignore changed, events were dropped): reload every
+   * directory shown.
+   *
+   * @generated from field: bool rescan = 2;
+   */
+  rescan: boolean;
+};
+
+/**
+ * Describes the message coc.v1.FilesChanged.
+ * Use `create(FilesChangedSchema)` to create a new message.
+ */
+export const FilesChangedSchema: GenMessage<FilesChanged> = /*@__PURE__*/
+  messageDesc(file_coc_v1_event, 5);
 
 /**
  * @generated from message coc.v1.WatchResponse
@@ -250,7 +334,8 @@ export type WatchResponse = Message<"coc.v1.WatchResponse"> & {
   } | {
     /**
      * Sent once per chats, projects or changes subscription after its first
-     * full set (for changes: once it is listening).
+     * full set (for changes: once it is listening; for files: once the
+     * repo's watcher runs).
      *
      * @generated from field: bool synced = 10;
      */
@@ -298,6 +383,14 @@ export type WatchResponse = Message<"coc.v1.WatchResponse"> & {
      */
     value: ProjectNotification;
     case: "notification";
+  } | {
+    /**
+     * A files subscription's change.
+     *
+     * @generated from field: coc.v1.FilesChanged files_changed = 16;
+     */
+    value: FilesChanged;
+    case: "filesChanged";
   } | { case: undefined; value?: undefined };
 };
 
@@ -306,7 +399,7 @@ export type WatchResponse = Message<"coc.v1.WatchResponse"> & {
  * Use `create(WatchResponseSchema)` to create a new message.
  */
 export const WatchResponseSchema: GenMessage<WatchResponse> = /*@__PURE__*/
-  messageDesc(file_coc_v1_event, 4);
+  messageDesc(file_coc_v1_event, 6);
 
 /**
  * @generated from message coc.v1.SubscriptionEnded
@@ -331,7 +424,7 @@ export type SubscriptionEnded = Message<"coc.v1.SubscriptionEnded"> & {
  * Use `create(SubscriptionEndedSchema)` to create a new message.
  */
 export const SubscriptionEndedSchema: GenMessage<SubscriptionEnded> = /*@__PURE__*/
-  messageDesc(file_coc_v1_event, 5);
+  messageDesc(file_coc_v1_event, 7);
 
 /**
  * EventService is the one live-update stream. A client opens Watch with the

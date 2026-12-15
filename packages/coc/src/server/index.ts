@@ -84,7 +84,7 @@ import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { readCocVersion } from './rpc/server-service';
 import { registerRpcServices } from './rpc/register-services';
-import { ServerChangeFeed, topicsOfServerMessage } from './rpc/change-feed';
+import { ServerChangeFeed, signalServerMessage } from './rpc/change-feed';
 import { RemoteChangeRelay } from './sandboxes/remote-change-relay';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
@@ -972,11 +972,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         enabled: teamsMessagesEnabled,
     });
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
-    // Process and topology broadcasts tell the chat and project watch streams when to re-list.
+    // Change signals for the watch streams and the EventService `changes` target.
     const changeFeed = new ServerChangeFeed();
+    runtimeConfigService.onChange(() => changeFeed.notify('config'));
+    // Open file explorers watch their repo through the EventService `files` target.
+    const explorerWatcher = new ExplorerWatcher(workspaceId => repoTreeService.resolveRepoRoot(workspaceId), undefined, watchService);
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
         changes: changeFeed,
+        files: explorerWatcher,
         store,
         server: {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
@@ -1045,7 +1049,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         },
     );
     wsServer.onProcessEvent((message, workspaceId) => {
-        changeFeed.notifyIn(workspaceId, ...topicsOfServerMessage(message));
+        signalServerMessage(changeFeed, message);
         // A chat in one of this server's sandboxes is a project sandbox thread.
         if (workspaceId && isSandboxWorkspaceId(workspaceId) && message.type.startsWith('process-')) changeFeed.notify('sandboxes');
     });
@@ -1063,11 +1067,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
     wsServer.browserControl.setNavigationApprovals(browserNavigationApprovals);
     runtimeConfigService.onChange(() => wsServer.browserControl.syncPolicies());
     const explorerWs = wsServer;
-    explorerWs.setExplorerWatcher(new ExplorerWatcher(
-        workspaceId => repoTreeService.resolveRepoRoot(workspaceId),
-        (workspaceId, change) => explorerWs.sendExplorerChanged(workspaceId, change),
-        watchService,
-    ));
+    explorerWatcher.listen((workspaceId, change) => explorerWs.sendExplorerChanged(workspaceId, change));
+    explorerWs.setExplorerWatcher(explorerWatcher);
     const { taskWatcher, notesWatcher } =
         await createWatcherInfrastructure(store, dataDir, wsServer, bridge, notesSearchService, watchService);
 

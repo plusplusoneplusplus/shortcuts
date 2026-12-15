@@ -20,7 +20,7 @@ import { servedMethods } from '../methods';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { EventService } from '../gen/coc/v1/event_pb';
 import { createEventService, type ChatWatches, type ProjectWatches } from '../events';
-import { ServerChangeFeed, watchChanges } from '../change-feed';
+import { notifyOnWrites, ServerChangeFeed, watchChanges } from '../change-feed';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, MOCK_MACHINE, type MockData } from './fixtures';
@@ -1122,8 +1122,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
     // Change signals for the `changes` Watch target, from the store's own events.
     const changes = new ServerChangeFeed();
     store.subscribe(e => {
-        if (e.chat) {changes.notifyIn(e.chat.projectId || e.chat.repoId || undefined, 'chats', 'projects');}
-        else if (e.removedChatId) {changes.notify('chats', 'projects');}
+        if (e.chat) {
+            changes.notifyItems('chats', e.chat.projectId || e.chat.repoId || undefined, [e.chat.id]);
+            changes.notifyIn(e.chat.projectId || e.chat.repoId || undefined, 'projects');
+        } else if (e.removedChatId) {
+            changes.notifyItems('chats', undefined, [e.removedChatId]);
+            changes.notify('projects');
+        }
         else if (e.project) {changes.notifyIn(e.project.id, 'projects');}
         else if (e.removedProjectId) {changes.notify('projects');}
     });
@@ -1134,25 +1139,31 @@ export function createMockServices(options: MockServiceOptions = {}) {
         watchChats: chat.watchChats,
         watchMessages: messaging.watchMessages,
         watchProjects: project.watchProjects,
+        // No file watching: a files subscription is live at once and never changes.
+        watchFiles: async function* (_req, context) {
+            yield { event: { case: 'synced', value: true } };
+            await new Promise<void>(resolve => context.signal.addEventListener('abort', () => resolve(), { once: true }));
+        },
     });
 
     const routes = (router: ConnectRouter) => {
         served = router;
         // One service per line, alphabetical.
-        router.service(AutomationService, automation);
+        // Writes signal their `changes` topics, as on the real server.
+        router.service(AutomationService, notifyOnWrites(automation, changes, ['schedules', 'ralph', 'crons']));
         router.service(ChatService, chat);
-        router.service(CommentService, comments);
+        router.service(CommentService, notifyOnWrites(comments, changes, ['comments']));
         router.service(EventService, events);
         router.service(ExtensionService, extensions);
         router.service(FileService, files);
-        router.service(GitService, git);
+        router.service(GitService, notifyOnWrites(git, changes, ['git']));
         router.service(MessagingService, messaging);
         router.service(ProjectService, project);
         router.service(PullRequestService, pullRequests);
         router.service(SandboxService, sandboxes);
         router.service(ServerService, { ...server, ...(({ dataStats: _, ...methods }) => methods)(admin), ...remoteServers, ...device });
-        router.service(SettingService, settings);
-        router.service(WorkItemService, workItems);
+        router.service(SettingService, notifyOnWrites(settings, changes, ['config']));
+        router.service(WorkItemService, notifyOnWrites(workItems, changes, ['work_items']));
     };
 
     return { store, messaging: messagingState, routes, services: [

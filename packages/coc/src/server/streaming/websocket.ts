@@ -400,6 +400,9 @@ export class ProcessWebSocketServer {
         for (const listener of this.gitChangedListeners) {
             try { listener(workspaceId); } catch { /* listener errors are non-fatal */ }
         }
+        for (const listener of this.processEventListeners) {
+            try { listener(message, workspaceId); } catch { /* listener errors are non-fatal */ }
+        }
         for (const listener of this.broadcastListeners) {
             try { listener(data); } catch { /* non-fatal */ }
         }
@@ -434,11 +437,15 @@ export class ProcessWebSocketServer {
      */
     broadcastFileEvent(filePath: string, message: ServerMessage): void {
         const normalizedPath = decodeURIComponent(filePath);
-        const data = JSON.stringify({ ...message, filePath: normalizedPath });
+        const event = { ...message, filePath: normalizedPath } as ServerMessage;
+        const data = JSON.stringify(event);
         for (const client of this.clients) {
             if (client.subscribedFiles && client.subscribedFiles.has(normalizedPath)) {
                 client.send(data);
             }
+        }
+        for (const listener of this.processEventListeners) {
+            try { listener(event, undefined); } catch { /* listener errors are non-fatal */ }
         }
     }
 

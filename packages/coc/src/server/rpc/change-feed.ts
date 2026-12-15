@@ -5,61 +5,103 @@
  * a change on their topic (no more often than their old interval), plus a slow
  * safety resync.
  *
- * The server feeds it from the same events it broadcasts on /ws (process
- * added/updated/removed, project and server topology), see {@link topicsOfServerMessage}.
+ * The server feeds it from its process, queue, schedule, comment and other
+ * store events, see {@link signalServerMessage}.
  * The feed itself is coc-api's `ServerChangeFeed`, which also drives the
  * EventService `changes` target.
  */
 
 import type { ChangeFeed, ChangeTopic } from '@plusplusoneplusplus/coc-api';
 
-export { ServerChangeFeed, type ChangeFeed, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
+export { ServerChangeFeed, notifyOnWrites, type ChangeFeed, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
 
-/** The topics a /ws server message changes, if any. */
-export function topicsOfServerMessage(message: { type: string }): ChangeTopic[] {
-    switch (message.type) {
+type Message = { type: string; [key: string]: unknown };
+
+/** The `changes` topics a server event changes, if any, with the items it names (see ChangesRequest in event.proto). */
+export function signalsOfServerMessage(message: { type: string }): { topics: ChangeTopic[]; ids?: string[] } {
+    const m = message as Message;
+    const str = (v: unknown) => (typeof v === 'string' && v ? [v] : undefined);
+    const type = m.type;
+    switch (type) {
         case 'process-added':
         case 'process-updated':
+        // A project's updated_at and needs_you_count come from its chats.
+            return { topics: ['chats', 'projects'], ids: str((m.process as { id?: unknown } | undefined)?.id) };
         case 'process-removed':
+            return { topics: ['chats', 'projects'], ids: str(m.processId) };
+        case 'turn-pinned':
+        case 'turn-archived':
+        case 'turn-rewound':
+            return { topics: ['chats'], ids: str(m.processId) };
         case 'processes-cleared':
+            return { topics: ['chats', 'projects'] };
         case 'data-wiped':
         case 'data-imported':
-        // A project's updated_at and needs_you_count come from its chats.
-            return ['chats', 'projects'];
+            return { topics: ['chats', 'projects', 'queue', 'tasks', 'notes', 'schedules', 'work_items', 'ralph', 'crons', 'comments', 'canvases'] };
         case 'workspace-topology-changed':
-            return ['chats', 'projects', 'sandboxes'];
+            return { topics: ['chats', 'projects', 'sandboxes'] };
         case 'server-topology-changed':
-            return ['chats', 'projects', 'sandboxes', 'servers'];
+            return { topics: ['chats', 'projects', 'sandboxes', 'servers'] };
         case 'project-order-changed':
-            return ['projects'];
+            return { topics: ['projects'] };
+        case 'queue-updated':
+        case 'drain-start':
+        case 'drain-progress':
+        case 'drain-complete':
+        case 'drain-timeout':
+            return { topics: ['queue'] };
+        case 'tasks-changed':
+        case 'workflows-changed':
+            return { topics: ['tasks'] };
+        case 'notes-changed':
+            return { topics: ['notes'], ids: Array.isArray(m.changedPaths) ? m.changedPaths.filter((p): p is string => typeof p === 'string') : undefined };
+        case 'work-item-added':
+        case 'work-item-updated':
+        case 'work-item-removed':
+        case 'work-item-pr-created':
+            return { topics: ['work_items'] };
+        case 'git-changed':
+            return { topics: ['git'] };
+        case 'comment-added':
+        case 'comment-updated':
+        case 'comment-deleted':
+        case 'comment-resolved':
+        case 'comments-cleared':
+        case 'document-updated':
+            return { topics: ['comments'], ids: str(m.filePath) };
+        case 'diff-comment-updated':
+            return { topics: ['comments'] };
+        case 'canvas-updated':
+            return { topics: ['canvases'], ids: str(m.canvasId) };
         default:
-            return [];
+            if (/^schedule-/.test(type)) return { topics: ['schedules'] };
+            if (/^ralph-session-/.test(type)) return { topics: ['ralph'], ids: str(m.sessionId) };
+            if (/^(cron|trigger|wakeup)-/.test(type)) return { topics: ['crons'], ids: str(m.processId) };
+            return { topics: [] };
     }
 }
 
-/** RPC names that only read; every other unary method counts as a write. */
-// reportActiveRepo only records which repo a dashboard has open.
-const READ_METHOD = /^(get|list|search|watch|preview|resolve|read|count|check|report)/;
-
-/**
- * `impl` with every unary write RPC (by name, see {@link READ_METHOD}) signalling
- * `topics` once it succeeds. Chat pins, folders, read state and PR bindings live
- * outside the process store, so their writes reach no process broadcast.
- * Streaming methods are left as they are.
- */
-export function notifyOnWrites<T extends object>(impl: T, feed: ChangeFeed | undefined, topics: ChangeTopic[]): T {
-    if (!feed) return impl;
-    const wrapped: Record<string, unknown> = { ...(impl as Record<string, unknown>) };
-    for (const [name, method] of Object.entries(impl)) {
-        if (typeof method !== 'function' || READ_METHOD.test(name)) continue;
-        if (Object.prototype.toString.call(method) === '[object AsyncGeneratorFunction]') continue;
-        wrapped[name] = async (...args: unknown[]) => {
-            const result = await (method as (...a: unknown[]) => unknown).apply(impl, args);
-            feed.notify(...topics);
-            return result;
-        };
+/** The workspace (repo or project id) a server event belongs to, if it names one. */
+export function workspaceOfServerMessage(message: { type: string }): string | undefined {
+    const m = message as Message;
+    const process = m.process as { workspaceId?: unknown } | undefined;
+    const queue = m.queue as { repoId?: unknown } | undefined;
+    for (const value of [m.workspaceId, process?.workspaceId, m.repoId, queue?.repoId]) {
+        if (typeof value === 'string' && value) return value;
     }
-    return wrapped as T;
+    return undefined;
+}
+
+/** Signal the feed for one server event (see {@link signalsOfServerMessage}). */
+export function signalServerMessage(feed: ChangeFeed, message: { type: string }, workspaceId = workspaceOfServerMessage(message)): void {
+    const { topics, ids } = signalsOfServerMessage(message);
+    for (const topic of topics) {
+        if (ids && (topic === 'chats' || topic === 'notes' || topic === 'comments' || topic === 'canvases' || topic === 'ralph' || topic === 'crons')) {
+            feed.notifyItems(topic, workspaceId, ids);
+        } else {
+            feed.notifyIn(workspaceId, topic);
+        }
+    }
 }
 
 export interface WatchPacing {
