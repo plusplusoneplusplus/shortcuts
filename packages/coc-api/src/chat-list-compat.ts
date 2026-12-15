@@ -119,8 +119,8 @@ export function createChatListFacade(projects: Client<typeof ProjectService>, ch
             return { ok: true };
         },
         async getUnseenCount(scopeId: string): Promise<{ unseenCount: number }> {
-            const res = await projects.getChatList({ scopeId, unreadCountOnly: true });
-            return { unseenCount: res.chatList?.unreadCount ?? 0 };
+            const { repos } = await projects.listRepos({ ids: [scopeId], badges: true });
+            return { unseenCount: repos[0]?.unreadCount ?? 0 };
         },
     };
 }
