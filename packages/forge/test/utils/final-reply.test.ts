@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { finalReplyText } from '../../src/utils/final-reply';
+import { finalReplyText, latestNoteText } from '../../src/utils/final-reply';
 import { computeReplyPreview } from '../../src/utils/message-preview';
 import type { ConversationTurn, TimelineItem } from '../../src/ai/process-interfaces';
 
@@ -44,5 +44,25 @@ describe('finalReplyText', () => {
         expect(finalReplyText([user('x'), { ...reply([]), content: ' Plain answer. ' }])).toBe('Plain answer.');
         expect(finalReplyText([user('x')])).toBeUndefined();
         expect(finalReplyText([])).toBeUndefined();
+    });
+});
+
+describe('latestNoteText', () => {
+    it('is the newest note of a running reply, not the notes glued together', () => {
+        const turns = [user('Check the sandbox'), reply([
+            content("I'll start by looking at the sandbox."),
+            tool('tool-start', 'Bash'), tool('tool-complete', 'Bash'),
+            content('No install is running.'),
+            tool('tool-start', 'Read'),
+            content(' '),
+        ], { streaming: true })];
+        expect(latestNoteText(turns)).toBe('No install is running.');
+        expect(computeReplyPreview(latestNoteText(turns))).toBe('No install is running.');
+    });
+
+    it('takes the newest paragraph when the reply has no timeline, and nothing without a reply', () => {
+        expect(latestNoteText([user('x'), { role: 'assistant', content: 'One.\n\nTwo.', timestamp: at, turnIndex: 1, timeline: [] }])).toBe('Two.');
+        expect(latestNoteText([user('x')])).toBeUndefined();
+        expect(latestNoteText([user('x'), reply([tool('tool-start', 'Bash')])])).toBeUndefined();
     });
 });

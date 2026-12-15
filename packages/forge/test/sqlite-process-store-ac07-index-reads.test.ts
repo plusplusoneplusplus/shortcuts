@@ -259,8 +259,8 @@ describe('AC-07 typed summary/recent reads versus original SQL', () => {
         }
         const entries = (await store.getProcessSummaries({ workspaceId: 'ws-f' })).entries;
         expect(entries.find(e => e.id === 'done')?.lastReplyPreview).toBe('Two of five plans are stale. See');
-        // A running chat keeps the start of its latest reply; its row shows the live status line first.
-        expect(entries.find(e => e.id === 'busy')?.lastReplyPreview).toMatch(/^I'll first inventory/);
+        // A running chat shows its newest note, not the start of its reply.
+        expect(entries.find(e => e.id === 'busy')?.lastReplyPreview).toBe('Two of five plans are stale. See');
     });
 
     it('reads each finished chat history once across listings of more than 2,000 finished chats', async () => {

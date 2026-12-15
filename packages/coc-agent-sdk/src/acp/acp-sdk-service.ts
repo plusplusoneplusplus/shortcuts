@@ -14,6 +14,7 @@
  * turn, history rewind, compaction and forking.
  */
 
+import { separateTextBlock } from '../text-blocks';
 import type { PermissionRequest } from '@github/copilot-sdk';
 import type {
     Attachment,
@@ -193,6 +194,7 @@ export class AcpSDKService implements ISDKService {
         let failure: string | undefined;
         let cancelled = false;
         const chunks: string[] = [];
+        let afterTool = false;
         const toolCalls = new Map<string, ToolCall>();
         const runningTools = new Set<string>();
         let tokenUsage: TokenUsage | undefined;
@@ -213,8 +215,11 @@ export class AcpSDKService implements ISDKService {
             watchdog.reset();
             switch (update.sessionUpdate) {
                 case 'agent_message_chunk': {
-                    const text = textOf(update.content);
-                    if (text) {
+                    const raw = textOf(update.content);
+                    if (raw) {
+                        // The first text after a tool call starts a new block.
+                        const text = afterTool ? separateTextBlock(chunks[chunks.length - 1], raw) : raw;
+                        afterTool = false;
                         chunks.push(text);
                         options.onStreamingChunk?.(text);
                     }
@@ -222,6 +227,7 @@ export class AcpSDKService implements ISDKService {
                 }
                 case 'tool_call':
                 case 'tool_call_update':
+                    afterTool = true;
                     this.handleToolUpdate(update, options, toolCalls, runningTools);
                     return;
                 case 'usage_update':

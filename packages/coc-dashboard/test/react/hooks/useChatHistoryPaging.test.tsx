@@ -357,6 +357,20 @@ describe('owner-scoped conversation history paging', () => {
         await act(async () => current.refreshPins());
         await waitFor(() => expect(screen.queryByText("Couldn't load pinned messages")).toBeNull());
     });
+    it('shows no pin error when the chat has no record yet (404)', async () => {
+        pinned.mockRejectedValue(Object.assign(new Error('chat chat not found'), { status: 404 }));
+        await mount();
+        await waitFor(() => expect(pinned).toHaveBeenCalled());
+        await act(async () => {});
+        expect(screen.queryByText("Couldn't load pinned messages")).toBeNull();
+    });
+    it('offers a retry for a real pin failure', async () => {
+        pinned.mockRejectedValueOnce(new Error('offline'));
+        await mount();
+        await waitFor(() => expect(screen.getByText("Couldn't load pinned messages")).toBeTruthy());
+        await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Retry' })));
+        await waitFor(() => expect(screen.queryByText("Couldn't load pinned messages")).toBeNull());
+    });
     it('flag off preserves full hydration and never probes pages or pins', async () => {
         get.mockResolvedValue({ process: { conversationTurns: turns(0, 200) } });
         await mount({ enabled: false });

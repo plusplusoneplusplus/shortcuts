@@ -226,6 +226,9 @@ export interface FollowUpInputAreaProps {
     onChatStyleChange?: (style: ChatStyle) => void;
 }
 
+/** Toolbar width (px) below which effort and style fold into the "⋯" menu. */
+const MINIMAL_TOOLBAR_WIDTH = 400;
+
 export function FollowUpInputArea({
     richTextRef,
     inputDisabled,
@@ -340,6 +343,9 @@ export function FollowUpInputArea({
     const toolbarWidth = useContainerWidth(toolbarRef, { wideThreshold: 820, mediumThreshold: 640 });
     const isToolbarNarrow = toolbarWidth.width > 0 && !toolbarWidth.isWide;
     const isToolbarTight = toolbarWidth.width > 0 && toolbarWidth.isNarrow;
+    // Below this the toolbar cannot hold effort and style next to Stop/Send, so
+    // those two move into the "⋯" menu. Stop and Send never give way.
+    const isToolbarMinimal = toolbarWidth.width > 0 && toolbarWidth.width < MINIMAL_TOOLBAR_WIDTH;
     const modHeld = useModifierKey(inputWrapperRef as RefObject<HTMLElement>);
     // Global (unscoped) detection so chips show the "send" state even when input isn't focused.
     const chipsCtrlHeld = useModifierKey();
@@ -825,6 +831,40 @@ export function FollowUpInputArea({
         </span>
     );
 
+    const effortTierSelector = (
+        <>
+            {!settingsPending && useEffortTierMode && selectedEffortTier && onEffortTierChange && effortTierMap && (
+                <EffortTierSelector
+                    workspaceId={attachmentDestinationId ?? browserRoutingRef}
+                    provider={selectedProvider ?? activeProvider}
+                    tiers={effortTierMap}
+                    selectedTier={selectedEffortTier}
+                    onChange={onEffortTierChange}
+                    custom={customModelEffort}
+                    onCustomChange={fixedEffortNote ? undefined : onCustomModelEffortChange}
+                    models={customModels}
+                    fixedEffortNote={fixedEffortNote}
+                    data-testid="follow-up-effort-tier-selector"
+                    mobileTapTarget={true}
+                    compact={isToolbarNarrow}
+                />
+            )}
+        </>
+    );
+    const chatStyleSelector = (
+        <>
+            {!settingsPending && chatStyle && onChatStyleChange && (
+                <ChatStyleSelector
+                    selectedStyle={chatStyle}
+                    onChange={onChatStyleChange}
+                    data-testid="follow-up-chat-style-selector"
+                    mobileTapTarget={true}
+                    compact={isToolbarNarrow}
+                />
+            )}
+        </>
+    );
+
     // Disabled input names its reason; with none given it keeps the normal text.
     const stackedPlaceholder = inputDisabled && !isActiveGeneration && disabledPlaceholder
         ? disabledPlaceholder
@@ -1076,36 +1116,9 @@ export function FollowUpInputArea({
                             {!hideModeSelector && !settingsPending && (modelCommand || useEffortTierMode) && (
                                 <span aria-hidden="true" data-testid="chat-toolbar-divider-mode" className="inline-block w-px h-[14px] bg-[#e0e0e0] dark:bg-[#3c3c3c] mx-1 self-center shrink-0" />
                             )}
-                            {/* Effort Tier selector — shown when effortLevels.enabled is true
-                                 and the active provider has at least one configured tier.
-                                 Replaces the model picker chip and effort pill. */}
-                            {!settingsPending && useEffortTierMode && selectedEffortTier && onEffortTierChange && effortTierMap && (
-                                <EffortTierSelector
-                                    workspaceId={attachmentDestinationId ?? browserRoutingRef}
-                                    provider={selectedProvider ?? activeProvider}
-                                    tiers={effortTierMap}
-                                    selectedTier={selectedEffortTier}
-                                    onChange={onEffortTierChange}
-                                    custom={customModelEffort}
-                                    onCustomChange={fixedEffortNote ? undefined : onCustomModelEffortChange}
-                                    models={customModels}
-                                    fixedEffortNote={fixedEffortNote}
-                                    data-testid="follow-up-effort-tier-selector"
-                                    mobileTapTarget={true}
-                                    compact={isToolbarNarrow}
-                                />
-                            )}
-                            {/* Style chip — how the response is written. Presentation
-                                 only; never affects model, effort, tools, or permissions. */}
-                            {!settingsPending && chatStyle && onChatStyleChange && (
-                                <ChatStyleSelector
-                                    selectedStyle={chatStyle}
-                                    onChange={onChatStyleChange}
-                                    data-testid="follow-up-chat-style-selector"
-                                    mobileTapTarget={true}
-                                    compact={isToolbarNarrow}
-                                />
-                            )}
+                            {/* Effort tier and style sit here, or in the "⋯" menu when the toolbar is minimal. */}
+                            {!isToolbarMinimal && effortTierSelector}
+                            {!isToolbarMinimal && chatStyleSelector}
                             {/* Model selector chip — shows the active model
                                  (override or session). Hidden when tier mode is active. */}
                             {!settingsPending && !useEffortTierMode && modelCommand && (
@@ -1268,6 +1281,10 @@ export function FollowUpInputArea({
                                         aria-label="More composer actions"
                                         data-testid="chat-toolbar-overflow-menu"
                                     >
+                                        {isToolbarMinimal && <div className="flex flex-col items-start px-1 pb-0.5 mb-0.5 border-b border-[#e0e0e0] dark:border-[#3c3c3c]" data-testid="chat-toolbar-overflow-selectors">
+                                            {effortTierSelector}
+                                            {chatStyleSelector}
+                                        </div>}
                                         <button
                                             type="button"
                                             role="menuitem"

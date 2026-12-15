@@ -325,8 +325,12 @@ export function useChatHistoryPaging({
             .then(data => {
                 if (!controller.signal.aborted && epoch === generation.current) setPins(clientTurns(data.turns));
                 if (!controller.signal.aborted && epoch === generation.current) setPinsError(false);
-            }).catch(() => {
-                if (!controller.signal.aborted && epoch === generation.current) setPinsError(true);
+            }).catch((error: unknown) => {
+                if (controller.signal.aborted || epoch !== generation.current) return;
+                // A chat with no record yet has no pins: nothing failed.
+                const missing = (error as { status?: number } | null)?.status === 404;
+                if (missing) setPins([]);
+                setPinsError(!missing);
             }).finally(() => requests.current.delete(controller));
     }, [enabled, processId, client, workspaceId]);
     useEffect(() => {

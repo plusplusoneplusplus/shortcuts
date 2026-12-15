@@ -43,3 +43,31 @@ export function finalReplyText(turns: readonly FinalReplyTurn[]): string | undef
     }
     return undefined;
 }
+
+/**
+ * What a running chat just said: the newest non-empty text between tool calls
+ * in its latest response, so a row shows one progress note, not the notes of
+ * the whole run glued together. Undefined when `turns` holds no response to
+ * the latest request, or it has no text yet.
+ */
+export function latestNoteText(turns: readonly FinalReplyTurn[]): string | undefined {
+    for (let i = turns.length - 1; i >= 0; i--) {
+        const turn = turns[i];
+        if (turn.role === 'user') break;
+        if (turn.role !== 'assistant' || turn.displayOnly || turn.historical) continue;
+        if (!turn.timeline?.length) {
+            const paragraphs = (turn.content ?? '').split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
+            return paragraphs[paragraphs.length - 1];
+        }
+        let note = '';
+        let latest: string | undefined;
+        const close = () => { if (note.trim()) latest = note.trim(); note = ''; };
+        for (const item of turn.timeline) {
+            if (item.type === 'content') note += item.content ?? '';
+            else if (item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed' || item.type === 'steering') close();
+        }
+        close();
+        return latest;
+    }
+    return undefined;
+}

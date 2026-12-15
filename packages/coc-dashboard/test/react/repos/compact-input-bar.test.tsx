@@ -17,7 +17,8 @@ import React, { createRef } from 'react';
 
 // ── Hoisted mocks ──────────────────────────────────────────────────────────
 
-const { tracker, mockQueueDispatch, mockAppState, mockFetch, mockAppDispatch, mockRalphEnabled } = vi.hoisted(() => ({
+const { toolbarWidthMock, tracker, mockQueueDispatch, mockAppState, mockFetch, mockAppDispatch, mockRalphEnabled } = vi.hoisted(() => ({
+    toolbarWidthMock: { value: 0 },
     tracker: { calls: [] as Array<[string, number?]>, domValue: '' },
     mockQueueDispatch: vi.fn(),
     mockAppState: { workspaces: [{ id: 'ws-1', rootPath: '/repo' }], onboardingProgress: { hasUsedChat: true } } as Record<string, any>,
@@ -44,6 +45,20 @@ vi.mock('../../../src/react/shared/RichTextInput', async () => {
                 onKeyDown: props.onKeyDown,
             });
         }),
+    };
+});
+
+vi.mock('../../../src/react/features/chat/hooks/useContainerWidth', async (importActual) => {
+    const actual = await importActual<typeof import('../../../src/react/features/chat/hooks/useContainerWidth')>();
+    return {
+        ...actual,
+        // 0 keeps the real measurement; a test sets a width to force a tier.
+        useContainerWidth: (...args: Parameters<typeof actual.useContainerWidth>) => {
+            const real = actual.useContainerWidth(...args);
+            const w = toolbarWidthMock.value;
+            if (!w) return real;
+            return { width: w, tier: 'narrow' as const, isWide: false, isMedium: false, isNarrow: w < 640 };
+        },
     };
 });
 
@@ -149,6 +164,7 @@ beforeEach(() => {
     tracker.calls = [];
     tracker.domValue = '';
     mockRalphEnabled.value = false;
+    toolbarWidthMock.value = 0;
     globalThis.fetch = mockFetch;
     Element.prototype.scrollIntoView = vi.fn();
 });
@@ -193,6 +209,41 @@ function makeFollowUpProps(overrides: Partial<FollowUpInputAreaProps> = {}): Fol
         ...overrides,
     };
 }
+
+// ── Narrow toolbar: Stop and Send never shrink away ────────────────────────
+
+describe('FollowUpInputArea — minimal toolbar width', () => {
+    const selectors = {
+        chatStyle: 'default' as const,
+        onChatStyleChange: vi.fn(),
+        useEffortTierMode: true,
+        selectedEffortTier: 'high' as const,
+        onEffortTierChange: vi.fn(),
+        effortTierMap: { high: { model: 'm', reasoningEffort: 'high' } },
+    };
+
+    it('moves effort and style into "More actions" below 400px and keeps Stop in the row', () => {
+        toolbarWidthMock.value = 274;
+        render(<FollowUpInputArea {...makeFollowUpProps({ isActiveGeneration: true, onStop: vi.fn(), ...selectors })} />);
+        const toolbar = screen.getByTestId('chat-input-toolbar');
+        expect(toolbar.contains(screen.queryByTestId('follow-up-chat-style-selector'))).toBe(false);
+        expect(toolbar.contains(screen.queryByTestId('follow-up-effort-tier-selector'))).toBe(false);
+        expect(toolbar.contains(screen.getByTestId('activity-chat-stop-btn'))).toBe(true);
+
+        fireEvent.click(screen.getByTestId('chat-toolbar-overflow-btn'));
+        const menu = screen.getByTestId('chat-toolbar-overflow-menu');
+        expect(menu.contains(screen.getByTestId('follow-up-chat-style-selector'))).toBe(true);
+        expect(menu.contains(screen.getByTestId('follow-up-effort-tier-selector'))).toBe(true);
+    });
+
+    it('keeps effort and style inline at 500px', () => {
+        toolbarWidthMock.value = 500;
+        render(<FollowUpInputArea {...makeFollowUpProps({ isActiveGeneration: true, onStop: vi.fn(), ...selectors })} />);
+        const toolbar = screen.getByTestId('chat-input-toolbar');
+        expect(toolbar.contains(screen.getByTestId('follow-up-chat-style-selector'))).toBe(true);
+        expect(toolbar.contains(screen.getByTestId('follow-up-effort-tier-selector'))).toBe(true);
+    });
+});
 
 // ── Default stacked layout (FollowUpInputArea) ─────────────────────────────
 

@@ -124,6 +124,38 @@ describe('StreamingSession — state transitions', () => {
         expect((ss as any).state).toBe(StreamingState.Settled);
     });
 
+    it('separates the streamed text of consecutive messages without splitting a message', async () => {
+        const { session, emit } = makeMockSession();
+        const chunks: string[] = [];
+        const ss = new StreamingSession();
+        const promise = ss.run(session, baseOptions({ onStreamingChunk: c => chunks.push(c) }));
+
+        emit({ type: 'assistant.message_delta', data: { deltaContent: "I'll start by looking at the" } });
+        emit({ type: 'assistant.message_delta', data: { deltaContent: ' sandbox.' } });
+        emit({ type: 'assistant.message', data: { content: "I'll start by looking at the sandbox." } });
+        emit({ type: 'assistant.message_delta', data: { deltaContent: 'No install' } });
+        emit({ type: 'assistant.message_delta', data: { deltaContent: ' is running.' } });
+        emit({ type: 'assistant.message', data: { content: 'No install is running.' } });
+        emit({ type: 'session.idle' });
+
+        await promise;
+        expect(chunks.join('')).toBe("I'll start by looking at the sandbox.\n\nNo install is running.");
+    });
+
+    it('separates whole messages streamed without deltas', async () => {
+        const { session, emit } = makeMockSession();
+        const chunks: string[] = [];
+        const ss = new StreamingSession();
+        const promise = ss.run(session, baseOptions({ onStreamingChunk: c => chunks.push(c) }));
+
+        emit({ type: 'assistant.message', data: { content: 'First note.' } });
+        emit({ type: 'assistant.message', data: { content: 'Second note.' } });
+        emit({ type: 'session.idle' });
+
+        await promise;
+        expect(chunks.join('')).toBe('First note.\n\nSecond note.');
+    });
+
     it('Idle → Streaming → Cancelled on session.error', async () => {
         const { session, emit } = makeMockSession();
         const ss = new StreamingSession();
