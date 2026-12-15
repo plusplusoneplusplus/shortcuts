@@ -189,7 +189,7 @@ server; server names stay in the hover and accessible label, never in row text.
 
 Users see repo groups as **Projects**: every dashboard label, server error message,
 settings label, LLM tool description and the injected `repo_group_context` prompt block
-says "project". Code identifiers, REST paths (`/api/repo-groups`), test ids, config keys
+says "project". Code identifiers, test ids, config keys
 and storage keep the repo-group names. New user-facing text says "project" and does not
 assume a project has several repos.
 
@@ -209,9 +209,9 @@ with the owning machine/server label. Active headers and pins (`resolveRepoGroup
 prefix only remote groups (`workspace.remote` set) with `server · `; local groups show the bare name. The
 footer's `remote-new-repo-group-option` opens `repos/RepoGroupDialog.tsx`: name, Server
 dropdown, checkbox multi-select of that server's registered repos; free-form paths are
-never offered, and edit prefills from `GET /api/repo-groups/:id`, badging stale members.
+never offered, and edit prefills from ProjectService `GetProject`, badging missing member repos.
 The row ⋮ menu (`repo-group-row-menu`) offers Edit project and Delete project
-(`repo-group-delete-confirm-btn` → `DELETE /api/repo-groups/:id`), which deregisters
+(`repo-group-delete-confirm-btn` → ProjectService `DeleteProject`), which deregisters
 only — the group's data dir stays on disk. Selecting a row goes through
 `useShellNavigation().selectClone`.
 
@@ -219,20 +219,21 @@ only — the group's data dir stays on disk. Selecting a row goes through
 dashboard's or an online ssh/devtunnel CoC server's — and its members are always ids from
 that same registry.
 
-- `repos/repoGroupService.ts` wraps the REST surface with an optional trailing `baseUrl`
-  routed via `getCocClientFor(baseUrl)` (omitted ⇒ local origin), so the dashboard talks
-  to the remote's `/api/repo-groups` at its `effectiveUrl`. There is no server-side proxy;
+- `repos/repoGroupService.ts` calls ProjectService (proto `Project` / `Repo`; edits are
+  `UpdateProject` with a field mask) with an optional trailing `baseUrl` routed via
+  `rpcTargetForBaseUrl(baseUrl)` (omitted ⇒ local origin), so the dashboard talks to the
+  remote's RPC at its `effectiveUrl`. There is no server-side proxy;
   the remote's own `normalizeMembers` validation is the source of truth and surfaces
   inline in the dialog.
 - Group Quick Open uses the same owner route for its single
-  `/api/repo-groups/:id/search` request. On desktop its group-scoped unified panel owns
+  FileService `SearchFiles` request. On desktop its group-scoped unified panel owns
   Ctrl/Cmd+P even while collapsed; the portal alone opens first,
   and accepting a member result opens the panel, switches its target, and creates a
   result-owned preview without navigating away from the group. Mobile has no group panel
   or shortcut owner.
 - Behind `features.repoGroupAggregatedChats` (default off) the group's Workspace chat
   list is `repos/RepoGroupChatList.tsx`, fed by `useRepoGroupChatFeed` from the owning
-  server's `GET /api/repo-groups/:id/chats` (group + explicit members). Rows use
+  server's ChatService `ListChats` for the project (group + explicit members). Rows use
   `serverKey|ownerWorkspaceId|canonicalId`, native styling and compact, distinguishable
   muted member prefixes; group rows omit the prefix. Running, Queued and Pinned
   precede globally ordered history and one Load more. Search/filter/count behavior
@@ -299,9 +300,9 @@ unregistered members and unreadable group files conservatively reserve potential
 writers. New grants require resolved roots. Standalone chats are independent, and
 membership saves neither interrupt running turns nor reject queued work.
 
-`GET /api/repo-groups/access?groupId=<rawId>` returns the owner's live `enabled`
+ProjectService `ListRepos` with `access` (and `access_project_id` = the raw group id) returns the owner's live `exclusive_writer`
 capability and candidate/current-member sharing, unresolved identity and all saved
-writers, using the admission snapshot matcher. `groupId` is optional for creation.
+writers (each repo's `RepoAccess`), using the admission snapshot matcher. The project id is optional for creation; a refused save carries the conflicting writers as `RepoAccess` error details.
 `RepoGroupDialog` and `RepoGroupMemberList` consume it through `useRepoGroupAccess`;
 owner changes discard late responses. Dialog automatic defaults close protection over
 selected registered paths and remain omitted in save payloads; saved/user policies stay
@@ -377,7 +378,7 @@ standalone.
 and content-panel chrome used by `RepoSettingsTab`. `RepoGroupSettingsTab` exposes
 Member repos plus the group's MCP Servers, Agent Skills and LLM Tools. Member
 descriptions and Read-only policies save optimistically through
-`PATCH /api/repo-groups/:id`, with row-local errors and rollback. Membership
+ProjectService `UpdateProject` (the `repos` mask, each member's note or flag), with row-local errors and rollback. Membership
 itself stays in `RepoGroupDialog`. Group settings never write member-repo agent
 preferences. The [Settings host](shell.md#workspace-notes-and-settings) mounts the
 page on first panel open and retains its member snapshot and drafts while the tab
