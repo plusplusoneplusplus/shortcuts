@@ -19,7 +19,7 @@ import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, Sandbo
 import { RemoteServerAction, RemoteServerKind, RemoteServerStatus } from '../src';
 import { SettingScopeKind, SettingService, SettingSource } from '../src';
 import { CheckoutState, ContextKind } from '../src';
-import { CommentService, decodeCommentId } from '../src';
+import { CommentService, CommentView, decodeCommentId } from '../src';
 import { fromJson, toJson } from '@bufbuild/protobuf';
 import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { createMockServices, startMockCocServer, type MockCocServer } from '../src/mock';
@@ -1291,10 +1291,12 @@ describe('mock CoC server: usage limit and comments', () => {
         expect(resolved.data).toMatchObject({ status: 'resolved', comment: 'Tighten this' });
         await expect(comments.updateComment({ comment: { id: made.id }, updateMask: { paths: ['data.id'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
 
-        expect((await comments.countComments({ target: { repoId: 'repo-shortcuts', kind: 'file' } })).counts).toEqual({ 'tasks/plan.md': 1n });
-        const asked = await comments.askCommentAI({ id: made.id, data: { question: 'Why?' } });
-        expect(asked.reply?.isAi).toBe(true);
-        expect(asked.comment?.replies).toHaveLength(2);
+        expect((await comments.listComments({ target: { repoId: 'repo-shortcuts', kind: 'file' }, view: CommentView.COUNTS })).counts).toEqual({ 'tasks/plan.md': 1n });
+        const asked = await comments.createComment({ parentId: made.id, askAi: true, data: { question: 'Why?' } });
+        expect(asked.comment?.isAi).toBe(true);
+        expect(asked.answer).toContain('Why?');
+        expect(asked.parent?.replies).toHaveLength(2);
+        await expect(comments.createComment({ target: { repoId: 'repo-shortcuts', kind: 'file', key: 'x' }, askAi: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
         expect((await comments.getComment({ id: reply.id })).comment?.text).toBe('Done now');
         expect((await comments.listComments({ target: { repoId: 'repo-shortcuts', kind: 'file' } })).comments).toHaveLength(1);
 

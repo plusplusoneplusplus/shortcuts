@@ -2,7 +2,7 @@ import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { CommentService, createCocClient, createCocTransport, decodeCommentId } from '@plusplusoneplusplus/coc-api';
+import { CommentService, CommentView, createCocClient, createCocTransport, decodeCommentId } from '@plusplusoneplusplus/coc-api';
 
 vi.mock('../../src/server/core/one-shot-ai', () => ({
     invokeOneShotAI: vi.fn(async (prompt: string) => ({ success: true, response: `answer to: ${prompt}` })),
@@ -112,7 +112,8 @@ describe('Connect RPC: CommentService', () => {
         await expect(c.updateComment({ comment: { id: made.id }, updateMask: { paths: [] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(c.createComment({ parentId: made.id, data: { text: '' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(c.resolveComments({ target, data: { fail: true } })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        await expect(c.countComments({ target, totals: true })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(c.listComments({ target, view: CommentView.TOTALS })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(c.createComment({ target, askAi: true, data: {} })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
     it('keeps target params (a note root) in the comment id', async () => {
@@ -134,18 +135,20 @@ describe('Connect RPC: CommentService', () => {
         const filtered = (await c.listComments({ target: { ...diff, params: { file: 'b.ts' } } })).comments;
         expect(filtered.map(x => x.target?.key)).toEqual(['k-b.ts']);
         expect(filtered[0].target?.params).toEqual({});
-        expect((await c.countComments({ target: diff })).counts).toEqual({ 'k-a.ts': 1n, 'k-b.ts': 1n });
+        const counted = await c.listComments({ target: diff, view: CommentView.COUNTS });
+        expect(counted.counts).toEqual({ 'k-a.ts': 1n, 'k-b.ts': 1n });
+        expect(counted.comments).toEqual([]);
         // A file list without key needs listAll, which file comments lack.
         await expect(c.listComments({ target: { repoId: 'ws-1', kind: 'file' } })).rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
-    it('asks AI and starts a resolve', async () => {
+    it('asks AI (an AI reply) and starts a resolve', async () => {
         const c = client();
         const made = (await c.createComment({ target, data: { comment: 'Why?' } })).comment!;
-        const asked = await c.askCommentAI({ id: made.id, data: { question: 'explain' } });
+        const asked = await c.createComment({ parentId: made.id, askAi: true, data: { question: 'explain' } });
         expect(asked.answer).toBe('answer to: Why? / explain');
-        expect(asked.reply).toMatchObject({ isAi: true, author: 'AI', parentId: made.id });
-        expect(asked.comment?.data).toMatchObject({ aiResponse: asked.answer });
+        expect(asked.comment).toMatchObject({ isAi: true, author: 'AI', parentId: made.id });
+        expect(asked.parent?.data).toMatchObject({ aiResponse: asked.answer });
         expect((await c.resolveComments({ target, data: {} })).result).toEqual({ started: true, key: 'tasks/plan.md' });
     });
 });
