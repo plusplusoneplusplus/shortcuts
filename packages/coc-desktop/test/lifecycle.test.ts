@@ -11,6 +11,8 @@ import { EventEmitter } from 'events';
 import type { ChildProcess } from 'child_process';
 import { describe, it, expect } from 'vitest';
 import {
+    APP_WINDOW_FRAME_NAME,
+    isNewAppWindowOpen,
     shutdownServer,
     shouldOpenExternally,
     shouldSurfaceLoadFailure,
@@ -204,5 +206,20 @@ describe('shouldSurfaceLoadFailure — fatal-load policy', () => {
 
     it('surfaces a genuine main-frame load failure', () => {
         expect(shouldSurfaceLoadFailure(-105, true)).toBe(true);
+    });
+});
+
+describe('isNewAppWindowOpen — "Open in new window"', () => {
+    const app = 'http://127.0.0.1:51234/';
+    it('accepts the app-window name on the app origin', () => {
+        expect(isNewAppWindowOpen('http://127.0.0.1:51234/#repos/group-coc', APP_WINDOW_FRAME_NAME, app)).toBe(true);
+    });
+    it('rejects other names, other origins and non-http schemes', () => {
+        expect(isNewAppWindowOpen('http://127.0.0.1:51234/#repos/x', '_blank', app)).toBe(false);
+        expect(isNewAppWindowOpen('http://127.0.0.1:51234/#repos/x', '', app)).toBe(false);
+        expect(isNewAppWindowOpen('https://evil.example/#repos/x', APP_WINDOW_FRAME_NAME, app)).toBe(false);
+        expect(isNewAppWindowOpen('http://127.0.0.1:9999/', APP_WINDOW_FRAME_NAME, app)).toBe(false);
+        expect(isNewAppWindowOpen('file:///etc/passwd', APP_WINDOW_FRAME_NAME, app)).toBe(false);
+        expect(isNewAppWindowOpen('not a url', APP_WINDOW_FRAME_NAME, app)).toBe(false);
     });
 });
