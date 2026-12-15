@@ -26,6 +26,12 @@ export interface DetectedPullRequest {
     /** Azure DevOps project name (for ADO PRs). */
     project?: string;
     toolCallId: string;
+    /**
+     * Set when a `create_pull_request` call asked for auto-merge and it did not
+     * end up on: the tool's warning and reason (`clean`, `not-allowed`, ...).
+     * The latest creation call for the PR decides it.
+     */
+    autoMergeNotice?: { warning: string; reason?: string };
 }
 
 /**
@@ -268,6 +274,39 @@ function creationToolPrUrl(result: unknown, toolCallId: string): string | null {
 }
 
 /**
+ * The `autoMerge` block of a successful CoC `create_pull_request` result, when
+ * auto-merge was requested: `notice` is set when it did not end up on.
+ * Undefined when the result says nothing about a requested auto-merge.
+ */
+function creationToolAutoMerge(result: unknown): { notice?: DetectedPullRequest['autoMergeNotice'] } | undefined {
+    let found: { notice?: DetectedPullRequest['autoMergeNotice'] } | undefined;
+    const visit = (value: unknown, depth: number): void => {
+        if (depth > 6 || found) return;
+        if (typeof value === 'string') {
+            try { visit(JSON.parse(value), depth + 1); } catch { /* not structured output */ }
+            return;
+        }
+        if (Array.isArray(value)) {
+            for (const block of value) {
+                if (isRecord(block) && block.type === 'text') visit(block.text, depth + 1);
+            }
+            return;
+        }
+        if (!isRecord(value)) return;
+        if ('structuredContent' in value) visit(value.structuredContent, depth + 1);
+        if (Array.isArray(value.content)) visit(value.content, depth + 1);
+        const autoMerge = value.autoMerge;
+        if (value.success !== true || !isRecord(autoMerge) || autoMerge.requested !== true) return;
+        if (autoMerge.enabled === true) { found = {}; return; }
+        const warning = typeof autoMerge.warning === 'string' && autoMerge.warning.trim()
+            ? autoMerge.warning.trim() : 'Auto-merge was requested but is not enabled.';
+        found = { notice: { warning, ...(typeof autoMerge.reason === 'string' ? { reason: autoMerge.reason } : {}) } };
+    };
+    visit(result, 0);
+    return found;
+}
+
+/**
  * Parses a single PR URL into a {@link DetectedPullRequest}. Returns null when the
  * URL is not a recognized GitHub / Azure DevOps pull-request URL.
  */
@@ -372,13 +411,15 @@ export function detectPullRequestsInToolGroup(
     const seenUrls = new Set<string>();
     const inScope = buildRepoScope(options.remoteUrl);
 
-    const append = (url: string | null, tc: ToolCallLike): void => {
-        if (!url || seenUrls.has(url)) return;
+    const append = (url: string | null, tc: ToolCallLike): DetectedPullRequest | undefined => {
+        if (!url) return undefined;
+        if (seenUrls.has(url)) return results.find(r => r.url === url);
         const pr = parsePullRequestUrl(url, tc.id);
-        if (!pr) return;
-        if (inScope && !inScope(pr)) return;
+        if (!pr) return undefined;
+        if (inScope && !inScope(pr)) return undefined;
         seenUrls.add(url);
         results.push(pr);
+        return pr;
     };
 
     for (const tc of toolCalls) {
@@ -386,7 +427,12 @@ export function detectPullRequestsInToolGroup(
 
         if (PR_CREATION_TOOL_NAME_RE.test(toolName)) {
             if (!tc.result || !isSuccessfulToolCall(tc)) continue;
-            append(creationToolPrUrl(tc.result, tc.id), tc);
+            const pr = append(creationToolPrUrl(tc.result, tc.id), tc);
+            const autoMerge = pr ? creationToolAutoMerge(tc.result) : undefined;
+            if (pr && autoMerge) {
+                if (autoMerge.notice) pr.autoMergeNotice = autoMerge.notice;
+                else delete pr.autoMergeNotice;
+            }
             continue;
         }
 

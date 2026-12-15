@@ -116,6 +116,11 @@ export interface PrStatusCardItem {
      * DELETE (that would unbind the chat that actually opened the PR).
      */
     sources?: PrAssociationSource[];
+    /**
+     * This chat asked `create_pull_request` for auto-merge and it did not turn
+     * on: the tool's reason. Shown while the PR is open without auto-merge.
+     */
+    autoMergeNotice?: { warning: string; reason?: string };
 }
 
 export interface PrStatusCardProps {
@@ -603,6 +608,15 @@ function PrStatusCardRow({
                         )}
                         {autoMerge && <AutoMergeIndicator model={autoMerge} testKey={item.key} />}
                     </div>
+                    {!terminal && !item.pr.autoMerge?.enabled && item.autoMergeNotice && (
+                        <div
+                            className="text-[11px] text-[#9a6700] dark:text-[#d29922] break-words"
+                            data-testid={`pr-status-card-auto-merge-notice-${item.key}`}
+                            data-reason={item.autoMergeNotice.reason}
+                        >
+                            ⚠ {item.autoMergeNotice.warning}
+                        </div>
+                    )}
                     <div>
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <button

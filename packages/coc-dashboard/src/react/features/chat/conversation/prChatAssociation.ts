@@ -282,3 +282,25 @@ export function matchAuthoredPrs(
     }
     return matched;
 }
+
+/**
+ * Attach the auto-merge notice from this chat's `create_pull_request` results
+ * to the matching card rows (by PR URL). Rows whose notice is unchanged keep
+ * their identity so React does not re-render them.
+ */
+export function applyAutoMergeNotices<T extends { url?: string; pr?: { url?: string }; autoMergeNotice?: DetectedPullRequest['autoMergeNotice'] }>(
+    items: readonly T[],
+    detected: readonly DetectedPullRequest[],
+): T[] {
+    const notices = new Map<string, NonNullable<DetectedPullRequest['autoMergeNotice']>>();
+    for (const pr of detected) if (pr.autoMergeNotice) notices.set(pr.url, pr.autoMergeNotice);
+    return items.map(item => {
+        const notice = (item.url && notices.get(item.url)) || (item.pr?.url && notices.get(item.pr.url)) || undefined;
+        if (notice?.warning === item.autoMergeNotice?.warning && notice?.reason === item.autoMergeNotice?.reason) return item;
+        if (!notice) {
+            const { autoMergeNotice: _drop, ...rest } = item;
+            return rest as T;
+        }
+        return { ...item, autoMergeNotice: notice };
+    });
+}

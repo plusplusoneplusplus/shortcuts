@@ -13,4 +13,5 @@ export type {
     GitHubCombinedStatusResponse,
 } from './types';
 export { createGitHubRestApi } from './rest-client';
+export { GitHubGraphqlError, runGitHubGraphql } from './github-graphql';
 export type { GitHubRestApi, GitHubRestParams, GitHubRestResponse } from './rest-client';

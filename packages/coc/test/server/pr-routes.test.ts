@@ -53,7 +53,7 @@ vi.mock('../../src/server/providers/providers-config', function () { return ({
     readProvidersConfig: vi.fn().mockResolvedValue({ providers: {} }),
 }); });
 
-import { ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
+import { AutoMergeRefusedError, ProviderFactory } from '@plusplusoneplusplus/coc-git-providers';
 import { RepoTreeService } from '../../src/server/repos/tree-service';
 
 // ── Test fixtures ─────────────────────────────────────────────────────────────
@@ -1140,6 +1140,15 @@ describe('GET /api/origins/:originId/pull-requests/:prId provider subresources',
         expect(setAutoMerge).toHaveBeenCalledWith(REPO_ID, '42', true, { mergeMethod: 'squash' });
         delete (mockSvc as Record<string, unknown>).setAutoMerge;
         await expect(prActions.setAutoMerge(REPO_ID, '42', true)).rejects.toMatchObject({ statusCode: 501 });
+    });
+
+    it('answers an auto-merge refusal with 409 and GitHub\'s reason', async () => {
+        (mockSvc as Record<string, unknown>).setAutoMerge = vi.fn().mockRejectedValue(
+            new AutoMergeRefusedError('Pull request Pull request is in clean status', 'clean', true));
+        await expect(prActions.setAutoMerge(REPO_ID, '42', true, 'squash')).rejects.toMatchObject({
+            statusCode: 409, message: 'Pull request Pull request is in clean status',
+        });
+        delete (mockSvc as Record<string, unknown>).setAutoMerge;
     });
 });
 
