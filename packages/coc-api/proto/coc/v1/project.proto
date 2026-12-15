@@ -49,12 +49,6 @@ service ProjectService {
   rpc ListRepoAccess(ListRepoAccessRequest) returns (ListRepoAccessResponse);
   // ListEnvironments returns where a project's chats can run.
   rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
-  // WatchProjects streams the project list: every project first, then
-  // `synced` once, then each project again whole when it changes, and
-  // removals. Idle streams get a heartbeat every 15 seconds.
-  // Deprecated: subscribe through EventService.Watch instead; this RPC goes
-  // away once clients have moved.
-  rpc WatchProjects(WatchProjectsRequest) returns (stream WatchProjectsResponse);
 
   // Context: the folders and GitHub / Azure DevOps / git repos a project's
   // chats work on. Every change returns the project's whole list.

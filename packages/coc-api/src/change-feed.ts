@@ -1,7 +1,7 @@
 /**
  * Change signals for live lists. A feed counts changes per topic; the
  * EventService `changes` target (`watchChanges`) and the server's own
- * WatchChats / WatchProjects wait on it instead of re-listing on a timer.
+ * The chats and projects subscriptions of EventService.Watch wait on it instead of re-listing on a timer.
  * The real server feeds it from its process and topology broadcasts, the mock
  * from its store events.
  */

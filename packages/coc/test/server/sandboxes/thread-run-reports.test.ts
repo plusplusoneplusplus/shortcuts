@@ -9,10 +9,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SqliteProcessStore, TaskQueueManager, type ConversationTurn, type CreateTaskInput } from '@plusplusoneplusplus/forge';
-import { THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { parseThreadResultPayload, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULTS_INSTRUCTIONS, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
-import { createThreadRunReporter, threadRunReceipt, threadRunSummary } from '../../../src/server/sandboxes/thread-run-reports';
+import {
+    createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING, threadBatchReceipt, threadParentKey, threadRunReceipt, threadRunSummary,
+    type ThreadResultBatching,
+} from '../../../src/server/sandboxes/thread-run-reports';
 import type { ThreadRunReport } from '../../../src/server/sandboxes/remote-project-chats';
 
 const PROJECT = 'group-shop';
@@ -213,5 +216,142 @@ describe('thread run reports', () => {
         const json = JSON.parse(prompt.slice(prompt.indexOf(THREAD_RESULT_PREFIX) + THREAD_RESULT_PREFIX.length));
         expect(json.links).toEqual(['https://github.com/acme/app/pull/12']);
         expect(json.thread).not.toHaveProperty('serverIdentity');
+    });
+});
+
+describe('batched thread run reports', () => {
+    let directory: string;
+    let store: SqliteProcessStore;
+    let queue: TaskQueueManager;
+    let bridge: QueueExecutorBridge;
+    let clock: number;
+    let settings: ThreadResultBatching;
+    let report: ReturnType<typeof createThreadRunReporter>;
+    const parentKey = threadParentKey(PROJECT, ORCHESTRATOR);
+    const second = () => run({ key: 'run:completed:b', link: { ...run().link, id: 'rc2', processId: 'queue_thread2', title: 'Add dark mode' } });
+    const activeTask = (id: string) => {
+        const task = queue.getAll().find(t => t.processId === id && (t.status === 'running' || t.status === 'queued'));
+        return task ? { status: task.status, relayRequestId: task.payload.relayRequestId as string | undefined } : undefined;
+    };
+    const orchestratorTasks = () => queue.getAll().filter(t => t.processId === ORCHESTRATOR);
+    const startTask = (relayRequestId?: string) => {
+        queue.enqueue({ type: 'chat', processId: ORCHESTRATOR, repoId: PROJECT, priority: 'normal',
+            payload: { kind: 'chat', processId: ORCHESTRATOR, workspaceId: PROJECT, prompt: 'busy', ...(relayRequestId ? { relayRequestId } : {}) } } as CreateTaskInput);
+        queue.markStarted(queue.getAll().at(-1)!.id);
+    };
+
+    beforeEach(async () => {
+        directory = fs.mkdtempSync(path.join(os.tmpdir(), 'thread-run-batch-'));
+        store = new SqliteProcessStore({ dbPath: path.join(directory, 'processes.db') });
+        await store.registerWorkspace({ id: PROJECT, rootPath: path.join(directory, 'project'), name: 'Shop' });
+        await store.addProcess({ id: ORCHESTRATOR, type: 'chat', status: 'completed', startTime: new Date(), promptPreview: 'Orchestrate',
+            workingDirectory: path.join(directory, 'project'), metadata: { workspaceId: PROJECT, mode: 'ask', provider: 'claude', orchestrator: true } as never });
+        queue = new TaskQueueManager();
+        bridge = { enqueue: vi.fn(async (input: CreateTaskInput) => queue.enqueue(input)),
+            getTask: id => queue.getTask(id),
+            findTaskByProcessId: id => queue.getAll().find(task => task.processId === id),
+            steerProcess: vi.fn(async () => true), executeFollowUp: vi.fn(),
+        } as unknown as QueueExecutorBridge;
+        clock = Date.parse('2026-12-15T05:00:00Z');
+        settings = { ...DEFAULT_THREAD_RESULT_BATCHING };
+        report = createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }),
+            recoverPendingMessages: vi.fn(async () => {}), batching: () => settings, activeTask, now: () => clock });
+    });
+
+    afterEach(() => {
+        store.close?.();
+        fs.rmSync(directory, { recursive: true, force: true });
+    });
+
+    it('posts a lone result at the end of the pass when no other thread of the chat runs', async () => {
+        expect(await report(run())).toMatchObject({ state: 'wait' });
+        expect(orchestratorTasks()).toHaveLength(0);
+        await report.endPass(new Set());
+        expect(queue.getTask(threadRunReceipt(run()))?.payload.prompt).toContain(THREAD_RESULT_INSTRUCTIONS);
+        // The next pass marks it reported without a second copy.
+        expect(await report(run())).toEqual({ state: 'reported' });
+        expect(orchestratorTasks()).toHaveLength(1);
+    });
+
+    it('posts results that finish together as one message, while others still run only after the quiet window', async () => {
+        await report(run());
+        await report(second());
+        await report.endPass(new Set([parentKey]));
+        expect(orchestratorTasks()).toHaveLength(0);
+        clock += settings.windowMs;
+        await report.endPass(new Set([parentKey]));
+        const tasks = orchestratorTasks();
+        expect(tasks).toHaveLength(1);
+        const receipts = [threadRunReceipt(run()), threadRunReceipt(second())];
+        expect(tasks[0].id).toBe(threadBatchReceipt(receipts));
+        const prompt = tasks[0].payload.prompt as string;
+        expect(prompt.startsWith(THREAD_RESULTS_INSTRUCTIONS)).toBe(true);
+        const payload = parseThreadResultPayload(prompt)!;
+        expect(payload.title).toBe('Fix login and Add dark mode');
+        expect(threadResultEntries(payload).map(entry => [entry.title, entry.receipt])).toEqual([
+            ['Fix login', receipts[0]], ['Add dark mode', receipts[1]]]);
+        expect(await report(run())).toEqual({ state: 'reported' });
+        expect(await report(second())).toEqual({ state: 'reported' });
+        expect(orchestratorTasks()).toHaveLength(1);
+    });
+
+    it('finds a batched result after a restart instead of posting it again', async () => {
+        await report(run());
+        await report(second());
+        await report.endPass(new Set());
+        const restarted = createThreadRunReporter({ store, delivery: new ProcessMessageDeliveryService({ store, bridge }),
+            batching: () => settings, activeTask, now: () => clock });
+        // The batch task ran: its user turn holds both receipts.
+        const prompt = orchestratorTasks()[0].payload.prompt as string;
+        queue.cancelTask(orchestratorTasks()[0].id);
+        await store.updateProcess(ORCHESTRATOR, { status: 'completed' });
+        expect((await store.getProcess(ORCHESTRATOR))?.conversationTurns?.some(t => t.content.includes(prompt.slice(-40)))).toBe(true);
+        expect(await restarted(second())).toEqual({ state: 'reported' });
+    });
+
+    it('posts a failed run at once, even while other threads run', async () => {
+        await report(run({ outcome: 'failed', key: 'run:failed:x' }));
+        await report.endPass(new Set([parentKey]));
+        expect(orchestratorTasks()).toHaveLength(1);
+    });
+
+    it('posts by the max wait even when results keep arriving', async () => {
+        await report(run());
+        clock += settings.maxWaitMs - 1;
+        await report(second());
+        await report.endPass(new Set([parentKey]));
+        expect(orchestratorTasks()).toHaveLength(0);
+        clock += 1;
+        await report.endPass(new Set([parentKey]));
+        expect(orchestratorTasks()).toHaveLength(1);
+    });
+
+    it('holds while the chat answers the user or the user just wrote', async () => {
+        startTask();
+        await report(run());
+        await report.endPass(new Set());
+        expect(orchestratorTasks()).toHaveLength(1);
+        queue.markCompleted(orchestratorTasks()[0].id);
+        await store.appendConversationTurn(ORCHESTRATOR, turnIndex => ({ role: 'user', content: 'Plan push notifications',
+            timestamp: new Date(clock - 10_000), turnIndex, timeline: [] }));
+        await report.endPass(new Set());
+        expect(orchestratorTasks()).toHaveLength(1);
+        clock += settings.quietMs;
+        await report.endPass(new Set());
+        expect(orchestratorTasks()).toHaveLength(2);
+    });
+
+    it('steers a result into a running reply about thread results', async () => {
+        startTask(threadRunReceipt(second()));
+        expect(await report(run())).toEqual({ state: 'reported' });
+        expect(bridge.steerProcess).toHaveBeenCalledWith(ORCHESTRATOR, expect.stringContaining(THREAD_RESULT_PREFIX), expect.any(String));
+        const turn = (await store.getProcess(ORCHESTRATOR))!.conversationTurns!.at(-1)!;
+        expect(turn).toMatchObject({ role: 'user', steered: true, relayRequestId: threadRunReceipt(run()) });
+    });
+
+    it('delivers each result on its own when batching is off', async () => {
+        settings = { ...settings, enabled: false };
+        expect(await report(run())).toEqual({ state: 'reported' });
+        expect(orchestratorTasks()).toHaveLength(1);
     });
 });

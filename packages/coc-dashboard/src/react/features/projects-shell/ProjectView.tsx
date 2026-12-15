@@ -24,7 +24,8 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClien
 import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
 import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
-import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, useRemoteProjectChats } from './RemoteProjectChats';
+import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
+import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
 import { cn, Dialog } from '../../ui';
 import { ChatHeaderAccessoryProvider, ChatHeaderExtraActionsProvider, type ChatHeaderExtraActions } from '../chat/ChatHeaderExtraActions';
 import { MoveIcon } from '../chat/icons/ChatMenuIcons';
@@ -48,7 +49,7 @@ import { ThreadStageBadge, ThreadStateBadge } from './ThreadStateDot';
 import { ThreadPanelHeader, backOnEscape } from './ThreadPanelHeader';
 import { RunLocationIcon, projectRunLocation, sandboxRunLocation } from './RunLocationIcon';
 import type { ThreadHost } from './threadConnection';
-import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadItem } from './ThreadList';
+import { ThreadList, ThreadOutputsBar, type ThreadActions, type ThreadArtifact, type ThreadItem } from './ThreadList';
 import { useSeenMap } from './useSeenMap';
 import { deleteSeenEntry, patchSeenState } from '../../hooks/preferences/seenStateApi';
 import { ToastContext } from '../../contexts/ToastContext';
@@ -345,6 +346,7 @@ export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProj
     const host = sandboxHost(project, link);
     return others.map(c => {
         const title = sandboxChatTitle(c);
+        const artifacts = sandboxArtifacts(project, link, c.artifacts);
         return {
             id: `sandbox:${link.id}:${c.processId}`,
             linkId: link.id,
@@ -354,10 +356,23 @@ export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProj
             state: sandboxChatState(c.status, c.pendingAskUserCount),
             activityAt: c.activityAt ?? link.updatedAt,
             ...(c.resolvedAt ? { resolution: { resolved: true, at: c.resolvedAt } } : {}),
+            ...(artifacts.length ? { artifacts } : {}),
             location,
             ...(host ? { host } : {}),
         };
     });
+}
+
+/**
+ * A sandbox chat's artifacts as row outputs, read from the sandbox's
+ * workspace on the server that hosts it; none while that server can't be reached.
+ */
+export function sandboxArtifacts(project: ShellProject | null | undefined, link: RemoteProjectChat, artifacts: RemoteProjectChat['artifacts']): ThreadArtifact[] {
+    if (!artifacts?.length || !project) return [];
+    const route = sandboxChatRoute(project, link);
+    if (!route) return [];
+    const source = { workspaceId: link.workspaceId, ...(route.baseUrl ? { baseUrl: route.baseUrl, selectionId: route.selectionId ?? link.workspaceId } : {}) };
+    return artifacts.map(a => ({ id: a.id, title: a.title, kind: a.kind, source }));
 }
 
 function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): string {
@@ -417,6 +432,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
     if (group) {
         for (const link of options.sandbox ?? []) {
             const host = sandboxHost(project, link);
+            const artifacts = sandboxArtifacts(project, link, link.artifacts);
             items.push({
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
@@ -425,6 +441,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 state: sandboxThreadState(link),
                 activityAt: link.activityAt ?? link.updatedAt,
                 ...(link.pullRequests?.length ? { pullRequests: link.pullRequests } : {}),
+                ...(artifacts.length ? { artifacts } : {}),
                 ...(link.resolvedAt ? { resolution: { resolved: true, at: link.resolvedAt } } : {}),
                 location: sandboxRunLocation(project, link),
                 ...(host ? { host } : {}),
@@ -489,7 +506,7 @@ export type ThreadLookup = (chatId: string) => string | null;
 
 export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, taskId, lookupRef }: { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; chatsLoad?: ChatsLoad; taskId: string | null; lookupRef?: MutableRefObject<ThreadLookup | null> }) {
     const [openId, setOpenId] = usePanelThread();
-    const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
+    const [openArtifact, setOpenArtifact] = useState<ThreadArtifact | null>(null);
     const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
     // Where an opened sandbox thread puts its actions: in the header row, not a row of its own.
     const [headerActions, setHeaderActions] = useState<HTMLDivElement | null>(null);
@@ -533,9 +550,11 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const prBindingsKey = items.map(i => `${i.id}:${i.state}`).join('|');
     const prBindings = useThreadPrBindings(prRepos, prBindingsKey, !baseUrl);
     // Each row's outputs: its bound PRs and its artifacts (newest first, as listed).
+    // A sandbox thread's artifacts come with its listing, from the sandbox's workspace.
     const rows = items.map(item => {
-        const boundPrs = item.linkId ? undefined : prBindings.get(item.id);
-        const own = artifactWorkspace ? artifacts.filter(a => a.processId === item.id).map(a => ({ id: a.id, title: a.title })) : [];
+        if (item.linkId) return item;
+        const boundPrs = prBindings.get(item.id);
+        const own = artifactWorkspace ? artifacts.filter(a => a.processId === item.id).map(a => ({ id: a.id, title: a.title, kind: a.kind })) : [];
         return boundPrs || own.length ? { ...item, ...(boundPrs ? { boundPrs } : {}), ...(own.length ? { artifacts: own } : {}) } : item;
     });
 
@@ -572,7 +591,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     const actions: ThreadActions = {
         onOpen: id => { setOpenId(id); if (summaries.has(id)) markRead(id, true); },
         onMarkRead: markRead,
-        onOpenArtifact: (id, title) => setOpenArtifact({ id, title }),
+        onOpenArtifact: setOpenArtifact,
         ...(local ? {
             onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
@@ -614,16 +633,23 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             </div>
         </div>
     );
-    if (openArtifact && artifactWorkspace) {
+    const artifactSource = openArtifact ? openArtifact.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : null) : null;
+    if (openArtifact && artifactSource) {
+        const panel = (
+            <CanvasPanel key={`${artifactSource.baseUrl ?? ''}|${artifactSource.workspaceId}|${openArtifact.id}`} workspaceId={artifactSource.workspaceId}
+                routingRef={artifactSource.baseUrl ? undefined : null} canvasId={openArtifact.id} liveEvent={null} />
+        );
         return (
             <div className="flex min-h-0 flex-1 flex-col" data-testid="projects-panel-artifact">
                 <div className="flex flex-none items-center gap-2 border-b border-[#e0e0e0] px-2 py-1.5 text-[12.5px] dark:border-[#2b2b2b]">
                     <button type="button" onClick={() => setOpenArtifact(null)} aria-label="Back to threads" data-testid="projects-panel-back"
                         className="rounded-md px-1.5 text-[16px] leading-none text-[#616161] hover:bg-[#ececec] dark:hover:bg-[#2a2d2e]">‹</button>
-                    <span className="min-w-0 flex-1 truncate font-medium">{openArtifact.title}</span>
+                    <span className="min-w-0 flex-1 truncate font-medium">{openArtifact.title || 'Untitled'}</span>
                 </div>
                 <div className="flex min-h-0 flex-1 flex-col">
-                    <CanvasPanel key={`${artifactWorkspace}|${openArtifact.id}`} workspaceId={artifactWorkspace} routingRef={null} canvasId={openArtifact.id} liveEvent={null} />
+                    {artifactSource.baseUrl
+                        ? <WorkspaceOwnerContext.Provider value={{ workspaceId: artifactSource.workspaceId, baseUrl: artifactSource.baseUrl, selectionId: artifactSource.selectionId ?? artifactSource.workspaceId }}>{panel}</WorkspaceOwnerContext.Provider>
+                        : panel}
                 </div>
             </div>
         );
@@ -632,7 +658,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         <>
         {threadView}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
-            <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: a.id, title: a.title || 'Untitled' })} />
+            <ArtifactStrip artifacts={artifacts} onOpen={a => setOpenArtifact({ id: a.id, title: a.title, kind: a.kind })} />
             {items.length === 0 && chatsLoad && !chatsLoad.loaded && chatsLoad.error
                 ? <div className="flex flex-col items-start gap-2 px-3 py-3" data-testid="projects-panel-threads-error">
                     <div role="alert" className="text-[12.5px] text-[#dc2626]">{chatsLoad.error}</div>

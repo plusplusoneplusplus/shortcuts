@@ -16,6 +16,7 @@ import type { TunnelBridge } from '../proxy/tunnel-bridge';
 import type { ResolvedWhatsAppConfig } from '../config';
 import { MessagingStore } from './messaging-store';
 import { agentChatReadsAt } from './agent-chat-reads';
+import { CREATE_CHAT_HEADERS, CREATE_CHAT_PATH, chatIdOf, createChatBody } from './agent-chat-create';
 import { listAgentWorkspaces } from '../proxy/agent-workspace-list';
 
 export interface WhatsAppBridgeOptions {
@@ -570,19 +571,16 @@ export class WhatsAppBridge {
         const agentAddr = this.getAgentAddress(agentId);
         if (!agentAddr) throw new Error(`No address for agent ${agentId}`);
 
-        // ChatService.CreateChat `task` (POST /api/queue is gone since #1537).
-        const res = await fetch(`${agentAddr}/rpc/coc.v1.ChatService/CreateChat`, {
+        const res = await fetch(`${agentAddr}${CREATE_CHAT_PATH}`, {
             signal,
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'Connect-Protocol-Version': '1' },
-            body: JSON.stringify({
-                task: { type: 'chat', payload: { workspaceId: 'ws-global', prompt: text, mode: 'ask' } },
-            }),
+            headers: CREATE_CHAT_HEADERS,
+            body: createChatBody(text),
         });
         if (!res.ok) throw new Error(`Global session creation failed: ${res.status}`);
-        const processId = ((await res.json()) as { chat?: { id?: string } }).chat?.id;
+        const answer = await res.json();
         if (!active()) throw new Error('WhatsApp request cancelled');
-        if (typeof processId !== 'string' || !processId.trim()) throw new Error('Missing global session ID');
+        const processId = chatIdOf(answer);
         store.setGlobalSession(senderJid, processId, agentId);
         return { processId, agentId };
     }

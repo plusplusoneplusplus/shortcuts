@@ -37,7 +37,7 @@ import { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import { createSendMessageCapability } from '../processes/send-message-capability';
 import { DelegatedJobStore } from '../delegation/delegated-job-store';
 import { RemoteDelegationRequestStore } from '../delegation/remote-delegation-request-store';
-import { createThreadRunReporter } from '../sandboxes/thread-run-reports';
+import { createThreadRunReporter, DEFAULT_THREAD_RESULT_BATCHING } from '../sandboxes/thread-run-reports';
 import { createRemoteDelegationOps, type RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import { RemoteDelegationAdmissionStore } from '../delegation/remote-delegation-admission-store';
 import { RemoteDelegationResults } from '../delegation/remote-delegation-results';
@@ -1390,6 +1390,27 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         });
         // Local projects whose chats run in sandboxes (group.json runOn): on a
         // remote server, or on this one (runOn.serverId 'local').
+        const threadRunReporter = createThreadRunReporter({
+            store,
+            delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
+            recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
+            batching: () => {
+                const config = (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.chat?.threadResultBatching;
+                const defaults = DEFAULT_CONFIG.chat.threadResultBatching;
+                return {
+                    enabled: config?.enabled ?? defaults.enabled,
+                    windowMs: (config?.windowSeconds ?? defaults.windowSeconds) * 1000,
+                    maxWaitMs: (config?.maxWaitSeconds ?? defaults.maxWaitSeconds) * 1000,
+                    quietMs: DEFAULT_THREAD_RESULT_BATCHING.quietMs,
+                };
+            },
+            activeTask: processId => {
+                const found = bridge.findTaskByProcessId(processId);
+                if (!found || (found.status !== 'running' && found.status !== 'queued')) return undefined;
+                const relayRequestId = bridge.getTask(found.id)?.payload.relayRequestId;
+                return { status: found.status, ...(typeof relayRequestId === 'string' ? { relayRequestId } : {}) };
+            },
+        });
         const remoteProjectChats = new RemoteProjectChats({
             dataDir,
             store,
@@ -1399,12 +1420,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             scheduler: opts.backgroundScheduler,
             sandboxes: sandboxService,
             enqueueLocalChat: enqueueChatSpec,
-            // Each finished run of a thread a chat started goes back to that chat.
-            reportRun: createThreadRunReporter({
-                store,
-                delivery: new ProcessMessageDeliveryService({ store, bridge: bridgeWithResolvedDefaults }),
-                recoverPendingMessages: (workspaceId, processId) => bridge.recoverPendingMessages(workspaceId, processId),
-            }),
+            // Each finished run of a thread a chat started goes back to that chat,
+            // several close together as one message (one reply).
+            reportRun: threadRunReporter,
+            endReportPass: running => threadRunReporter.endPass(running),
         });
         sandboxRpc.threads = remoteProjectChats;
         // A project orchestrator's new threads start in the project's sandboxes.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type UIEvent } from 'react';
 import { getUserTurnReaction } from './conversation/reactions';
 import { latestChecklist } from './conversation/checklist';
 import { ChecklistCard } from './conversation/ChecklistCard';
@@ -252,6 +252,20 @@ export interface ConversationAreaProps {
     historyPaging?: ReturnType<typeof useChatHistoryPaging>;
 }
 
+/**
+ * The conversation scroller never scrolls sideways: wide content (tables, code)
+ * scrolls inside its own box, and the column stays at scrollLeft 0 even if focus
+ * or a text-selection drag nudges it (pinScrollLeft).
+ */
+export function conversationScrollClass(variant?: string): string {
+    return cn('flex-1 min-h-0 overflow-y-auto overflow-x-hidden h-full space-y-3 min-w-0', variant === 'floating' ? 'p-2' : 'p-4');
+}
+
+/** Keeps the conversation column from ever scrolling horizontally. */
+export function pinScrollLeft(event: UIEvent<HTMLElement>): void {
+    if (event.currentTarget.scrollLeft !== 0) event.currentTarget.scrollLeft = 0;
+}
+
 export function ConversationArea({
     loading,
     error,
@@ -383,8 +397,9 @@ export function ConversationArea({
             <div
                 ref={scrollRef}
                 data-testid="activity-chat-conversation"
-                className={cn('flex-1 min-h-0 overflow-y-auto h-full space-y-3 min-w-0', variant === 'floating' ? 'p-2' : 'p-4')}
+                className={conversationScrollClass(variant)}
                 style={historyPaging ? { overflowAnchor: 'none' } : undefined}
+                onScroll={pinScrollLeft}
             >
             {!loading && !isPending && historyPaging?.history && (
                 <>

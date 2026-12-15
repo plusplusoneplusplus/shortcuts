@@ -656,9 +656,7 @@ describe('WhatsAppBridge', () => {
             });
             expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
                 'http://localhost:4000/rpc/coc.v1.ChatService/CreateChat',
-                expect.objectContaining({ body: JSON.stringify({
-                        task: { type: 'chat', payload: { workspaceId: 'ws-global', prompt: 'Fresh setup', mode: 'ask' } },
-                    }) }),
+                expect.objectContaining({ body: JSON.stringify({ text: 'Fresh setup', mode: 'CHAT_MODE_ASK' }) }),
             );
             for (let restart = 0; restart < 2; restart++) {
                 await bridge.stop();
@@ -1145,9 +1143,7 @@ describe('WhatsAppBridge', () => {
                 'http://localhost:4000/rpc/coc.v1.ChatService/CreateChat',
                 expect.objectContaining({
                     method: 'POST',
-                    body: JSON.stringify({
-                        task: { type: 'chat', payload: { workspaceId: 'ws-global', prompt: 'What is the status?', mode: 'ask' } },
-                    }),
+                    body: JSON.stringify({ text: 'What is the status?', mode: 'CHAT_MODE_ASK' }),
                 }),
             );
 
@@ -1281,9 +1277,7 @@ describe('WhatsAppBridge', () => {
                 'http://localhost:4000/rpc/coc.v1.ChatService/CreateChat',
                 expect.objectContaining({
                     method: 'POST',
-                    body: JSON.stringify({
-                        task: { type: 'chat', payload: { workspaceId: 'ws-global', prompt: 'Start a new task', mode: 'ask' } },
-                    }),
+                    body: JSON.stringify({ text: 'Start a new task', mode: 'CHAT_MODE_ASK' }),
                 }),
             );
 

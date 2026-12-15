@@ -28,6 +28,16 @@ describe('InjectedBlockChips', () => {
         expect(container.innerHTML).toBe('');
     });
 
+    it('offers the late ask_user answer instructions behind a chip', () => {
+        const block = '<coc-ask-user-resume>\nYour earlier turn ended.\n</coc-ask-user-resume>';
+        const { container, getByTestId } = render(<InjectedBlockChips askUserResume={block} />);
+
+        expect(labels(container)).toEqual(['Late answer']);
+        expect(container.querySelector('[data-testid="injected-block-body"]')).toBeNull();
+        fireEvent.click(getByTestId('injected-block-chip'));
+        expect(getByTestId('injected-block-body').textContent).toBe(block);
+    });
+
     it('names the mode chip off the read-only marker', () => {
         const { container } = render(<InjectedBlockChips chatMode={READ_ONLY_DIRECTIVE} />);
 

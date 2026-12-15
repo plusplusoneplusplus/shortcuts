@@ -11,7 +11,7 @@
  * "Sent to orchestrator, sent to ‹thread›", never a user bubble.
  */
 
-import { parseThreadResultPayload, SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
+import { parseThreadResultPayload, SENTINEL_JOB_REVIEW_PREFIX, THREAD_RESULT_PREFIX, threadResultEntries } from '@plusplusoneplusplus/coc-shared/coc';
 import { bareCocToolName } from '../../../utils/conversationScan';
 import { extractInjectedBlocks } from './injectedBlocks';
 
@@ -38,6 +38,8 @@ export interface RelayItem {
     error?: string;
     /** Durable identity of the server whose files the content names (a thread result's thread server). */
     fileServerIdentity?: string;
+    /** A thread result's first pull request and its state, e.g. "PR 12 merged". */
+    pullRequest?: string;
 }
 
 const SEND_TOOLS = new Set(['send_message', 'send_to_conversation']);
@@ -120,6 +122,22 @@ interface RelayTurnLike {
     turnSource?: { source?: string; chatId?: string; workspaceId?: string; title?: string; role?: string };
 }
 
+/**
+ * A user turn another chat posted, or a delegated result, as relay items: one
+ * per thread for several results posted together, else at most one; empty for
+ * a typed message.
+ */
+export function relayItemsFromTurn(turn: RelayTurnLike): RelayItem[] {
+    if (turn.role === 'user' && turn.turnSource?.source !== 'chat' && turn.content?.includes(THREAD_RESULT_PREFIX)) {
+        const entries = threadResultEntries(parseThreadResultPayload(turn.content));
+        if (entries.length > 1) {
+            return entries.map((entry, i) => resultItem(`turn-${turn.turnIndex ?? ''}-${i}`, threadResultFields(entry)));
+        }
+    }
+    const item = relayItemFromTurn(turn);
+    return item ? [item] : [];
+}
+
 /** A user turn another chat posted, or a delegated result, as a relay item; null for a typed message. */
 export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
     if (turn.role !== 'user') return null;
@@ -140,8 +158,12 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
     }
     const delegated = parseDelegatedResultJson(turn.content);
     if (!delegated) return null;
+    return resultItem(`turn-${turn.turnIndex ?? ''}`, delegated);
+}
+
+function resultItem(key: string, delegated: DelegatedResultJson): RelayItem {
     return {
-        key: `turn-${turn.turnIndex ?? ''}`,
+        key,
         kind: 'result',
         target: {
             orchestrator: false,
@@ -150,6 +172,7 @@ export function relayItemFromTurn(turn: RelayTurnLike): RelayItem | null {
         },
         ...(delegated.summary ? { content: delegated.summary } : {}),
         ...(delegated.serverIdentity ? { fileServerIdentity: delegated.serverIdentity } : {}),
+        ...(delegated.pullRequest ? { pullRequest: delegated.pullRequest } : {}),
         ...(delegated.outcome && delegated.outcome !== 'completed' ? { error: OUTCOME_LABELS[delegated.outcome] ?? delegated.outcome } : {}),
     };
 }
@@ -166,6 +189,7 @@ interface DelegatedResultJson {
     outcome?: string;
     href?: string;
     serverIdentity?: string;
+    pullRequest?: string;
 }
 
 /** The JSON a delegated result turn carries after its review rules, or null for an ordinary message. */
@@ -197,13 +221,23 @@ function threadResultFields(parsed: Record<string, unknown> | null): DelegatedRe
     const outcome = str(parsed.outcome);
     // Paths in the summary are on the thread's server, not this one.
     const serverIdentity = str(parseObject(parsed.thread)?.serverIdentity);
+    const pullRequest = pullRequestLabel(Array.isArray(parsed.pullRequests) ? parseObject(parsed.pullRequests[0]) : null);
     return {
         title: str(parsed.title) ?? null,
         ...(summary ? { summary } : {}),
         ...(outcome ? { outcome } : {}),
         ...(href ? { href } : {}),
         ...(serverIdentity ? { serverIdentity } : {}),
+        ...(pullRequest ? { pullRequest } : {}),
     };
+}
+
+/** "PR 12 merged" from a result's `{ url, state }` pull request; the number comes from the URL. */
+function pullRequestLabel(pr: Record<string, unknown> | null): string | undefined {
+    const number = str(pr?.url)?.match(/\/(?:pull|pullrequest)\/(\d+)/i)?.[1];
+    if (!number) return undefined;
+    const state = str(pr?.state);
+    return state ? `PR ${number} ${state}` : `PR ${number}`;
 }
 
 const VERBS: Record<RelayKind, string> = {

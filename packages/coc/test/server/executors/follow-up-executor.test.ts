@@ -302,6 +302,27 @@ describe('FollowUpExecutor', () => {
         expect(updated?.status).toBe('completed');
     });
 
+    it('clears a stale restart-interrupted error when the resumed turn completes', async () => {
+        await store.addProcess(makeProcess({ status: 'failed', error: 'Interrupted by server restart (Process exited with code 143)' }));
+
+        await makeExecutor(store).executeFollowUp('proc-1', 'resume');
+
+        const updated = store.processes.get('proc-1');
+        expect(updated?.status).toBe('completed');
+        expect(updated?.error ?? undefined).toBeUndefined();
+    });
+
+    it('keeps the restart error when the resumed turn fails again', async () => {
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: false, error: 'Session expired' });
+        await store.addProcess(makeProcess({ status: 'failed', error: 'Interrupted by server restart' }));
+
+        await makeExecutor(store).executeFollowUp('proc-1', 'resume');
+
+        const updated = store.processes.get('proc-1');
+        expect(updated?.status).toBe('failed');
+        expect(updated?.error).toBeTruthy();
+    });
+
     it.each([true, false])('does not acknowledge queued immediate follow-ups as live steering (success=%s)', async success => {
         sdkMocks.mockSendMessage.mockResolvedValue({ success, response: 'reply', error: success ? undefined : 'failed' });
         await store.addProcess(makeProcess());

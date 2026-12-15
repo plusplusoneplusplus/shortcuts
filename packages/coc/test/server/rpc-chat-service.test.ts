@@ -9,6 +9,7 @@ import { create } from '@bufbuild/protobuf';
 import { ChatKind, ChatMode, CommandKind, CompactionPhase, CompactionSource, RunLocationKind, SandboxState, CompactState, ChatService, ChatState, DeliveryMode, ChecksState, PullRequestSchema, PullRequestState, Role, ToolCallStatus, createCocClient, createCocTransport, createEventService, EventService, ExtensionKind, ExtensionSchema, type Extension } from '@plusplusoneplusplus/coc-api';
 import type { AIProcess, ConversationTurn, ProcessIndexEntry, ProcessStore } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
+import { watchOne } from '../helpers/rpc-watch';
 import { headIsListedOut, registerChatService, turnToMessage } from '../../src/server/rpc/chat-service';
 import type { ChatActions } from '../../src/server/processes/chat-actions';
 import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/chat-updates';
@@ -926,12 +927,12 @@ describe('Connect RPC: ChatService', () => {
             await expect(chats().runCommand({ chatId: 'missing', name: 'kusto' })).rejects.toMatchObject({ code: Code.NotFound });
         });
 
-        it('WatchChat sends removals when a rewind drops messages', async () => {
+        it('a chat subscription sends removals when a rewind drops messages', async () => {
             const controller = new AbortController();
             const events: string[] = [];
             const reading = (async () => {
                 try {
-                    for await (const res of chats().watchChat({ chatId: 'g1' }, { signal: controller.signal })) {
+                    for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
                         const e = res.event;
                         events.push(e.case === 'message' ? `message:${e.value.id}` : e.case === 'removedMessageId' ? `removed:${e.value}` : String(e.case));
                         if (e.case === 'removedMessageId') {controller.abort();}
@@ -947,12 +948,12 @@ describe('Connect RPC: ChatService', () => {
         });
     });
 
-    it('WatchChats sends the list, synced, then changes and removals', async () => {
+    it('a chats subscription sends the list, synced, then changes and removals', async () => {
         const controller = new AbortController();
         const events: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of chats().watchChats({}, { signal: controller.signal })) {
+                for await (const res of watchOne(baseUrl, { case: 'chats', value: {} }, controller.signal)) {
                     events.push(res.event.case === 'chat' ? `chat:${res.event.value.id}:${res.event.value.title}` : `${res.event.case}:${res.event.case === 'removedChatId' ? res.event.value : ''}`);
                     if (res.event.case === 'removedChatId') {controller.abort();}
                 }
@@ -968,13 +969,14 @@ describe('Connect RPC: ChatService', () => {
         expect(events).toEqual(['heartbeat:', 'chat:g1:Trip plan', 'chat:g2:Failing', 'synced:', 'chat:g2:Renamed', 'removedChatId:g2']);
     });
 
-    it('WatchChat sends the chat, then new messages whole and streamed text as part updates', async () => {
+    it('a chat subscription sends the chat, then new messages whole and streamed text as part updates', async () => {
         const controller = new AbortController();
         const events: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of chats().watchChat({ chatId: 'g1' }, { signal: controller.signal })) {
+                for await (const res of watchOne(baseUrl, { case: 'chat', value: { chatId: 'g1' } }, controller.signal)) {
                     const e = res.event;
+                    if (e.case === 'heartbeat') {continue;}
                     events.push(e.case === 'message' ? `message:${e.value.id}:${e.value.parts[0]?.kind.value ?? ''}:${e.value.streaming}`
                         : e.case === 'part' ? `part:${e.value.messageId}:${e.value.part?.kind.value}` : String(e.case));
                     if (e.case === 'message' && e.value.id === 't3' && !e.value.streaming) {controller.abort();}

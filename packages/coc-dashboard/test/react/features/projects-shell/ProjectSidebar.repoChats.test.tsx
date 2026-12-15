@@ -80,3 +80,31 @@ describe('ProjectSidebar repo chats', () => {
         expect(JSON.parse(window.localStorage.getItem(REPOS_EXPANDED_KEY)!)).toEqual([]);
     });
 });
+
+describe('ProjectSidebar repo chats next to a remote server that failed to load', () => {
+    beforeEach(() => {
+        window.localStorage.clear();
+        window.localStorage.setItem(REPOS_OPEN_KEY, '1');
+        summaries.mockReset();
+    });
+
+    it('keeps the failed server section with Retry while a repo still expands its chats', async () => {
+        const failed = splitProjects(buildProjectSections(
+            [{ id: 'ws-a', name: 'alpha' }],
+            [],
+            [{ serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message: 'database is locked', outdated: false }],
+        ));
+        const onRetryProjects = vi.fn();
+        summaries.mockResolvedValue({ summaries: chatsOf(2), total: 2 });
+        render(<ProjectSidebar projectSections={failed.projectSections} repos={failed.repos} recents={[]} route={{ kind: 'projects' }}
+            activeSelectionId={null} inboxCount={0} pinned={[]} onTogglePin={vi.fn()} onNewProject={vi.fn()} onRetryProjects={onRetryProjects} />);
+
+        const section = screen.getAllByTestId('projects-section').find(s => s.getAttribute('data-remote') === 'true')!;
+        expect(within(section).getByTestId('projects-section-error').textContent).toContain('database is locked');
+        fireEvent.click(within(section).getByTestId('projects-section-retry'));
+        expect(onRetryProjects).toHaveBeenCalledOnce();
+
+        fireEvent.click(within(repo('alpha')).getByTestId('projects-repo-expand'));
+        await waitFor(() => expect(within(repo('alpha')).getAllByTestId('projects-repo-chat-row')).toHaveLength(2));
+    });
+});

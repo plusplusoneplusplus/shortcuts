@@ -2,7 +2,7 @@ import { initializeProcessDatabase, NativeDatabase, NativeSchemaTooOldError } fr
 export type DatabaseType = NativeDatabase;
 
 /** Mirrors `processSchemaInfo().version` from coc-native; a test keeps them equal. */
-export const SCHEMA_VERSION = 45;
+export const SCHEMA_VERSION = 46;
 
 /**
  * Oldest schema this build can upgrade: databases written by CoC releases from

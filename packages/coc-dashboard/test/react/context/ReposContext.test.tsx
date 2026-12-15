@@ -735,6 +735,24 @@ describe('ReposContext', () => {
         expect(screen.getByTestId('has-refresh').textContent).toBe('function');
     });
 
+    it('exposes online remote read failures and clears them after a successful retry', async () => {
+        const failure = { serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message: 'database is locked', outdated: false };
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local-1')]);
+        aggregateRemoteWorkspacesMock.mockResolvedValueOnce({ ...emptyAggregate(), groupWorkspaces: [], failures: [failure] });
+        let fetchRepos: (() => Promise<void>) | undefined;
+        function FailuresConsumer() {
+            const value = useRepos();
+            fetchRepos = value.fetchRepos;
+            return <div data-testid="remote-failures">{value.remoteFailures.map(f => `${f.serverLabel}:${f.message}`).join('|')}</div>;
+        }
+        render(<Wrapper><ReposProvider><FailuresConsumer /></ReposProvider></Wrapper>);
+        await waitFor(() => expect(screen.getByTestId('remote-failures').textContent).toBe('ubuntu-arm:database is locked'));
+
+        aggregateRemoteWorkspacesMock.mockResolvedValueOnce({ ...emptyAggregate(), groupWorkspaces: [], failures: [] });
+        await act(async () => { await fetchRepos!(); });
+        expect(screen.getByTestId('remote-failures').textContent).toBe('');
+    });
+
     it('retains non-fatal remote aggregation warnings in context', async () => {
         repositoryServiceMocks.listWorkspaces.mockResolvedValueOnce([
             makeWorkspace('local-1', 'Local Repo'),

@@ -7,6 +7,7 @@ import { useMemo, useState } from 'react';
 import { projectHash, type ProjectSection, type ShellProject } from './projectsModel';
 import { ProjectIcon } from './projectAppearance';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
+import { RemoteSectionError } from './RemoteSectionError';
 
 /** The location line a project card shows under its name. */
 export function projectLocationLabel(project: ShellProject): string {
@@ -17,7 +18,8 @@ export function projectLocationLabel(project: ShellProject): string {
  * Keep the projects whose name, server label or section heading contains the
  * query (trimmed, case-insensitive). The heading and card labels are what the
  * page shows, so typing a host name like `ubuntu` finds that server's projects.
- * Sections left empty are dropped.
+ * Sections left empty are dropped, except a server whose list failed to load:
+ * it keeps its heading, error and Retry.
  */
 export function filterProjectSections(sections: readonly ProjectSection[], query: string): ProjectSection[] {
     const q = query.trim().toLowerCase();
@@ -27,18 +29,21 @@ export function filterProjectSections(sections: readonly ProjectSection[], query
             const fields = (p: ShellProject) => [p.name, section.label, p.serverLabel ?? 'this machine'];
             return { ...section, projects: section.projects.filter(p => fields(p).some(f => f.toLowerCase().includes(q))) };
         })
-        .filter(section => section.projects.length > 0);
+        .filter(section => section.projects.length > 0 || section.error);
 }
 
-export function ProjectsListView({ projectSections, onNewProject, loading = false }: {
+export function ProjectsListView({ projectSections, onNewProject, onRetry, loading = false }: {
     projectSections: ProjectSection[];
     onNewProject: () => void;
+    /** Reload the project lists (Retry on a remote server whose list failed to load). */
+    onRetry?: () => void | Promise<void>;
     /** True until the first project list arrives; keeps "No projects yet" from flashing. */
     loading?: boolean;
 }) {
     const [query, setQuery] = useState('');
     const sections = useMemo(() => filterProjectSections(projectSections, query), [projectSections, query]);
     const total = projectSections.reduce((n, s) => n + s.projects.length, 0);
+    const hasErrors = projectSections.some(s => s.error);
     return (
         <div className="h-full overflow-y-auto" data-testid="projects-list-view">
             <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-6 md:px-8">
@@ -57,20 +62,21 @@ export function ProjectsListView({ projectSections, onNewProject, loading = fals
                         className="rounded-lg border border-[#e0e0e0] px-3 py-2 text-[13px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
                 )}
                 {total === 0 && loading && <div className="text-[13px] text-[#616161]" data-testid="projects-list-loading">Loading…</div>}
-                {(total === 0 && !loading) || (total > 0 && sections.length === 0) ? (
+                {(total === 0 && !loading && !hasErrors) || (total > 0 && sections.length === 0) ? (
                     <div className="rounded-xl border border-dashed border-[#d4d4d4] px-6 py-10 text-center text-[13px] text-[#616161] dark:border-[#3c3c3c]" data-testid="projects-list-empty">
                         {total > 0 ? 'No projects match.' : 'No projects yet. Create one, then attach the repos and folders it works on.'}
                     </div>
                 ) : null}
                 {sections.map(section => (
                     <section key={section.label} className="flex flex-col gap-2">
-                        {projectSections.length > 1 && (
+                        {(projectSections.length > 1 || section.error) && (
                             <h2 className="m-0 flex items-center gap-1.5 text-[12px] font-medium text-[#616161] dark:text-[#a0a0a0]">
                                 {section.remote && <RemoteStatusDot serverId={section.serverId} label={section.label}
                                     fallbackStatus={section.connection} fallbackBaseUrl={section.baseUrl} />}
                                 {section.remote ? `${section.label} (remote)` : section.label}
                             </h2>
                         )}
+                        {section.error && <RemoteSectionError error={section.error} onRetry={onRetry} />}
                         <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(220px,1fr))]">
                             {section.projects.map(project => (
                                 <a key={project.selectionId} href={projectHash(project.selectionId)} data-testid="projects-list-card"

@@ -1285,7 +1285,7 @@ describe('TeamsBridge', () => {
                 if (opts?.method === 'POST') {
                     // resolveGlobalSession or other POST
                     if (opts.body) followUpBody.push(opts.body);
-                    return Promise.resolve({ ok: true, json: async () => ({ id: 'proc-strip' }) });
+                    return Promise.resolve({ ok: true, json: async () => ({ chat: { id: 'proc-strip' } }) });
                 }
                 return Promise.resolve({ ok: false, status: 404, json: async () => ({}) });
             });

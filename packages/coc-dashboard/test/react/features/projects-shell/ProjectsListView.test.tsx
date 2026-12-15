@@ -5,7 +5,7 @@
  */
 
 import { describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 vi.mock('../../../../src/react/features/remote-shell/RemoteStatusDot', () => ({
     RemoteStatusDot: () => null,
@@ -112,5 +112,46 @@ describe('filterProjectSections', () => {
         expect(result.map(s => s.label)).toEqual(['ubuntu-arm']);
         expect(result[0].serverId).toBe('srv-1');
         expect(result[0].projects.every(p => p.serverId === 'srv-1')).toBe(true);
+    });
+});
+
+describe('ProjectsListView remote read failures', () => {
+    const OUTDATED = 'This server runs an older CoC version. Update it to see its projects.';
+    const failed = (message: string, outdated: boolean): ProjectSection[] => [
+        { label: 'Local', remote: false, projects: [] },
+        { label: 'ubuntu-arm', remote: true, serverId: 'srv-1', connection: 'online', projects: [], error: { message, outdated } },
+    ];
+
+    it('keeps the online server section with the older-version hint and a Retry', async () => {
+        const onRetry = vi.fn().mockResolvedValue(undefined);
+        render(<ProjectsListView projectSections={failed(OUTDATED, true)} onNewProject={vi.fn()} onRetry={onRetry} />);
+        expect(screen.getByText('ubuntu-arm (remote)')).toBeTruthy();
+        expect(screen.getByTestId('projects-section-error').textContent).toContain(OUTDATED);
+        expect(screen.getByTestId('projects-section-error').getAttribute('data-outdated')).toBe('true');
+        expect(screen.queryByTestId('projects-list-empty')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-section-retry'));
+        expect(onRetry).toHaveBeenCalledOnce();
+        await waitFor(() => expect(screen.getByTestId('projects-section-retry').textContent).toBe('Retry'));
+    });
+
+    it('shows the real error for other failures', () => {
+        render(<ProjectsListView projectSections={failed('database is locked', false)} onNewProject={vi.fn()} onRetry={vi.fn()} />);
+        const error = screen.getByTestId('projects-section-error');
+        expect(error.textContent).toContain('database is locked');
+        expect(error.textContent).not.toContain('older');
+        expect(error.getAttribute('data-outdated')).toBeNull();
+    });
+
+    it('drops the error and shows the projects after a successful retry', () => {
+        const { rerender } = render(<ProjectsListView projectSections={failed(OUTDATED, true)} onNewProject={vi.fn()} onRetry={vi.fn()} />);
+        rerender(<ProjectsListView projectSections={SECTIONS} onNewProject={vi.fn()} onRetry={vi.fn()} />);
+        expect(screen.queryByTestId('projects-section-error')).toBeNull();
+        expect(cardNames()).toEqual(['Alpha', 'Beta Tools', 'coc', 'Gamma']);
+    });
+
+    it('still says No projects yet when nothing failed', () => {
+        renderView([{ label: 'Local', remote: false, projects: [] }]);
+        expect(screen.getByTestId('projects-list-empty')).toBeTruthy();
+        expect(screen.queryByTestId('projects-section-error')).toBeNull();
     });
 });

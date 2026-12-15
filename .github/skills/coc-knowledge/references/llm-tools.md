@@ -257,9 +257,21 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   restarts. Exhausted reads report that run's listing preview (empty when absent), preserving its
   terminal outcome and receipt and noting that the final reply could not be verified. A new run
   gets a fresh read budget; a successful read never substitutes a preview for missing final text.
-  That queues one turn in the parent via `deliverOnce` with a receipt hashed from the exact
+  Each result goes to the parent via `deliverOnce` with a receipt hashed from the exact
   parent, link, chat and run (`THREAD_RESULT_INSTRUCTIONS` + `THREAD_RESULT_PREFIX` + JSON; links
   built from the owning server identity; the dashboard shows it as "Result from ‹thread›").
+  With `chat.threadResultBatching` on (default, live), a result steers into the parent's running
+  turn when that turn's `relayRequestId` is a thread-result receipt; otherwise it is held in memory
+  (the reporter answers `wait`, which costs no retry, so restarts re-offer it). After each pass,
+  `endReportPass` gets the parents with a thread still starting, running or unreadable, and posts
+  each held batch at once for a failed run or no running thread, else after `windowSeconds` (30)
+  without a new result, always by `maxWaitSeconds` (180), and never while a non-thread-result task
+  runs or the user typed in the last 60 s. Several results post as ONE message: receipt
+  `threadBatchReceipt` (hash of the sorted receipts), `THREAD_RESULTS_INSTRUCTIONS`, and a
+  `ThreadResultBatch` JSON (combined `title`/`summary`, so search indexes it unchanged, plus
+  `results[]` each with its own `receipt`; a later report finds its receipt in the turn and
+  answers `reported`). The dashboard shows a batch as `ThreadBatchRow`: "Results from" + a
+  violet "N threads" chip listing the threads, chevron opens each result on the relay rail.
   Cancelled runs and stopped parents get a display-only notice; a busy parent defers a notice;
   another project's, archived or missing parent fails the run. Transient errors retry 30 times,
   then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
@@ -546,7 +558,10 @@ delegated jobs; a requested steer steers.
 ### Canvas tools
 
 `write_artifact`, `save_artifact_file`, `read_artifact` and `read_canvas` use
-the Admin "Artifacts" setting (`canvas.enabled`, key name kept for existing configs) independently of extensions. Artifacts are file-like records (see
+the Admin "Artifacts" setting (`canvas.enabled`, key name kept for existing configs) independently of extensions;
+project chats (repo-group and sandbox workspaces, `isProjectThreadWorkspace`) always get them, with
+`PROJECT_ARTIFACT_GUIDANCE` telling them to publish plans, reports and designs as artifacts (shown on their
+Threads rows). Artifacts are file-like records (see
 [REST API](rest-api.md#services)). `write_artifact` writes text: `kind`
 is `markdown` (default), `code` (+ `language`), `svg` (stored as code with language
 `svg`), `excalidraw` or `html`, with revision-checked updates, comments and version

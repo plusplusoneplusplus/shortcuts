@@ -5,8 +5,9 @@ import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
 import { CompareBase,
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
-    type WatchChatsResponse,
+    EventService, type SubscriptionSchema, type WatchResponse,
 } from '../src';
+import type { MessageInitShape } from '@bufbuild/protobuf';
 import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewThreadKind, ReviewVote } from '../src';
@@ -34,6 +35,15 @@ async function generatedServices(): Promise<DescService[]> {
         }
     }
     return services;
+}
+
+
+/** One EventService.Watch subscription as a stream; stream heartbeats come through as `heartbeat` events. */
+async function* watchOne(baseUrl: string, target: MessageInitShape<typeof SubscriptionSchema>['target'], signal: AbortSignal): AsyncGenerator<{ event: WatchResponse['event'] }> {
+    const events = createCocClient(EventService, createCocTransport({ baseUrl }));
+    for await (const res of events.watch({ subscriptions: [{ id: 's', target }] }, { signal })) {
+        yield { event: res.event };
+    }
 }
 
 describe('mock services cover the protos', () => {
@@ -245,7 +255,7 @@ describe('mock CoC server', () => {
             const wholeMessages = new Set<string>();
             const watching = (async () => {
                 try {
-                    for await (const res of chats.watchChat({ chatId: 'chat-global-1' }, { signal: controller.signal })) {
+                    for await (const res of watchOne(slow.url, { case: 'chat', value: { chatId: 'chat-global-1' } }, controller.signal)) {
                         if (res.event.case === 'message') {
                             wholeMessages.add(res.event.value.id);
                         }
@@ -299,11 +309,12 @@ describe('mock CoC server', () => {
     it('WatchChats sends the full set, synced, then whole chats and deletions', async () => {
         const chats = client(ChatService);
         const controller = new AbortController();
-        const events: WatchChatsResponse['event'][] = [];
-        const stream = chats.watchChats({}, { signal: controller.signal });
+        const events: WatchResponse['event'][] = [];
+        const stream = watchOne(server.url, { case: 'chats', value: {} }, controller.signal);
         const reading = (async () => {
             try {
                 for await (const res of stream) {
+                    if (res.event.case === 'heartbeat') {continue;}
                     events.push(res.event);
                     if (res.event.case === 'removedChatId') {controller.abort();}
                 }
@@ -334,7 +345,8 @@ describe('mock CoC server', () => {
         const seen: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of projects.watchProjects({}, { signal: controller.signal })) {
+                for await (const res of watchOne(server.url, { case: 'projects', value: {} }, controller.signal)) {
+                    if (res.event.case === 'heartbeat') {continue;}
                     seen.push(res.event.case === 'project' ? `project:${res.event.value.name}` : `${res.event.case}`);
                     if (res.event.case === 'removedProjectId') {
                         controller.abort();
@@ -364,7 +376,9 @@ describe('mock CoC server', () => {
             const events: string[] = [];
             const reading = (async () => {
                 try {
-                    for await (const res of chats.watchChats({ projectId: 'proj-blog' }, { signal: controller.signal })) {
+                    for await (const res of watchOne(quiet.url, { case: 'chats', value: { projectId: 'proj-blog' } }, controller.signal)) {
+                        // The stream opens with a heartbeat; count the ones after synced.
+                        if (res.event.case === 'heartbeat' && !events.includes('synced')) {continue;}
                         events.push(res.event.case ?? '');
                         if (res.event.case === 'heartbeat') {
                             controller.abort();
@@ -967,7 +981,7 @@ describe('mock CoC server: chat parity features', () => {
         const removed: string[] = [];
         const reading = (async () => {
             try {
-                for await (const res of chats().watchChat({ chatId: id }, { signal: controller.signal })) {
+                for await (const res of watchOne(server.url, { case: 'chat', value: { chatId: id } }, controller.signal)) {
                     if (res.event.case === 'removedMessageId') {removed.push(res.event.value);}
                 }
             } catch (err) { if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;} }

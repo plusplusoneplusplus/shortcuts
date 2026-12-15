@@ -4,7 +4,7 @@ import { THREAD_STAGE_LABELS, THREAD_STATE_LABELS, type ThreadStage, type Thread
 
 const DOT: Record<ThreadState, string> = {
     'needs-you': 'bg-[#c2410c]',
-    working: 'bg-[#5b4bdb] animate-pulse',
+    working: 'bg-[#5b4bdb] motion-safe:animate-pulse',
     queued: 'bg-[#848484]',
     done: 'bg-[#16a34a]',
     failed: 'bg-[#dc2626]',
@@ -52,7 +52,7 @@ const STAGE_DOT: Record<ThreadStage, string> = {
     review: 'bg-[#16a34a]',
     failed: 'bg-[#dc2626]',
     waiting: 'bg-[#c2410c]',
-    working: 'bg-[#5b4bdb] animate-pulse',
+    working: 'bg-[#5b4bdb] motion-safe:animate-pulse',
     idle: 'border-[1.5px] border-[#a3a3a3] bg-transparent',
     resolved: 'bg-[#d4d4d4] dark:bg-[#525252]',
 };
@@ -60,8 +60,8 @@ const STAGE_DOT: Record<ThreadStage, string> = {
 /** Red / yellow like the remote server status dot, for a working thread whose machine is offline or connecting. */
 const HOST_DOT: Record<ThreadHostState, string> = {
     offline: 'bg-[#f14c4c] shadow-[0_0_0_2px_rgba(241,76,76,0.18)]',
-    connecting: 'bg-[#e5a92b] animate-pulse shadow-[0_0_0_2px_rgba(229,169,43,0.2)]',
-    reconnecting: 'bg-[#e5a92b] animate-pulse shadow-[0_0_0_2px_rgba(229,169,43,0.2)]',
+    connecting: 'bg-[#e5a92b] motion-safe:animate-pulse shadow-[0_0_0_2px_rgba(229,169,43,0.2)]',
+    reconnecting: 'bg-[#e5a92b] motion-safe:animate-pulse shadow-[0_0_0_2px_rgba(229,169,43,0.2)]',
 };
 
 /** Stages whose dot depends on the thread's machine being reachable. */
@@ -82,7 +82,7 @@ export function ThreadStageDot({ stage, failed = false, host, className }: { sta
             role="img"
             data-thread-stage={stage}
             {...(hostDot ? { 'data-host-state': hostDot } : {})}
-            className={cn('inline-block w-2 h-2 rounded-full flex-none', hostDot ? HOST_DOT[hostDot] : failed ? 'bg-[#dc2626]' : STAGE_DOT[stage], className)}
+            className={cn('inline-block w-2 h-2 rounded-full flex-none transition-colors duration-200 motion-reduce:transition-none', hostDot ? HOST_DOT[hostDot] : failed ? 'bg-[#dc2626]' : STAGE_DOT[stage], className)}
         />
     );
 }
