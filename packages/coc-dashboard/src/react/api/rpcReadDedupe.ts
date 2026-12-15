@@ -6,12 +6,14 @@
  * provider, five GetServer, ListChats twice with the same page...). A unary
  * Get* / List* call whose URL and JSON body match one already in flight
  * reuses that response (each caller reads its own clone) instead of sending
- * another request. A successful response also stays shareable for
- * {@link READ_REUSE_MS}, so the staggered repeats of one page load (the same
- * read asked again a few hundred ms later by another component) cost nothing.
- * Any unary write, any server change signal ({@link invalidateRpcReads}) and a
- * body that asks for `refresh`/`force` ends that reuse, so a read that follows
- * a change always reaches the server.
+ * another request. Every read is shared only while in flight, except the few
+ * slow-changing ones in {@link REUSABLE_READS}: their answer also stays
+ * shareable for {@link READ_REUSE_MS}, so the staggered repeats of one page
+ * load cost nothing. Live data (chats, messages, queue, git state...) is never
+ * reused once answered, because a stream event can arrive before the change
+ * feed does. A write (RPC or REST), a server change signal
+ * ({@link invalidateRpcReads}) and a body that asks for `refresh`/`force` end
+ * that reuse.
  */
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
@@ -22,11 +24,35 @@ const READ_METHOD = /\/rpc\/[\w.]+\/(Get|List)[A-Z]\w*$/;
 /** How long a successful read stays shareable after it arrives. */
 export const READ_REUSE_MS = 1_000;
 
+/**
+ * Reads whose answer may be reused for {@link READ_REUSE_MS} after it arrives.
+ * Each changes rarely, only through a write (which ends the sharing) or a
+ * server change signal, and is asked again many times by one page load:
+ * - ListRepos: the repo list; not with git/badges/tasks/access/discover (live).
+ * - GetServer: name, version and capabilities of the server.
+ * - GetSettings: values change only through UpdateSettings.
+ * - GetExtension, ListExtensions: installed skills, MCP servers, providers;
+ *   they change through install/enable writes. Not with refresh, update
+ *   checks, tool discovery or quota.
+ * Not listed: GetStatus (working tree, changes with every file save).
+ */
+const REUSABLE_READS = new Set(['ListRepos', 'GetServer', 'GetSettings', 'GetExtension', 'ListExtensions']);
+const LIVE_BODY = /"(?:git|badges|tasks|access|check_?updates|checkUpdates|discover_?tools|discoverTools|provider_?quota|providerQuota|discover_?path|discoverPath)"\s*:\s*(?:true|"[^"]+")/;
+
+function methodName(url: string): string {
+    const path = url.split('?')[0];
+    return path.slice(path.lastIndexOf('/') + 1);
+}
+
+function isReusable(url: string, body: string): boolean {
+    return REUSABLE_READS.has(methodName(url)) && !LIVE_BODY.test(body) && !FORCES_FRESH.test(body);
+}
+
 interface Shared {
     response: Promise<Response>;
-    /** Set when the response arrived: the time after which it is no longer shared. */
-    reusableUntil?: number;
     generation: number;
+    /** The response arrived. */
+    settled?: boolean;
 }
 
 /** In-flight and just-arrived reads per underlying fetch, by URL and body. */
@@ -38,8 +64,25 @@ export function invalidateRpcReads(): void {
     generation++;
 }
 
-/** Unary calls that do not change server state (they only look or report). */
-const NON_MUTATING = /\/rpc\/[\w.]+\/(Report|Compare|Search|Check|Preview|Resolve|Validate|Find|Count|Diff)[A-Z]\w*$/;
+/**
+ * Unary calls that do not change server state. An explicit list: every other
+ * call that is not a Get/List read ends the sharing (ResolveComments and
+ * ResolveReviewThread change comments; ReportActiveRepo starts a git refresh).
+ */
+const NON_MUTATING = new Set(['Compare', 'Diff', 'SearchChats', 'SearchFiles', 'SearchMessages']);
+
+/** Entries held in the share maps (for tests). */
+export function sharedReadCount(): number {
+    return sharedCount;
+}
+let sharedCount = 0;
+
+/** Ends the sharing around a state change that did not go through the RPC wrapper (for example a REST write). */
+export function trackWrite<T>(write: Promise<T>): Promise<T> {
+    invalidateRpcReads();
+    write.then(invalidateRpcReads, invalidateRpcReads);
+    return write;
+}
 
 const FORCES_FRESH = /"(?:refresh|force)"\s*:\s*true/;
 
@@ -83,12 +126,9 @@ export function dedupeRpcReads(base?: FetchFn): FetchFn {
         const body = bodyKey(init?.body);
         const unaryPost = (init?.method ?? 'GET').toUpperCase() === 'POST' && body !== undefined && isUnaryJson(init);
         if (!unaryPost || !READ_METHOD.test(url.split('?')[0])) {
-            if (unaryPost && url.includes('/rpc/') && !NON_MUTATING.test(url.split('?')[0])) {
+            if (unaryPost && url.includes('/rpc/') && !NON_MUTATING.has(methodName(url))) {
                 // Reads that overlap the write may have seen either side of it.
-                invalidateRpcReads();
-                const written = fetchImpl(input, init);
-                written.then(invalidateRpcReads, invalidateRpcReads);
-                return written;
+                return trackWrite(fetchImpl(input, init));
             }
             return fetchImpl(input, init);
         }
@@ -100,8 +140,7 @@ export function dedupeRpcReads(base?: FetchFn): FetchFn {
         }
         const key = `${url}\n${body}`;
         let shared = shares.get(key);
-        if (shared && (shared.generation !== generation
-            || (shared.reusableUntil !== undefined && (shared.reusableUntil <= Date.now() || FORCES_FRESH.test(body))))) {
+        if (shared && (shared.generation !== generation || (shared.settled && FORCES_FRESH.test(body)))) {
             shared = undefined;
         }
         if (!shared) {
@@ -111,9 +150,20 @@ export function dedupeRpcReads(base?: FetchFn): FetchFn {
             const created: Shared = { response: fetchImpl(input, rest), generation };
             shared = created;
             const map = shares;
-            const drop = () => { if (map.get(key) === created) {map.delete(key);} };
+            sharedCount++;
+            let removed = false;
+            const drop = () => {
+                if (removed) {return;}
+                removed = true;
+                sharedCount--;
+                if (map.get(key) === created) {map.delete(key);}
+            };
             created.response.then(res => {
-                if (res.ok && created.generation === generation) {created.reusableUntil = Date.now() + READ_REUSE_MS;} else {drop();}
+                created.settled = true;
+                if (res.ok && created.generation === generation && isReusable(url.split('?')[0], body)) {
+                    const timer = setTimeout(drop, READ_REUSE_MS);
+                    (timer as { unref?: () => void }).unref?.();
+                } else {drop();}
             }, drop);
             shares.set(key, created);
         }
