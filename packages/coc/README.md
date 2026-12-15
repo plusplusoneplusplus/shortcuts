@@ -60,7 +60,7 @@ CoC verifies the chat is the exact `oneOnOne` between the signed-in account and 
 
 ## Client library
 
-`@plusplusoneplusplus/coc-client` calls a running server from Node or the browser; see its [README](../coc-client/README.md).
+`@plusplusoneplusplus/coc-api` holds the protobuf services and the generated Connect client for calling a running server; see [packages/coc-api](../coc-api/).
 
 ## Development
 
