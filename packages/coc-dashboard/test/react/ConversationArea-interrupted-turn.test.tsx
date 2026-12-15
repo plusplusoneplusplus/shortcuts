@@ -7,6 +7,7 @@ import {
     INTERRUPTED_TURN_RETRY_MESSAGE,
 } from '../../src/react/features/chat/ConversationArea';
 import type { ClientConversationTurn } from '../../src/react/types/dashboard';
+import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 
 vi.mock('../../src/react/features/chat/conversation/ConversationTurnBubble', () => ({
     ConversationTurnBubble: (props: any) => {
@@ -120,6 +121,23 @@ function renderConversationArea(
 }
 
 describe('ConversationArea — interrupted turn affordance wiring', () => {
+    it('sends the undelivered user message again, as it was, on Retry', async () => {
+        const send = vi.fn();
+        const turns: ClientConversationTurn[] = [
+            { role: 'user', content: 'Earlier request', timestamp: '2026-01-15T14:18:00Z', turnIndex: 0, timeline: [] },
+            { role: 'assistant', content: 'Done.', timestamp: '2026-01-15T14:18:30Z', turnIndex: 1, timeline: [] },
+            { role: 'user', content: 'Message after Stop', timestamp: '2026-01-15T14:19:00Z', turnIndex: 2, timeline: [] },
+            makeInterruptedTurn({ turnIndex: 3, content: '', interruptionReason: PROMPT_NOT_DELIVERED_REASON }),
+        ];
+        const { getByTestId } = renderConversationArea(vi.fn(), turns, null, send);
+
+        await act(async () => {
+            fireEvent.click(getByTestId('mock-interrupted-continue'));
+        });
+
+        expect(send).toHaveBeenCalledWith('Message after Stop');
+    });
+
     it('falls back to focusing the normal follow-up input when no send handler is provided', async () => {
         const focus = vi.fn();
         const { getByTestId } = renderConversationArea(focus);

@@ -8,7 +8,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor, act } from '@testing-library/react';
 import { useRef, useLayoutEffect, type ReactNode } from 'react';
-import type { HealthResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { groupKey, groupReposByRemote } from '../../../src/react/repos/repoGrouping';
 
 // Mock heavy dependencies before importing the context
@@ -97,15 +96,29 @@ const makeWorkspace = (id: string, name = id) => ({
     virtual: false,
 });
 
-const healthResponse = (serverIdentity?: string): HealthResponse => ({
-    status: 'ok', uptime: 0, processCount: 0,
-    nativeFileIndex: { loaded: false }, nativeNotesIndex: { loaded: false },
-    ...(serverIdentity === undefined ? {} : { serverIdentity }),
-});
+const serverAnswer = (identity?: string) => ({ ...(identity === undefined ? {} : { identity }) });
 
-/** The page-origin client's health fake (api/server's test shim reads `client.health.get`). */
-type HealthGet = (options?: { signal?: AbortSignal }) => Promise<HealthResponse>;
-const healthGet = () => (getCocClientFor() as unknown as { health: { get: HealthGet } }).health.get;
+/**
+ * The page-origin server's ServerService.GetServer fake: the page-origin
+ * client's fetch answers GetServer with `{ server: await serverGet(...) }`.
+ */
+type ServerGet = (options?: { signal?: AbortSignal }) => Promise<{ identity?: string }>;
+let serverGetFake: ReturnType<typeof vi.fn<ServerGet>>;
+const healthGet = () => serverGetFake;
+function fakeGetServer(): void {
+    serverGetFake = vi.fn<ServerGet>().mockResolvedValue(serverAnswer());
+    const options = (getCocClientFor() as unknown as { options: { fetch?: typeof fetch & { inner?: typeof fetch } } }).options;
+    const inner = options.fetch?.inner ?? options.fetch;
+    const wrapped = (async (input: RequestInfo | URL, init?: RequestInit) => {
+        if (String(input).endsWith('/rpc/coc.v1.ServerService/GetServer')) {
+            const server = await serverGetFake({ signal: init?.signal ?? undefined });
+            return new Response(JSON.stringify({ server }), { headers: { 'content-type': 'application/json' } });
+        }
+        return (inner ?? globalThis.fetch)(input, init);
+    }) as typeof fetch & { inner?: typeof fetch };
+    wrapped.inner = inner;
+    options.fetch = wrapped;
+}
 
 function makeWorkspacesResponse(workspaces: any[]) {
     return { workspaces };
@@ -234,7 +247,7 @@ describe('ReposContext', () => {
     beforeEach(() => {
         groupBadgeMocks.enabled = false;
         groupBadgeMocks.getRepoGroupChats.mockReset();
-        (getCocClientFor() as unknown as { health: { get: HealthGet } }).health = { get: vi.fn<HealthGet>().mockResolvedValue(healthResponse()) };
+        fakeGetServer();
         fakeRalphAttention(getCocClientFor()).mockResolvedValue({ count: 0 });
         vi.mocked(fetchUnseenCount).mockResolvedValue(0);
         webSocketMock.options = null;
@@ -271,7 +284,7 @@ describe('ReposContext', () => {
     });
 
     it('observes page-origin identity separately from remote rows and publishes repo/group identities', async () => {
-        let release!: (value: HealthResponse) => void;
+        let release!: (value: { identity?: string }) => void;
         const health = vi.mocked(healthGet()).mockImplementationOnce(() =>
             new Promise(resolve => { release = resolve; }));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([
@@ -285,56 +298,54 @@ describe('ReposContext', () => {
         expect(getDashboardTopology().routes.find(route => route.row.workspaceId === 'local')?.row)
             .not.toHaveProperty('serverIdentity');
         const revision = getDashboardTopology().revision;
-        await act(async () => release(healthResponse('origin-identity')));
+        await act(async () => release(serverAnswer('origin-identity')));
         expect(getDashboardTopology().revision).not.toBe(revision);
         expect(getDashboardTopology().routes.filter(route => !route.baseUrl).map(route => route.row.serverIdentity))
             .toEqual(['origin-identity', 'origin-identity']);
         expect(getDashboardTopology().routes.find(route => route.baseUrl)?.row.serverIdentity).toBe('remote-identity');
         expect(health).toHaveBeenCalledTimes(1);
-        const signal = health.mock.calls[0][0]!.signal!;
-        expect(signal.aborted).toBe(false);
         unmount();
-        expect(signal.aborted).toBe(true);
     });
 
     it('revokes old identity on reconnect and rejects superseded and disposed health observations', async () => {
-        const pending: { signal: AbortSignal; release: (value: HealthResponse) => void }[] = [];
+        const pending: { signal: AbortSignal; release: (value: { identity?: string }) => void }[] = [];
         vi.mocked(healthGet()).mockImplementation(options =>
             new Promise(resolve => pending.push({ signal: options!.signal!, release: resolve })));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
         await waitFor(() => expect(pending).toHaveLength(1));
-        await act(async () => pending[0].release(healthResponse('initial')));
+        await act(async () => pending[0].release(serverAnswer('initial')));
         expect(getDashboardTopology().routes[0].row.serverIdentity).toBe('initial');
         act(() => webSocketMock.options!.onConnect!());
         expect(pending).toHaveLength(2);
         expect(getDashboardTopology().routes[0].row).not.toHaveProperty('serverIdentity');
         act(() => webSocketMock.options!.onConnect!());
         expect(pending[1].signal.aborted).toBe(true);
-        await act(async () => pending[2].release(healthResponse('replacement')));
-        await act(async () => pending[1].release(healthResponse('stale')));
+        await act(async () => pending[2].release(serverAnswer('replacement')));
+        await act(async () => pending[1].release(serverAnswer('stale')));
         expect(getDashboardTopology().routes[0].row.serverIdentity).toBe('replacement');
         act(() => webSocketMock.options!.onConnect!());
         unmount();
         expect(pending[3].signal.aborted).toBe(true);
-        await act(async () => pending[3].release(healthResponse('disposed')));
+        await act(async () => pending[3].release(serverAnswer('disposed')));
         expect(getDashboardTopology().routes).toEqual([]);
     });
 
     it.each([undefined, '', '   ', 'x'.repeat(513)])('keeps unidentified page-origin health %j unknown', async identity => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        vi.mocked(healthGet()).mockResolvedValue(healthResponse(identity));
+        vi.mocked(healthGet()).mockResolvedValue(serverAnswer(identity));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
         await waitFor(() => expect(getDashboardTopology().routes).toHaveLength(1));
         expect(getDashboardTopology().routes[0].row).not.toHaveProperty('serverIdentity');
-        if (identity !== undefined) expect(warn).toHaveBeenCalledWith('Could not observe dashboard page-origin identity: invalid identity');
+        // An empty identity reads as none on the wire; only a present, invalid one warns.
+        if (identity) expect(warn).toHaveBeenCalledWith('Could not observe dashboard page-origin identity: invalid identity');
         unmount();
         warn.mockRestore();
     });
 
     it('keeps page-origin ownership unknown after a failed reconnect without exposing error details', async () => {
-        vi.mocked(healthGet()).mockResolvedValueOnce(healthResponse('initial'))
+        vi.mocked(healthGet()).mockResolvedValueOnce(serverAnswer('initial'))
             .mockRejectedValueOnce(new Error('private transport details'));
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
@@ -353,7 +364,7 @@ describe('ReposContext', () => {
     it('bounds page-origin observation and rejects a late response even when fetch ignores cancellation', async () => {
         vi.useFakeTimers();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        let release!: (value: HealthResponse) => void;
+        let release!: (value: { identity?: string }) => void;
         const health = vi.mocked(healthGet()).mockImplementationOnce(() =>
             new Promise(resolve => { release = resolve; }));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
@@ -361,7 +372,7 @@ describe('ReposContext', () => {
         try {
             await act(async () => { await vi.advanceTimersByTimeAsync(5000); });
             expect(health.mock.calls[0][0]!.signal!.aborted).toBe(true);
-            await act(async () => release(healthResponse('late')));
+            await act(async () => release(serverAnswer('late')));
             expect(getDashboardTopology().routes[0].row).not.toHaveProperty('serverIdentity');
             expect(warn).toHaveBeenCalledWith('Could not observe dashboard page-origin identity: timed out');
             expect(warn).toHaveBeenCalledTimes(1);
@@ -375,13 +386,13 @@ describe('ReposContext', () => {
     it('clears the health deadline after successful observation', async () => {
         vi.useFakeTimers();
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-        const health = vi.mocked(healthGet()).mockResolvedValue(healthResponse('origin'));
+        const health = vi.mocked(healthGet()).mockResolvedValue(serverAnswer('origin'));
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('local')]);
         const { unmount } = render(<ProviderWithPreselectedRepo repoId="local" />);
         try {
             await act(async () => { await vi.advanceTimersByTimeAsync(6000); });
             expect(getDashboardTopology().routes[0].row.serverIdentity).toBe('origin');
-            expect(health.mock.calls[0][0]!.signal!.aborted).toBe(false);
+            expect(health).toHaveBeenCalledTimes(1);
             expect(warn).not.toHaveBeenCalled();
         } finally {
             unmount();

@@ -43,6 +43,7 @@ vi.mock('../../../src/react/shared/RichTextInput', async () => {
             tracker.onChange = props.onChange;
             return R.createElement('div', {
                 'data-testid': props['data-testid'],
+                'data-placeholder': props.placeholder,
                 onKeyDown: props.onKeyDown,
             });
         }),
@@ -615,6 +616,21 @@ describe('FollowUpInputArea — session context drops', () => {
         expect(screen.getByTestId('follow-up-session-context-error').textContent).toBe(
             'A follow-up cannot attach a Ralph session that includes the current chat.',
         );
+    });
+});
+
+describe('FollowUpInputArea — disabled placeholder', () => {
+    it('shows the loading text while the chat loads', () => {
+        render(<FollowUpInputArea {...makeProps({ inputDisabled: true, disabledPlaceholder: 'Loading conversation...' })} />);
+        expect(screen.getByTestId('activity-chat-input').getAttribute('data-placeholder')).toBe('Loading conversation...');
+    });
+
+    it('shows "Session expired." only when told the session expired', () => {
+        const { unmount } = render(<FollowUpInputArea {...makeProps({ inputDisabled: true, disabledPlaceholder: 'Session expired.' })} />);
+        expect(screen.getByTestId('activity-chat-input').getAttribute('data-placeholder')).toBe('Session expired.');
+        unmount();
+        render(<FollowUpInputArea {...makeProps({ inputDisabled: true })} />);
+        expect(screen.getByTestId('activity-chat-input').getAttribute('data-placeholder')).not.toBe('Session expired.');
     });
 });
 

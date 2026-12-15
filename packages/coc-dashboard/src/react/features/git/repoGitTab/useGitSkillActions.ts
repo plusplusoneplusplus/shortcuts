@@ -26,7 +26,7 @@ import {
 } from './gitPrompts';
 import type { GitRepoStateInfo, SkillMenuContext } from './types';
 import { recordSkillUsage } from '../../../api/skillUsage';
-import { queueApi } from '../../../api/queue';
+import { enqueueTask } from '../../../queue/queueRpc';
 import { skillsApi } from '../../../api/skills';
 
 /** A skill run awaiting the user's extra context + model choice. */
@@ -125,7 +125,7 @@ export function useGitSkillActions({
         };
         const context = mergeAutoProviderRoutingContext(
             aiSelection, job.skillName ? { skills: [job.skillName] } : undefined);
-        await queueApi(cloneClient).enqueue({
+        await enqueueTask(cloneClient, {
             type: 'chat',
             priority: 'normal',
             displayName: job.displayName,

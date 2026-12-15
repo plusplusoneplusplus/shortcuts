@@ -12,10 +12,11 @@ import {
 } from '../../utils/serverRegistry';
 import { useRemoteServerHealth } from '../../hooks/useRemoteServerHealth';
 import { getHostname } from '../../utils/config';
-import { getServerInfo } from '../../api/server';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { useAdminServer } from '../../admin/adminTarget';
 import { Button, Dialog } from '../../ui';
-import { SandboxCapacityState } from '@plusplusoneplusplus/coc-api';
+import { SandboxCapacityState, ServerService } from '@plusplusoneplusplus/coc-api';
+import { timestampMs } from '@bufbuild/protobuf/wkt';
 import { ServerCard, formatUptime, timeAgo, type ServerCardHealth } from './ServerCard';
 import { AddServerDialog, EditServerDialog } from './AddServerDialog';
 import { isSandboxFull, sumSandboxUsage, useServerSandboxUsage, type SandboxUsage, type SandboxUsageSource, type SandboxUsageTotals } from './useServerSandboxUsage';
@@ -841,7 +842,7 @@ export function ServersView() {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
             try {
-                return await getServerInfo(adminServer.client, { signal: controller.signal });
+                return (await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({}, { signal: controller.signal })).server;
             } finally {
                 clearTimeout(timer);
             }
@@ -860,9 +861,9 @@ export function ServersView() {
                 setLocalHealth(prev => ({
                     ...prev,
                     status: 'online',
-                    uptime: typeof health?.uptime === 'number' ? health.uptime : undefined,
-                    processCount: typeof health?.processCount === 'number' ? health.processCount : undefined,
-                    version: health.version,
+                    uptime: health?.startedAt ? Math.max(0, (Date.now() - timestampMs(health.startedAt)) / 1000) : undefined,
+                    processCount: health ? Number(health.chatCount) : undefined,
+                    version: health?.version || undefined,
                     lastChecked: Date.now(),
                     error: undefined,
                 }));
