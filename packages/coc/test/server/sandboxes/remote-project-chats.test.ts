@@ -86,6 +86,7 @@ describe('remote project chats', () => {
     let startRemoteChat: ReturnType<typeof vi.fn>;
     let chats: RemoteProjectChats;
     let groupId: string;
+    let linksChanged: ReturnType<typeof vi.fn>;
 
     beforeEach(async () => {
         tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'remote-project-chats-')));
@@ -123,7 +124,9 @@ describe('remote project chats', () => {
         remoteOnline = true;
         remoteKind = 'url';
         startRemoteChat = vi.fn(async () => ({ serverIdentity: 'remote-identity', processId: 'queue_task-1' }));
+        linksChanged = vi.fn();
         chats = new RemoteProjectChats({
+            onLinksChanged: linksChanged,
             dataDir: localData,
             store: localStore,
             remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: remoteKind, url: remote.url, addedAt: 0, updatedAt: 0, ...(remoteOnline ? { effectiveUrl: remote.url } : {}) } as any] },
@@ -186,6 +189,33 @@ describe('remote project chats', () => {
         // Advancing again never queues a second time.
         await chats.advance();
         expect(startRemoteChat).toHaveBeenCalledTimes(1);
+    });
+
+    it('signals a new thread as soon as it is recorded, again when its chat starts, and when it is forgotten', async () => {
+        const created = await chats.start(groupId, { content: 'Fix the login bug' });
+        // Recorded while the sandbox is still preparing: dashboards list it now.
+        expect(created.state).toBe('preparing');
+        expect(linksChanged).toHaveBeenCalledWith(groupId);
+        const afterStart = linksChanged.mock.calls.length;
+
+        await settle(created.sandboxId);
+        expect(linksChanged.mock.calls.length).toBeGreaterThan(afterStart);
+
+        // Listing only reads: no signal (a signal per read would loop with the dashboard).
+        const afterList = linksChanged.mock.calls.length;
+        await chats.list(groupId);
+        await chats.list(groupId);
+        expect(linksChanged.mock.calls.length).toBe(afterList);
+
+        await chats.remove(groupId, created.id);
+        expect(linksChanged.mock.calls.length).toBe(afterList + 1);
+        expect(linksChanged).toHaveBeenLastCalledWith(groupId);
+    });
+
+    it('keeps working when the change signal throws', async () => {
+        linksChanged.mockImplementation(() => { throw new Error('feed down'); });
+        const created = await chats.start(groupId, { content: 'Fix the login bug' });
+        expect(created.state).toBe('preparing');
     });
 
     it('sends this server\'s uploads the first message names by path along as attachments', async () => {
