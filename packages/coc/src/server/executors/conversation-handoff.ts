@@ -47,11 +47,29 @@ export const UNKNOWN_WINDOW_HANDOFF_TOKENS = 12_000;
  * handoff borrow from them is how a reconstruction quietly pushes a turn over
  * the window.
  */
-export function resolveHandoffTokenBudget(contextWindow?: number): number {
+export function resolveHandoffTokenBudget(contextWindow?: number, extended = false): number {
+    if (extended) return resolveExtendedHandoffTokenBudget(contextWindow);
     if (typeof contextWindow !== 'number' || !Number.isFinite(contextWindow) || contextWindow <= 0) {
         return UNKNOWN_WINDOW_HANDOFF_TOKENS;
     }
     return Math.max(1, Math.min(MAX_HANDOFF_TOKENS, Math.floor(contextWindow * HANDOFF_CONTEXT_WINDOW_FRACTION)));
+}
+
+/** Share of a known target window an extended (orchestrator) handoff may use. */
+export const EXTENDED_HANDOFF_CONTEXT_WINDOW_FRACTION = 0.5;
+/** Extended budget when the target window is unknown (a conservative 128k window). */
+export const EXTENDED_UNKNOWN_WINDOW_HANDOFF_TOKENS = 64_000;
+
+/**
+ * Extended budget for orchestrator chats, whose history is the project's
+ * running record: half the target window, without the 20k ceiling. Cost is
+ * accepted there in exchange for carrying everything since the last summary.
+ */
+export function resolveExtendedHandoffTokenBudget(contextWindow?: number): number {
+    if (typeof contextWindow !== 'number' || !Number.isFinite(contextWindow) || contextWindow <= 0) {
+        return EXTENDED_UNKNOWN_WINDOW_HANDOFF_TOKENS;
+    }
+    return Math.max(1, Math.floor(contextWindow * EXTENDED_HANDOFF_CONTEXT_WINDOW_FRACTION));
 }
 
 /**
@@ -108,6 +126,11 @@ export interface ConversationHandoffInput {
     targetProvider: ChatProvider;
     /** Target model's context window, when known. Drives the budget. */
     contextWindow?: number;
+    /**
+     * Use the extended budget (half the target window, no 20k ceiling).
+     * Set for project orchestrator chats.
+     */
+    extendedBudget?: boolean;
 }
 
 // ============================================================================
@@ -292,7 +315,7 @@ export function buildConversationHandoff(input: ConversationHandoffInput): strin
     const summary = findCompactionSummary(turns, input.cutoffTurnIndex);
     if (eligible.length === 0 && !summary) return undefined;
 
-    let budget = resolveHandoffTokenBudget(input.contextWindow);
+    let budget = resolveHandoffTokenBudget(input.contextWindow, input.extendedBudget === true);
 
     const body: string[] = [];
     if (summary) {

@@ -74,3 +74,12 @@ describe('pickDefaultRestartProvider', () => {
         expect(pickDefaultRestartProvider(options, 'codex', QUOTA_ERROR)).toBe('codex');
     });
 });
+
+describe('providerSwitchResendPrompt', () => {
+    it('names the exhausted provider and asks to answer the handed-over message', async () => {
+        const { providerSwitchResendPrompt } = await import('../../src/react/features/chat/providerSwitchResend');
+        const prompt = providerSwitchResendPrompt('claude');
+        expect(prompt).toContain("Claude's usage limit");
+        expect(prompt).toContain('latest user message');
+    });
+});

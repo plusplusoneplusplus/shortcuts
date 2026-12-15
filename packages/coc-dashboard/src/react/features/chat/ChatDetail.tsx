@@ -141,6 +141,8 @@ import { useConversationRetrievalCapability } from './sessionContextDrop';
 import { popOutOpened } from '../../utils/popOutWindow';
 import { isConcreteChatProvider, resolveActiveChatProvider, type AgentSelectorProvider, type ConcreteChatProvider } from '../../utils/providerSelection';
 import { RestartWithProviderButton } from './RestartWithProviderButton';
+import { isQuotaFailure } from '../../utils/quotaFailure';
+import { providerSwitchResendPrompt } from './providerSwitchResend';
 import { UsageLimitRetryBanner } from './UsageLimitRetryBanner';
 import { RestartResumeBanner } from './RestartResumeBanner';
 import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled';
@@ -2570,10 +2572,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const rewindUnsupportedProvider = conversationProvider === 'codex';
     const rewindAction = planChatBusy || rewindUnsupportedProvider ? undefined : rewind.requestRewind;
     const showImplementationBanners = !hidePlanBanners && effectiveConversationMode !== 'sentinel';
-    const workflowOwnsProvider = !!getRalphContext(task)
-        || loadedConversationMode === 'ralph'
-        || loadedConversationMode === 'sentinel'
-        || (selectedMode !== 'ask' && selectedMode !== 'autopilot');
+    // A project orchestrator runs in a fixed read-only mode but may still move
+    // to another provider (e.g. when its provider's quota runs out).
+    const workflowOwnsProvider = isProjectOrchestrator
+        ? false
+        : !!getRalphContext(task)
+            || loadedConversationMode === 'ralph'
+            || loadedConversationMode === 'sentinel'
+            || (selectedMode !== 'ask' && selectedMode !== 'autopilot');
     const providerSwitchDisabledReason = !chatProviderSwitchingEnabled
         ? 'locked to this conversation'
         : workflowOwnsProvider
@@ -2721,6 +2727,34 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
             onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['usage_limit'] } })}
         />
+    ) : null;
+
+    // Orchestrator out of quota: continue the same conversation on another
+    // provider (behind the follow-up provider switching flag). The failed turn
+    // is already in the transcript the new provider receives, so the resend is
+    // a short continue prompt rather than a duplicate of the user's message.
+    const orchestratorQuotaHit = !!usageLimitRetry
+        || (effectiveStatus === 'failed' && isQuotaFailure(processDetails?.error ?? null));
+    const orchestratorSwitchBanner = isProjectOrchestrator && orchestratorQuotaHit && !readOnly
+        && chatProviderSwitchingEnabled && !providerSwitchDisabledReason ? (
+        <div className="mt-2" data-testid="orchestrator-provider-switch">
+            <RestartWithProviderButton
+                variant="switch"
+                currentProvider={conversationProvider}
+                error={processDetails?.error ?? 'usage limit'}
+                laterMessageCount={0}
+                baseUrl={owningServerBaseUrl}
+                quotaTarget={owningServerBaseUrl ?? workspaceId}
+                busy={sending}
+                onRestart={(provider) => {
+                    setPendingProvider(null);
+                    void sendFollowUp(providerSwitchResendPrompt(conversationProvider), 'enqueue', {
+                        includeComposerContext: false,
+                        providerOverride: provider,
+                    });
+                }}
+            />
+        </div>
     ) : null;
 
     const restartResume = readPendingRestartResume(metadataProcess?.metadata as Record<string, unknown> | undefined, effectiveStatus);
@@ -2980,7 +3014,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onCopySidenote={(note, text) => { try { void navigator.clipboard?.writeText(text ?? note.answer); } catch { /* ignore */ } }}
                         onFollowUpSidenote={quickAsk.followUpSidenote}
                         onRetrySidenoteTurn={quickAsk.retrySidenoteTurn}
-                        postConversationContent={usageLimitRetryBanner || restartResumeBanner || restartLinks ? <>{usageLimitRetryBanner}{restartResumeBanner}{restartLinks}</> : null}
+                        postConversationContent={usageLimitRetryBanner || orchestratorSwitchBanner || restartResumeBanner || restartLinks ? <>{usageLimitRetryBanner}{orchestratorSwitchBanner}{restartResumeBanner}{restartLinks}</> : null}
                         restartAction={restartAction}
                         isCompacting={isCompacting}
                         compactionQueued={compactionQueued}
