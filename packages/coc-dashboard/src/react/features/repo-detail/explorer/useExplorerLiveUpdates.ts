@@ -10,13 +10,17 @@
  * while the page is visible. Either way, returning to the window refreshes.
  *
  * Refreshes never overlap: changes that arrive while one runs are merged and
- * applied once it finishes, so an older response can never land last.
+ * applied once it finishes, so an older response can never land last. The next
+ * one waits {@link EXPLORER_RELOAD_GAP_MS} after the last, so a reload that
+ * itself stirs the watcher cannot chain into an endless loop.
  */
 
 import { useEffect, useRef, useState } from 'react';
 import { subscribeExplorerLive } from './explorerLiveSync';
 
 export const EXPLORER_POLL_MS = 5_000;
+/** Least time between two live reloads; changes that arrive meanwhile are merged into one. */
+export const EXPLORER_RELOAD_GAP_MS = 750;
 
 export interface ExplorerLiveRefreshers {
     /** Re-read the root and every loaded directory. */
@@ -47,6 +51,7 @@ export function useExplorerLiveUpdates(
         let disposed = false;
         let running = false;
         let pending: PendingChange | null = null;
+        let gapTimer: ReturnType<typeof setTimeout> | undefined;
         let isLive = false;
 
         const drain = async () => {
@@ -59,6 +64,9 @@ export function useExplorerLiveUpdates(
                         if (change.rescan) await refreshersRef.current.refreshAll();
                         else await refreshersRef.current.refreshDirs([...change.dirs]);
                     } catch { /* a failed background refresh waits for the next change */ }
+                    if (pending && !disposed) {
+                        await new Promise<void>(resolve => { gapTimer = setTimeout(resolve, EXPLORER_RELOAD_GAP_MS); });
+                    }
                 }
             } finally {
                 running = false;
@@ -95,6 +103,7 @@ export function useExplorerLiveUpdates(
 
         return () => {
             disposed = true;
+            clearTimeout(gapTimer);
             unsubscribe();
             clearInterval(poll);
             window.removeEventListener('focus', onFocus);

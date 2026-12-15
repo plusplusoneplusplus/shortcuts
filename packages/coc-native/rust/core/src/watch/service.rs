@@ -267,6 +267,12 @@ fn enqueue_raw(
     key: &str,
     event: notify::Result<Event>,
 ) {
+    // Reads change nothing. Linux reports every open and close of a file or
+    // directory, so a `git status` over a large tree fills the bounded queue,
+    // which would then be treated as an overflow and force a rescan.
+    if event.as_ref().is_ok_and(|event| matches!(event.kind, EventKind::Access(_))) {
+        return;
+    }
     if event.as_ref().is_ok_and(|event| {
         event.paths.len() > super::MAX_BATCH_PATHS
             || event.paths.iter().map(|path| path.as_os_str().len()).sum::<usize>()
@@ -545,6 +551,12 @@ fn process_event(subscription: &mut Subscription, event: &Event, now: Instant) {
         let Some(relative) = relative_path(path, &subscription.options.root) else { continue };
         let text = relative.to_string_lossy().replace('\\', "/");
         if text.is_empty() {
+            // A timestamp or attribute update of the root lists no new file;
+            // creating, removing or renaming the root does.
+            if matches!(event.kind, EventKind::Modify(kind) if !matches!(kind, notify::event::ModifyKind::Name(_)))
+            {
+                continue;
+            }
             subscription.ignores.clear();
             subscription.pending.require_rescan(now);
             continue;
@@ -931,5 +943,164 @@ mod tests {
             .add_path(PathBuf::from("root/removed.generated"));
         process_event(&mut subscription, &event, now);
         assert!(subscription.pending.drain_ready(now).unwrap().rescan);
+    }
+
+    #[test]
+    fn root_metadata_updates_do_not_force_rescans_but_root_lifecycle_does() {
+        let root = tempfile::Builder::new().prefix("watch-root-event-").tempdir().unwrap();
+        let now = Instant::now();
+        let mut subscription = Subscription {
+            options: subscription(root.path(), true, 0),
+            root_key: "root".into(),
+            pending: PendingBatch::new(1, 0),
+            ignores: HashMap::new(),
+        };
+        for kind in [
+            notify::event::ModifyKind::Any,
+            notify::event::ModifyKind::Metadata(notify::event::MetadataKind::Any),
+            notify::event::ModifyKind::Data(notify::event::DataChange::Any),
+        ] {
+            let event = Event::new(EventKind::Modify(kind)).add_path(root.path().to_path_buf());
+            process_event(&mut subscription, &event, now);
+            assert_eq!(subscription.pending.deadline(), None, "{kind:?}");
+        }
+        for kind in [
+            EventKind::Modify(notify::event::ModifyKind::Name(notify::event::RenameMode::Any)),
+            EventKind::Remove(notify::event::RemoveKind::Folder),
+            EventKind::Create(notify::event::CreateKind::Folder),
+        ] {
+            let event = Event::new(kind).add_path(root.path().to_path_buf());
+            process_event(&mut subscription, &event, now);
+            assert!(
+                subscription.pending.drain_ready(now).is_some_and(|batch| batch.rescan),
+                "{kind:?}"
+            );
+        }
+    }
+
+    #[cfg(target_os = "linux")]
+    mod real_fs {
+        use super::*;
+        use std::process::Command;
+
+        struct Watched {
+            service: WatchService,
+            batches: mpsc::Receiver<WatchBatch>,
+        }
+
+        fn git(root: &Path, args: &[&str]) {
+            let output = Command::new("git")
+                .arg("-C")
+                .arg(root)
+                .args(["-c", "user.name=t", "-c", "user.email=t@t"])
+                .args(args)
+                .output()
+                .unwrap();
+            assert!(
+                output.status.success(),
+                "git {args:?}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
+
+        fn watch(root: &Path) -> Watched {
+            let (sender, batches) = mpsc::channel();
+            let sender = Mutex::new(sender);
+            let service = WatchService::new(move |batch| {
+                let _ = sender.lock().unwrap().send(batch);
+            });
+            let mut options = subscription(root, true, 50);
+            options.filter = WatchFilter {
+                ignore_dirs: vec!["node_modules".into()],
+                extensions: vec![],
+                respect_gitignore: true,
+            };
+            service.subscribe(options).unwrap();
+            let watched = Watched { service, batches };
+            thread::sleep(Duration::from_millis(500));
+            while watched.batches.try_recv().is_ok() {}
+            watched
+        }
+
+        impl Watched {
+            fn quiet_for(&self, wait: Duration) -> Option<WatchBatch> {
+                self.batches.recv_timeout(wait).ok()
+            }
+
+            fn change(&self, what: &str, act: impl FnOnce()) {
+                act();
+                assert!(
+                    self.batches.recv_timeout(Duration::from_secs(5)).is_ok(),
+                    "no batch for {what}"
+                );
+                thread::sleep(Duration::from_millis(300));
+                while self.batches.try_recv().is_ok() {}
+            }
+        }
+
+        #[test]
+        fn reading_the_git_status_reports_nothing() {
+            let root = tempfile::Builder::new().prefix("watch-status-").tempdir().unwrap();
+            git(root.path(), &["init", "-q"]);
+            // Enough files that status opens far more than the queue holds.
+            for dir in 0..40 {
+                let path = root.path().join(format!("d{dir}"));
+                std::fs::create_dir(&path).unwrap();
+                for file in 0..60 {
+                    std::fs::write(path.join(format!("f{file}.txt")), "x").unwrap();
+                }
+            }
+            git(root.path(), &["add", "."]);
+            git(root.path(), &["commit", "-qm", "x"]);
+            // Same content, newer timestamps: status must read each file again.
+            thread::sleep(Duration::from_millis(1100));
+            for dir in 0..40 {
+                for file in 0..60 {
+                    std::fs::write(root.path().join(format!("d{dir}/f{file}.txt")), "x").unwrap();
+                }
+            }
+            let watched = watch(root.path());
+            for args in [
+                &["status", "--porcelain=v2", "--branch", "--untracked-files=all"][..],
+                &["--no-optional-locks", "status", "--porcelain", "-z", "--untracked-files=all"][..],
+                &["diff", "--stat"][..],
+            ] {
+                git(root.path(), args);
+                assert_eq!(watched.quiet_for(Duration::from_millis(800)), None, "{args:?}");
+            }
+            drop(watched.service);
+        }
+
+        #[test]
+        fn real_changes_still_arrive() {
+            let parent = tempfile::Builder::new().prefix("watch-real-").tempdir().unwrap();
+            let root = parent.path().join("repo");
+            std::fs::create_dir(&root).unwrap();
+            git(&root, &["init", "-q"]);
+            std::fs::write(root.join("kept.txt"), "a").unwrap();
+            let watched = watch(&root);
+            watched.change("a created file", || std::fs::write(root.join("new.txt"), "a").unwrap());
+            watched
+                .change("an edited file", || std::fs::write(root.join("kept.txt"), "b").unwrap());
+            watched.change("a renamed file", || {
+                std::fs::rename(root.join("new.txt"), root.join("moved.txt")).unwrap()
+            });
+            watched
+                .change("a deleted file", || std::fs::remove_file(root.join("moved.txt")).unwrap());
+            watched.change("a created folder", || std::fs::create_dir(root.join("sub")).unwrap());
+            watched.change("a removed folder", || std::fs::remove_dir(root.join("sub")).unwrap());
+            watched.change("a .gitignore change", || {
+                std::fs::write(root.join(".gitignore"), "*.log\n").unwrap()
+            });
+            watched.change("the root replaced", || {
+                std::fs::remove_dir_all(&root).unwrap();
+                std::fs::create_dir(&root).unwrap();
+            });
+            watched.change("a file in the replaced root", || {
+                thread::sleep(Duration::from_millis(300));
+                std::fs::write(root.join("again.txt"), "a").unwrap();
+            });
+            drop(watched.service);
+        }
     }
 }

@@ -413,6 +413,6 @@ pub fn working_tree_patch_outputs(
 ) -> Result<Vec<String>, GitError> {
     working_tree_patch_args(scope, path, context)?
         .iter()
-        .map(|args| run_git(root, args, options))
+        .map(|args| run_git(root, args, &super::read_only(options)))
         .collect()
 }

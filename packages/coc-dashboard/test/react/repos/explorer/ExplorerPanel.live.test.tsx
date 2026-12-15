@@ -34,7 +34,7 @@ vi.mock('../../../../src/react/features/repo-detail/explorer/explorerLiveSync', 
 }));
 
 import { ExplorerPanel, mergeChildrenMap, sameEntries } from '../../../../src/react/features/repo-detail/explorer/ExplorerPanel';
-import { EXPLORER_POLL_MS } from '../../../../src/react/features/repo-detail/explorer/useExplorerLiveUpdates';
+import { EXPLORER_POLL_MS, EXPLORER_RELOAD_GAP_MS } from '../../../../src/react/features/repo-detail/explorer/useExplorerLiveUpdates';
 import { clearExplorerTreeCache } from '../../../../src/react/features/repo-detail/explorer/explorerTreeCache';
 import { explorerExpandedStorageKey } from '../../../../src/react/features/repo-detail/explorer/explorerStateStore';
 import type { TreeEntry } from '../../../../src/react/features/repo-detail/explorer/types';
@@ -141,6 +141,24 @@ describe('ExplorerPanel live updates', () => {
         expect(treeSpy).toHaveBeenCalledWith(WS, { path: '/', depth: 2 }, undefined);
         expect(treeSpy).toHaveBeenCalledWith(WS, { path: 'src' }, undefined);
         expect(screen.getByTestId('explorer-refresh-btn')).not.toBeDisabled();
+    });
+
+    it('merges changes that arrive during a reload into one more reload after a pause', async () => {
+        await mount();
+        const rootReads = () => treeSpy.mock.calls.filter(([, options]) => options.path === '/').length;
+        let release!: () => void;
+        const gate = new Promise<void>(resolve => { release = resolve; });
+        const normal = treeSpy.getMockImplementation()!;
+        treeSpy.mockImplementationOnce(async (...args: unknown[]) => { await gate; return normal(...args); });
+        await push({ kind: 'changed', dirs: [], rescan: true });
+        await waitFor(() => expect(rootReads()).toBe(1));
+        for (let i = 0; i < 6; i++) await push({ kind: 'changed', dirs: [], rescan: true });
+        release();
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, EXPLORER_RELOAD_GAP_MS / 3)); });
+        expect(rootReads()).toBe(1);
+        await waitFor(() => expect(rootReads()).toBe(2), { timeout: 2000 });
+        await act(async () => { await new Promise(resolve => setTimeout(resolve, EXPLORER_RELOAD_GAP_MS + 200)); });
+        expect(rootReads()).toBe(2);
     });
 
     it('polls while the server is not live and stops once it is', async () => {
