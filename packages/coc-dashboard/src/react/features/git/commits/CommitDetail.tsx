@@ -8,7 +8,6 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useCommitReviewFiles } from '../hooks/useCommitReviewFiles';
 import { GitFileReview } from '../diff/GitFileReview';
 import { createCommitDiffSource, getGitReviewClient } from '../diff/diffSource';
-import { toCommitItem } from '../repoGitTab/useRepoGitSelection';
 import { isGitCommitLookupEnabled } from '../../../utils/config';
 import { useAllCommitComments } from '../hooks/useAllCommitComments';
 import { useSendReviewComments } from '../hooks/useSendReviewComments';
@@ -30,7 +29,7 @@ import type { DiffComment } from '../../../../comments/diff-comment-types';
 import type { AnyComment } from '../../../../comments/shared-comment-types';
 import type { GitCommitItem } from './CommitList';
 import { popOutOpened } from '../../../utils/popOutWindow';
-import { gitApi } from '../../../api/git';
+import { readCommitItem } from '../gitModels';
 
 export interface CommitDetailProps {
     workspaceId: string;
@@ -143,7 +142,7 @@ function CommitDetailBody({ workspaceId, attachmentDestinationId, hash, commit, 
         commitPicker: commitPicker && {
             ...commitPicker,
             lookup: isGitCommitLookupEnabled()
-                ? sha => gitApi(getGitReviewClient(workspaceId, routingTarget)).getCommit(workspaceId, sha).then(toCommitItem)
+                ? sha => readCommitItem(getGitReviewClient(workspaceId, routingTarget), workspaceId, sha)
                 : undefined,
         },
         commit, fileCount: fileList.length, actions,

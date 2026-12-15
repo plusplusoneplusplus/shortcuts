@@ -226,10 +226,11 @@ describe('RepoDetail queue — remote-clone request routing', () => {
         urls.length = 0;
         await act(async () => fireEvent.click(screen.getByTestId('sidebar-git-refresh')));
         const expectedBase = serverId ? `${REMOTE_BASE}/api` : '';
-        expect(urls.filter(url => url.includes('/git-info') || url.includes('/git/changes'))).toEqual([
+        expect(urls.filter(url => url.includes('/git-info') || url.includes('GitService/GetStatus'))).toEqual([
             `${expectedBase}/workspaces/${REMOTE_WS}/git-info?refresh=true`,
-            `${expectedBase}/workspaces/${REMOTE_WS}/git/changes?refresh=true`,
+            `${serverId ? REMOTE_BASE : ''}/rpc/coc.v1.GitService/GetStatus`,
         ]);
+        expect(JSON.parse(rpcCalls.findLast(call => call.url.includes('GitService/GetStatus'))!.body)).toMatchObject({ repoId: REMOTE_WS, refresh: true });
     });
 
     const queueSeedUrls = (list: string[], wsId: string) =>
