@@ -45,6 +45,7 @@ import { scanTurnsForCreatedFiles } from '../../utils/conversationScan';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
+import { composerTextAfterStop, stopRestoreNotice } from './stopRestore';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
 import { isCompactionFailureSuperseded } from '../../utils/compactionFailureNotice';
 import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
@@ -2465,10 +2466,20 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     const handleStop = useCallback(async () => {
         if (!processId) return;
+        let restored: string[] = [];
         try {
-            await chatSettings(client).cancel(processId);
+            restored = (await chatSettings(client).cancel(processId)).restoredMessages ?? [];
         } catch { /* best-effort: SSE will reflect the actual state */ }
-    }, [client, processId]);
+        // Stop drops messages still queued for the chat; put their text back in
+        // the composer (after any draft) so nothing the user typed is lost.
+        if (restored.length > 0) {
+            const next = composerTextAfterStop(followUpInputRef.current, restored);
+            setFollowUpInput(next);
+            richTextRef.current?.setValue(next, next.length);
+            setPendingQueue([]);
+            addToast(stopRestoreNotice(restored.length), 'info');
+        }
+    }, [client, processId, addToast]);
 
     // ── Conversation pin (header overflow) ──
     // Persisted state comes from the process record; `undefined` until it loads.
@@ -2902,6 +2913,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         historyPaging={pagingEnabled ? historyPaging : undefined}
                         pendingQueue={pendingQueue}
                         backgroundTasks={backgroundTasks}
+                        onStopBackgroundTasks={handleStop}
                         pendingAskUserBatch={pendingAskUserBatch}
                         onAskUserAnswered={() => {
                             // Clear the snapshot too (mirrors the server's clear); otherwise any

@@ -279,7 +279,7 @@ describe('Connect RPC: ChatService', () => {
         const chatSettings: ChatSettingsOps = {
             patch: async (id, patch) => { settingsCalls.push(['patch', id, patch]); if (patch.metadata) {const p = processes.get(id)!; p.metadata = { ...p.metadata, ...patch.metadata } as AIProcess['metadata'];} return processes.get(id)!; },
             remove: async id => { settingsCalls.push(['remove', id]); },
-            cancel: async id => { settingsCalls.push(['cancel', id]); return { cancelled: true, processId: id, status: 'cancelled' } as never; },
+            cancel: async id => { settingsCalls.push(['cancel', id]); return { cancelled: true, processId: id, status: 'cancelled', ...(id === 't1' ? { restoredMessages: ['queued while waiting'] } : {}) } as never; },
             compact: async (id, instructions) => {
                 settingsCalls.push(['compact', id, instructions]);
                 if (compactFailure) {throw compactFailure;}
@@ -608,9 +608,11 @@ describe('Connect RPC: ChatService', () => {
         rest.length = 0;
         await chats().stopChat({ id: 'g1' });
         expect(rest).toEqual([]);
-        await chats().stopChat({ id: 't1' });
+        const stopped = await chats().stopChat({ id: 't1' });
         expect(rest).toEqual([]);
         expect(settingsCalls).toEqual([['cancel', 't1']]);
+        // Queued text Stop dropped comes back for the composer.
+        expect(stopped.restoredMessages).toEqual(['queued while waiting']);
     });
 
     describe('chat parity features', () => {

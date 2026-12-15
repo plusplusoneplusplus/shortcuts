@@ -102,6 +102,8 @@ export interface ConversationAreaProps {
     turns: ClientConversationTurn[];
     pendingQueue: QueuedMessage[];
     backgroundTasks?: BackgroundTasksState | null;
+    /** Stops the chat, ending its background tasks (shown while only they run). */
+    onStopBackgroundTasks?: () => void;
     /** Pending ask-user question batch from the AI, if any. */
     pendingAskUserBatch?: AskUserBatch | null;
     /** Called when the user answers or skips the pending question batch. */
@@ -273,6 +275,7 @@ export function ConversationArea({
     turns,
     pendingQueue,
     backgroundTasks,
+    onStopBackgroundTasks,
     pendingAskUserBatch,
     onAskUserAnswered,
     workspaceId,
@@ -698,7 +701,7 @@ export function ConversationArea({
                             <QueuedFollowUps queue={pendingQueue} onCancel={onCancelPendingMessage} />
                         )}
                         {backgroundTasks && backgroundTasks.backgroundTotalActive > 0 && (
-                            <BackgroundTasksIndicator backgroundTasks={backgroundTasks} />
+                            <BackgroundTasksIndicator backgroundTasks={backgroundTasks} onStop={onStopBackgroundTasks} />
                         )}
                         {processError && task?.status === 'failed' && (
                             <div

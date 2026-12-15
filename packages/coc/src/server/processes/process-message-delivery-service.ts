@@ -45,6 +45,13 @@ import { pendingMessageTask } from './queued-pending-message';
 import { truncateDisplayName } from '../shared/queue-utils';
 import { resolveFollowUpMode } from '../executors/follow-up-mode';
 import { emitMessageQueued, emitPendingMessageAdded, emitMessageSteering } from '../streaming/sse-handler';
+import { backgroundTasksRegistry } from '../streaming/background-tasks-registry';
+
+/** True when the chat's running turn has finished its reply and only background tasks remain. */
+function agentIdleOnBackgroundTasks(processId: string): boolean {
+    const snapshot = backgroundTasksRegistry.get(processId);
+    return snapshot?.agentIdle === true && snapshot.backgroundTotalActive > 0;
+}
 import { cleanupChatAttachmentTempDir } from '../executors/chat-image-policy';
 import type { FileAttachmentMeta } from '../core/attachment-utils';
 import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
@@ -714,7 +721,14 @@ export class ProcessMessageDeliveryService {
                 const parentTask = this.bridge.findTaskByProcessId?.(id);
                 if (compactionPending) {
                     await bufferAsPendingMessage();
-                } else if (parentTask && parentTask.status === 'running' && input.deliveryMode === 'immediate' && !input.browserDemo && this.bridge.steerProcess) {
+                } else if (parentTask && parentTask.status === 'running' && !input.browserDemo && this.bridge.steerProcess
+                    && (input.deliveryMode === 'immediate' || (!reviewReceiptId && !input.images?.length && !input.attachments?.length
+                        && !input.selectedSkillNames?.length && !input.resumeSessionId && !scheduling.queuePriority
+                        && !scheduling.respectQueueBarriers && (!input.provider || input.provider === activeBinding.provider)
+                        && agentIdleOnBackgroundTasks(id)))) {
+                    // A queued (not steered) message also goes in now when the
+                    // agent's reply is done and only background tasks keep the
+                    // turn open: the agent is idle, so waiting gains nothing.
                     // A steer joins the running turn and carries no style block;
                     // the selection rides metadataUpdate, so the next real turn
                     // applies it.

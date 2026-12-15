@@ -2,8 +2,9 @@
  * ClaudeSDKService — mid-turn steering.
  *
  * `steerSession()` pushes a user message (priority `'next'`) into the live
- * streaming-input gate of a running turn, and refuses once the turn has a
- * terminal signal or has ended so the caller queues the message instead.
+ * streaming-input gate of a running turn. A turn held open only by background
+ * work takes it at once (the agent is idle); a turn that is settling or has
+ * ended refuses so the caller queues the message instead.
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
@@ -104,22 +105,91 @@ describe('ClaudeSDKService steering', () => {
         await expect(svc.steerSession(SESSION, 'too late')).resolves.toBe(false);
     });
 
-    it('refuses to steer after a terminal result while background work holds the turn open', async () => {
+    it('delivers a steer at once when only background work holds the turn open, then reopens the turn', async () => {
         const fake = makeFake(
             [assistantText('started'), taskStarted('bg1'), resultMsg()],
-            [taskNotification('bg1'), { type: 'system', subtype: 'session_state_changed', state: 'idle' }],
+            [assistantText(' replied'), resultMsg(), taskNotification('bg1'), { type: 'system', subtype: 'session_state_changed', state: 'idle' }],
         );
         mockDynamicImport.mockResolvedValue({ query: fake.queryFn });
+        const snapshots: Array<{ agentIdle?: boolean; backgroundTotalActive: number }> = [];
 
-        const sendP = svc.sendMessage({ prompt: 'start' });
+        const sendP = svc.sendMessage({ prompt: 'start', onBackgroundTasksChanged: (info) => snapshots.push(info) });
         await fake.whenPaused();
         await flush();
 
-        await expect(svc.steerSession(SESSION, 'after result')).resolves.toBe(false);
-        expect(fake.recordedInput).toHaveLength(1);
+        // The reply is done and only bg1 runs: the agent is idle.
+        expect(snapshots.at(-1)).toMatchObject({ agentIdle: true, backgroundTotalActive: 1 });
+        await expect(svc.steerSession(SESSION, 'after result')).resolves.toBe(true);
+        await flush();
+        expect(fake.recordedInput).toHaveLength(2);
+        expect(fake.recordedInput[1]).toMatchObject({ message: { content: 'after result' }, priority: 'next' });
+        // Busy again until the steered message is answered.
+        expect(snapshots.at(-1)).toMatchObject({ agentIdle: false, backgroundTotalActive: 1 });
 
         fake.release();
+        const result = await sendP;
+        expect(result.success).toBe(true);
+        expect(result.response).toBe('started replied');
+    });
+
+    it('refuses to steer once the turn has started to settle', async () => {
+        const fake = makeFake([assistantText('hi'), resultMsg()], []);
+        // Hold the settle's context-usage read open so the turn stays registered.
+        const usage = deferred();
+        const queryFn = vi.fn((callOptions: { prompt: AsyncIterable<unknown> }) => {
+            const handle = fake.queryFn(callOptions) as Record<string, unknown>;
+            return { ...handle, getContextUsage: async () => { await usage.promise; return undefined; } };
+        });
+        mockDynamicImport.mockResolvedValue({ query: queryFn });
+
+        const sendP = svc.sendMessage({ prompt: 'start' });
+        // The result frame starts the settle, which waits on the usage read.
+        await vi.waitFor(() => expect(queryFn).toHaveBeenCalled());
+        for (let i = 0; i < 5; i++) await flush();
+        await expect(svc.steerSession(SESSION, 'while settling')).resolves.toBe(false);
+        usage.resolve();
+        fake.release();
         await sendP;
+    });
+
+    it('Stop during a background-only wait ends the CLI process tree before the turn returns', async () => {
+        const fake = makeFake([assistantText('started'), taskStarted('bg1'), resultMsg()], []);
+        const queryFn = vi.fn((callOptions: { prompt: AsyncIterable<unknown>; options?: { onProcessSpawned?: (pid: number) => void } }) => {
+            callOptions.options?.onProcessSpawned?.(4242);
+            return fake.queryFn(callOptions);
+        });
+        mockDynamicImport.mockResolvedValue({ query: queryFn });
+        const ended = deferred();
+        const endTree = vi.spyOn(svc as unknown as { endCliProcessTree(pid: number): Promise<void> }, 'endCliProcessTree')
+            .mockImplementation(async () => { await ended.promise; });
+
+        let settled = false;
+        const sendP = svc.sendMessage({ prompt: 'start' }).then(r => { settled = true; return r; });
+        await fake.whenPaused();
+        await flush();
+        await svc.abortSession(SESSION);
+        fake.release();
+        await flush();
+        expect(endTree).toHaveBeenCalledWith(4242);
+        // The turn reports done only after the tree is gone.
+        expect(settled).toBe(false);
+        ended.resolve();
+        await sendP;
+        expect(endTree).toHaveBeenCalledTimes(1);
+    });
+
+    it('a turn that ends normally leaves the CLI tree alone', async () => {
+        const fake = makeFake([assistantText('hi'), resultMsg()], []);
+        const queryFn = vi.fn((callOptions: { prompt: AsyncIterable<unknown>; options?: { onProcessSpawned?: (pid: number) => void } }) => {
+            callOptions.options?.onProcessSpawned?.(4243);
+            return fake.queryFn(callOptions);
+        });
+        mockDynamicImport.mockResolvedValue({ query: queryFn });
+        const endTree = vi.spyOn(svc as unknown as { endCliProcessTree(pid: number): Promise<void> }, 'endCliProcessTree');
+        const sendP = svc.sendMessage({ prompt: 'start' });
+        fake.release();
+        await sendP;
+        expect(endTree).not.toHaveBeenCalled();
     });
 
     it('returns false for an unknown session', async () => {

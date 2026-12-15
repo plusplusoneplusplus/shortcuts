@@ -1053,10 +1053,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 return { chat: (await load(req.id).catch(() => undefined))?.chat ?? create(ChatSchema, { id: req.id, state: ChatState.IDLE }) };
             }
             const { process } = await load(req.id);
+            let restoredMessages: string[] = [];
             if (process.status === 'running' || process.status === 'queued') {
-                await settingsOrThrow(() => settings().cancel(req.id));
+                restoredMessages = (await settingsOrThrow(() => settings().cancel(req.id)))?.restoredMessages ?? [];
             }
-            return { chat: (await load(req.id)).chat };
+            return { chat: (await load(req.id)).chat, restoredMessages };
         },
 
         async listMessages(req) {

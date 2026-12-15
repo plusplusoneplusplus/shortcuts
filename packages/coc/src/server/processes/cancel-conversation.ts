@@ -11,6 +11,8 @@ export interface ConversationCancellationResult {
     workspaceId?: string;
     cancelled: boolean;
     status: AIProcessStatus;
+    /** Text of queued messages Stop removed, oldest first, for the composer. */
+    restoredMessages?: string[];
 }
 
 /** Shared stop lifecycle for REST and tools; never removes history or appends a turn. */
@@ -79,8 +81,13 @@ export async function cancelConversation(
             if (timer !== undefined) clearTimeout(timer);
         }
         const updated = await getProcessInfo(store, canonicalId);
+        // Stop never sends queued messages, but their text is the user's
+        // work: hand it back so the composer can restore it.
+        const restoredMessages: string[] = [];
         for (const message of updated?.pendingMessages ?? []) {
             await store.removePendingMessage(canonicalId, message.id);
+            const text = (message.displayContent ?? message.content ?? '').trim();
+            if (text) restoredMessages.push(text);
         }
         if (updated && !TERMINAL_STATUSES.has(updated.status)) {
             await store.updateProcess(canonicalId, { status: 'cancelled', endTime: new Date() });
@@ -93,6 +100,7 @@ export async function cancelConversation(
             || remainingTask?.status === 'queued' || remainingTask?.status === 'running') {
             throw new APIError(500, 'Conversation task was not cancelled.', 'CANCEL_FAILED');
         }
-        return { ...result, cancelled: true, status: finalProcess?.status ?? 'cancelled' };
+        return { ...result, cancelled: true, status: finalProcess?.status ?? 'cancelled',
+            ...(restoredMessages.length ? { restoredMessages } : {}) };
     });
 }

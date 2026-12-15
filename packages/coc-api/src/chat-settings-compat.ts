@@ -91,9 +91,10 @@ export function createChatSettingsFacade(rpc: Client<typeof ChatService>) {
             await rpc.deleteChat({ id });
         },
 
-        async cancel(id: string): Promise<{ process: { id: string; status: string } }> {
-            const { chat } = await rpc.stopChat({ id });
-            return { process: { id, status: chat ? STATE_NAMES[chat.state] ?? 'cancelled' : 'cancelled' } };
+        /** `restoredMessages`: queued messages Stop dropped, for the composer. */
+        async cancel(id: string): Promise<{ process: { id: string; status: string }; restoredMessages: string[] }> {
+            const { chat, restoredMessages } = await rpc.stopChat({ id });
+            return { process: { id, status: chat ? STATE_NAMES[chat.state] ?? 'cancelled' : 'cancelled' }, restoredMessages: [...(restoredMessages ?? [])] };
         },
 
         async compact(id: string, customInstructions?: string): Promise<CompatCompactResult> {

@@ -19,6 +19,7 @@ import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import { normalizeExecutionPath, resolveWorkspaceExecutionContext } from '@plusplusoneplusplus/coc-core/platform';
 import { conversationExecutionAdmission, processOperationAdmission } from '../processes/process-operation-admission';
 import { dropLegacyPrOutcomeReview, isLegacyPrOutcomeReview } from '../processes/legacy-sentinel-tasks';
+import { steerPendingMessagesWhileIdle } from '../processes/idle-pending-delivery';
 import { compactProcess } from '../processes/compact-process';
 import { maybeAutoCompactAfterResponse, readNativeCompactionSettings, settleAutoCompaction } from '../processes/auto-compact';
 import { APIError } from '../errors';
@@ -249,6 +250,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             ...(options.runtime ?? EMPTY_EXECUTOR_RUNTIME),
             getDreamRunExecutor: () => this.dreamRunExecutor,
             inFlightTurns: this.inFlightTurns,
+            onAgentIdle: (processId) => { void this.deliverPendingWhileIdle(processId); },
         };
         this.titleGenerationService = new TitleGenerationService({
             store,
@@ -1108,6 +1110,28 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             }, processId, undefined, readNativeCompactionSettings(this.dataDir));
         } catch (error) {
             getLogger().warn(LogCategory.AI, `[AutoCompact] Check failed for ${processId}: ${error instanceof Error ? error.message : String(error)}`);
+        }
+    }
+
+    /**
+     * The running turn's agent is idle (only background tasks keep it open):
+     * steer the chat's queued messages into it instead of leaving them behind
+     * the tasks. Messages a steer cannot carry stay queued for the normal drain.
+     */
+    private async deliverPendingWhileIdle(processId: string): Promise<void> {
+        try {
+            await processOperationAdmission.runExclusive(processId, async () => {
+                const delivered = await steerPendingMessagesWhileIdle({
+                    store: this.store,
+                    steer: (id, content, steeringId) => this.steerProcess(id, content, steeringId),
+                    provider: this.inFlightTurns.get(processId)?.provider,
+                }, processId);
+                if (delivered > 0) {
+                    getLogger().info(LogCategory.AI, `[QueueExecutor] Delivered ${delivered} queued message(s) to ${processId} while only background tasks were running`);
+                }
+            });
+        } catch (err) {
+            getLogger().warn(LogCategory.AI, `[QueueExecutor] Could not deliver queued messages to idle ${processId}: ${err instanceof Error ? err.message : String(err)}`);
         }
     }
 

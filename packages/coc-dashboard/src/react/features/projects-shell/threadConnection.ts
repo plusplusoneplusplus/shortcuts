@@ -48,7 +48,7 @@ export function useThreadHostStates<T extends { host?: ThreadHost; hostState?: T
 
 /** A running or queued thread on a machine that is offline: its live state is unknown. */
 export function isStalledByOfflineHost(item: { state: string; hostState?: ThreadHostState; resolved?: boolean }): boolean {
-    return !item.resolved && item.hostState === 'offline' && (item.state === 'working' || item.state === 'queued');
+    return !item.resolved && item.hostState === 'offline' && (item.state === 'working' || item.state === 'queued' || item.state === 'residual');
 }
 
 export const HOST_STATE_LABELS: Record<ThreadHostState, string> = {

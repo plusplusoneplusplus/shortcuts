@@ -4,8 +4,9 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
-import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage } from '../../../../src/react/features/projects-shell/projectsModel';
+import { formatResidualTasksStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { filterRepoChats, groupThreads, panelThreads, prLabel, sandboxChatState, sandboxChildThreads, sandboxThreadState, scopeHasThreads, timeAgo, type ThreadItem } from '../../../../src/react/features/projects-shell/ProjectView';
+import { buildChats, buildProjectSections, isMarkedResolved, isThreadResolved, itemStage, threadStage, threadState } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const chats = buildChats([
     { id: 'c1', title: 'Add retry', promptPreview: 'Add retry to checkout', status: 'completed', startTime: '2026-12-10T10:00:00Z' },
@@ -79,8 +80,24 @@ describe('isThreadResolved', () => {
         expect(isThreadResolved(item('done', '2026-12-12T01:00:00Z'), adoptedAt)).toBe(false);
         expect(isThreadResolved(item('working', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(false);
         expect(isThreadResolved(item('needs-you', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(false);
-        expect(isThreadResolved(item('cancelled', '2026-12-13T00:00:00Z'))).toBe(true);
         expect(isThreadResolved(item('done', '2026-12-11T00:00:00Z'))).toBe(false);
+    });
+
+    it('never resolves a chat just because it was stopped', () => {
+        expect(isThreadResolved(item('cancelled', '2026-12-13T00:00:00Z'))).toBe(false);
+        expect(threadStage(item('cancelled', '2026-12-13T00:00:00Z'))).toBe('stopped');
+        // A stopped chat resolves like any finished one: by a mark or adoptedAt.
+        expect(isThreadResolved(item('cancelled', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(true);
+        expect(isThreadResolved(item('cancelled', '2026-12-12T01:00:00Z', { resolved: true, at: '2026-12-12T02:00:00Z' }))).toBe(true);
+    });
+
+    it('tells a finished reply with background work still running apart from active work', () => {
+        const running = { id: 'r', status: 'running' };
+        expect(threadState({ ...running, liveStatus: formatResidualTasksStatus([{ description: 'coc serve --port 4917' }]) })).toBe('residual');
+        expect(threadState({ ...running, liveStatus: 'Running the checkout suite' })).toBe('working');
+        expect(threadState({ id: 'c', status: 'completed', liveStatus: formatResidualTasksStatus([{}]) })).toBe('done');
+        expect(threadStage(item('residual'))).toBe('residual');
+        expect(isThreadResolved(item('residual', '2026-12-11T00:00:00Z'), adoptedAt)).toBe(false);
     });
 
     it('lets a Resolve or Reopen mark override adoptedAt until newer activity', () => {
@@ -264,6 +281,8 @@ describe('sandboxThreadState', () => {
         expect(sandboxThreadState({ state: 'started', chatStatus: 'cancelled' })).toBe('cancelled');
         expect(sandboxThreadState({ state: 'started' })).toBe('working');
         expect(sandboxThreadState({ state: 'started', chatStatus: 'running', pendingAskUserCount: 1 })).toBe('needs-you');
+        expect(sandboxThreadState({ state: 'started', chatStatus: 'running', liveStatus: formatResidualTasksStatus([{ type: 'shell' }]) })).toBe('residual');
+        expect(sandboxChatState('running', 0, 0, formatResidualTasksStatus([{ type: 'shell' }]))).toBe('residual');
     });
 
     it('never reads a closed or deleted sandbox as working when its server lists no chat status', () => {
@@ -328,15 +347,30 @@ describe('groupThreads', () => {
         ]);
     });
 
-    it('puts finished threads with a pull request in Ready for review and cancelled ones in a collapsed Resolved', () => {
+    it('puts finished threads with a pull request in Ready for review, stopped ones in Stopped, resolved ones in a collapsed Resolved', () => {
         const groups = groupThreads([
             { id: 'a', title: 'A', subtitle: '', state: 'done', pullRequests: [{ name: 'app', url: 'https://example.invalid/o/r/pull/7' }] },
             { id: 'b', title: 'B', subtitle: '', state: 'cancelled' },
+            { id: 'c', title: 'C', subtitle: '', state: 'cancelled', resolved: true },
         ], '');
         expect(groups.map(g => [g.label, g.collapsed, g.items.map(i => i.id)])).toEqual([
             ['Ready for review', false, ['a']],
-            ['Resolved', true, ['b']],
+            ['Stopped', false, ['b']],
+            ['Resolved', true, ['c']],
         ]);
+        expect(itemStage({ state: 'cancelled' })).toBe('stopped');
+    });
+
+    it('lists a finished reply with leftover processes apart from Working', () => {
+        const groups = groupThreads([
+            { id: 'w', title: 'W', subtitle: '', state: 'working' },
+            { id: 'r', title: 'R', subtitle: 'Reply finished · still running: coc serve', state: 'residual' },
+        ], '');
+        expect(groups.map(g => [g.label, g.items.map(i => i.id)])).toEqual([
+            ['Working', ['w']],
+            ['Finished · still running', ['r']],
+        ]);
+        expect(itemStage({ state: 'residual' })).toBe('residual');
     });
 
     it('filters on title and subtitle, ignoring case', () => {

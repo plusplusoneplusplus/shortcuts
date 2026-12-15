@@ -22,7 +22,7 @@ import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { moveChat, setChatArchived, setChatResolved } from '../../api/chatUpdates';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
+import { isResidualTasksStatus, LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { getRepoGroup, updateProjectThreads, type ProjectModels, type ProjectThreadsState, type RepoGroupMember } from '../../repos/repoGroupService';
 import { RemoteChatPane, RemoteChatRows, RemoteComposer, RunOnPicker, SandboxSetupEditor, remoteChatNote, sandboxChatRoute, useRemoteProjectChats } from './RemoteProjectChats';
 import { WorkspaceOwnerContext } from '../../repos/workspaceOwnerContext';
@@ -325,8 +325,8 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount' | 'openDecisionCount' | 'sandboxStatus'>): ShellChat['state'] {
-    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount, chat.openDecisionCount);
+export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chatStatus' | 'pendingAskUserCount' | 'openDecisionCount' | 'sandboxStatus'> & { liveStatus?: string }): ShellChat['state'] {
+    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount, chat.openDecisionCount, chat.liveStatus);
     if (chat.state === 'preparing') return 'queued';
     if (chat.state === 'failed' || chat.state === 'uncertain') return 'failed';
     // Nothing runs in a closed or deleted sandbox; an older server lists no chat status for one.
@@ -334,10 +334,15 @@ export function sandboxThreadState(chat: Pick<RemoteProjectChat, 'state' | 'chat
     return sandboxChatState(chat.chatStatus, chat.pendingAskUserCount);
 }
 
-/** A chat's state from a sandbox listing: its status, or Needs you while it waits on a question. */
-export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number): ShellChat['state'] {
+/**
+ * A chat's state from a sandbox listing: its status, Needs you while it waits
+ * on a question or decision, or Still running when its reply is done but
+ * background work it started still runs.
+ */
+export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
+    if (status === 'running' && isResidualTasksStatus(liveStatus)) return 'residual';
     switch (status) {
         case 'queued': return 'queued';
         case 'failed': return 'failed';
@@ -372,7 +377,7 @@ export function sandboxChildThreads(link: RemoteProjectChat, project?: ShellProj
             processId: c.processId,
             title,
             subtitle: threadStatusLine(c),
-            state: sandboxChatState(c.status, c.pendingAskUserCount, c.openDecisionCount),
+            state: sandboxChatState(c.status, c.pendingAskUserCount, c.openDecisionCount, c.liveStatus),
             activityAt: c.activityAt ?? link.updatedAt,
             ...(c.resolvedAt ? { resolution: { resolved: true, at: c.resolvedAt } } : {}),
             ...(artifacts.length ? { artifacts } : {}),
