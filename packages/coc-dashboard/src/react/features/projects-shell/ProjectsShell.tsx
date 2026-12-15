@@ -42,7 +42,7 @@ import { ScheduledView, type ScheduleTarget } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, projectSources, unreachableServers, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
-import { mergeProjectStatuses, type ProjectStatus } from './projectStatus';
+import { inboxReadSettled, mergeProjectStatuses, type ProjectStatus } from './projectStatus';
 import { ProjectPinsContext } from './ThreadList';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
 import { DashboardChatReferenceRoute } from '../../layout/DashboardChatReferenceRoute';
@@ -290,7 +290,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // Local projects' sandbox threads join the Inbox, wherever they run; opening the Inbox reads again at once.
     const [inboxRead, setInboxRead] = useState<InboxReadState | undefined>(undefined);
     const inbox = useInbox(allProjects, route.kind === 'inbox', setInboxRead);
-    const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox), [feedStatuses, inbox]);
+    const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox, inboxRead?.activity), [feedStatuses, inbox, inboxRead?.activity]);
     // Projects with chats running or queued, on a server that answers.
     const running = useMemo(() => new Set(allProjects.filter(p => {
         const status = feedStatuses.get(p.selectionId);
@@ -317,7 +317,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={pageSources} unreachable={unreachable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxRead !== undefined && inboxRead.status !== 'loading'} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
+        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} statusesReady={inboxReadSettled(inboxRead, allProjects, reposLoading)} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
     } else if (route.kind === 'process-link') {
         main = <ProcessLinkRoute key={route.hash} hash={route.hash} resolveHref={resolveProcessHref} />;
     } else if (route.kind === 'chat-reference') {
