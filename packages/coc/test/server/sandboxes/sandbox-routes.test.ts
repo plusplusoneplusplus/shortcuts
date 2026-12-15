@@ -246,8 +246,8 @@ describe('repo sandbox host', () => {
         canvases.createCanvas({ workspaceId: 'elsewhere', title: 'Not here', content: 'x', processId: 'p1' });
         const chats = (await request(baseUrl, `/api/sandboxes/${sandbox.id}`)).json().sandbox.chats as Array<{ processId: string; artifacts?: unknown[] }>;
         expect(chats.find(c => c.processId === 'p1')?.artifacts).toEqual([
-            { id: expect.any(String), title: 'Mock', kind: 'html' },
-            { id: expect.any(String), title: 'Plan', kind: 'markdown' },
+            { id: expect.any(String), title: 'Mock', kind: 'html', updatedAt: expect.any(String) },
+            { id: expect.any(String), title: 'Plan', kind: 'markdown', updatedAt: expect.any(String) },
         ]);
         expect(chats.find(c => c.processId === 'p2')?.artifacts).toBeUndefined();
     });
