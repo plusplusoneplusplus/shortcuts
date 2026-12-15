@@ -2106,7 +2106,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         loadedReadScope.current = readScope;
         setHydrationScope({ client, key: conversationStateKey });
         setLoading(true);
-        setRecordSettled(false);
+        // A reload of the same chat keeps its known settings; only a new chat resets them.
+        if (!reloading) setRecordSettled(false);
         let revalidating = false;
         if (!reloading) setError(null);
         setReadError(null);
