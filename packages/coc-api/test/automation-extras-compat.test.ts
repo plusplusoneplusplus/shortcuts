@@ -21,7 +21,10 @@ function fakeCalls(answer: Partial<{ apiToken: string; source: AutomationSource 
             automation: create(AutomationSchema, { ...current, id: encodeAutomationId('ws-1', 'sch-2'), source: answer.source ?? AutomationSource.USER }),
             apiToken: answer.apiToken ?? '',
         })),
-        refineAutomationPrompt: vi.fn(async () => ({ prompt: 'Clear prompt', raw: '```\nClear prompt\n```' })),
+        createAutomation: vi.fn(async (req: { automation: Automation }) => ({
+            automation: create(AutomationSchema, { ...req.automation, action: { ...req.automation.action, prompt: 'Clear prompt' } }),
+            rawPrompt: '```\nClear prompt\n```',
+        })),
     };
     return calls as unknown as AutomationCalls & typeof calls;
 }
@@ -54,6 +57,9 @@ describe('schedule facade extras', () => {
             skips: [{ at: '2026-12-14T09:00:00.000Z', event: 'pull_request', action: 'opened', summary: '#12', url: 'u', reason: 'filtered' }],
         });
         expect(await facade.refine('group-app', { instructions: 'rough', hint: 'shorter' })).toEqual({ refined: 'Clear prompt', raw: '```\nClear prompt\n```' });
-        expect(calls.refineAutomationPrompt).toHaveBeenCalledWith({ projectId: 'group-app', prompt: 'rough', hint: 'shorter', model: '' }, {});
+        const [req, options] = calls.createAutomation.mock.calls[0] as unknown as [{ projectId: string; validateOnly: boolean; refinePrompt: boolean; refineHint: string; automation: Automation }, object];
+        expect(req).toMatchObject({ projectId: 'group-app', validateOnly: true, refinePrompt: true, refineHint: 'shorter' });
+        expect(req.automation.action).toMatchObject({ prompt: 'rough', model: '' });
+        expect(options).toEqual({});
     });
 });

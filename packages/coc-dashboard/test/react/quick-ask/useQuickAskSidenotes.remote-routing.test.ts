@@ -12,9 +12,9 @@
  * (The POST additionally checked `processExists` against the local store, which
  * a remote process never satisfies, so the lookup errored out too.)
  *
- * Fix: route all three through `requestForWorkspace(workspaceId, …)`. A remote
- * clone's calls carry its base URL; a local (unregistered) id keeps the relative
- * page-origin URL — byte-for-byte unchanged.
+ * Fix: route all three through the workspace's own client (now ChatService
+ * ListMessages / SendMessage / DeleteMessage). A remote clone's calls carry its
+ * base URL; a local (unregistered) id keeps the relative page-origin URL.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
@@ -26,6 +26,9 @@ import {
 } from '../../../src/react/repos/cloneRegistry';
 import { useQuickAskSidenotes } from '../../../src/react/features/chat/quick-ask/useQuickAskSidenotes';
 import type { QuickAskSelection } from '../../../src/react/features/chat/quick-ask/types';
+import { toJson } from '@bufbuild/protobuf';
+import { MessageSchema } from '@plusplusoneplusplus/coc-api';
+import { sideNoteMessage } from '../../helpers/side-note-message';
 
 const REMOTE_WS = 'ws-47v03z';
 const REMOTE_BASE = 'http://127.0.0.1:4001';
@@ -38,8 +41,9 @@ const PERSISTED = {
     anchor: { selectedText: 'x', contextBefore: '', contextAfter: '', fingerprint: 'f' },
     answer: 'A',
     label: 'x',
-    createdAt: 't',
 };
+const PERSISTED_JSON = toJson(MessageSchema, sideNoteMessage(PERSISTED));
+const RPC = '/rpc/coc.v1.ChatService/';
 
 function jsonResponse(data: unknown): Partial<Response> {
     return {
@@ -70,7 +74,9 @@ describe('useQuickAskSidenotes — remote-clone request routing', () => {
         vi.stubGlobal('fetch', vi.fn((input: string | URL | Request) => {
             const url = String(input);
             urls.push(url);
-            return Promise.resolve(jsonResponse({ sidenotes: [PERSISTED], sidenote: PERSISTED }));
+            if (url.endsWith('/ListMessages')) {return Promise.resolve(jsonResponse({ messages: [PERSISTED_JSON] }));}
+            if (url.endsWith('/SendMessage')) {return Promise.resolve(jsonResponse({ message: PERSISTED_JSON }));}
+            return Promise.resolve(jsonResponse({}));
         }));
     });
 
@@ -89,7 +95,7 @@ describe('useQuickAskSidenotes — remote-clone request routing', () => {
         await waitFor(() => expect(urls.length).toBeGreaterThan(1));
         // DELETE (the hydrated, persisted note)
         await act(async () => { result.current.deleteSidenote('s1'); });
-        await waitFor(() => expect(urls.some(u => u.includes('/sidenotes/s1'))).toBe(true));
+        await waitFor(() => expect(urls.some(u => u.endsWith(`${RPC}DeleteMessage`))).toBe(true));
     }
 
     it('regression: all three sidenote calls hit the remote clone, never the local server', async () => {
@@ -97,27 +103,16 @@ describe('useQuickAskSidenotes — remote-clone request routing', () => {
 
         await driveAllThree(REMOTE_WS);
 
-        const get = urls.find(u => u.endsWith(`/sidenotes?workspace=${REMOTE_WS}`));
-        const del = urls.find(u => u.includes('/sidenotes/s1'));
-        expect(get).toBeTruthy();
-        expect(del).toBeTruthy();
-        // GET + POST share the same URL; assert every recorded call is remote so
-        // no local fallthrough can hide behind a deduped list.
-        expect(urls.length).toBeGreaterThanOrEqual(3);
-        for (const u of urls) {
-            expect(u.startsWith(`${REMOTE_BASE}/api/processes/p1/sidenotes`)).toBe(true);
-        }
+        expect(urls).toEqual([`${REMOTE_BASE}${RPC}ListMessages`, `${REMOTE_BASE}${RPC}SendMessage`, `${REMOTE_BASE}${RPC}DeleteMessage`]);
     });
 
     it('a local (unregistered) workspace keeps the relative page-origin URLs', async () => {
         await driveAllThree(LOCAL_WS);
 
-        expect(urls.length).toBeGreaterThanOrEqual(3);
+        expect(urls).toHaveLength(3);
         for (const u of urls) {
             expect(u.startsWith(REMOTE_BASE)).toBe(false);
-            expect(u.startsWith('/api/processes/p1/sidenotes')).toBe(true);
+            expect(u.includes(RPC)).toBe(true);
         }
-        expect(urls).toContain(`/api/processes/p1/sidenotes?workspace=${LOCAL_WS}`);
-        expect(urls).toContain(`/api/processes/p1/sidenotes/s1?workspace=${LOCAL_WS}`);
     });
 });

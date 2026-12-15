@@ -2,7 +2,7 @@
  * PdfRegionAskLayer — Goal 4 AC-01 client capture half.
  *
  * Wires a drag-a-box region select over the pdf.js canvas to the vision path of
- * the stateless `POST /api/quick-ask/answer` endpoint (an `{image}` body).
+ * the stateless Quick Ask (ChatService SendMessage side_note with an image).
  * Nothing is saved. These tests mock the crop helper ({@link captureRegion}),
  * the feature flag, and `fetchApi`, then drive arm → drag → question → answer.
  */
@@ -22,12 +22,16 @@ vi.mock('../../../src/react/features/notes/editor/extensions/paperRegionCapture'
     captureRegion: (...args: unknown[]) => captureMock(...(args as [])),
     MIN_REGION_PX: 8,
 }));
-// The layer routes every request through `requestForWorkspace(workspaceId, …)`
-// so it follows the workspace's clone. The adapter below keeps the existing
-// `fetchApiMock(path, opts)` assertions readable; `requestForWorkspaceMock`
-// additionally records the workspace id each call was routed with.
-vi.mock('../../../src/react/repos/cloneRegistry', () => ({
-    requestForWorkspace: requestForWorkspaceMock,
+// The layer asks over ChatService SendMessage (side_note, no chat) through
+// `quickAskAnswer(workspaceId, ask, options)`. The adapter below records the
+// workspace in `requestForWorkspaceMock` and hands `fetchApiMock(workspaceId,
+// { signal, body })` the ask as JSON, so assertions read the request.
+vi.mock('../../../src/react/features/chat/quick-ask/sideNoteRpc', async importOriginal => ({
+    ...await importOriginal<object>(),
+    quickAskAnswer: (workspaceId: string, ask: unknown, options?: { signal?: AbortSignal }) => {
+        requestForWorkspaceMock(workspaceId);
+        return fetchApiMock(workspaceId, { ...options, body: JSON.stringify(ask) });
+    },
 }));
 
 import { PdfRegionAskLayer }
@@ -80,8 +84,6 @@ beforeEach(() => {
     // persist responses with mockResolvedValueOnce, which take precedence.
     fetchApiMock.mockResolvedValue({});
     requestForWorkspaceMock.mockReset();
-    requestForWorkspaceMock.mockImplementation(
-        (_workspaceId: unknown, path: string, opts?: RequestInit) => fetchApiMock(path, opts));
     enabledMock.mockReset();
     enabledMock.mockReturnValue(true);
 });
@@ -143,8 +145,7 @@ describe('PdfRegionAskLayer — ask → vision answer', () => {
         fireEvent.keyDown(field(), { key: 'Enter' });
 
         const [path, opts] = fetchApiMock.mock.calls[0];
-        expect(path).toBe('/api/quick-ask/answer?workspace=ws-1');
-        expect(opts.method).toBe('POST');
+        expect(path).toBe('ws-1');
         const body = JSON.parse(opts.body);
         expect(body.image).toBe('data:image/png;base64,ABC');
         expect(body.question).toBe('what does this show?');
@@ -203,7 +204,7 @@ describe('PdfRegionAskLayer — nothing is saved', () => {
         fireEvent.keyDown(field(), { key: 'Enter' });
         await waitFor(() => expect(screen.getByTestId('quick-ask-popover-answer')).toBeInTheDocument());
         expect(fetchApiMock).toHaveBeenCalledOnce();
-        expect(fetchApiMock.mock.calls[0][0]).toBe('/api/quick-ask/answer?workspace=ws-1');
+        expect(fetchApiMock.mock.calls[0][0]).toBe('ws-1');
     });
 });
 

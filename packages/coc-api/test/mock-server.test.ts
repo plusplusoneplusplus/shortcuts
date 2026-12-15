@@ -292,6 +292,26 @@ describe('mock CoC server', () => {
         expect(b.message?.id).toBe(a.message?.id);
     });
 
+    it('asks, follows up, lists and deletes side notes as ROLE_SIDE_NOTE messages', async () => {
+        const chats = client(ChatService);
+        const base = { chatId: 'chat-global-2', workspaceId: 'global-workspace-00' };
+        const created = await chats.sendMessage({ ...base, text: '', sideNote: { turnIndex: 1, anchor: { selectedText: 'Daly formula' } } });
+        const note = created.message!;
+        expect(note.role).toBe(Role.SIDE_NOTE);
+        expect(note.sideNote?.label).toBe('Daly formula');
+        expect(created.chat).toBeUndefined();
+        const reply = await chats.sendMessage({ ...base, text: 'why?', sideNote: { sideNoteId: note.id } });
+        expect(reply.message?.sideNote?.turns.map(t => t.question)).toEqual([undefined, 'why?']);
+        expect((await chats.listMessages({ ...base, sideNotesOnly: true })).messages.map(m => m.id)).toEqual([note.id]);
+        await chats.deleteMessage({ ...base, messageId: note.id });
+        expect((await chats.listMessages({ ...base, sideNotesOnly: true })).messages).toEqual([]);
+        const quick = await chats.sendMessage({ workspaceId: 'ws', text: '', sideNote: { anchor: { selectedText: 'tensor' } } });
+        expect(quick.message?.id).toBe('');
+        expect(quick.message?.parts[0]?.kind.value).toContain('tensor');
+        await expect(chats.sendMessage({ workspaceId: 'ws', text: '', sideNote: { anchor: { selectedText: 'a' } } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+    });
+
     it('answers a pending question and clears it', async () => {
         const chats = client(ChatService);
         const { chat } = await chats.answerQuestion({ chatId: 'chat-coc-icon', questionId: 'q-icon', answer: 'Monogram' });
@@ -442,6 +462,12 @@ describe('mock CoC server', () => {
             name: 'Weekly post', triggers: [{ kind: { case: 'cron', value: { expression: '0 9 * * 1' } } }], action: { prompt: 'Draft a post' } } })).automation!;
         expect(made).toMatchObject({ repoId: 'repo-blog', state: AutomationState.ACTIVE });
         await expect(automations.createAutomation({ automation: { name: 'x', action: { prompt: 'y' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const before = (await automations.listAutomations({})).automations.length;
+        const refined = await automations.createAutomation({ repoId: 'repo-blog', validateOnly: true, refinePrompt: true, refineHint: 'Be short.', automation: { action: { prompt: '  draft   a post ' } } });
+        expect(refined.automation?.action?.prompt).toBe('draft a post\n\nBe short.');
+        await expect(automations.createAutomation({ repoId: 'repo-blog', refinePrompt: true, automation: { action: { prompt: 'x' } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        expect((await automations.createAutomation({ repoId: 'repo-blog', validateOnly: true, automation: { name: 'Dry', action: { prompt: 'y' } } })).automation?.name).toBe('Dry');
+        expect((await automations.listAutomations({})).automations).toHaveLength(before);
         await automations.deleteAutomation({ id: made.id });
         await expect(automations.getAutomation({ id: made.id })).rejects.toMatchObject({ code: Code.NotFound });
     });
@@ -837,6 +863,31 @@ describe('mock CoC server', () => {
         expect(json((await settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE, id: 'repo-2' } })).values)).toEqual({});
         await expect(settings.getSettings({ scope: { kind: SettingScopeKind.WORKSPACE } })).rejects.toMatchObject({ code: Code.InvalidArgument });
         await expect(settings.getSettings({ scope: { kind: SettingScopeKind.CHAT, id: 'c' } })).rejects.toMatchObject({ code: Code.Unimplemented });
+    });
+    it('serves typed setting keys: credentials, approved sites, account rules and bindings', async () => {
+        const settings = client(SettingService);
+        const v = (json: Parameters<typeof fromJson<typeof ValueSchema>>[1]) => fromJson(ValueSchema, json);
+        const json = (m: { [k: string]: Parameters<typeof toJson<typeof ValueSchema>>[1] }) => Object.fromEntries(Object.entries(m).map(([k, x]) => [k, toJson(ValueSchema, x)]));
+        const server = { kind: SettingScopeKind.SERVER };
+        const saved = await settings.updateSettings({ scope: server, values: { 'integrations.tavilyApiKey': v('tvly-x'), 'browser.approvedSites': v(['github.com', 'https://Example.com/page']) } });
+        expect(json(saved.values)).toMatchObject({ 'browser.approvedSites': ['example.com', 'github.com'] });
+        expect(saved.values['integrations.tavilyApiKey']).toBeUndefined();
+        expect(json((await settings.getSettings({ scope: server, keys: ['integrations.hasTavilyApiKey', 'integrations.tavilyApiKey'] })).values))
+            .toEqual({ 'integrations.hasTavilyApiKey': true });
+        await expect(settings.updateSettings({ scope: server, values: { 'browser.approvedSites': v(['ftp://x']) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        await expect(settings.updateSettings({ scope: server, values: { 'integrations.hasTavilyApiKey': v(false) } })).rejects.toMatchObject({ code: Code.InvalidArgument });
+
+        await settings.updateSettings({ scope: server, values: { 'accounts.rules': v([{ pattern: 'github.com/acme/*', login: 'octocat' }]) } });
+        await settings.updateSettings({ scope: { kind: SettingScopeKind.PROJECT, id: 'p1' }, values: { 'accounts.bindings.github.com': v('octocat') } });
+        const listed = await settings.listAccounts({});
+        expect(listed.rules).toMatchObject([{ pattern: 'github.com/acme/*', login: 'octocat' }]);
+        expect(listed.bindings).toMatchObject([{ key: 'p1', host: 'github.com', login: 'octocat' }]);
+        await settings.updateSettings({ scope: { kind: SettingScopeKind.PROJECT, id: 'p1' }, removeKeys: ['accounts.bindings.github.com'] });
+        expect((await settings.listAccounts({})).bindings).toEqual([]);
+
+        const { account } = await settings.createAccount({ source: { case: 'githubToken', value: { token: 't', host: '' } } });
+        expect((await settings.updateAccount({ account: { id: account!.id, isDefault: true }, updateMask: { paths: ['is_default'] } })).account?.isDefault).toBe(true);
+        await expect(settings.updateAccount({ account: { id: 'nope', isDefault: true }, updateMask: { paths: ['is_default'] } })).rejects.toMatchObject({ code: Code.NotFound });
     });
     it('restarts', async () => {
         const admin = client(ServerService);

@@ -26,10 +26,6 @@ service AutomationService {
   rpc ListDreamCards(ListDreamCardsRequest) returns (ListDreamCardsResponse);
   // Reviews a card: approve, dismiss, convert or supersede it.
   rpc UpdateDreamCard(UpdateDreamCardRequest) returns (UpdateDreamCardResponse);
-  // RefineAutomationPrompt asks a model to rewrite rough instructions into a
-  // clear prompt for a prompt automation, in the project's or repo's folder.
-  // UNAVAILABLE without an AI service, DEADLINE_EXCEEDED after 2 minutes.
-  rpc RefineAutomationPrompt(RefineAutomationPromptRequest) returns (RefineAutomationPromptResponse);
 }
 
 enum AutomationState {
@@ -271,10 +267,23 @@ message CreateAutomationRequest {
   // With chat_id: send the chat one fix for the current failed checks now,
   // without keeping a watch.
   bool run_once = 5;
+  // Check the automation and answer it without saving. Not with chat_id.
+  bool validate_only = 6;
+  // With validate_only: ask a model to rewrite automation.action.prompt (rough
+  // instructions) into a clear prompt for a prompt automation, in the
+  // project's or repo's folder, with automation.action.model (empty = the
+  // default model); only the prompt is checked. UNAVAILABLE without an AI
+  // service, DEADLINE_EXCEEDED after 2 minutes.
+  bool refine_prompt = 7;
+  // How to improve the prompt (optional).
+  string refine_hint = 8;
 }
 
 message CreateAutomationResponse {
   Automation automation = 1;
+  // refine_prompt: the model's answer before a wrapping code fence was
+  // stripped from automation.action.prompt.
+  string raw_prompt = 2;
 }
 
 message UpdateAutomationRequest {
@@ -393,23 +402,4 @@ message UpdateDreamCardRequest {
 
 message UpdateDreamCardResponse {
   DreamCard card = 1;
-}
-
-message RefineAutomationPromptRequest {
-  // Where it runs: a project or a repo (exactly one).
-  string project_id = 1;
-  string repo_id = 2;
-  // The rough instructions.
-  string prompt = 3;
-  // How to improve them (optional).
-  string hint = 4;
-  // Empty = the default model.
-  string model = 5;
-}
-
-message RefineAutomationPromptResponse {
-  // The refined instructions.
-  string prompt = 1;
-  // The model's answer before a wrapping code fence was stripped.
-  string raw = 2;
 }

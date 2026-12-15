@@ -64,7 +64,6 @@ export * from './repo-groups-compat';
 export * from './run-location';
 export * from './sandboxes-compat';
 export * from './search';
-export * from './side-notes-compat';
 export * from './skills-compat';
 export * from './task-generation';
 export * from './tasks-compat';

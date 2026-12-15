@@ -23,21 +23,27 @@ async function navigateToAdmin(page: import('@playwright/test').Page, serverUrl:
     await expect(page.locator('[data-testid="settings-providers"]')).toBeVisible({ timeout: 5000 });
 }
 
-const CREDENTIALS_RPC = '**/rpc/coc.v1.SettingService/*IntegrationCredentials';
+const SETTINGS_RPC = '**/rpc/coc.v1.SettingService/*Settings';
 
-/** Answer GetIntegrationCredentials with the given ADO org URL / Tavily state,
- *  and UpdateIntegrationCredentials with the saved values. */
+/** Answer the SERVER "integrations.*" settings reads with the given ADO org URL /
+ *  Tavily state and their writes with the saved values; every other settings
+ *  call goes to the server. */
 async function mockCredentials(
     page: import('@playwright/test').Page,
     credentials: { adoOrgUrl?: string; hasTavilyApiKey?: boolean },
 ): Promise<void> {
-    await page.route(CREDENTIALS_RPC, (route, req) => {
-        const update = req.url().endsWith('/UpdateIntegrationCredentials');
-        const body = update ? JSON.parse(req.postData() ?? '{}') : {};
+    await page.route(SETTINGS_RPC, (route, req) => {
+        const raw = req.postData() ?? '';
+        if (!raw.includes('integrations.')) {return route.continue();}
+        const body = JSON.parse(raw || '{}');
+        const saved = body.values?.['integrations.adoOrgUrl'];
         return route.fulfill({
             status: 200,
             contentType: 'application/json',
-            body: JSON.stringify({ credentials: { ...credentials, ...(body.adoOrgUrl ? { adoOrgUrl: body.adoOrgUrl } : {}) } }),
+            body: JSON.stringify({ values: {
+                'integrations.adoOrgUrl': saved ?? credentials.adoOrgUrl ?? '',
+                'integrations.hasTavilyApiKey': credentials.hasTavilyApiKey ?? false,
+            } }),
         });
     });
 }
@@ -90,14 +96,14 @@ test.describe('Admin: Provider Tokens section', () => {
 
         await expect(page.locator('[data-testid="ado-subsection"]')).toBeVisible({ timeout: 5000 });
 
-        const putPromise = page.waitForRequest(req => req.url().endsWith('/rpc/coc.v1.SettingService/UpdateIntegrationCredentials'));
+        const putPromise = page.waitForRequest(req => req.url().endsWith('/rpc/coc.v1.SettingService/UpdateSettings') && (req.postData() ?? '').includes('integrations.'));
 
         await page.fill('[data-testid="ado-org-url-input"]', 'https://dev.azure.com/myorg');
         await page.click('[data-testid="ado-save-button"]');
 
         const putReq = await putPromise;
         const body = JSON.parse(putReq.postData() ?? '{}');
-        expect(body).toEqual({ updateMask: 'adoOrgUrl', adoOrgUrl: 'https://dev.azure.com/myorg' });
+        expect(body).toEqual({ scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'integrations.adoOrgUrl': 'https://dev.azure.com/myorg' } });
 
         await expect(page.locator('[data-testid="ado-save-success"]')).toBeVisible({ timeout: 5000 });
     });
