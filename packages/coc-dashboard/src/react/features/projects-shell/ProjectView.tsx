@@ -20,6 +20,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
+import { releaseBackgroundReads } from '../../api/backgroundReads';
 import { RelayThreadProvider, type RelayThreadHost } from '../chat/conversation/relayThreadContext';
 import { NewChatArea } from '../chat/NewChatArea';
 import { ChatPreferencesProvider } from '../../contexts/ChatPreferencesContext';
@@ -198,6 +199,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
                 setMembers(details.repos);
                 setRunServerId(details.runServerId);
                 setOrchestratorId(details.projectChatId || null);
+                if (!details.projectChatId) releaseBackgroundReads();
                 setSandboxSetup(details.sandboxSetup);
                 setModels({ orchestrator: aiSelectionFromModelChoice(details.projectChatModel), threads: aiSelectionFromModelChoice(details.threadModel) });
                 setInstructions(details.instructions || undefined);

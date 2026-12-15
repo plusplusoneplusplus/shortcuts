@@ -18,9 +18,9 @@ let gate: Promise<void> = Promise.resolve();
 function opensChat(hash: string): boolean {
     const [head, a, b, c, d] = hash.split('?')[0].replace(/^#\/?/, '').split('/');
     if (head !== 'repos' || !a) {return false;}
-    if (!b) {return true;}
+    if (!b || b === 'project') {return true;}
     if (b === 'chats' || b === 'activity') {return !!c;}
-    return b === 'remote-chats' ? !!d : true;
+    return b === 'remote-chats' && !!c && !!d;
 }
 
 /** Start holding for the page's current hash. Runs once at load; tests call it again. */
@@ -55,3 +55,10 @@ export function afterOpenChat<T>(read: () => Promise<T>): Promise<T> {
 }
 
 holdBackgroundReads();
+
+// Moving to a page that reads no chat frees the reads at once.
+if (typeof window !== 'undefined') {
+    window.addEventListener('hashchange', () => {
+        if (!opensChat(window.location.hash)) {releaseBackgroundReads();}
+    });
+}

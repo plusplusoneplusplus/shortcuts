@@ -28,11 +28,31 @@ describe('background reads', () => {
     });
 
     it('do not wait on pages that open no chat', async () => {
-        for (const hash of ['', '#inbox', '#repos/proj/chats', '#repos/proj/chats/']) {
+        for (const hash of ['', '#inbox', '#repos/proj/chats', '#repos/proj/chats/', '#repos/proj/git', '#repos/proj/explorer', '#repos/proj/settings', '#repos/proj/schedules', '#repos/proj/remote-chats/link']) {
             holdBackgroundReads(hash);
             const read = vi.fn().mockResolvedValue(1);
             void afterOpenChat(read);
             expect(read).toHaveBeenCalledTimes(1);
         }
+    });
+
+    it('holds on a project page and its own chats', async () => {
+        for (const hash of ['#repos/proj', '#repos/proj/project', '#repos/proj/chats/c1', '#repos/proj/activity/c1', '#repos/proj/remote-chats/l/p']) {
+            holdBackgroundReads(hash);
+            const read = vi.fn().mockResolvedValue(1);
+            void afterOpenChat(read);
+            expect(read).not.toHaveBeenCalled();
+            releaseBackgroundReads();
+        }
+    });
+
+    it('release at once when the user moves to a page without a chat', async () => {
+        holdBackgroundReads('#repos/proj');
+        const read = vi.fn().mockResolvedValue(1);
+        void afterOpenChat(read);
+        window.location.hash = '#repos/proj/git';
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(read).toHaveBeenCalledTimes(1);
     });
 });
