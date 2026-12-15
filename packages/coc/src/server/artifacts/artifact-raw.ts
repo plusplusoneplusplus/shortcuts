@@ -64,3 +64,27 @@ export function artifactRawResponse(record: CanvasRecord, download: boolean): Ar
     if (download) headers['Content-Disposition'] = `attachment; filename="${record.id}.${extension}"`;
     return { body, headers };
 }
+
+/** Largest image a thumbnail request serves; the dashboard shrinks it in the browser. */
+export const MAX_THUMBNAIL_BYTES = 2 * 1024 * 1024;
+
+export type ArtifactThumbnailResponse =
+    | { status: 200; body: Buffer; headers: Record<string, string> }
+    | { status: 304 | 404 | 413; headers: Record<string, string> };
+
+/**
+ * The response to `&thumb=1`: the image bytes with a revision ETag so a
+ * browser asks again cheaply and gets 304 until the artifact changes. Only
+ * images up to {@link MAX_THUMBNAIL_BYTES} qualify; a larger one gets 413
+ * (the base64 length gives its size without decoding it).
+ */
+export function artifactThumbnailResponse(record: CanvasRecord, ifNoneMatch: string | undefined): ArtifactThumbnailResponse {
+    if (artifactKindOf(record) !== 'image') return { status: 404, headers: {} };
+    if (Math.floor(record.content.length * 3 / 4) > MAX_THUMBNAIL_BYTES) return { status: 413, headers: {} };
+    const etag = `"r${record.revision}"`;
+    const cacheHeaders = { ETag: etag, 'Cache-Control': 'private, no-cache' };
+    if (ifNoneMatch === etag) return { status: 304, headers: cacheHeaders };
+    const raw = artifactRawResponse(record, false);
+    if (!raw) return { status: 404, headers: {} };
+    return { status: 200, body: raw.body, headers: { ...raw.headers, ...cacheHeaders } };
+}

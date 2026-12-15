@@ -1,9 +1,10 @@
 /**
  * A small first-page preview of an artifact, drawn in the browser from its
  * own content: a page as a scaled-down sandboxed frame, a document as its
- * first rendered lines, an SVG as an image, code as its first lines. Other
- * kinds (drawings, images) show their icon. The content loads only once the
- * thumbnail is on screen and is cached per artifact revision.
+ * first rendered lines, an SVG as an image, code as its first lines. A PNG,
+ * JPEG, GIF or WebP image shows a small copy of itself, cropped from the top
+ * (see imageThumbnail). Other kinds (drawings) show their icon. The content
+ * loads only once the thumbnail is on screen and is cached per artifact revision.
  */
 
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -12,6 +13,7 @@ import { canvasTypeOf, getCanvas } from '../canvas/canvasRecords';
 import { withArtifactCsp } from '../canvas/HtmlArtifactView';
 import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
 import type { ThreadArtifact } from './ThreadList';
+import { clearImageThumbnailCache, loadImageThumbnail } from './imageThumbnail';
 
 /** The page width a thumbnail lays out at before it is scaled down. */
 const PAGE_WIDTH = 640;
@@ -46,6 +48,7 @@ export function loadThumbnailContent(a: ThreadArtifact, workspaceId: string): Pr
 
 export function clearThumbnailCacheForTests(): void {
     cache.clear();
+    clearImageThumbnailCache();
 }
 
 /** True once the element has been on screen (at once where IntersectionObserver is missing). */
@@ -108,15 +111,24 @@ export function ArtifactThumbnail({ artifact, workspaceId, width, height, fallba
     const seen = useSeen(ref);
     const ws = artifact.source?.workspaceId ?? workspaceId ?? '';
     const [loaded, setLoaded] = useState<Loaded | null>(null);
+    const [image, setImage] = useState<string | null>(null);
+    const isImage = artifact.kind === 'image';
     useEffect(() => {
         if (!seen || !ws) return;
         let cancelled = false;
         setLoaded(null);
+        setImage(null);
+        if (isImage) {
+            loadImageThumbnail(artifact, ws).then(src => { if (!cancelled) setImage(src); }, () => {});
+            return () => { cancelled = true; };
+        }
         loadThumbnailContent(artifact, ws).then(l => { if (!cancelled) setLoaded(l); }, () => {});
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [seen, ws, artifact.id, artifact.revision, artifact.source?.baseUrl]);
-    const body = loaded && hasPreview(loaded) ? <ThumbnailBody {...loaded} scale={width / PAGE_WIDTH} /> : null;
+    }, [seen, ws, isImage, artifact.id, artifact.revision, artifact.source?.baseUrl]);
+    const body = image
+        ? <img alt="" data-testid="artifact-thumbnail-image" className="h-full w-full object-cover object-top" src={image} />
+        : loaded && hasPreview(loaded) ? <ThumbnailBody {...loaded} scale={width / PAGE_WIDTH} /> : null;
     return (
         <div ref={ref} aria-hidden="true" data-testid="artifact-thumbnail"
             className="relative flex-none overflow-hidden rounded-md border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#1e1e1e]"
