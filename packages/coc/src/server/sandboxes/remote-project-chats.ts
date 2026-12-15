@@ -500,6 +500,22 @@ export class RemoteProjectChats {
     }
 
     /**
+     * Where a sandbox thread on a remote server lives, by its chat id on that
+     * host (or the link's id): the host's URL and the chat id there.
+     * Undefined for unknown chats, sandboxes on this server, and remotes that
+     * are not registered or have no URL right now. Reads links only.
+     */
+    remoteChatHost(chatId: string): { baseUrl: string; chatId: string } | undefined {
+        for (const projectId of this.links.listWorkspaceIds()) {
+            const link = this.links.list(projectId).find(l => l.processId === chatId || l.id === chatId);
+            if (!link?.processId || link.serverId === LOCAL_SANDBOX_SERVER_ID) continue;
+            const baseUrl = this.options.remoteServers.list().find(s => s.id === link.serverId)?.effectiveUrl;
+            if (baseUrl) return { baseUrl, chatId: link.processId };
+        }
+        return undefined;
+    }
+
+    /**
      * Bring a local sandbox chat's work into the project's own folders: each
      * sandbox repo goes to the member folder with the same repo URL.
      */
