@@ -11,7 +11,8 @@ vi.mock('../../../../src/react/repos/cloneRegistry', () => ({
     getCocClientForWorkspace: () => ({ processes: { summaries } }),
 }));
 
-import { useProjectChats, PROJECT_CHATS_LIMIT, PROJECT_CHATS_REFRESH_MS } from '../../../../src/react/features/projects-shell/useProjectChats';
+import { serverChangesFake, emitServerChange } from '../../../helpers/server-changes';
+import { useProjectChats, PROJECT_CHATS_LIMIT, PROJECT_CHATS_REFRESH_MS, PROJECT_CHATS_SIGNALLED_REFRESH_MS } from '../../../../src/react/features/projects-shell/useProjectChats';
 import { taskWorkspaceId, buildChats } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const own = [
@@ -191,5 +192,47 @@ describe('useProjectChats behind the Admin dialog', () => {
         window.location.hash = '#repos/group-a/project';
         await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS); });
         expect(summaries).toHaveBeenCalledTimes(2);
+    });
+});
+
+describe('useProjectChats with server change signals', () => {
+    beforeEach(() => {
+        summaries.mockReset();
+        summaries.mockResolvedValue({ summaries: own, total: own.length });
+        vi.useFakeTimers();
+    });
+    afterEach(() => {
+        serverChangesFake.reset();
+        vi.useRealTimers();
+    });
+
+    it('re-reads on a chats signal and skips the short poll while signals are live', async () => {
+        serverChangesFake.live = true;
+        renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+        expect(summaries).toHaveBeenCalledTimes(1);
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 3); });
+        expect(summaries).toHaveBeenCalledTimes(1);
+        await act(async () => { emitServerChange('chats'); await vi.advanceTimersByTimeAsync(0); });
+        expect(summaries).toHaveBeenCalledTimes(2);
+        // A projects signal is not this list's business.
+        await act(async () => { emitServerChange('projects'); await vi.advanceTimersByTimeAsync(0); });
+        expect(summaries).toHaveBeenCalledTimes(2);
+        // The slow safety refresh still runs.
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_SIGNALLED_REFRESH_MS); });
+        expect(summaries).toHaveBeenCalledTimes(3);
+    });
+
+    it('keeps polling on the short interval while signals are not live', async () => {
+        renderHook(() => useProjectChats('group-a', 'group-a'));
+        await act(async () => { await vi.advanceTimersByTimeAsync(PROJECT_CHATS_REFRESH_MS * 2); });
+        expect(summaries).toHaveBeenCalledTimes(3);
+    });
+
+    it('stops listening when unmounted', async () => {
+        const { unmount } = renderHook(() => useProjectChats('group-a', 'group-a'));
+        expect(serverChangesFake.listeners.get('chats')?.size).toBe(1);
+        unmount();
+        expect(serverChangesFake.listeners.get('chats')?.size).toBe(0);
     });
 });

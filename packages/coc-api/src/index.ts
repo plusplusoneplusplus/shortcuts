@@ -43,6 +43,7 @@ export * from './comment-ids';
 export * from './comments-compat';
 export * from './document-ids';
 export * from './events';
+export * from './change-feed';
 export * from './files-compat';
 export * from './git-compat';
 export * from './llm-tools-compat';
