@@ -398,7 +398,16 @@ export class ProcessMessageDeliveryService {
 
     async deliver(proc: AIProcess, input: FollowUpMessageInput): Promise<DeliveryResult> {
         return this.admission.runExclusive(proc.id, async (contended) => {
-            const currentProc = await this.store.getProcess(proc.id, proc.metadata?.workspaceId) ?? proc;
+            // Header plus the next turn index when the store can read them
+            // alone: a full read of a long chat is megabytes and every send
+            // paid for it here, inside the per-chat admission lock.
+            const slim = typeof this.store.getProcessInfo === 'function'
+                && typeof this.store.getNextTurnIndex === 'function';
+            const workspaceId = proc.metadata?.workspaceId;
+            const currentProc = (slim
+                ? await this.store.getProcessInfo!(proc.id, workspaceId)
+                : await this.store.getProcess(proc.id, workspaceId)) ?? proc;
+            const nextTurnIndex = slim ? await this.store.getNextTurnIndex!(currentProc.id) : undefined;
             const currentBinding = readActiveProviderSession(currentProc);
             const isProviderSwitch = input.provider !== undefined
                 && input.provider !== currentBinding.provider;
@@ -412,7 +421,7 @@ export class ProcessMessageDeliveryService {
                 throw new ProviderSwitchRequiresIdleError();
             }
             const admittedInput = input.requestReceiptId ? { ...input, relayRequestId: input.requestReceiptId } : input;
-            return await this.deliverAdmitted(currentProc, admittedInput);
+            return await this.deliverAdmitted(currentProc, admittedInput, undefined, {}, undefined, nextTurnIndex);
         });
     }
 
@@ -630,7 +639,9 @@ export class ProcessMessageDeliveryService {
     }
 
     private async deliverAdmitted(proc: AIProcess, input: FollowUpMessageInput, reviewReceiptId?: string, scheduling: Pick<PendingMessage, 'queuePriority' | 'respectQueueBarriers'> = {},
-        validateAdmission?: (process: AIProcess | undefined) => void): Promise<DeliveryResult> {
+        validateAdmission?: (process: AIProcess | undefined) => void,
+        /** From the store when `proc` was read without its turns. */
+        nextTurnIndex?: number): Promise<DeliveryResult> {
         const id = proc.id;
         const priorStatus = proc.status;
         const compactionPending = !!this.bridge.findCompactionTask?.(id)
@@ -653,7 +664,7 @@ export class ProcessMessageDeliveryService {
         // provider as if it were history. Stores allocate past the highest
         // index, so a gap (a replaced streaming placeholder, a purged turn)
         // must not make the predicted index point at an older turn.
-        const historyCutoffTurnIndex = (proc.conversationTurns ?? [])
+        const historyCutoffTurnIndex = nextTurnIndex ?? (proc.conversationTurns ?? [])
             .reduce((next, turn) => Math.max(next, turn.turnIndex + 1), proc.conversationTurns?.length ?? 0);
 
         let path: DeliveryPath = 'enqueued';
@@ -846,7 +857,7 @@ export class ProcessMessageDeliveryService {
                 }),
                 steerSucceeded ? undefined : { additionalUpdates: { status: 'running' } },
             );
-            turnIndex = appendResult?.turn.turnIndex ?? (proc.conversationTurns?.length ?? 0);
+            turnIndex = appendResult?.turn.turnIndex ?? nextTurnIndex ?? (proc.conversationTurns?.length ?? 0);
             if (steerSucceeded) steeredUserTurn = appendResult?.turn;
         }
         if (path === 'direct-executed') {

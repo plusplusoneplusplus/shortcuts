@@ -53,6 +53,22 @@ describe('SqliteProcessStore.getProcessInfo', () => {
     });
 });
 
+describe('SqliteProcessStore.getNextTurnIndex', () => {
+    it('is one past the highest turn index, matching the next append', async () => {
+        const turn = (turnIndex: number) => ({ role: 'user' as const, content: 'x', timestamp: new Date(), turnIndex, timeline: [] });
+        await store.addProcess({ id: 'empty', type: 'chat', promptPreview: '', fullPrompt: '', status: 'completed', startTime: new Date() });
+        expect(await store.getNextTurnIndex('empty')).toBe(0);
+        expect(await store.getNextTurnIndex('missing')).toBe(0);
+        // A gap (a purged turn) must not make the prediction point at an older turn.
+        await store.addProcess({ id: 'gap', type: 'chat', promptPreview: '', fullPrompt: '', status: 'completed', startTime: new Date(),
+            conversationTurns: [turn(0), turn(1), turn(5)] });
+        expect(await store.getNextTurnIndex('gap')).toBe(6);
+        const appended = await store.appendConversationTurn('gap', index => turn(index));
+        expect(appended?.turn.turnIndex).toBe(6);
+        expect(await store.getNextTurnIndex('gap')).toBe(7);
+    });
+});
+
 describe('SqliteProcessStore.listProcessHeads', () => {
     it('returns the slim columns of one workspace, filtered by status, flagging dream steps', async () => {
         const base = { type: 'chat' as const, promptPreview: '', fullPrompt: 'big', startTime: new Date('2026-01-01T00:00:00Z') };

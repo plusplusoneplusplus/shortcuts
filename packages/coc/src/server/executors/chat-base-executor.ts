@@ -1155,13 +1155,19 @@ export abstract class ChatBaseExecutor extends BaseExecutor {
     ) {
         const inventoryStore = this.runtime.getToolInventoryStore?.();
         if (!inventoryStore) return undefined;
-        const process = await this.store.getProcess(processId, expectedWorkspaceId);
+        // Header only when the caller knows the turn index or the store can
+        // count turns: this runs on every turn and a long chat is megabytes.
+        const slim = assistantTurnIndex !== undefined || typeof this.store.getNextTurnIndex === 'function';
+        const process = slim
+            ? await getProcessInfo(this.store, processId, expectedWorkspaceId)
+            : await this.store.getProcess(processId, expectedWorkspaceId);
         const workspaceId = process?.metadata?.workspaceId;
         if (!process || typeof workspaceId !== 'string' || !workspaceId) {
             throw new Error('Conversation tool inventory owner not found');
         }
-        const turnIndex = assistantTurnIndex ?? ((process.conversationTurns ?? [])
-            .reduce((max, turn) => Math.max(max, turn.turnIndex), -1) + 1);
+        const turnIndex = assistantTurnIndex
+            ?? (slim ? await this.store.getNextTurnIndex!(processId)
+                : (process.conversationTurns ?? []).reduce((max, turn) => Math.max(max, turn.turnIndex), -1) + 1);
         const turn = inventoryStore.beginTurn(workspaceId, processId, provider, turnIndex);
         const notify = (state: 'pending' | 'captured') => {
             this.runtime.getWsServer?.()?.broadcastProcessEvent({

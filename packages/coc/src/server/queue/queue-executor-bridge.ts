@@ -1177,7 +1177,7 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                 if (delivered > 0) {
                     getLogger().info(LogCategory.AI, `[QueueExecutor] Delivered ${delivered} queued message(s) to ${processId} while only background tasks were running`);
                 }
-                const current = await this.store.getProcess(processId);
+                const current = await getProcessInfo(this.store, processId);
                 const left = current?.pendingMessages?.[0];
                 queuedCount = current?.pendingMessages?.length ?? 0;
                 status = current?.status;
@@ -1206,7 +1206,11 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
     }
 
     private async drainPendingMessageAdmitted(processId: string): Promise<void> {
-        const proc = await this.store.getProcess(processId);
+        // Runs after every turn and usually finds nothing queued: check the
+        // header first and read the turns only when there is a message to drain.
+        const head = await getProcessInfo(this.store, processId);
+        if (!head?.pendingMessages?.length) return;
+        const proc = head.conversationTurns ? head : await this.store.getProcess(processId);
         if (!proc?.pendingMessages?.length) return;
         if (!this.queueManager) return;
         let nextMsg: PendingMessage | undefined;
