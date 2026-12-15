@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import { FileSchema, FileService, RootInfoSchema, RootKind, RootSchema, type File, type Root } from '../gen/coc/v1/file_pb';
+import { FileSchema, FileService, PreviewKind, RootInfoSchema, RootKind, RootSchema, type File, type Root } from '../gen/coc/v1/file_pb';
 import { codePointRange } from '../search';
 import { fuzzy, type MockRepo } from './mock-repo';
 
@@ -248,6 +248,50 @@ export function createMockFileService(
             if (added.length >= MAX_ADDED_ROOTS) {throw new ConnectError(`Maximum of ${MAX_ADDED_ROOTS} additional roots allowed.`, Code.InvalidArgument);}
             addedNotesRoots.set(req.id, [...added, path]);
             return { root: notesRootInfo(req.id, path) };
+        },
+        previewFile(req) {
+            const repo = repos[req.repoId];
+            if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
+            const path = clean(req.path);
+            if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
+            if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Access denied: path is outside workspace', Code.PermissionDenied);}
+            const name = nameOf(path);
+            const text = repo.files[path];
+            if (text === undefined) {
+                const children = new Map<string, boolean>();
+                for (const p of Object.keys(repo.files).filter(p => p.startsWith(`${path}/`))) {
+                    const rest = p.slice(path.length + 1);
+                    const child = rest.split('/')[0];
+                    children.set(child, (children.get(child) ?? false) || rest.includes('/'));
+                }
+                if (children.size === 0) {throw new ConnectError('File not found', Code.NotFound);}
+                const entries = [...children].map(([n, isDir]) => ({ name: n, isDir }))
+                    .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name));
+                return { kind: PreviewKind.DIRECTORY, path, resolvedRepoId: req.repoId, name, entries: entries.slice(0, 30), totalEntries: entries.length, truncated: entries.length > 30 };
+            }
+            if (BINARY.test(path)) {throw new ConnectError('Binary files are not supported', Code.InvalidArgument);}
+            const all = text.split('\n');
+            if (all.at(-1) === '') {all.pop();}
+            const max = Math.min(req.lines ?? 20, 500);
+            return {
+                kind: PreviewKind.FILE, path, resolvedRepoId: req.repoId, name, size: BigInt(text.length),
+                lines: max === 0 ? all : all.slice(0, max), totalLines: all.length, truncated: max > 0 && all.length > max,
+                language: name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '',
+                mtimeMs: 0, ...(max === 0 ? { content: text } : {}),
+            };
+        },
+        resolveFile(req) {
+            const repo = repos[req.repoId];
+            if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
+            const path = clean(req.path);
+            if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
+            if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Access denied: path is outside workspace', Code.PermissionDenied);}
+            if (req.html && !/\.html?$/i.test(path)) {throw new ConnectError('Unsupported HTML type', Code.InvalidArgument);}
+            const text = repo.files[path];
+            const isDir = text === undefined && Object.keys(repo.files).some(p => p.startsWith(`${path}/`));
+            if (text === undefined && !isDir) {throw new ConnectError('File not found', Code.NotFound);}
+            if (req.html && isDir) {throw new ConnectError('Unsupported HTML type', Code.InvalidArgument);}
+            return { isDir, path, resolvedRepoId: req.repoId, name: nameOf(path), size: BigInt(text?.length ?? 0) };
         },
         deleteRoot(req) {
             const root = req.root;

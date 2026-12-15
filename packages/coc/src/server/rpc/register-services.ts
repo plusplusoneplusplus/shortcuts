@@ -121,6 +121,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         getLocalBaseUrl: ctx.getLocalBaseUrl,
         notes: ctx.notes,
         notesRoots: deps.notesRoots,
+        previews: deps.filePreviews,
         projectFiles: deps.projectFiles,
         repos: deps.repoFiles,
         tasks: deps.tasks,
