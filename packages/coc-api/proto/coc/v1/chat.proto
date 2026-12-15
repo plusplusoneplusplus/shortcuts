@@ -5,6 +5,7 @@ package coc.v1;
 import "coc/v1/common.proto";
 import "coc/v1/pull_request.proto";
 import "coc/v1/ralph.proto";
+import "coc/v1/side_note.proto";
 import "coc/v1/turn.proto";
 import "coc/v1/queue.proto";
 import "google/protobuf/field_mask.proto";
@@ -91,6 +92,12 @@ service ChatService {
   // default provider's CLI (the desktop's Launch CLI button). Nothing is
   // tracked as a chat.
   rpc LaunchTerminal(LaunchTerminalRequest) returns (LaunchTerminalResponse);
+  // Quick Ask side-notes on a chat's assistant turns (side_note.proto).
+  rpc ListSideNotes(ListSideNotesRequest) returns (ListSideNotesResponse);
+  rpc CreateSideNote(CreateSideNoteRequest) returns (CreateSideNoteResponse);
+  rpc ReplySideNote(ReplySideNoteRequest) returns (ReplySideNoteResponse);
+  rpc DeleteSideNote(DeleteSideNoteRequest) returns (DeleteSideNoteResponse);
+  rpc QuickAsk(QuickAskRequest) returns (QuickAskResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.

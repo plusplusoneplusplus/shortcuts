@@ -40,6 +40,8 @@ import { historyItemDetail, pinnedEntryDetail } from './chat-list-detail';
 import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPromptsStore } from './chat-groups';
 import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import type { AskUserAnswerRequest, TurnActions } from '../processes/turn-actions-ops';
+import type { SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
+import { sideNoteHandlers } from './side-notes';
 
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 export interface ChatServiceDeps {
@@ -83,6 +85,8 @@ export interface ChatServiceDeps {
     activity?: ChatActivityWatch;
     /** Fresh CLI sessions in a terminal (LaunchTerminal); Unimplemented without it. */
     chatTerminal?: LaunchChatTerminal;
+    /** Quick Ask side-notes and answers; the RPCs answer Unimplemented without it. */
+    sideNotes?: SideNoteOps;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -752,6 +756,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     }
 
     const impl: ServiceImpl<typeof ChatService> = {
+        ...sideNoteHandlers(deps.sideNotes),
         ...createRalphRpc({ ops: deps.ralphSessions, dataDir }),
         async listChats(req) {
             if (req.allWorkspaces) {return needFullReads().listIndex(req);}

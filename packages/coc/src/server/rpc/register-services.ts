@@ -92,6 +92,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ralphSessions: deps.ralphSessions,
         reads: deps.chatReads,
         repoChatHistory: deps.repoChatHistory,
+        sideNotes: deps.sideNotes,
         skills: deps.extensions.skills,
         turnActions: deps.turnActions,
     });

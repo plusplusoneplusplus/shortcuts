@@ -49,7 +49,6 @@ import { ProcessMessageDeliveryService } from '../processes/process-message-deli
 import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
-import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
 import { createLanguageServerOps } from '../language-servers';
 import { createVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
@@ -58,8 +57,7 @@ import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
 import { createCommentOps, type CommentOps } from '../comments/comment-ops';
 import { createNoteChatOps, type NoteChatOps } from '../notes/note-chat-binding-ops';
 import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
-import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
-import { registerQuickAskAnswerRoutes } from '../processes/chat-sidenotes/quick-ask-answer-handler';
+import { createSideNoteOps, type SideNoteOps } from '../processes/chat-sidenotes/side-note-ops';
 import { registerCanvasRoutes } from '../canvas/canvas-routes';
 import type { CanvasExtensionRuntime } from '../canvas-extensions/instance-service';
 import { createSkillOps } from '../skills/skill-ops';
@@ -309,6 +307,7 @@ export interface RpcRouteDeps {
     repoFiles: FileServiceDeps['repos'];
     sandboxes: SandboxServiceDeps;
     scheduleExtras: ScheduleExtras;
+    sideNotes: SideNoteOps;
     stats: StatsOps;
     tasks: TasksFileOps;
     terminals: TerminalOps;
@@ -769,7 +768,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     registerNotesImageRoutes(routes, store, dataDir);
 
-    registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
     const voiceOps = createVoiceOps({
         dataDir,
         getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
@@ -1429,16 +1427,10 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     const getQuickAskSidenotesEnabled = opts.runtimeConfigService
         ? () => opts.runtimeConfigService!.config.features?.quickAskSidenotes ?? false
         : () => opts.resolvedConfig?.features?.quickAskSidenotes ?? false;
-    registerChatSidenotesRoutes({
-        routes,
+    // ChatService Quick Ask RPCs: side-notes on chat turns and the stateless
+    // answer for note/PDF selections.
+    const sideNotes = createSideNoteOps({
         store,
-        dataDir,
-        getEnabled: getQuickAskSidenotesEnabled,
-    });
-    // Stateless ask→answer half of the Quick Ask loop for note/paper selections
-    // (Goal 1): same one-shot grounded lookup, no persistence, no process/turn.
-    registerQuickAskAnswerRoutes({
-        routes,
         dataDir,
         getEnabled: getQuickAskSidenotesEnabled,
     });
@@ -1548,6 +1540,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             ralphSessions,
             chatSettings,
             chatTerminal,
+            sideNotes,
             turnActions,
             remoteServers,
             repoChatHistory,

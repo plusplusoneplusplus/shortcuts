@@ -56,6 +56,7 @@ import { createMockVoice } from './mock-voice';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 import { createMockRepos } from './mock-repos';
 import { createMockChatList } from './mock-chat-list';
+import { createMockSideNotes } from './mock-side-notes';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
 import type { Timestamp } from '@bufbuild/protobuf/wkt';
 
@@ -838,6 +839,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         // The mock runs no Ralph loops or dreams, so no chat groups.
         listChatGroups: () => ({ groups: [] }),
         // History-only completion: the rest of the newest earlier user prompt that starts with the prefix.
+        ...createMockSideNotes(chatId => store.data.chats.some(c => c.id === chatId)),
         launchTerminal: (req) => ({
             workingDirectory: req.workingDirectory || '/', provider: 'copilot', launched: false, terminal: '',
             reason: 'The mock server has no terminal.', command: 'copilot --yolo',

@@ -1444,6 +1444,5 @@ export type { HeapSnapshot, HeapMonitorConfig } from './admin/heap-monitor';
 /** @internal */ export { createChatTerminalLauncher } from './processes/process-resume-handler';
 /** @internal */ export { registerQueueRoutes } from './queue/queue-handler';
 /** @internal */ export { registerTaskRoutes } from './tasks/tasks-handler';
-/** @internal */ export { registerTaskGenerationRoutes } from './tasks/task-generation-handler';
 /** @internal */ export { registerScheduleRoutes } from './schedule/schedule-handler';
 /** @internal */ export { createNotesRootOps } from './notes/notes-roots-ops';
