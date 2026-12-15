@@ -793,6 +793,13 @@ message ProjectUsageThread {
   // The sandbox thread link the chat belongs to; empty for chats in the
   // project folder.
   string link_id = 11;
+  // Of pull_requests, the ones merged (as far as this server last read).
+  int32 merged_pull_requests = 12;
+  // Lines added and removed by the chat's PRs (GitHub only; 0 when unknown).
+  int32 lines_added = 13;
+  int32 lines_removed = 14;
+  // Artifacts the chat published.
+  int32 artifacts = 15;
 }
 
 message GetProjectUsageResponse {
@@ -811,6 +818,11 @@ message GetProjectUsageResponse {
   int32 file_count = 7;
   int64 file_bytes = 8;
   google.protobuf.Timestamp generated_at = 9;
+  // Sums over threads.
+  int32 merged_pull_requests = 10;
+  int32 lines_added = 11;
+  int32 lines_removed = 12;
+  int32 artifacts = 13;
 }
 
 message ProjectNotificationSettings {

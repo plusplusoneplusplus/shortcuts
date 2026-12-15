@@ -39,6 +39,7 @@ describe('createChatPullRequests', () => {
         let clock = 0;
         const fetchStatus = vi.fn(async (pr: { number: number; url: string }) => ({
             status: pr.number === 12 ? 'open' as const : 'merged' as const, title: `PR ${pr.number}`, url: pr.url,
+            ...(pr.number === 11 ? { additions: 30, deletions: 4, changedFiles: 2 } : {}),
         }));
         const fetchChecks = vi.fn(async () => ['success', 'running']);
         const prs = createChatPullRequests({ store, dataDir: '/tmp', fetchStatus, fetchChecks, now: () => clock });
@@ -50,6 +51,7 @@ describe('createChatPullRequests', () => {
             [12, 'https://github.com/o/r/pull/12', 'PR 12', PullRequestState.OPEN, ChecksState.PENDING, 'o/r', 'ws1'],
             [11, 'https://github.com/o/r/pull/11', 'PR 11', PullRequestState.MERGED, ChecksState.UNSPECIFIED, 'o/r', 'ws1'],
         ]);
+        expect(list.map(p => p.diffStats && [p.diffStats.additions, p.diffStats.deletions, p.diffStats.changedFiles])).toEqual([undefined, [30, 4, 2]]);
         expect(prs.forChat('task-2')).toEqual([]);
         expect(fetchChecks).toHaveBeenCalledTimes(1);
 
