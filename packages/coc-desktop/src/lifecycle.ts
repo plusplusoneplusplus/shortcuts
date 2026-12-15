@@ -142,6 +142,26 @@ export function shouldOpenExternally(targetUrl: string, appOrigin: string): bool
 }
 
 /**
+ * `window.open` target name the SPA uses for "Open in new window" (the
+ * Projects look's project ⋯ menu). The desktop answers it with a full app
+ * window (preload, find bar, link routing) rather than a bare child window.
+ * Keep in sync with `APP_WINDOW_NAME` in the dashboard's `openInNewWindow.ts`.
+ */
+export const APP_WINDOW_FRAME_NAME = 'coc-app-window';
+
+/** Whether a `window.open` asks for a new full app window on the app's own origin. */
+export function isNewAppWindowOpen(targetUrl: string, frameName: string, appOrigin: string): boolean {
+    if (frameName !== APP_WINDOW_FRAME_NAME) return false;
+    try {
+        const target = new URL(targetUrl);
+        return (target.protocol === 'http:' || target.protocol === 'https:')
+            && target.origin === normalizeOrigin(appOrigin);
+    } catch {
+        return false;
+    }
+}
+
+/**
  * Decide whether an Electron `did-fail-load` event is fatal to the app UI.
  *
  * Child-frame failures are isolated to their embedded content. Main-frame

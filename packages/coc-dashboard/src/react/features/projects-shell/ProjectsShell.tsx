@@ -29,6 +29,7 @@ import { AccountMenu } from './AccountMenu';
 import { NavMenuButton, ProjectsNavMenuContext, type ProjectsNavMenu } from './ProjectsNavMenu';
 import { NewProjectDialog } from './ProjectDialogs';
 import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } from './ProjectMenu';
+import { openProjectInNewWindow } from './openInNewWindow';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
 import { deleteProject, moveProject, renameProject, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
@@ -236,7 +237,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     }, [refreshProjects]);
     const onProjectAction = useCallback((action: Exclude<ProjectMenuAction, 'pin' | 'rename'>, project: ShellProject) => {
         setMenuError(null);
-        if (action === 'settings' || action === 'appearance') {setSettingsFor({ project, appearanceOnly: action === 'appearance' });}
+        if (action === 'open-window') {openProjectInNewWindow(project.selectionId);}
+        else if (action === 'settings' || action === 'appearance') {setSettingsFor({ project, appearanceOnly: action === 'appearance' });}
         else if (action === 'delete') {setDeleteFor(project);}
         else {
             archive(project, action === 'archive').catch(err =>

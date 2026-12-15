@@ -30,7 +30,7 @@ import { startProjectNotifier } from './project-notifier';
 import { detectAgentClis, missingAgentClis, runFirstRunPreflight } from './agent-preflight';
 import { EXECUTABLE_PATHS_GET_CHANNEL, EXECUTABLE_PATHS_SET_CHANNEL, getExecutablePathsState, pathEnvKey, readExecutableSearchPaths, saveExecutablePaths, type DesktopServerPathsStatus } from './executable-search-paths';
 import { isBrowserEmbedder } from './browser-webview-guard';
-import { shutdownServer, shouldOpenExternally, shouldSurfaceLoadFailure } from './lifecycle';
+import { isNewAppWindowOpen, shutdownServer, shouldOpenExternally, shouldSurfaceLoadFailure } from './lifecycle';
 import { resolveIconPath, TRAY_ICON_FALLBACK_DATA_URL } from './app-icon';
 import { APP_NAME, buildAboutPanelOptions, readDesktopVersion } from './app-identity';
 import { detectElevation, elevationStatusLabel, type ElevationState } from './elevation';
@@ -220,6 +220,10 @@ function wireExternalLinkRouting(win: BrowserWindow, servedUrl: string): void {
             void shell.openExternal(url);
             return { action: 'deny' };
         }
+        if (isNewAppWindowOpen(url, frameName, servedUrl)) {
+            openAppWindow(url, servedUrl, win);
+            return { action: 'deny' };
+        }
         if (isPopOutChildUrl(url, servedUrl)) {
             createPopOutWindow({
                 url,
@@ -239,6 +243,30 @@ function wireExternalLinkRouting(win: BrowserWindow, servedUrl: string): void {
             void shell.openExternal(url);
         }
     });
+}
+
+/**
+ * "Open in new window" (the Projects look's project ⋯ menu): another full app
+ * window on the same served SPA, opened at `url` (a hash route such as
+ * `#repos/<id>`), cascaded from the window that asked. Unlike the main window
+ * it is not tracked in `mainWindow`: tray, menu and update actions keep
+ * targeting the first window, and closing this one just closes it.
+ */
+function openAppWindow(url: string, servedUrl: string, opener: BrowserWindow): void {
+    const win = createWindow();
+    if (!opener.isDestroyed() && !opener.isMaximized() && !opener.isFullScreen()) {
+        const [x, y] = opener.getPosition();
+        const [width, height] = opener.getSize();
+        win.setBounds({ x: x + 28, y: y + 28, width, height });
+    }
+    registerBrowserEmbedder(win, servedUrl);
+    wireExternalLinkRouting(win, servedUrl);
+    attachFindBar(win);
+    wireMacTitleBarInset(win);
+    win.once('ready-to-show', () => {
+        if (!win.isDestroyed()) { win.show(); win.focus(); }
+    });
+    void win.loadURL(url);
 }
 
 /**
