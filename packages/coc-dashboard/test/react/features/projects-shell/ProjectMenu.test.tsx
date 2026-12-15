@@ -13,7 +13,11 @@ const project: ShellProject = { selectionId: 'group-p', workspaceId: 'group-p', 
 describe('projectMenuItems', () => {
     it('offers only Unarchive and Delete for an archived project', () => {
         expect(projectMenuItems({ archived: true }, false).map(i => i.action)).toEqual(['unarchive', 'delete']);
-        expect(projectMenuItems({}, true)[0].label).toBe('Unpin');
+        expect(projectMenuItems({}, true).find(i => i.action === 'pin')?.label).toBe('Unpin');
+    });
+
+    it('starts with Open in new window (O), like the Claude app', () => {
+        expect(projectMenuItems({}, false)[0]).toMatchObject({ action: 'open-window', label: 'Open in new window', key: 'o' });
     });
 });
 

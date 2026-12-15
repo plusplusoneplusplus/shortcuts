@@ -242,7 +242,7 @@ describe('ProjectSidebar resizing', () => {
             const props = renderSidebar({ onProjectAction: vi.fn(), onRenameProject: vi.fn() });
             openMenu();
             const items = within(screen.getByTestId('projects-project-menu')).getAllByRole('menuitem').map(i => i.textContent);
-            expect(items).toEqual(['PinP', 'RenameR', 'Icon and colorI', 'SettingsS', 'ArchiveA', 'Delete⌫']);
+            expect(items).toEqual(['Open in new windowO', 'PinP', 'RenameR', 'Icon and colorI', 'SettingsS', 'ArchiveA', 'Delete⌫']);
             fireEvent.click(screen.getByTestId('projects-menu-pin'));
             expect(props.onTogglePin).toHaveBeenCalledWith('project:group-p');
             expect(screen.queryByTestId('projects-project-menu')).toBeNull();
@@ -258,6 +258,9 @@ describe('ProjectSidebar resizing', () => {
             openMenu();
             fireEvent.keyDown(document, { key: 'Backspace' });
             expect(onProjectAction).toHaveBeenLastCalledWith('delete', expect.objectContaining({ selectionId: 'group-p' }));
+            openMenu();
+            fireEvent.keyDown(document, { key: 'o' });
+            expect(onProjectAction).toHaveBeenLastCalledWith('open-window', expect.objectContaining({ selectionId: 'group-p' }));
         });
 
         it('closes on Escape without running anything', () => {

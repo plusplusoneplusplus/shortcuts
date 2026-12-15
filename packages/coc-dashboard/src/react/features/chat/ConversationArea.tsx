@@ -274,7 +274,11 @@ export interface ConversationAreaProps {
  * or a text-selection drag nudges it (pinScrollLeft).
  */
 export function conversationScrollClass(variant?: string): string {
-    return cn('flex-1 min-h-0 overflow-y-auto overflow-x-hidden h-full space-y-3 min-w-0', variant === 'floating' ? 'p-2' : 'p-4');
+    // `relative` makes the scroller the containing block of absolutely positioned
+    // content inside it (sr-only labels in the checklist card, popovers). Without
+    // it they anchored to the outer region and made it scrollable, so the chat
+    // could be scrolled past its end into blank space.
+    return cn('relative flex-1 min-h-0 overflow-y-auto overflow-x-hidden h-full space-y-3 min-w-0', variant === 'floating' ? 'p-2' : 'p-4');
 }
 
 /** Keeps the conversation column from ever scrolling horizontally. */
@@ -417,9 +421,11 @@ export function ConversationArea({
 
     return (
         <ChatUnreadTurnProvider value={unreadTurnIndex}>
+        {/* overflow-clip, not overflow-x-hidden: hiding one axis turns the other
+            into `auto`, which made this wrapper a second scroller around the chat. */}
         <div
             ref={containerRef}
-            className="relative flex-1 min-h-0 overflow-x-hidden min-w-0 focus:outline-none"
+            className="relative flex-1 min-h-0 overflow-clip min-w-0 focus:outline-none"
             tabIndex={-1}
             role="region"
             aria-label="Chat conversation"
