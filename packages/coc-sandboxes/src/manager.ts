@@ -131,6 +131,8 @@ export interface SandboxManagerOptions {
 export interface SandboxWorktreeWork {
     repo: string;
     path: string;
+    /** The repo's main checkout (`repo.path`), not an added worktree. */
+    main: boolean;
     /** Checked-out branch; absent when HEAD is detached. */
     branch?: string;
     uncommitted: boolean;
@@ -693,7 +695,7 @@ export class SandboxManager {
         const others = listed.map(entry => realPath(entry.dir));
         const result: SandboxWorktreeWork[] = [];
         for (const entry of listed) {
-            const base = { repo: repo.name, path: entry.dir, ...(entry.branch ? { branch: entry.branch } : {}) };
+            const base = { repo: repo.name, path: entry.dir, main: realPath(entry.dir) === mine, ...(entry.branch ? { branch: entry.branch } : {}) };
             try {
                 const uncommitted = (await this.git(['status', '--porcelain'], entry.dir)).split(/\r?\n/).some(line => {
                     if (!line.trim()) {return false;}

@@ -516,7 +516,7 @@ export class SandboxService {
             const worktrees = await this.manager.worktreeWork(record, repo, { lookupMerged: false }).catch(() => []);
             for (const work of worktrees) {
                 if (work.uncommitted || work.unpushedCommits > 0) {
-                    check.repos.push({ name: worktreeLabel(repo, work.path === repo.path ? undefined : work.branch ?? path.basename(work.path)), uncommitted: work.uncommitted, unpushedCommits: work.unpushedCommits });
+                    check.repos.push({ name: worktreeLabel(repo, work.main ? undefined : work.branch ?? path.basename(work.path)), uncommitted: work.uncommitted, unpushedCommits: work.unpushedCommits });
                 }
             }
         }
