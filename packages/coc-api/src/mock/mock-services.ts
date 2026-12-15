@@ -1116,32 +1116,58 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const environments = createMockEnvironmentService(defaultMockEnvironments());
     const comments = createMockCommentService();
     const events = createEventService({
-        watchChats: chat.watchChats, watchChat: chat.watchChat, watchProjects: project.watchProjects, watchMessages: messaging.watchMessages, heartbeatMs,
+        heartbeatMs,
+        watchChat: chat.watchChat,
+        watchChats: chat.watchChats,
+        watchMessages: messaging.watchMessages,
+        watchProjects: project.watchProjects,
     });
 
     const routes = (router: ConnectRouter) => {
         served = router;
-        router.service(MessagingService, messaging);
+        // One service per line, alphabetical.
+        router.service(AdminService, admin);
         router.service(AutomationService, automation);
-        router.service(DocumentService, documents);
-        router.service(DeviceService, device);
-        router.service(ServerService, server);
-        router.service(ProjectService, project);
-        router.service(ProviderService, provider);
         router.service(ChatService, chat);
+        router.service(CommentService, comments);
+        router.service(DeviceService, device);
+        router.service(DocumentService, documents);
+        router.service(EnvironmentService, environments);
+        router.service(EventService, events);
+        router.service(ExtensionService, extensions);
         router.service(FileService, files);
         router.service(GitService, git);
+        router.service(MessagingService, messaging);
+        router.service(ProjectService, project);
+        router.service(ProviderService, provider);
         router.service(PullRequestService, pullRequests);
-        router.service(WorkItemService, workItems);
-        router.service(SandboxService, sandboxes);
         router.service(RemoteServerService, remoteServers);
-        router.service(AdminService, admin);
+        router.service(SandboxService, sandboxes);
+        router.service(ServerService, server);
         router.service(SettingService, settings);
-        router.service(ExtensionService, extensions);
-        router.service(EnvironmentService, environments);
-        router.service(CommentService, comments);
-        router.service(EventService, events);
+        router.service(WorkItemService, workItems);
     };
 
-    return { store, messaging: messagingState, routes, services: [ServerService, ProjectService, ProviderService, ChatService, DeviceService, DocumentService, AutomationService, FileService, GitService, PullRequestService, WorkItemService, SandboxService, RemoteServerService, AdminService, SettingService, ExtensionService, EnvironmentService, CommentService, MessagingService, EventService] };
+    return { store, messaging: messagingState, routes, services: [
+        AdminService,
+        AutomationService,
+        ChatService,
+        CommentService,
+        DeviceService,
+        DocumentService,
+        EnvironmentService,
+        EventService,
+        ExtensionService,
+        FileService,
+        GitService,
+        MessagingService,
+        ProjectService,
+        ProviderService,
+        PullRequestService,
+        RemoteServerService,
+        SandboxService,
+        ServerService,
+        SettingService,
+        WorkItemService,
+    ] };
 }

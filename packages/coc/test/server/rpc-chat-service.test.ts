@@ -15,6 +15,9 @@ import { ChatUpdateError, type ChatUpdates } from '../../src/server/processes/ch
 import { PadConflictError, type ChatSettingsOps } from '../../src/server/processes/chat-settings-ops';
 import { APIError } from '../../src/server/errors';
 import type { TurnActions } from '../../src/server/processes/turn-actions-ops';
+import type { QueueOps } from '../../src/server/queue/queue-ops';
+
+const QUEUED_TASKS = new Set(['task-1', 'task-5']);
 
 const GLOBAL = 'global-workspace-00';
 const PROJECT = 'group-app';
@@ -78,6 +81,7 @@ describe('Connect RPC: ChatService', () => {
     const skillsByRepo: Record<string, Extension[]> = {};
     let turns: Map<string, ConversationTurn[]>;
     let rest: { method: string; url: string; body: unknown }[];
+    let queueCalls: unknown[][] = [];
     let restServer: http.Server;
     /** Canned REST answers for a test, keyed by `METHOD url`; they may also change the fake store. */
     let restReplies: Record<string, () => { status?: number; body: unknown }>;
@@ -146,6 +150,7 @@ describe('Connect RPC: ChatService', () => {
         processes = new Map();
         turns = new Map();
         rest = [];
+        queueCalls = [];
         restReplies = {};
         fs.mkdirSync(path.join(tmpDir, 'repos', PROJECT), { recursive: true });
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'orch', adoptedAt: '2026-12-12T10:00:00Z' }));
@@ -251,6 +256,10 @@ describe('Connect RPC: ChatService', () => {
         const handleRpc = createRpcHandler(router => {
             const impl = registerChatService(router, {
             turnActions,
+            queue: {
+                task: async (id: string) => QUEUED_TASKS.has(id) ? { row: { id, type: 'chat', status: 'queued' }, position: 0 } : undefined,
+                cancel: (id: string) => { queueCalls.push(['cancel', id]); return { cancelled: true }; },
+            } as unknown as QueueOps,
             dataDir: tmpDir, store, getLocalBaseUrl: () => restUrl, pollMs: 10, heartbeatMs: 1000, searchWarmupMs: -1, chatUpdates, chatActions, chatSettings,
             skills: { list: async repoId => skillsByRepo[repoId] ?? [] },
             promptSuggestions: {
@@ -401,14 +410,15 @@ describe('Connect RPC: ChatService', () => {
     it('keeps a project chat that is still queued, so the next chat becomes a thread', async () => {
         fs.writeFileSync(path.join(tmpDir, 'repos', PROJECT, 'group.json'), JSON.stringify({ name: 'App', members: [], orchestratorProcessId: 'queue_task-1' }));
         const { chat } = await chats().createChat({ projectId: PROJECT, text: 'Buy seeds' });
-        expect(rest.map(r => [r.method, r.url])).toEqual([['GET', '/api/queue/task-1'], ['POST', '/api/queue']]);
-        expect((rest[1].body as { payload: { context?: unknown } }).payload.context).toBeUndefined();
+        expect(rest.map(r => [r.method, r.url])).toEqual([['POST', '/api/queue']]);
+        expect((rest[0].body as { payload: { context?: unknown } }).payload.context).toBeUndefined();
         expect(chat).toMatchObject({ kind: ChatKind.THREAD, parentChatId: 'queue_task-1' });
     });
 
     it('stops a queued chat by cancelling its task, and a stopped chat is idle, not done', async () => {
         const { chat } = await chats().stopChat({ id: 'queue_task-5' });
-        expect(rest.map(r => [r.method, r.url])).toEqual([['GET', '/api/queue/task-5'], ['DELETE', '/api/queue/task-5']]);
+        expect(rest).toEqual([]);
+        expect(queueCalls).toEqual([['cancel', 'task-5']]);
         expect(chat).toMatchObject({ id: 'queue_task-5', state: ChatState.IDLE });
         addProcess({ id: 'g3', workspaceId: GLOBAL, status: 'cancelled', activityAt: '2026-12-12T22:00:00Z' });
         expect((await chats().getChat({ id: 'g3' })).chat?.state).toBe(ChatState.IDLE);

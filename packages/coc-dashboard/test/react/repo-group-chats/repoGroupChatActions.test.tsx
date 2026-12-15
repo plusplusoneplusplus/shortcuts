@@ -16,7 +16,8 @@ afterEach(() => { vi.restoreAllMocks(); resetSpaCocClientForTests(); });
 describe('concrete owner actions', () => {
     it('cancels ordinary tasks and queued follow-ups by task id, but process-only queued jobs by owner-scoped process id', async () => {
         const client = getCocClientFor('https://owner.test');
-        const cancelQueue = vi.spyOn(client.queue, 'cancel').mockResolvedValue({});
+        const cancelQueue = vi.fn().mockResolvedValue({});
+        Object.assign(client.queue, { cancel: cancelQueue });
         const cancelProcess = ((client.processes as any).cancel = vi.fn()).mockImplementation(async (_id, query) => {
             if (query?.workspace === 'ws-b') throw new Error('Owner B denied');
             return {} as never;

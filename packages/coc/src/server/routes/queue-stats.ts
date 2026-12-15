@@ -1,28 +1,17 @@
 /**
- * Queue task read routes, plus the read helpers queue/queue-ops.ts lists with.
- *
- * GET /api/queue/:id       — Get single task
- * GET /api/queue/:id/resolved-prompt — Resolved prompt for a task
+ * Queue read helpers queue/queue-ops.ts serializes tasks and lists with (the
+ * queue has no REST read routes; ChatService serves them).
  */
 
-import { sendJSON, sendError } from '../core/api-handler';
-import { toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { Route } from '../types';
-import * as url from 'url';
-import * as fs from 'fs';
-import type { QueueStats, ProcessFilter, ProcessStore, QueuedTask, PauseMarker } from '@plusplusoneplusplus/forge';
+import type { QueueStats, ProcessStore, QueuedTask, PauseMarker } from '@plusplusoneplusplus/forge';
 import {
     serializeTask,
     serializeTaskSummary,
     serializeQueueItemSummary,
-    getAggregateStats,
     getManagerByRepoIdentifier,
-    getRepoIdentifierFromQuery,
-    VALID_TASK_TYPES,
     type QueueRouteContext,
 } from './queue-shared';
-import { processToHistorySummary, processToTaskDetail } from '../shared/process-history-mapper';
-import { projectBotControl, projectQueueTaskBotControl } from '../processes/bot-control-read-model';
+import { projectQueueTaskBotControl } from '../processes/bot-control-read-model';
 import { projectQueueJobModes } from '../shared/queue-job-mode';
 
 type QueueReadContext = Pick<QueueRouteContext, 'bridge' | 'store' | 'botManagedConversationsEnabled'>;
@@ -111,111 +100,4 @@ export async function enrichPendingAskUserCounts(store: ProcessStore | undefined
             }
         }));
     }
-}
-
-export function registerQueueStatsRoutes(routes: Route[], ctx: QueueRouteContext): void {
-    const { bridge, store, state } = ctx;
-    const serializeReadTaskFor = (task: QueuedTask, enabled: boolean, detail = false) => serializeReadTask(ctx, task, enabled, detail);
-    const serializeReadItemFor = (item: QueuedTask | PauseMarker, enabled: boolean) => serializeReadItem(ctx, item, enabled);
-
-    // ------------------------------------------------------------------
-    // GET /api/queue/:id/resolved-prompt — Resolve full prompt with plan file content
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/queue\/([^/]+)\/resolved-prompt$/,
-        handler: async (_req, res, match) => {
-            const id = decodeURIComponent(match![1]);
-            const task = bridge.findManagerForTask(id)?.getTask(id);
-            if (!task) {
-                return sendError(res, 404, 'Task not found');
-            }
-
-            const payload = task.payload as any;
-            const result: Record<string, unknown> = { taskId: id, type: task.type };
-
-            const planFilePath: string | undefined =
-                payload?.planFilePath ??
-                (Array.isArray(payload?.context?.files) && typeof payload.context.files[0] === 'string'
-                    ? payload.context.files[0]
-                    : undefined);
-            if (planFilePath) {
-                result.planFilePath = planFilePath;
-                try {
-                    if (fs.existsSync(planFilePath)) {
-                        result.planFileContent = fs.readFileSync(planFilePath, 'utf-8');
-                    }
-                } catch {
-                    // Non-fatal: plan file may be inaccessible
-                }
-            }
-
-            if (payload?.promptFilePath) {
-                result.promptFilePath = payload.promptFilePath;
-                try {
-                    if (fs.existsSync(payload.promptFilePath)) {
-                        result.promptFileContent = fs.readFileSync(payload.promptFilePath, 'utf-8');
-                    }
-                } catch {
-                    // Non-fatal
-                }
-            }
-
-            const parts: string[] = [];
-            if (result.planFileContent) {
-                parts.push('=== Plan File ===\n' + result.planFileContent);
-            }
-            if (payload?.additionalContext) {
-                parts.push('=== Additional Context ===\n' + payload.additionalContext);
-            }
-            if (payload?.promptContent) {
-                parts.push('=== Prompt Content ===\n' + payload.promptContent);
-            } else if (payload?.prompt) {
-                parts.push('=== Prompt ===\n' + payload.prompt);
-            } else if (payload?.promptTemplate) {
-                parts.push('=== Prompt ===\n' + payload.promptTemplate);
-            }
-            if (parts.length > 0) {
-                result.resolvedPrompt = parts.join('\n\n');
-            }
-
-            sendJSON(res, 200, result);
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // GET /api/queue/:id — Get a single task by ID
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/queue\/([^/]+)$/,
-        handler: async (_req, res, match) => {
-            const id = decodeURIComponent(match![1]);
-
-            // Skip known sub-routes
-            if (['stats', 'history', 'pause', 'resume', 'pause-autopilot', 'resume-autopilot', 'task-delay', 'force-fail-running', 'bulk', 'repos', 'pause-marker', 'summarize'].includes(id)) {
-                return sendError(res, 404, 'Task not found');
-            }
-
-            const task = bridge.findManagerForTask(id)?.getTask(id);
-            const botControlEnabled = ctx.botManagedConversationsEnabled?.() === true;
-            if (task) {
-                return sendJSON(res, 200, { task: await serializeReadTaskFor(task, botControlEnabled, true) });
-            }
-
-            // Fallback: check process store for completed/historical tasks
-            if (store) {
-                const processId = toQueueProcessId(id);
-                const proc = await store.getProcess(processId) ?? await store.getProcess(id);
-                if (proc) {
-                    const reconstructed = processToTaskDetail(proc);
-                    const serialized = serializeTask(reconstructed as QueuedTask);
-                    const botControl = projectBotControl(proc.metadata?.botControl, botControlEnabled);
-                    return sendJSON(res, 200, { task: botControl ? { ...serialized, botControl } : serialized });
-                }
-            }
-
-            return sendError(res, 404, 'Task not found');
-        },
-    });
 }

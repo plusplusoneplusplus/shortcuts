@@ -18,7 +18,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { defaultFollowUpDelivery } from '../processes/follow-up-delivery';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { ChatService, ChatState as RpcChatState, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ChatState as RpcChatState, createCocClient, createCocTransport, createQueueFacade, type QueueFacade } from '@plusplusoneplusplus/coc-api';
 import { CocApiError, type CreateSandboxRequest, type RemoteProjectChat, type SandboxInfo, type StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
 import type {
     AIProcess,
@@ -33,10 +33,10 @@ import type {
     ProcessSearchQuery,
     ProcessSearchResponse,
     ProcessTurnsQuery,
-    QueueTaskResponse,
     WorkspacesResponse,
 } from '@plusplusoneplusplus/coc-client';
 import { QUEUE_PROCESS_PREFIX, toQueueProcessId } from '@plusplusoneplusplus/forge';
+import { ConnectError } from '@connectrpc/connect';
 import { z } from 'zod';
 import { buildQueueSubmitRequest, formatQueueCliError } from '../../commands/queue';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../servers/workspace-directory';
@@ -49,9 +49,9 @@ export interface ChatToolsClient {
     };
     queue: {
         enqueue(request: EnqueueTaskRequest): Promise<EnqueueTaskResponse>;
-        getTask(taskId: string): Promise<QueueTaskResponse>;
-        cancel(taskId: string, options?: { reason?: string }): Promise<unknown>;
     };
+    /** Queue task reads and cancel; defaults to ChatService on the client's server. */
+    queueRpc?: Pick<QueueFacade, 'getTask' | 'cancel'>;
     processes: {
         list(query?: ProcessListQuery): Promise<ProcessListResponse>;
         get(processId: string): Promise<ProcessDetailResponse>;
@@ -65,11 +65,10 @@ export interface ChatToolsClient {
     options?: { baseUrl?: string; fetch?: typeof fetch; defaultHeaders?: ConstructorParameters<typeof Headers>[0] };
 }
 
-/** ChatService.StopChat on the server behind `client`. */
-async function stopChat(client: ChatToolsClient, chatId: string): Promise<string> {
-    if (client.stopChat) {return (await client.stopChat(chatId)).state;}
+/** ChatService on the server behind `client`, with the client's headers. */
+function chatRpcOf(client: ChatToolsClient) {
     const { baseUrl, fetch: fetchImpl = globalThis.fetch, defaultHeaders } = client.options ?? {};
-    const rpc = createCocClient(ChatService, createCocTransport({
+    return createCocClient(ChatService, createCocTransport({
         baseUrl,
         fetch: ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
             const headers = new Headers(defaultHeaders);
@@ -77,7 +76,17 @@ async function stopChat(client: ChatToolsClient, chatId: string): Promise<string
             return fetchImpl(input, { ...init, headers });
         }) as typeof fetch,
     }));
-    const { chat } = await rpc.stopChat({ id: chatId });
+}
+
+/** Queue task reads and cancel for `client`'s server. */
+function queueOf(client: ChatToolsClient): Pick<QueueFacade, 'getTask' | 'cancel'> {
+    return client.queueRpc ?? createQueueFacade(chatRpcOf(client));
+}
+
+/** ChatService.StopChat on the server behind `client`. */
+async function stopChat(client: ChatToolsClient, chatId: string): Promise<string> {
+    if (client.stopChat) {return (await client.stopChat(chatId)).state;}
+    const { chat } = await chatRpcOf(client).stopChat({ id: chatId });
     return chat ? RpcChatState[chat.state].toLowerCase() : 'idle';
 }
 
@@ -338,12 +347,12 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         const taskId = queueTaskId(target.id);
         if (taskId) {
             try {
-                await target.client.queue.cancel(taskId, args.reason ? { reason: args.reason } : undefined);
+                await queueOf(target.client).cancel(taskId, args.reason ? { reason: args.reason } : undefined);
                 return { thread: args.thread, cancelled: true };
             } catch (error) {
                 // The first turn's queue task may already be done while a
                 // follow-up turn runs; fall through to the conversation.
-                if (!(error instanceof CocApiError)) {throw error;}
+                if (!(error instanceof CocApiError) && !(error instanceof ConnectError)) {throw error;}
             }
         }
         return { thread: args.thread, cancelled: true, status: await stopChat(target.client, target.id) };
@@ -419,7 +428,7 @@ async function readChat(target: Target): Promise<ChatState> {
     } catch (error) {
         const taskId = queueTaskId(target.id);
         if (!taskId || !(error instanceof CocApiError) || error.status !== 404) {throw error;}
-        const { task } = await target.client.queue.getTask(taskId);
+        const { task } = await queueOf(target.client).getTask(taskId);
         const status = typeof task.status === 'string' ? task.status : 'queued';
         return {
             status,
