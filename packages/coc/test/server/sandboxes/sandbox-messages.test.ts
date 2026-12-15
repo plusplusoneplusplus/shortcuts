@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { fromBinary, toBinary } from '@bufbuild/protobuf';
-import { SandboxState, SandboxThreadSchema } from '../src/gen/coc/v1/sandbox_pb';
-import { sandboxThreadJson, sandboxThreadMessage } from '../src/sandboxes-compat';
+import { RunLocationKind, SandboxState, SandboxThreadSchema, SandboxThreadState } from '@plusplusoneplusplus/coc-api';
+import { sandboxThreadJson, sandboxThreadMessage } from '../../../src/server/sandboxes/sandbox-messages';
 
 describe('sandbox thread messages', () => {
     const thread = {
@@ -30,5 +30,13 @@ describe('sandbox thread messages', () => {
         expect(back.artifacts).toEqual(artifacts);
         expect(back.sandboxChats?.[0].artifacts).toEqual([{ id: 'a2', title: 'Mock', kind: 'html' }]);
         expect(roundTrip(thread).artifacts).toBeUndefined();
+    });
+
+    it('fills SandboxThread.run_location from the thread', () => {
+        const local = sandboxThreadMessage({ ...thread, serverId: 'local', branch: 'coc/x', sandboxStatus: 'ready' }, 'box');
+        expect(local.state).toBe(SandboxThreadState.STARTED);
+        expect(local.runLocation).toMatchObject({ kind: RunLocationKind.SERVER_SANDBOX, machine: 'box', branch: 'coc/x', sandboxState: SandboxState.READY });
+        const remote = sandboxThreadMessage({ ...thread, serverId: 'mac', serverLabel: 'Mac', online: false });
+        expect(remote.runLocation).toMatchObject({ kind: RunLocationKind.REMOTE_SANDBOX, machine: 'Mac', unreachable: true });
     });
 });

@@ -52,11 +52,11 @@ test('delegated native questions and goal review survive refresh, with no execut
         await expect(page.getByTestId('ralph-goal-spec-input')).toHaveValue(/TypeScript/);
         // Exercise the native review payload; admit no execution in this browser fixture.
         let approval: any;
-        await page.route('**/rpc/coc.v1.ChatService/StartRalph', async route => {
+        await page.route('**/rpc/coc.v1.AutomationService/CreateAutomation', async route => {
             const req = route.request().postDataJSON();
-            if (!req?.interview) { await route.continue(); return; }
-            approval = req.interview;
-            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ chatId: 'queue_mock-approved' }) });
+            if (!req?.ralph?.interview) { await route.continue(); return; }
+            approval = req.ralph.interview;
+            await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ralph: { chatId: 'queue_mock-approved' } }) });
         });
         await page.getByTestId('ralph-confirm-start-btn').click();
         await expect.poll(() => approval).toBeTruthy();

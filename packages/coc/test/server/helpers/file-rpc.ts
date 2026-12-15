@@ -1,16 +1,15 @@
 /**
- * In-process FileService clients for server suites: the repo Explorer and
- * project files facades (`createRepoFilesFacade`, `createProjectFilesFacade`)
- * over an in-memory Connect transport, so suites written against the old
+ * In-process FileService clients for server suites: the generated client and
+ * the repo Explorer facade (`createRepoFilesFacade`) over an in-memory Connect
+ * transport, so suites written against the old
  * `/api/repos/:id/{tree,files,search,search/content,search/replace,blob,entry,
- * reveal,file-identity}` and
- * `/api/repo-groups/:id/files*` routes keep their scenarios. `wire` turns a
+ * reveal,file-identity}` routes keep their scenarios. `wire` turns a
  * call into the old `{ status, body }` answer (404 missing, 400 bad request,
  * 409 conflict).
  */
 
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
-import { FileService, createProjectFilesFacade, createRepoFilesFacade, createServerFilesFacade } from '@plusplusoneplusplus/coc-api';
+import { FileService, createRepoFilesFacade } from '@plusplusoneplusplus/coc-api';
 import { registerFileService } from '../../../src/server/rpc/file-service';
 import type { RepoTreeService } from '../../../src/server/repos/tree-service';
 import { createProjectFileOps, type ProjectFileOps } from '../../../src/server/workspaces/project-file-ops';
@@ -35,8 +34,6 @@ export function fileRpcClient(deps: FileRpcDeps) {
 }
 
 export const repoFilesRpc = (deps: FileRpcDeps) => createRepoFilesFacade(fileRpcClient(deps));
-export const projectFilesRpc = (deps: FileRpcDeps) => createProjectFilesFacade(fileRpcClient(deps));
-export const serverFilesRpc = (deps: FileRpcDeps) => createServerFilesFacade(fileRpcClient(deps));
 
 const STATUS: Partial<Record<Code, number>> = {
     [Code.InvalidArgument]: 400,

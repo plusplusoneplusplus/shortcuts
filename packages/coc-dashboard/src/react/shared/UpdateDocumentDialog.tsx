@@ -12,7 +12,7 @@ import { getSpaCocClient, getSpaCocClientErrorMessage } from '../api/cocClient';
 import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { ModalJobAiControls, useModalJobAiSelection } from './ModalJobAiControls';
 import { mergeAutoProviderRoutingContext } from '../utils/providerSelection';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from '../tasks/tasksRpc';
 import { queueApi } from '../api/queue';
 
 export interface UpdateDocumentDialogProps {

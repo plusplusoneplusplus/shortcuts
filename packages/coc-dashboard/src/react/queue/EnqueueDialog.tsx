@@ -9,7 +9,7 @@ import { useApp } from '../contexts/AppContext';
 import { Dialog, FloatingDialog, Button } from '../ui';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';
 import { skillsApi } from '../api/skills';
-import { tasksFiles } from '../api/tasksFiles';
+import { tasksFiles } from '../tasks/tasksRpc';
 import { useReposOptional } from '../contexts/ReposContext';
 import { isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
 import { usePreferences } from '../hooks/preferences/usePreferences';

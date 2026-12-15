@@ -12,7 +12,10 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getVoice, transcribeVoice } from '../../../api/voice';
+import { ConnectError } from '@connectrpc/connect';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient } from '../../../api/rpc';
+import { getRawApiBase } from '../../../utils/config';
 import { downsample, encodeWav16 } from './wav-encoder';
 import { PhraseSegmenter, chunkLevels } from './live-dictation';
 import { START_CUE_GUARD_MS, playDictationCue } from './dictation-sounds';
@@ -44,17 +47,25 @@ export const PREVIEW_INTERVAL_MS = 1000;
 /** Shorter than this, a phrase is not worth a preview request. */
 const MIN_PREVIEW_MS = 500;
 
+/** Dictation always talks to the local server: the machine with the microphone. */
+const localServer = () => createRpcClient(ServerService, { apiBase: getRawApiBase() });
+const getVoice = async () => (await localServer().getServer({ readMask: { paths: ['voice'] } })).server?.voice;
+
 /** Whether the server offers live previews (whisper.cpp with whisper-server). */
 export async function fetchLiveSupported(): Promise<boolean> {
     try {
-        return (await getVoice()).live;
+        return (await getVoice())?.live ?? false;
     } catch {
         return false;
     }
 }
 
 export async function transcribeWav(wav: ArrayBuffer): Promise<string> {
-    return transcribeVoice(wav);
+    try {
+        return (await localServer().transcribeVoice({ audio: new Uint8Array(wav) })).text;
+    } catch (err) {
+        throw new Error(ConnectError.from(err).rawMessage || 'Transcription failed');
+    }
 }
 
 /** While a clip is transcribing, how often to check whether the model is still downloading. */
@@ -62,10 +73,10 @@ const DOWNLOAD_POLL_MS = 1000;
 
 /** Percent of the selected model downloaded so far, or null when no download is running. */
 export async function fetchModelDownloadPercent(): Promise<number | null> {
-    const d = (await getVoice()).download;
+    const d = (await getVoice())?.download;
     if (!d) return null;
     if (!d.totalBytes) return 0;
-    return Math.max(0, Math.min(100, Math.floor((d.receivedBytes / d.totalBytes) * 100)));
+    return Math.max(0, Math.min(100, Math.floor((Number(d.receivedBytes) / Number(d.totalBytes)) * 100)));
 }
 
 export interface VoiceDictationCallbacks {

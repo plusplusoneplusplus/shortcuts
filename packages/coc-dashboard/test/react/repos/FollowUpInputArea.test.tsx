@@ -6,6 +6,7 @@
  * to position 0 (before the slash).
  */
 /* @vitest-environment jsdom */
+import { llmToolsOptions } from '../../helpers/rpc-fetch';
 import { metadataPatchVia } from '../../helpers/metadata-patch-rpc';
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { render, screen, act, fireEvent, within } from '@testing-library/react';
@@ -63,14 +64,12 @@ vi.mock('../../../src/react/api/cocClient', () => ({
     getCocClientFor: () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
         chatRpc: { updateChat: (req: any) => metadataPatchVia(mockPatchMetadata)(req) },
-        preferences: { getLlmToolsConfig: mockGetLlmToolsConfig },
+        options: llmToolsOptions((repoId: string) => mockGetLlmToolsConfig(repoId)),
     }),
     getSpaCocClient: () => ({
         request: vi.fn().mockResolvedValue({ features: {} }),
         chatRpc: { updateChat: (req: any) => metadataPatchVia(mockPatchMetadata)(req) },
-        preferences: {
-            getLlmToolsConfig: mockGetLlmToolsConfig,
-        },
+        options: llmToolsOptions((repoId: string) => mockGetLlmToolsConfig(repoId)),
     }),
 }));
 
@@ -114,8 +113,8 @@ beforeEach(() => {
     mockSessionContextAttachmentsEnabled.value = false;
     resetActiveChatAttach();
     mockGetLlmToolsConfig.mockResolvedValue({
-        tools: [{ name: 'get_conversation', label: 'Get Conversation', description: '', enabledByDefault: true }],
-        disabledLlmTools: [],
+        extensions: [{ name: 'get_conversation' }],
+        llmToolPolicy: { disabled: [] },
         conversationRetrievalAvailable: true,
     });
     // JSDOM does not implement scrollIntoView
@@ -234,7 +233,7 @@ describe('FollowUpInputArea browser mode', () => {
     it('uses the concrete conversation owner rather than the selected repo group', async () => {
         mockBrowserEnabled.value = true;
         (window as any).cocDesktop = { browser: {} };
-        mockGetLlmToolsConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
+        mockGetLlmToolsConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
         render(<FollowUpInputArea {...makeProps({ browserModeActive: true, workspaceId: 'group-scope',
             browserOwner: { workspaceId: 'ws-child', routingRef: 'ws-child' } })} />);
         await screen.findByTestId('browser-mode-pill');
@@ -245,7 +244,7 @@ describe('FollowUpInputArea browser mode', () => {
     it('persists removal on the owning process without submitting a message', async () => {
         mockBrowserEnabled.value = true;
         (window as any).cocDesktop = { browser: {} };
-        mockGetLlmToolsConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: [] });
+        mockGetLlmToolsConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: [] } });
         const onChange = vi.fn();
         const props = makeProps({ browserModeActive: true, onBrowserModeChange: onChange });
         render(<FollowUpInputArea {...props} />);
@@ -259,7 +258,7 @@ describe('FollowUpInputArea browser mode', () => {
     it.each([false, true])('suppresses persisted browser mode when flag/repo gating is off: flag=%s', async flag => {
         mockBrowserEnabled.value = flag;
         (window as any).cocDesktop = { browser: {} };
-        mockGetLlmToolsConfig.mockResolvedValue({ tools: [{ name: 'browser' }], disabledLlmTools: ['browser'] });
+        mockGetLlmToolsConfig.mockResolvedValue({ extensions: [{ name: 'browser' }], llmToolPolicy: { disabled: ['browser'] } });
         await act(async () => { render(<FollowUpInputArea {...makeProps({ browserModeActive: true })} />); });
         expect(screen.queryByTestId('browser-mode-pill')).toBeNull();
     });

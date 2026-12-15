@@ -1,6 +1,6 @@
 /**
- * Ralph session journal reads behind ChatService.GetRalphSession and
- * ListRalphSessions: the per-session record (`session.json`) plus the parsed
+ * Ralph session journal reads behind AutomationService (GetAutomation and
+ * ListAutomations ralph on Ralph sessions): the per-session record (`session.json`) plus the parsed
  * `progress.md` sections and raw session-folder files.
  */
 
