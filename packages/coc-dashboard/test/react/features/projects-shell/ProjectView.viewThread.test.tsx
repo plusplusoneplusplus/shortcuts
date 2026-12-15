@@ -32,7 +32,7 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
 });
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' }),
+    getRepoGroup: vi.fn().mockResolvedValue((await import('../../../helpers/project-rpc')).groupProject({ id: 'group-p', name: 'Platform', members: [], orchestratorProcessId: 'queue_o1', adoptedAt: '2026-12-01T00:00:00Z' })),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => {

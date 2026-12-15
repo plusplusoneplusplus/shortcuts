@@ -12,10 +12,13 @@ vi.mock('../../../../src/react/api/cocClient', () => ({
 const createRepoGroup = vi.fn();
 const getRepoGroup = vi.fn();
 const updateRepoGroup = vi.fn();
-vi.mock('../../../../src/react/repos/repoGroupService', () => ({
+const listRepos = vi.fn();
+vi.mock('../../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, {
+        get: (...a: unknown[]) => getRepoGroup(...a), update: (...a: unknown[]) => updateRepoGroup(...a),
+    })),
     createRepoGroup: (...args: unknown[]) => createRepoGroup(...args),
-    getRepoGroup: (...args: unknown[]) => getRepoGroup(...args),
-    updateRepoGroup: (...args: unknown[]) => updateRepoGroup(...args),
+    projectRpc: () => ({ listRepos: (...args: unknown[]) => listRepos(...args) }),
 }));
 const registerWorkspace = vi.fn();
 vi.mock('../../../../src/react/repos/repositoryService', () => ({
@@ -32,19 +35,21 @@ import {
 beforeEach(() => {
     vi.clearAllMocks();
     getRepoGroup.mockResolvedValue({ id: 'group-p', name: 'P', members: [{ workspaceId: 'ws-a' }, { workspaceId: 'ws-b' }] });
+    listRepos.mockResolvedValue({ repos: [] });
 });
 
 describe('projectActions', () => {
     it('creates an empty project as a repo group with no members', async () => {
-        createRepoGroup.mockResolvedValue({ workspace: { id: 'group-p', name: 'P' } });
-        await expect(createProject('  P  ', [])).resolves.toEqual({ id: 'group-p', name: 'P' });
-        expect(createRepoGroup).toHaveBeenCalledWith({ name: 'P', members: [], runOn: { serverId: 'local' } }, undefined);
+        createRepoGroup.mockResolvedValue({ id: 'group-p', name: 'P' });
+        await expect(createProject('  P  ', [])).resolves.toEqual({ id: 'group-p', name: 'P', rootPath: '', virtual: true });
+        expect(createRepoGroup).toHaveBeenCalledWith({ name: 'P', repoIds: [], runServerId: 'local' }, undefined);
+        expect(listRepos).toHaveBeenCalledWith({ ids: ['group-p'], all: true });
     });
 
     it('leaves a remote server\'s new project on its default', async () => {
-        createRepoGroup.mockResolvedValue({ workspace: { id: 'group-p', name: 'P' } });
+        createRepoGroup.mockResolvedValue({ id: 'group-p', name: 'P' });
         await createProject('P', [], 'http://remote:4000');
-        expect(createRepoGroup).toHaveBeenCalledWith({ name: 'P', members: [] }, 'http://remote:4000');
+        expect(createRepoGroup).toHaveBeenCalledWith({ name: 'P', repoIds: [] }, 'http://remote:4000');
     });
 
     it('refuses a blank project name', async () => {

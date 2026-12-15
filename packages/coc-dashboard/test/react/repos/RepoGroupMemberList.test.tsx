@@ -17,16 +17,24 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 
 const mockUpdateRepoGroup = vi.fn();
 const mockSharing = vi.hoisted(() => vi.fn());
-vi.mock('../../../src/react/repos/useRepoGroupAccess', () => ({
-    useRepoGroupAccess: (...args: unknown[]) => mockSharing(...args),
-}));
+// Sharing snapshots are written as { enabled, members } and answered as ListRepos does.
+vi.mock('../../../src/react/repos/useRepoGroupAccess', async () => {
+    const { accessSnapshot } = await import('../../helpers/project-rpc');
+    return {
+        useRepoGroupAccess: (...args: unknown[]) => {
+            const sharing = mockSharing(...args);
+            return sharing?.access ? { ...sharing, access: accessSnapshot(sharing.access) } : sharing;
+        },
+    };
+});
 
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    updateRepoGroup: (...args: unknown[]) => mockUpdateRepoGroup(...args),
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { update: (...a: unknown[]) => mockUpdateRepoGroup(...a) })),
     REPO_GROUP_DESCRIPTION_MAX_LENGTH: 280,
 }));
 
 import { RepoGroupMemberList } from '../../../src/react/repos/RepoGroupMemberList';
+import { writerConflictError } from '../../helpers/project-rpc';
 
 const GROUP_ID = 'group-frontend';
 
@@ -60,7 +68,7 @@ describe('RepoGroupMemberList', () => {
             { workspaceId: 'r1', shared: false, unresolved: false, writers: [] },
             { workspaceId: 'r2', shared: true, unresolved: false, writers: [writer] },
         ] }, refresh: vi.fn() });
-        mockUpdateRepoGroup.mockRejectedValue(Object.assign(new Error('Another writer'), { details: { conflicts: [writer] } }));
+        mockUpdateRepoGroup.mockRejectedValue(writerConflictError('Another writer', [writer]));
         render(<RepoGroupMemberList workspaceId={GROUP_ID} selectionId={`remote:owner:${GROUP_ID}`} baseUrl="http://remote:3000" members={MEMBERS} />);
         expect(screen.getByTestId('repo-group-member-row-r1').textContent).toContain('Writer');
         expect(screen.getByTestId('repo-group-member-row-r2').textContent).toContain('Shared repository');

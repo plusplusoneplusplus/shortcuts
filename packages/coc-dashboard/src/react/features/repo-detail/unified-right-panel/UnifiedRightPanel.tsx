@@ -1490,8 +1490,8 @@ export function UnifiedRightPanel({
         } catch {
             return { error: 'This repository is no longer available.', retry: true };
         }
-        const member = latest.members.find(candidate => candidate.workspaceId === result.workspaceId);
-        if (!member || member.stale) {
+        const member = latest.repos.find(candidate => candidate.id === result.workspaceId);
+        if (!member || member.missing) {
             return { error: 'This repository is no longer available.', retry: true };
         }
         if (

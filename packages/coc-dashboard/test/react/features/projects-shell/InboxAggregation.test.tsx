@@ -7,8 +7,8 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
-import type { MessageInitShape } from '@bufbuild/protobuf';
-import { SandboxState, SandboxThreadState, type SandboxThread, type SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { SandboxState, SandboxThreadState, ThreadMarkSchema, type SandboxThread, type SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 
 const mockSummaries = vi.fn();
@@ -27,7 +27,7 @@ const mockUpdateProjectThreads = vi.fn();
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
     listSandboxThreads: (...args: unknown[]) => mockListSandboxThreads(...args),
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
+    getRepoGroup: async (...args: unknown[]) => (await import('../../../helpers/project-rpc')).groupProject(await mockGetRepoGroup(...args)),
     updateProjectThreads: (...args: unknown[]) => mockUpdateProjectThreads(...args),
 }));
 
@@ -109,7 +109,7 @@ describe('buildInbox with project sandbox threads', () => {
                 link('marked', { chatStatus: 'failed' }),
                 link('closed', { chatStatus: 'failed', resolvedAt: ts('2026-12-14T05:55:00Z') }),
             ],
-            threads: { threadMarks: { 'sandbox:marked': { resolved: true, at: '2026-12-14T05:59:00Z' } } },
+            threads: { threadMarks: { 'sandbox:marked': create(ThreadMarkSchema, { resolved: true, markedAt: ts('2026-12-14T05:59:00Z') }) } },
         }]);
         expect(items.map(i => [i.sandbox?.linkId, i.state])).toEqual([['ask', 'needs-you'], ['failed', 'failed']]);
     });

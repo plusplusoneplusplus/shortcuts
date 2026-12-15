@@ -14,10 +14,10 @@
 import { fetchRemoteServers } from '../../utils/serverRegistry';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
-import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
+import { LOCAL_SANDBOX_SERVER_ID, type RemoteServer } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     SandboxApplyOutcome, SandboxPullRequestOutcome, SandboxState, SandboxThreadState,
-    type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult, type SandboxThread,
+    type RepoSandboxSetup, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult, type SandboxThread,
 } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
@@ -29,7 +29,7 @@ import {
     sandboxRpc,
     startSandboxThread,
     updateProjectThreads,
-    updateRepoGroup,
+    updateProject,
     type RepoGroupMember,
 } from '../../repos/repoGroupService';
 import { ChatDetail } from '../chat/ChatDetail';
@@ -245,16 +245,16 @@ export function runOnHint(serverId: string): string {
 const SELECT = 'min-w-0 flex-1 rounded-md border border-[#d4d4d4] bg-white px-2 py-1 text-[12.5px] dark:border-[#3c3c3c] dark:bg-[#252526]';
 
 /** "Run chats on": this computer, or one of the remote servers. Local projects only. */
-export function RunOnPicker({ project, runOn, onChanged }: { project: ShellProject; runOn: ProjectRunOn | undefined; onChanged: () => void }) {
+export function RunOnPicker({ project, runServerId, onChanged }: { project: ShellProject; runServerId: string; onChanged: () => void }) {
     const servers = useRemoteServers();
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState<string | null>(null);
-    const value = runOn?.serverId ?? '';
+    const value = runServerId;
     const change = async (serverId: string) => {
         setBusy(true);
         setError(null);
         try {
-            await updateRepoGroup(project.workspaceId, { runOn: serverId ? { serverId } : null });
+            await updateProject(project.workspaceId, { runServerId: serverId }, ['run_server_id']);
             onChanged();
         } catch (err) {
             setError(getSpaCocClientErrorMessage(err, 'Could not change where chats run.'));
@@ -286,7 +286,7 @@ export function parseCopyPatterns(text: string): string[] {
 
 /** One member's setup row: setup command and (on this computer) files to copy in. */
 function SandboxSetupRow({ project, member, local, setup, onChanged }: {
-    project: ShellProject; member: RepoGroupMember; local: boolean; setup: ProjectSandboxSetup | undefined; onChanged: () => void;
+    project: ShellProject; member: RepoGroupMember; local: boolean; setup: RepoSandboxSetup | undefined; onChanged: () => void;
 }) {
     const saved = { command: setup?.command ?? '', copy: (setup?.copy ?? []).join(', ') };
     const [command, setCommand] = useState(saved.command);
@@ -299,9 +299,10 @@ function SandboxSetupRow({ project, member, local, setup, onChanged }: {
         setBusy(true);
         setError(null);
         try {
-            const next: ProjectSandboxSetup = { command: command.trim(), copy: parseCopyPatterns(copy) };
-            const empty = !next.command && next.copy!.length === 0;
-            await updateRepoGroup(project.workspaceId, { sandboxSetup: { [member.workspaceId]: empty ? null : next } });
+            const next = { command: command.trim(), copy: parseCopyPatterns(copy) };
+            const empty = !next.command && next.copy.length === 0;
+            // An empty setup clears the member's; members left out keep theirs.
+            await updateProject(project.workspaceId, { sandboxSetup: { [member.workspaceId]: empty ? {} : next } }, ['sandbox_setup']);
             onChanged();
         } catch (err) {
             setError(getSpaCocClientErrorMessage(err, 'Could not save the sandbox setup.'));
@@ -331,10 +332,10 @@ function SandboxSetupRow({ project, member, local, setup, onChanged }: {
 }
 
 /** "Sandbox setup": how each repo's fresh sandbox is prepared before the first turn. */
-export function SandboxSetupEditor({ project, members, runOn, setup, onChanged }: {
-    project: ShellProject; members: RepoGroupMember[]; runOn: ProjectRunOn; setup: Record<string, ProjectSandboxSetup> | undefined; onChanged: () => void;
+export function SandboxSetupEditor({ project, members, runServerId, setup, onChanged }: {
+    project: ShellProject; members: RepoGroupMember[]; runServerId: string; setup: Record<string, RepoSandboxSetup> | undefined; onChanged: () => void;
 }) {
-    const local = runOn.serverId === LOCAL_SANDBOX_SERVER_ID;
+    const local = runServerId === LOCAL_SANDBOX_SERVER_ID;
     return (
         <div className="flex flex-col gap-1.5 border-t border-[#e0e0e0] pt-3 dark:border-[#2b2b2b]" data-testid="projects-sandbox-setup">
             <div className="text-[12.5px] font-semibold">Sandbox setup</div>

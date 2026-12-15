@@ -7,10 +7,8 @@
  * dock target, tabs, results, and selection untouched.
  */
 import { explorerApi } from '../explorer/explorerApi';
-import {
-    getRepoGroup,
-    type RepoGroupDetails,
-} from '../../../repos/repoGroupService';
+import type { Project } from '@plusplusoneplusplus/coc-api';
+import { getRepoGroup } from '../../../repos/repoGroupService';
 import {
     hasWorkspaceRouteForBaseUrl,
     resolveCloneRoute,
@@ -38,7 +36,7 @@ export interface OpenContentSearchMatchInput {
 }
 
 export interface ContentSearchOpenDependencies {
-    getGroup: (groupId: string, baseUrl?: string) => Promise<RepoGroupDetails>;
+    getGroup: (groupId: string, baseUrl?: string) => Promise<Project>;
     hasWorkspaceRoute: (workspaceId: string, baseUrl: string) => boolean;
     resolveRoute: typeof resolveCloneRoute;
     readBlob: typeof explorerApi.readBlob;
@@ -50,7 +48,7 @@ const DEFAULT_DEPENDENCIES: ContentSearchOpenDependencies = {
     // broad shell tests whose narrow module mocks intentionally expose only
     // the dependency used by that test. Capturing a newly added export here at
     // module load makes those unrelated views fail before they can render.
-    getGroup: (...args) => getRepoGroup(...args),
+    getGroup: (groupId, baseUrl) => getRepoGroup(groupId, baseUrl),
     hasWorkspaceRoute: (...args) => hasWorkspaceRouteForBaseUrl(...args),
     resolveRoute: (...args) => resolveCloneRoute(...args),
     readBlob: (...args) => explorerApi.readBlob(...args),
@@ -73,15 +71,15 @@ export async function openContentSearchMatch(
     let repoLabel = match.repoLabel ?? undefined;
 
     if (scope === 'group') {
-        let group: RepoGroupDetails;
+        let group: Project;
         try {
             group = await dependencies.getGroup(panelWorkspaceId, groupBaseUrl);
         } catch {
             return unavailable('Could not refresh this project. Check its connection and try again.');
         }
         if (signal?.aborted) return unavailable('Opening this result was cancelled.');
-        const member = group.members.find(candidate => candidate.workspaceId === match.workspaceId);
-        if (!member || member.stale) {
+        const member = group.repos.find(candidate => candidate.id === match.workspaceId);
+        if (!member || member.missing) {
             return unavailable('This repository is no longer available in the project. Run the search again.');
         }
         repoLabel = member.name || repoLabel;

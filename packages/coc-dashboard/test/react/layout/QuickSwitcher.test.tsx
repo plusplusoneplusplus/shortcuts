@@ -16,7 +16,9 @@ vi.mock('../../../src/react/utils/config', async () => {
     const actual = await vi.importActual<any>('../../../src/react/utils/config');
     return { ...actual, isQuickSwitcherEnabled: () => mockEnabled, isProjectsShellEnabled: () => mockProjectsShell };
 });
-vi.mock('../../../src/react/repos/repoGroupService', () => ({ getRepoGroup }));
+vi.mock('../../../src/react/repos/repoGroupService', () => ({
+    getRepoGroup: async (...args: unknown[]) => (await import('../../helpers/project-rpc')).groupProject(await getRepoGroup(...args)),
+}));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getSpaCocClient: () => ({ processes: { summaries, search } }),
     getSpaCocClientErrorMessage: (_err: unknown, fallback: string) => fallback,

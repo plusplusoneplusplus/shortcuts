@@ -12,14 +12,17 @@ const getRepoGroup = vi.fn();
 const saveProjectSettingsPatch = vi.fn();
 let aiSelection: { resolved: Record<string, unknown>; dirty: boolean };
 
-vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    getRepoGroup: (...args: unknown[]) => getRepoGroup(...args),
-}));
-vi.mock('../../../../src/react/features/projects-shell/projectActions', async importOriginal => ({
-    ...(await importOriginal<object>()),
-    saveProjectSettingsPatch: (...args: unknown[]) => saveProjectSettingsPatch(...args),
-}));
+vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal =>
+    (await import('../../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => getRepoGroup(...a) }));
+// Saves are recorded as group patches ({ instructions }, { models: { threads } }, ...).
+vi.mock('../../../../src/react/features/projects-shell/projectActions', async importOriginal => {
+    const { groupPatch, groupProject } = await import('../../../helpers/project-rpc');
+    return {
+        ...(await importOriginal<object>()),
+        saveProjectSettingsPatch: async (id: string, fields: any, paths: string[], baseUrl?: string) =>
+            groupProject(await saveProjectSettingsPatch(id, groupPatch(fields, paths), baseUrl)),
+    };
+});
 const listSavedEnvironments = vi.fn();
 vi.mock('../../../../src/react/api/rpc', async importOriginal => ({
     ...(await importOriginal<object>()),

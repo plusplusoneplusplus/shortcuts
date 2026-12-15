@@ -57,8 +57,9 @@ vi.mock('../../../src/react/layout/StatusActions', () => ({
 vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
     useBreakpoint: () => ({ breakpoint: 'desktop', isMobile: false, isTablet: false, isDesktop: true }),
 }));
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mockGetRepoGroup(...a) })),
+
 }));
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel', () => ({
     UnifiedRightPanel: ({ workspaceId }: { workspaceId: string }) =>

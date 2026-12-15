@@ -22,7 +22,7 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
 const getRepoGroup = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getRepoGroup,
+    getRepoGroup: async (...args: unknown[]) => (await import('../../../helpers/project-rpc')).groupProject(await getRepoGroup(...args)),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => ({

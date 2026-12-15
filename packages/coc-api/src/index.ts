@@ -49,7 +49,6 @@ export * from './pairing';
 export * from './project-order';
 export * from './pull-request-reviews';
 export * from './queue-compat';
-export * from './repo-groups-compat';
 export * from './run-location';
 export * from './search';
 export * from './skills-compat';
