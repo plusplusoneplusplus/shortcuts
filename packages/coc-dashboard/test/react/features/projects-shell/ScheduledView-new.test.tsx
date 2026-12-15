@@ -134,15 +134,14 @@ describe('ScheduledView: New schedule', () => {
         expect(list.mock.calls.length).toBeGreaterThan(listCalls);
     });
 
-    it('creates a script schedule in the picked project through the advanced form', async () => {
+    it('creates a script schedule in the picked project', async () => {
         create.mockResolvedValue({ schedule: schedule('new') });
         renderView();
         await openPanel();
         pick('group-p');
-        fireEvent.click(screen.getByTestId('switch-to-advanced'));
-        fireEvent.click(screen.getByTestId('schedule-action-script'));
-        fireEvent.change(screen.getByTestId('target-input'), { target: { value: 'echo hello' } });
-        fireEvent.click(screen.getByRole('button', { name: 'Create' }));
+        fireEvent.click(screen.getByTestId('schedule-kind-script'));
+        fillPrompt('Hello', 'echo hello');
+        fireEvent.click(screen.getByTestId('prompt-submit-btn'));
         await waitFor(() => expect(create).toHaveBeenCalledTimes(1));
         const [ws, body] = create.mock.calls[0];
         expect(ws).toBe('group-p');

@@ -50,17 +50,15 @@ async function renderPromptForm(overrides: Partial<Parameters<typeof import('../
     );
     const onCreated = vi.fn();
     const onCancel = vi.fn();
-    const onAdvanced = vi.fn();
     const result = render(
         <ScheduleForm
             workspaceId="ws-test"
             onCreated={onCreated}
             onCancel={onCancel}
-            onAdvanced={onAdvanced}
             {...overrides}
         />,
     );
-    return { ...result, onCreated, onCancel, onAdvanced };
+    return { ...result, onCreated, onCancel };
 }
 
 beforeEach(() => {
