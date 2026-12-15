@@ -45,7 +45,8 @@ export function RowMenuButton({ items, onSelect, name, placement = 'row', button
     const open = pos !== null;
 
     const close = () => setPos(null);
-    const run = (id: string) => { close(); onSelect(id); };
+    // Focus returns to the button first: a dialog the item opens hands focus back there when it closes.
+    const run = (id: string) => { close(); buttonRef.current?.focus(); onSelect(id); };
 
     const toggle = (event: React.MouseEvent) => {
         event.stopPropagation();

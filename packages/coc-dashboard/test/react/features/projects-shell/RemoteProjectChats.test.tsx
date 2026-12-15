@@ -52,6 +52,7 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', async () => {
 import {
     RemoteChatPane,
     RemoteChatRows,
+    NewThreadButton,
     RemoteComposer,
     RunOnPicker,
     SandboxSetupEditor,
@@ -206,6 +207,82 @@ describe('RemoteComposer', () => {
         fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'go' } });
         fireEvent.click(screen.getByTestId('projects-remote-send'));
         expect(await screen.findByRole('alert')).toHaveTextContent('These repos have no URL: notes');
+    });
+});
+
+describe('RemoteComposer keys', () => {
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
+
+    it('sends on Enter and keeps a new line on Shift+Enter', async () => {
+        sandboxRpc.createSandboxThread.mockResolvedValue({ thread: chat({ id: 'rc9' }) });
+        render(<RemoteComposer project={project} serverLabel="Build box" />);
+        const input = screen.getByTestId('projects-remote-input');
+        fireEvent.change(input, { target: { value: 'go' } });
+        fireEvent.keyDown(input, { key: 'Enter', shiftKey: true });
+        expect(sandboxRpc.createSandboxThread).not.toHaveBeenCalled();
+        fireEvent.keyDown(input, { key: 'Enter' });
+        await waitFor(() => expect(sandboxRpc.createSandboxThread).toHaveBeenCalledTimes(1));
+    });
+});
+
+describe('NewThreadButton', () => {
+    beforeEach(() => { request.mockReset(); resetProjectRpc(); resetSandboxRpc(); window.location.hash = ''; });
+
+    const open = () => {
+        const button = screen.getByRole('button', { name: 'New thread' });
+        button.focus();
+        fireEvent.click(button);
+    };
+
+    it('has a name and a tooltip, and opens the composer in a dialog', () => {
+        render(<NewThreadButton project={project} serverId="bb" serverLabel="Build box" />);
+        const button = screen.getByRole('button', { name: 'New thread' });
+        expect(button).toHaveAttribute('title', expect.stringContaining('New thread'));
+        open();
+        expect(screen.getByTestId('projects-remote-input')).toBeInTheDocument();
+        expect(screen.getByTestId('projects-remote-mode')).toBeInTheDocument();
+        expect(screen.getByText('Build box, in its own new sandbox')).toBeInTheDocument();
+    });
+
+    it('starts a sandbox thread directly, opens it and tells the thread lists', async () => {
+        sandboxRpc.createSandboxThread.mockResolvedValue({ thread: chat({ id: 'rc9' }) });
+        const changed = vi.fn();
+        window.addEventListener('coc:remote-project-chats-changed', changed);
+        try {
+            render(<NewThreadButton project={project} serverLabel="this computer" />);
+            open();
+            fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'fix it' } });
+            fireEvent.click(screen.getByTestId('projects-remote-send'));
+            expect(screen.getByTestId('projects-remote-send')).toBeDisabled();
+            fireEvent.click(screen.getByTestId('projects-remote-send'));
+            await waitFor(() => expect(window.location.hash).toBe('#repos/group-a/remote-chats/rc9'));
+            expect(sandboxRpc.createSandboxThread).toHaveBeenCalledTimes(1);
+            expect(changed).toHaveBeenCalled();
+            await waitFor(() => expect(screen.queryByTestId('projects-remote-input')).toBeNull());
+        } finally {
+            window.removeEventListener('coc:remote-project-chats-changed', changed);
+        }
+    });
+
+    it('shows the refusal and keeps the text', async () => {
+        sandboxRpc.createSandboxThread.mockRejectedValue(new Error('This server runs 4 sandboxes already'));
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'fix it' } });
+        fireEvent.click(screen.getByTestId('projects-remote-send'));
+        expect(await screen.findByRole('alert')).toHaveTextContent('This server runs 4 sandboxes already');
+        expect(screen.getByTestId('projects-remote-input')).toHaveValue('fix it');
+    });
+
+    it('closes on Esc and keeps the typed text for the next time', () => {
+        render(<NewThreadButton project={project} serverLabel="Build box" />);
+        open();
+        fireEvent.change(screen.getByTestId('projects-remote-input'), { target: { value: 'half a thought' } });
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('projects-remote-input')).toBeNull();
+        expect(screen.getByRole('button', { name: 'New thread' })).toHaveFocus();
+        open();
+        expect(screen.getByTestId('projects-remote-input')).toHaveValue('half a thought');
     });
 });
 

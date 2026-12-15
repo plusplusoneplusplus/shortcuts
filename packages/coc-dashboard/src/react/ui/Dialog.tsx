@@ -48,6 +48,16 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
     const portalContainer = usePortalContainer(open);
     const panelRef = useRef<HTMLDivElement>(null);
 
+    // Read while rendering: by the time effects run, a child may have taken focus already.
+    const openerRef = useRef<Element | null>(null);
+    const wasOpenRef = useRef(false);
+    if (open && !wasOpenRef.current) {
+        wasOpenRef.current = true;
+        openerRef.current = document.activeElement;
+    } else if (!open) {
+        wasOpenRef.current = false;
+    }
+
     const isTopDialog = () => {
         const overlays = Array.from(document.querySelectorAll<HTMLElement>('[data-testid="dialog-overlay"]'))
             .filter(element => element.getAttribute('aria-hidden') !== 'true');
@@ -58,7 +68,6 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
         if (!open || hidden || !trapFocus) return;
         const panel = panelRef.current;
         if (!panel) return;
-        const previous = returnFocusRef?.current ?? document.activeElement;
         const focusable = () => Array.from(panel.querySelectorAll<HTMLElement>(
             ':is(button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], summary, [tabindex="0"])',
         )).filter(element => !element.closest('[hidden], [inert], details:not([open]) > :not(summary)'));
@@ -82,9 +91,17 @@ export function Dialog({ open, onClose, onMinimize, title, children, footer, cla
         return () => {
             document.removeEventListener('focusin', contain);
             panel.removeEventListener('keydown', keydown);
+        };
+    }, [open, hidden, trapFocus]);
+
+    // Closing hands focus back to what had it when the dialog opened (or `returnFocusRef`).
+    useEffect(() => {
+        if (!open) return;
+        return () => {
+            const previous = returnFocusRef?.current ?? openerRef.current;
             if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
         };
-    }, [open, hidden, trapFocus, returnFocusRef]);
+    }, [open, returnFocusRef]);
 
     useEffect(() => {
         if (!open || hidden) return;

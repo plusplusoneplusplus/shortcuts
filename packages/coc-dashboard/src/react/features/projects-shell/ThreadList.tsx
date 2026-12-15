@@ -342,7 +342,7 @@ function RenameField({ title, onSubmit, onDone }: { title: string; onSubmit: (ti
     );
 }
 
-export function ThreadList({ items: storedItems, taskId, actions, moreResolved = false }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions; moreResolved?: boolean }) {
+export function ThreadList({ items: storedItems, taskId, actions, moreResolved = false, headerAction }: { items: ThreadItem[]; taskId: string | null; actions: ThreadActions; moreResolved?: boolean; headerAction?: React.ReactNode }) {
     const items = useThreadHostStates(useLivePullRequestStates(storedItems));
     const [query, setQuery] = useState('');
     const [view, setView] = useState<ThreadViewOptions>(() => readThreadView());
@@ -388,6 +388,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                 <input type="search" value={query} onChange={e => setQuery(e.target.value)} placeholder="Search threads" aria-label="Search threads"
                     data-testid="projects-panel-search"
                     className="min-w-0 flex-1 rounded-lg border border-[#e0e0e0] bg-white px-3 py-1.5 text-[12.5px] outline-none focus:border-[#5b4bdb] dark:border-[#3c3c3c] dark:bg-[#252526]" />
+                {headerAction}
                 <ViewOptionsButton view={view} onChange={changeView} />
             </div>
             <div className="relative min-h-0 flex-1 overflow-y-auto px-2 pb-2" data-testid="projects-panel-threads">

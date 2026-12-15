@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { useState } from 'react';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
@@ -38,6 +39,7 @@ vi.mock('../../../../src/react/shared/ModalJobAiControls', () => ({
     ModalJobAiControls: ({ testIdPrefix }: { testIdPrefix: string }) => <div data-testid={`${testIdPrefix}-ai-controls`} />,
 }));
 
+import { RowMenuButton } from '../../../../src/react/features/projects-shell/RowMenu';
 import { ProjectSettingsDialog } from '../../../../src/react/features/projects-shell/ProjectSettingsDialog';
 
 const project: ShellProject = { selectionId: 'group-p', workspaceId: 'group-p', name: 'Platform', kind: 'group', icon: 'code', color: 'blue' };
@@ -162,5 +164,49 @@ describe('ProjectSettingsDialog', () => {
         getRepoGroup.mockRejectedValue(new Error('gone'));
         renderDialog();
         expect(await screen.findByRole('alert')).toBeTruthy();
+    });
+});
+
+describe('ProjectSettingsDialog focus', () => {
+    beforeEach(() => {
+        getRepoGroup.mockReset().mockResolvedValue(details);
+    });
+
+    function Harness({ via }: { via: 'gear' | 'menu' }) {
+        const [open, setOpen] = useState(false);
+        return (
+            <>
+                {via === 'gear'
+                    ? <button type="button" aria-label="Project settings" onClick={() => setOpen(true)}>⚙</button>
+                    : <RowMenuButton name="Platform" items={[{ id: 'settings', label: 'Settings' }]} onSelect={() => setOpen(true)}
+                        buttonTestId="menu-button" menuTestId="menu" itemTestIdPrefix="menu-item-" />}
+                {open && <ProjectSettingsDialog project={project} onClose={() => setOpen(false)} onArchive={vi.fn()} onDelete={vi.fn()} onAppearanceSaved={vi.fn()}
+                    renderEnvironment={() => <div />} />}
+            </>
+        );
+    }
+
+    it('returns to the gear after Esc', async () => {
+        render(<Harness via="gear" />);
+        const gear = screen.getByRole('button', { name: 'Project settings' });
+        gear.focus();
+        fireEvent.click(gear);
+        await screen.findByTestId('project-settings');
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('project-settings')).toBeNull();
+        expect(gear).toHaveFocus();
+    });
+
+    it('returns to the ⋯ menu button after Esc', async () => {
+        render(<Harness via="menu" />);
+        const button = screen.getByTestId('menu-button');
+        fireEvent.click(button);
+        const item = screen.getByTestId('menu-item-settings');
+        item.focus();
+        fireEvent.click(item);
+        await screen.findByTestId('project-settings');
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('project-settings')).toBeNull();
+        expect(button).toHaveFocus();
     });
 });

@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+import { useState } from 'react';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { Dialog } from '../../../src/react/ui/Dialog';
 
@@ -221,5 +222,37 @@ describe('Dialog', () => {
         // Only the custom minimize button, not the built-in one
         expect(document.querySelectorAll('[data-testid="dialog-minimize-btn"]').length).toBe(0);
         expect(document.querySelectorAll('[data-testid="custom-minimize"]').length).toBe(1);
+    });
+});
+
+describe('Dialog focus return', () => {
+    function Harness({ removeOpener = false }: { removeOpener?: boolean }) {
+        const [open, setOpen] = useState(false);
+        return (
+            <>
+                {!(open && removeOpener) && <button data-testid="opener" onClick={() => setOpen(true)}>Open</button>}
+                <Dialog open={open} onClose={() => setOpen(false)} title="T"><input data-testid="inside" /></Dialog>
+            </>
+        );
+    }
+
+    it('puts focus back on the element that had it when the dialog opened', () => {
+        render(<Harness />);
+        const opener = screen.getByTestId('opener');
+        opener.focus();
+        fireEvent.click(opener);
+        screen.getByTestId('inside').focus();
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(screen.queryByTestId('dialog-overlay')).toBeNull();
+        expect(opener).toHaveFocus();
+    });
+
+    it('leaves focus alone when the opener is gone', () => {
+        render(<Harness removeOpener />);
+        screen.getByTestId('opener').focus();
+        fireEvent.click(screen.getByTestId('opener'));
+        fireEvent.click(screen.getByTestId('dialog-close-btn'));
+        expect(screen.queryByTestId('dialog-overlay')).toBeNull();
+        expect(document.body).toHaveFocus();
     });
 });
