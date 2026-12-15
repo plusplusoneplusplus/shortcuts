@@ -155,6 +155,8 @@ export interface RemoteProjectChatsOptions {
      * that still have a thread running or starting, so held results can be posted.
      */
     endReportPass?: (runningParents: ReadonlySet<string>) => Promise<void>;
+    /** Each listing of a remote thread's chat (notifications diff them); local sandboxes are left out. */
+    onRemoteChat?: (link: Pick<RemoteProjectChat, 'projectId' | 'id' | 'serverId'>, chat: SandboxChat) => void;
     fetchImpl?: typeof fetch;
     /** Calls a tool on a remote's `/mcp` (tests replace it). */
     callMcpTool?: (baseUrl: string, name: string, args: Record<string, unknown>) => Promise<unknown>;
@@ -658,6 +660,7 @@ export class RemoteProjectChats {
         }
         const chat = sandbox.chats?.find(c => c.processId === link.processId);
         if (!chat) return 'running';
+        this.noteRemoteChat(link, chat);
         if (chat.resolvedAt) return this.stopWatching(link, 'The thread was resolved.');
         if (!TERMINAL_CHAT_STATUSES.has(chat.status)) {
             // A thread waiting on the user's answer is reported once per question set,
@@ -857,6 +860,7 @@ export class RemoteProjectChats {
      * The live status line is left out: it is stale the moment the host goes.
      */
     private rememberChat(link: StoredLink, chat: SandboxChat): StoredLink {
+        this.noteRemoteChat(link, chat);
         const known: Partial<RemoteProjectChat> = {
             chatStatus: chat.status,
             title: chat.title || link.title,
@@ -875,6 +879,13 @@ export class RemoteProjectChats {
         Object.assign(next, known);
         this.links.put(link.projectId, link.id, next);
         return next;
+    }
+
+    private noteRemoteChat(link: StoredLink, chat: SandboxChat): void {
+        if (link.serverId === LOCAL_SANDBOX_SERVER_ID || !this.options.onRemoteChat) return;
+        try {
+            this.options.onRemoteChat({ projectId: link.projectId, id: link.id, serverId: link.serverId }, chat);
+        } catch { /* notifications never break listings */ }
     }
 
     private async finish(link: StoredLink, update: Partial<RemoteProjectChat>): Promise<void> {

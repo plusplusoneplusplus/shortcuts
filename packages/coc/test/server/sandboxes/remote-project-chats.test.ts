@@ -282,6 +282,20 @@ describe('remote project chats', () => {
         }]);
     });
 
+    it('hands each listing of a remote thread\'s chat to onRemoteChat (for notifications)', async () => {
+        const seen: Array<[string, string, string, number | undefined]> = [];
+        (chats as unknown as { options: { onRemoteChat: unknown } }).options.onRemoteChat =
+            (link: { projectId: string; serverId: string }, chat: { processId: string; pendingAskUserCount?: number }) =>
+                seen.push([link.projectId, link.serverId, chat.processId, chat.pendingAskUserCount]);
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
+        hostStore.processes.set('queue_task-1', { type: 'chat', metadata: { workspaceId }, id: 'queue_task-1', status: 'running', title: 'Go',
+            startTime: new Date('2026-12-12T10:00:00Z'), pendingAskUser: [{ id: 'q1', question: 'Which branch?' }] } as any);
+        await call(local.url, `/api/repo-groups/${groupId}/remote-chats`);
+        expect(seen).toContainEqual([groupId, 'devbox', 'queue_task-1', 1]);
+    });
+
     it('checks out repos the project names by URL only, with their branch, though nothing is cloned here', async () => {
         await updateRepoGroup(localData, localStore, groupId, { members: ['ws-app'] });
         await mutateRepoGroup(localData, groupId, file => ({ ...file, remoteRepos: [{ url: URL_DOCS, branch: 'main', readOnly: true }] }));

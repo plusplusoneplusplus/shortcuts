@@ -9,7 +9,8 @@
  *  - threads (default off): any other chat of the project finishes a turn.
  *
  * Chats belong to a project when they run in its folder or in one of its
- * local sandboxes. Listeners (EventService "notifications" subscriptions)
+ * local sandboxes; threads in its sandboxes on other servers are fed from
+ * the home server's listings of them (`onRemoteThreadChat`). Listeners (EventService "notifications" subscriptions)
  * get events from this server only; desktop and browser clients decide
  * whether to show them (only while CoC is not in front).
  */
@@ -54,9 +55,26 @@ export interface ProjectNotifierDeps {
     log?(line: string): void;
 }
 
+/** A project thread's chat on another server, as the home server last listed it. */
+export interface RemoteThreadChat {
+    projectId: string;
+    linkId: string;
+    chatId: string;
+    /** True when the chat is the thread's own (not another chat in its sandbox). */
+    linkChat: boolean;
+    title: string;
+    status: string;
+    endTime?: string;
+    asks: number;
+    openDecisions: number;
+    lastReplyPreview?: string;
+}
+
 export interface ProjectNotifier {
     /** Feed every process change (header). */
     onProcessChanged(process: AIProcess): void;
+    /** Feed each listing of a remote sandbox thread's chat (state is diffed against the last listing). */
+    onRemoteThreadChat(chat: RemoteThreadChat): void;
     /** Threads that came back from a reminder (thread ids as in group.json threadMarks). */
     onRemindersDue(projectId: string, threadIds: string[]): void;
     /** Listen for notifications; returns the unsubscribe. */
@@ -89,6 +107,7 @@ function workspaceOf(p: AIProcess): string | undefined {
 
 export function createProjectNotifier(deps: ProjectNotifierDeps): ProjectNotifier {
     const seen = new Map<string, Seen>();
+    const remoteSeen = new Map<string, { status: string; endTime: string; asks: number; decisions: number }>();
     const listeners = new Set<(event: ProjectNotificationEvent) => void>();
     const now = deps.now ?? (() => new Date());
 
@@ -145,6 +164,36 @@ export function createProjectNotifier(deps: ProjectNotifierDeps): ProjectNotifie
             }
             const projectChat = project.file.orchestratorProcessId === process.id;
             if (projectChat ? switches.projectChat : switches.threads) void emit(project, process, projectChat ? 'project_chat' : 'thread', change.body);
+        },
+
+        onRemoteThreadChat(chat) {
+            const key = `remote:${chat.linkId}:${chat.chatId}`;
+            const before = remoteSeen.get(key);
+            const after = { status: chat.status, endTime: chat.endTime ?? '', asks: chat.asks, decisions: chat.openDecisions };
+            remoteSeen.delete(key);
+            remoteSeen.set(key, after);
+            if (remoteSeen.size > MAX_TRACKED) remoteSeen.delete(remoteSeen.keys().next().value!);
+            if (!before || listeners.size === 0) return;
+            const terminal = (s: string) => s === 'completed' || s === 'failed' || s === 'cancelled';
+            const finishedNow = terminal(after.status) && (!terminal(before.status) || after.endTime !== before.endTime);
+            const change = after.asks > before.asks ? { kind: 'needs_input' as const, body: 'Waiting for your answer' }
+                : after.decisions > before.decisions ? { kind: 'needs_input' as const, body: 'A decision card is waiting for you' }
+                    : finishedNow && after.status === 'failed' ? { kind: 'needs_input' as const, body: 'The turn failed' }
+                        : finishedNow && after.status === 'completed' ? { kind: 'thread' as const, body: oneLine(chat.lastReplyPreview) || 'Finished' }
+                            : undefined;
+            if (!change) return;
+            const project = deps.resolveProject(chat.projectId);
+            if (!project) return;
+            const switches = effectiveSwitches(project.file.notifications);
+            if (change.kind === 'needs_input' ? !switches.needsInput : !switches.threads) return;
+            const event: ProjectNotificationEvent = {
+                projectId: project.id, projectName: project.file.name, chatId: chat.chatId, kind: change.kind,
+                title: oneLine(chat.title) || 'Thread', body: change.body, projectChat: false,
+                threadId: chat.linkChat ? `sandbox:${chat.linkId}` : `sandbox:${chat.linkId}:${chat.chatId}`, at: now(),
+            };
+            for (const listener of listeners) {
+                try { listener(event); } catch (err) { deps.log?.(`[project-notifications] listener failed: ${String(err)}`); }
+            }
         },
 
         onRemindersDue(projectId, threadIds) {

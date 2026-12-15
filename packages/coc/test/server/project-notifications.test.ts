@@ -108,3 +108,37 @@ describe('project notifications', () => {
         expect(got).toEqual(['orch']);
     });
 });
+
+describe('project notifications: remote sandbox threads', () => {
+    const remote = (patch: Partial<import('../../src/server/workspaces/project-notifications').RemoteThreadChat> = {}) => ({
+        projectId: PROJECT, linkId: 'L9', chatId: 'r1', linkChat: true, title: 'Remote fix', status: 'running', asks: 0, openDecisions: 0, ...patch,
+    });
+
+    it('notifies questions, decisions, failures and (when on) finished turns from listings', async () => {
+        const { notifier, events, flush } = setup({ notifications: { threads: true } });
+        notifier.onRemoteThreadChat(remote());
+        notifier.onRemoteThreadChat(remote({ asks: 1 }));
+        notifier.onRemoteThreadChat(remote({ asks: 1 }));
+        notifier.onRemoteThreadChat(remote({ asks: 0, openDecisions: 1 }));
+        notifier.onRemoteThreadChat(remote({ status: 'completed', endTime: 't1', openDecisions: 1, lastReplyPreview: 'Opened PR 7' }));
+        // A turn that ran and finished between two listings.
+        notifier.onRemoteThreadChat(remote({ status: 'completed', endTime: 't2', openDecisions: 1, lastReplyPreview: 'Merged' }));
+        notifier.onRemoteThreadChat(remote({ status: 'failed', endTime: 't3', openDecisions: 1 }));
+        await flush();
+        expect(events.map(e => [e.kind, e.body, e.threadId])).toEqual([
+            ['needs_input', 'Waiting for your answer', 'sandbox:L9'],
+            ['needs_input', 'A decision card is waiting for you', 'sandbox:L9'],
+            ['thread', 'Opened PR 7', 'sandbox:L9'],
+            ['thread', 'Merged', 'sandbox:L9'],
+            ['needs_input', 'The turn failed', 'sandbox:L9'],
+        ]);
+    });
+
+    it('sets a baseline on first sight and follows the switches', async () => {
+        const { notifier, events, flush } = setup();
+        notifier.onRemoteThreadChat(remote({ status: 'completed', endTime: 't1' }));
+        notifier.onRemoteThreadChat(remote({ status: 'completed', endTime: 't2' }));
+        await flush();
+        expect(events).toEqual([]);
+    });
+});
