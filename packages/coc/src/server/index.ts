@@ -965,6 +965,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
         updateServer: sendToConversationRuntime?.updateServer
             ? (server, action) => sendToConversationRuntime!.updateServer!(server, action) : undefined,
+        manageSandbox: sendToConversationRuntime?.manageSandbox ? args => sendToConversationRuntime!.manageSandbox!(args) : undefined,
         startSandboxThread: sendToConversationRuntime?.startSandboxThread
             ? request => sendToConversationRuntime!.startSandboxThread!(request) : undefined,
         startProjectThread: sendToConversationRuntime?.projectThreads

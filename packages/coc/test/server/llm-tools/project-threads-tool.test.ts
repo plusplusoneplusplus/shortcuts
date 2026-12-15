@@ -36,7 +36,7 @@ describe('project_threads', () => {
     ]);
     const threads = {
         list: vi.fn().mockResolvedValue([
-            { id: 'rc1', title: 'Fix export', state: 'started', processId: 'queue_c', chatStatus: 'running', parentProcessId: 'orch', pullRequests: [{ name: 'repo', url: 'https://example.invalid/pr/1' }] },
+            { id: 'rc1', title: 'Fix export', state: 'started', processId: 'queue_c', chatStatus: 'running', parentProcessId: 'orch', serverId: 'box', sandboxId: 'sb1', pullRequests: [{ name: 'repo', url: 'https://example.invalid/pr/1' }] },
             { id: 'rc2', title: 'Rename tab', state: 'failed', error: 'no sandbox', updatedAt: AFTER },
         ]),
     };
@@ -52,7 +52,7 @@ describe('project_threads', () => {
             { title: 'Sub task', processId: 'queue_e', startedBy: 'Look into CI', where: 'project folder', status: 'completed', resolved: false },
             { title: 'Old repo chat', processId: 'queue_old', where: 'project folder', status: 'completed', resolved: true },
             { title: 'Marked', processId: 'queue_marked', where: 'project folder', status: 'completed', resolved: true },
-            { title: 'Fix export', threadId: 'rc1', processId: 'queue_c', startedBy: 'the orchestrator', where: 'sandbox', status: 'running', resolved: false, pullRequests: [{ name: 'repo', url: 'https://example.invalid/pr/1' }] },
+            { title: 'Fix export', threadId: 'rc1', processId: 'queue_c', startedBy: 'the orchestrator', where: 'sandbox', server: 'box', sandbox: 'sb1', status: 'running', resolved: false, pullRequests: [{ name: 'repo', url: 'https://example.invalid/pr/1' }] },
             { title: 'Rename tab', threadId: 'rc2', where: 'sandbox', status: 'failed', resolved: false, error: 'no sandbox' },
         ]);
     });

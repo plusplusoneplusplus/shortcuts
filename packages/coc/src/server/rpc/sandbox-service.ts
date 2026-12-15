@@ -1,5 +1,5 @@
-import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
+import { Code, ConnectError, createRouterTransport, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import { createCocClient, SandboxService, SandboxState } from '@plusplusoneplusplus/coc-api';
 import type { SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
@@ -168,4 +168,9 @@ export function createSandboxService(deps: SandboxServiceDeps, machineName: () =
 
 export function registerSandboxService(router: ConnectRouter, deps: SandboxServiceDeps, machineName?: () => string): void {
     router.service(SandboxService, createSandboxService(deps, machineName));
+}
+
+/** This server's own SandboxService as an in-process client, for tools that treat it like a remote's. */
+export function createLocalSandboxClient(deps: SandboxServiceDeps, machineName?: () => string) {
+    return createCocClient(SandboxService, createRouterTransport(router => registerSandboxService(router, deps, machineName)));
 }

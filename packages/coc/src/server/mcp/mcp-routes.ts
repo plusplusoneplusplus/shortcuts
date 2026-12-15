@@ -30,6 +30,8 @@ export interface McpRouteOptions {
     listServers?: () => Promise<ServerListRow[]>;
     /** Run an action on this machine's link to a remote (`update_remote_server`). */
     updateServer?: ChatToolsOptions['updateServer'];
+    /** List, close or delete sandboxes here or on a remote (`manage_sandbox`). */
+    manageSandbox?: ChatToolsOptions['manageSandbox'];
     /** Start a sandbox thread on this server (`send_message` for other CoC servers). */
     startSandboxThread?: ChatToolsOptions['startSandboxThread'];
     /** Start a sandbox thread for one of this server's projects (`send_message` with `project`). */
@@ -105,7 +107,7 @@ async function handleMcpRequest(req: http.IncomingMessage, res: http.ServerRespo
         return;
     }
 
-    const server = createChatToolsServer(options.getClient(), { getRemotes: options.getRemotes, listServers: options.listServers, updateServer: options.updateServer, startSandboxThread: options.startSandboxThread, startProjectThread: options.startProjectThread });
+    const server = createChatToolsServer(options.getClient(), { getRemotes: options.getRemotes, listServers: options.listServers, updateServer: options.updateServer, manageSandbox: options.manageSandbox, startSandboxThread: options.startSandboxThread, startProjectThread: options.startProjectThread });
     const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     res.on('close', () => {
         void transport.close();
