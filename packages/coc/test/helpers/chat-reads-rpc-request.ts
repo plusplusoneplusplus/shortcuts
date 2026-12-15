@@ -31,7 +31,7 @@ export function isChatReadUrl(url: string, method = 'GET'): boolean {
     if (method.toUpperCase() !== 'GET') {return false;}
     const path = new URL(url).pathname;
     return /^\/api\/processes(\/summaries|\/search)?$/.test(path)
-        || /^\/api\/processes\/[^/]+(\/turns)?$/.test(path);
+        || /^\/api\/processes\/[^/]+(\/turns|\/turns\/pinned)?$/.test(path);
 }
 
 /** The old route's answer over RPC, or undefined when `url` is not one of those routes. */
@@ -61,8 +61,9 @@ export async function chatReadsRequest(url: string, options: { method?: string }
         if (path === '/api/processes') {
             return reply(200, await reads.list({ ...filter, exclude: list<'conversation' | 'toolCalls'>(q.get('exclude')) }));
         }
-        const m = /^\/api\/processes\/([^/]+)(\/turns)?$/.exec(path)!;
+        const m = /^\/api\/processes\/([^/]+)(\/turns|\/turns\/pinned)?$/.exec(path)!;
         const id = decodeURIComponent(m[1]);
+        if (m[2] === '/turns/pinned') {return reply(200, await reads.pinnedTurns(id, { workspace }));}
         if (m[2]) {
             return reply(200, await reads.listTurns(id, { workspace, limit: num(q.get('limit')), beforeTurnIndex: num(q.get('beforeTurnIndex')) }));
         }

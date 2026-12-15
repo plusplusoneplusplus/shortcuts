@@ -50,13 +50,13 @@ import { compactProcess } from '../processes/compact-process';
 import { registerTaskRoutes } from '../tasks/tasks-handler';
 import { createTasksFileOps, type TasksFileOps } from '../tasks/tasks-file-ops';
 import { registerTaskGenerationRoutes } from '../tasks/task-generation-handler';
-import { registerPromptRoutes } from '../prompts/prompt-handler';
 import { createLanguageServerOps } from '../language-servers';
 import { createVoiceOps, type VoiceOps } from '../voice/voice-ops';
 import { registerAdminRoutes, type AdminDataOps } from '../admin/admin-handler';
 import { createTaskCommentKind } from '../tasks/comments/task-comments-handler';
 import { createDiffCommentKind } from '../tasks/comments/diff-comments-handler';
 import { createCommentOps, type CommentOps } from '../comments/comment-ops';
+import { createNoteChatOps, type NoteChatOps } from '../notes/note-chat-binding-ops';
 import { createArtifactCommentKind } from '../canvas/canvas-comments-handler';
 import { registerChatSidenotesRoutes } from '../processes/chat-sidenotes/chat-sidenotes-handler';
 import { registerQuickAskAnswerRoutes } from '../processes/chat-sidenotes/quick-ask-answer-handler';
@@ -72,7 +72,7 @@ import type { FileServiceDeps } from '../rpc/file-service';
 import { createProjectFileOps, type ProjectFileOps } from '../workspaces/project-file-ops';
 import { createPullRequestActions, warmPullRequestWorkspaceCache, type PullRequestActions } from '../repos/pr-routes';
 import { RepoTreeService } from '../repos/tree-service';
-import { registerFreshChatTerminalRoutes } from '../processes/process-resume-handler';
+import { createChatTerminalLauncher, type LaunchChatTerminal } from '../processes/process-resume-handler';
 import { createNoteCommentKind, registerNotesImageRoutes, registerPaperIngestRoutes } from '../notes/notes-handler';
 import { createNotesRootOps, type NotesRootOps } from '../notes/notes-roots-ops';
 import { createFilePreviewOps, type FilePreviewOps } from '../tasks/file-preview-ops';
@@ -90,7 +90,6 @@ import { createChatActions, type ChatActions } from '../processes/chat-actions';
 import { createChatSettingsOps, type ChatSettingsOps } from '../processes/chat-settings-ops';
 import { GroupFolderStore } from '../processes/group-folder-store';
 import { createChatListOps, type ChatListStore } from '../processes/chat-list-ops';
-import { registerTurnActionRoutes } from '../processes/turn-actions-handler';
 import { createTurnActions, type TurnActions } from '../processes/turn-actions-ops';
 import type { AutoPullManager } from '../git/auto-pull-manager';
 import { createAutoPullManager } from '../git/auto-pull-service';
@@ -284,10 +283,12 @@ export interface RpcRouteDeps {
     chatGroups: TaskGroupService;
     chatReads: ChatReadOps;
     chatSettings: ChatSettingsOps;
+    chatTerminal: LaunchChatTerminal;
     chatUpdates: ChatUpdates;
     comments: CommentOps;
     containerSessions: () => ContainerSessionOps | undefined;
     delegation: RemoteDelegationOps;
+    noteChats: NoteChatOps;
     dreams: DreamOps;
     extensions: ExtensionServiceDeps;
     filePreviews: FilePreviewOps;
@@ -743,7 +744,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
     };
     opts.setSendToConversationRuntime?.(sendToConversationRuntime);
-    registerFreshChatTerminalRoutes(routes, undefined, {
+    const chatTerminal = createChatTerminalLauncher(undefined, {
         getProvider: resolveConcreteDefaultProvider,
     });
     const terminalOps = createTerminalOps(store, opts.getTerminalSessionManager ?? (() => undefined));
@@ -769,7 +770,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     registerNotesImageRoutes(routes, store, dataDir);
 
     registerTaskGenerationRoutes(routes, store, bridge, resolvedAiService, dataDir, prepareEnqueueTask);
-    registerPromptRoutes(routes, store);
     const voiceOps = createVoiceOps({
         dataDir,
         getConfig: () => (opts.runtimeConfigService?.config ?? opts.resolvedConfig)?.voice,
@@ -803,7 +803,6 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         cancelQueuedTask: taskId => (bridge as { cancelQueuedTask?: (id: string) => unknown }).cancelQueuedTask?.(taskId),
         getUsageLimitRetry: () => usageLimitRetryForActions,
     });
-    registerTurnActionRoutes(routes, store as any);
     const turnActions = createTurnActions({
         store, getWsServer,
         answerAskUserQuestions: (processId, batchId, answers) => bridge.answerAskUserQuestions(processId, batchId, answers),
@@ -1548,6 +1547,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             chatActions,
             ralphSessions,
             chatSettings,
+            chatTerminal,
             turnActions,
             remoteServers,
             repoChatHistory,
@@ -1555,6 +1555,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             comments: commentOps,
             notesRoots: createNotesRootOps(store, dataDir),
             filePreviews: createFilePreviewOps(store, dataDir),
+            noteChats: createNoteChatOps(() => store.getDatabase()),
             tasks: taskOps,
             pullRequestActions,
             workItems: workItemArea.ops,

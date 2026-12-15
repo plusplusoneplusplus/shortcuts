@@ -163,6 +163,28 @@ export function createNotesFilesFacade(rpc: Client<typeof FileService>) {
             if (file !== undefined) {return { content: head(file), exists: true, type: 'file' };}
             return { content: '', exists: false, type: 'file' };
         },
+
+        /** Note and section chat bindings, keyed by path (`GET .../notes/chat-bindings`). */
+        async listChatBindings(ws: string): Promise<{ bindings: Record<string, { taskId: string; createdAt: string }> }> {
+            const res = await rpc.listFiles({ root: root(ws), noteChats: true });
+            return {
+                bindings: Object.fromEntries(res.files.filter(f => f.noteChat?.chatId).map(f => [f.path, {
+                    taskId: f.noteChat!.chatId, createdAt: f.noteChat!.createdAt ? timestampDate(f.noteChat!.createdAt).toISOString() : '',
+                }])),
+            };
+        },
+
+        /** Binds an existing chat to a note or folder path (widening a note chat to its section). */
+        async setChatBinding(ws: string, notePath: string, taskId: string): Promise<{ notePath: string; taskId: string; createdAt: string }> {
+            const { file } = await rpc.updateFile({ root: root(ws), path: notePath, file: { noteChat: { chatId: taskId } }, updateMask: { paths: ['note_chat'] } });
+            const bound = file?.noteChat;
+            return { notePath: file?.path ?? notePath, taskId: bound?.chatId ?? taskId, createdAt: bound?.createdAt ? timestampDate(bound.createdAt).toISOString() : '' };
+        },
+
+        /** Clears a note or section chat binding. */
+        async deleteChatBinding(ws: string, notePath: string): Promise<void> {
+            await rpc.updateFile({ root: root(ws), path: notePath, file: { noteChat: { chatId: '' } }, updateMask: { paths: ['note_chat'] } });
+        },
     };
 }
 

@@ -657,6 +657,11 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
         listMessages: (req) => {
             store.chat(req.chatId);
+            if (req.pinnedOnly) {
+                const pinned = store.data.messages.filter(m => m.chatId === req.chatId && m.pinned)
+                    .sort((a, b) => Number((b.pinnedAt?.seconds ?? 0n) - (a.pinnedAt?.seconds ?? 0n)));
+                return { messages: pinned.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: '' };
+            }
             const newestFirst = store.data.messages.filter(m => m.chatId === req.chatId).reverse();
             const { items, next } = page(newestFirst, req.pageSize, req.pageToken);
             return { messages: items.reverse().map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
@@ -833,6 +838,10 @@ export function createMockServices(options: MockServiceOptions = {}) {
         // The mock runs no Ralph loops or dreams, so no chat groups.
         listChatGroups: () => ({ groups: [] }),
         // History-only completion: the rest of the newest earlier user prompt that starts with the prefix.
+        launchTerminal: (req) => ({
+            workingDirectory: req.workingDirectory || '/', provider: 'copilot', launched: false, terminal: '',
+            reason: 'The mock server has no terminal.', command: 'copilot --yolo',
+        }),
         completePrompt: (req) => {
             const prefix = req.prefix;
             if (prefix.trim().length < 2) {return { completion: '', source: '', historySource: '' };}

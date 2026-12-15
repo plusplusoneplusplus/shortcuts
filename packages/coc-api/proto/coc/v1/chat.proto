@@ -87,6 +87,10 @@ service ChatService {
   // is false when no extension of the chat registers the command (send the
   // text as a message then). FAILED_PRECONDITION when the command fails.
   rpc RunCommand(RunCommandRequest) returns (RunCommandResponse);
+  // Opens a terminal on the server's machine with a fresh session of the
+  // default provider's CLI (the desktop's Launch CLI button). Nothing is
+  // tracked as a chat.
+  rpc LaunchTerminal(LaunchTerminalRequest) returns (LaunchTerminalResponse);
   // WatchChats streams changes to chats matching the filter: first every
   // matching chat, then `synced`, then each chat again whenever it changes,
   // and removals. Idle streams get a heartbeat every 15 seconds.
@@ -793,6 +797,11 @@ message ListMessagesRequest {
   // tool_output_max_bytes. Matched by bare name: an MCP server prefix such as
   // "mcp__coc_llm_tools__" or "coc_llm_tools-" is ignored on both sides.
   repeated string keep_tool_names = 10;
+  // Only the chat's pinned messages, newest pin first, all in one page
+  // (page_size and page_token are ignored).
+  bool pinned_only = 11;
+  // Workspace that owns the chat, when the id alone is ambiguous (as GetChat's).
+  string workspace_id = 12;
 }
 
 message GetAttachmentRequest {
@@ -1203,4 +1212,21 @@ message RunCommandRequest {
 
 message RunCommandResponse {
   bool handled = 1;
+}
+
+message LaunchTerminalRequest {
+  // Folder the CLI starts in; the server's working folder when empty.
+  string working_directory = 1;
+}
+
+message LaunchTerminalResponse {
+  string working_directory = 1;
+  // Provider whose CLI was started (copilot, codex, claude, opencode, freehand).
+  string provider = 2;
+  bool launched = 3;
+  // Terminal used, such as Terminal or powershell; empty when none launched.
+  string terminal = 4;
+  // Why nothing launched, when launched is false.
+  string reason = 5;
+  string command = 6;
 }
