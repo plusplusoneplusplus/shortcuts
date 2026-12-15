@@ -26,7 +26,7 @@ import {
     type PrChipState,
     type PrLinkRef,
 } from './linkChipModel';
-import type { PullRequestCheck } from '@plusplusoneplusplus/coc-client';
+import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildCheckRowsFromChecks } from '../../features/pull-requests/pr-derived-data';
 import { summarizeCheckRows, type CheckStatusSummary } from '../../features/pull-requests/PrChecksSummary';
 import { prMergeInfo, type PrMergeInfo, type PrReviewerLike } from './prStatusModel';

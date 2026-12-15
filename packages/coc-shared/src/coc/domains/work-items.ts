@@ -35,8 +35,8 @@ import type {
   WorkItemPlanVersionComparison,
   WorkItemTreeFilter,
   WorkItemTreeResponse,
-} from '@plusplusoneplusplus/coc-shared/coc';
-import type { CocRequestOptions } from '../types';
+} from '../contracts';
+
 
 /**
  * The work item operations the dashboard uses, in their REST-era shapes. They
@@ -82,7 +82,7 @@ export interface WorkItemsApi {
   convertGitHubEpicToLocalForOrigin(originId: string, workItemId: string, options: WorkItemConcreteWorkspaceOptions): Promise<ConvertWorkItemTrackerResponse>;
   aiDraftForOrigin(originId: string, request: NewWorkItemAiDraftRequest, options: WorkItemConcreteWorkspaceOptions): Promise<WorkItemAiGenerationResponse>;
   aiImproveForOrigin(originId: string, workItemId: string, request: ImproveWorkItemAiDraftRequest, options: WorkItemConcreteWorkspaceOptions): Promise<WorkItemAiGenerationResponse>;
-  applyAiDraftForOrigin(originId: string, workItemId: string, request: ApplyWorkItemAiDraftRequest, originOptions: WorkItemConcreteWorkspaceOptions, options?: Pick<CocRequestOptions, 'signal'>): Promise<ApplyWorkItemAiDraftResponse>;
+  applyAiDraftForOrigin(originId: string, workItemId: string, request: ApplyWorkItemAiDraftRequest, originOptions: WorkItemConcreteWorkspaceOptions, options?: { signal?: AbortSignal }): Promise<ApplyWorkItemAiDraftResponse>;
   getChatBindingForOrigin(originId: string, workItemId: string): Promise<WorkItemChatBinding>;
   createChatBindingForOrigin(originId: string, workItemId: string, taskId: string): Promise<WorkItemChatBinding>;
   deleteChatBindingForOrigin(originId: string, workItemId: string): Promise<void>;

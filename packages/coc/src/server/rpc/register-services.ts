@@ -9,8 +9,9 @@
  *   (routes/index.ts), also one field per line.
  */
 
+import type { ChangeFeed } from './change-feed';
 import type { ConnectRouter } from '@connectrpc/connect';
-import { createEventService, EventService } from '@plusplusoneplusplus/coc-api';
+import { createEventService, EventService, watchChanges } from '@plusplusoneplusplus/coc-api';
 import type { RpcRouteDeps } from '../routes';
 import { registerAdminService } from './admin-service';
 import { registerAutomationService, type AutomationServiceDeps } from './automation-service';
@@ -57,6 +58,8 @@ export interface RpcServerContext {
     notesGitTimerManager: GitServiceDeps['notesGitTimerManager'];
     autoPullManager: GitServiceDeps['autoPullManager'];
     runtimeConfig: SettingServiceDeps['runtimeConfig'];
+    /** Chat and project change signals for the watch streams; without it they re-list on a timer. */
+    changes?: ChangeFeed;
     deps: RpcRouteDeps;
 }
 
@@ -80,6 +83,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         dataDir: ctx.dataDir,
         store: ctx.store,
         getLocalBaseUrl: ctx.getLocalBaseUrl,
+        changes: ctx.changes,
         pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
         activity: deps.chatActivity,
         canvasExtensions: ctx.canvasExtensions,
@@ -89,6 +93,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chatTerminal: deps.chatTerminal,
         chatUpdates: deps.chatUpdates,
         messageRoutes: deps.chatMessageRoutes,
+        projectActivity: deps.projectActivity,
         promptSuggestions: deps.promptSuggestions,
         queue: deps.queue,
         ralphSessions: deps.ralphSessions,
@@ -144,12 +149,13 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         notesGitTimerManager: ctx.notesGitTimerManager,
         autoPullManager: ctx.autoPullManager,
         notesMirror: deps.notesMirror,
+        projectActivity: deps.projectActivity,
         ...deps.gitWrites,
     });
 
     const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingRoutes, { channels: ctx.teamsChannels });
 
-    const projectRpc = registerProjectService(router, deps.projects);
+    const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes });
 
     if (deps.providers) {
         registerProviderService(router, deps.providers);
@@ -191,5 +197,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         watchChats: chatRpc.watchChats,
         watchMessages: messagingRpc.watchMessages,
         watchProjects: projectRpc.watchProjects,
+        ...(ctx.changes ? { watchChanges: (req, context) => watchChanges(ctx.changes!, req, context.signal) } : {}),
     }));
 }

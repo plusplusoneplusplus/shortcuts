@@ -49,14 +49,21 @@ describe('ProjectPluginRows', () => {
         expect(mocks.fake.api.setEnabled).toHaveBeenCalledWith('fmt@tools', 'project', null, 'p1');
     });
 
-    it('renders nothing while plugins are off on the server or none are installed', async () => {
+    it('renders nothing while plugins are off on the server', async () => {
         mocks.fake = fakePluginsApi(state());
         mocks.fake.api.list.mockRejectedValue(new Error('off'));
-        const { container, unmount } = await act(async () => render(<ProjectPluginRows projectId="p1" />));
+        const { container } = await act(async () => render(<ProjectPluginRows projectId="p1" />));
         expect(container.textContent).toBe('');
-        unmount();
+    });
+
+    it('points to Settings > Plugins when none are installed', async () => {
         mocks.fake = fakePluginsApi({ ...state(), plugins: [] });
-        const second = await act(async () => render(<ProjectPluginRows projectId="p1" />));
-        expect(second.container.textContent).toBe('');
+        const { unmount } = await act(async () => render(<ProjectPluginRows projectId="p1" />));
+        expect(screen.getByTestId('project-settings-plugins-empty').textContent).toContain('No plugins installed yet.');
+        expect(screen.getByTestId('project-settings-plugins-manage').getAttribute('href')).toBe('#admin/plugins');
+        unmount();
+        await act(async () => { render(<ProjectPluginRows projectId="p1" baseUrl="https://remote.test" />); });
+        expect(screen.queryByTestId('project-settings-plugins-manage')).toBeNull();
+        expect(screen.getByTestId('project-settings-plugins-empty').textContent).toContain('server that owns this project');
     });
 });

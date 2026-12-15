@@ -84,6 +84,8 @@ import { TeamsChannelsRuntime } from './messaging/teams-channels-runtime';
 import { TeamsChatsRuntime } from './messaging/teams-chats-runtime';
 import { readCocVersion } from './rpc/server-service';
 import { registerRpcServices } from './rpc/register-services';
+import { ServerChangeFeed, topicsOfServerMessage } from './rpc/change-feed';
+import { RemoteChangeRelay } from './sandboxes/remote-change-relay';
 import { createNotesFileOps } from './notes/notes-file-ops';
 import { gitInfoCache } from './git/git-info-cache';
 import { NotesGitTimerManager } from './notes/git/notes-git-timer-manager';
@@ -1049,8 +1051,11 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         enabled: teamsMessagesEnabled,
     });
     const notesFileOps = createNotesFileOps({ store, dataDir, searchService: notesSearchService });
+    // Process and topology broadcasts tell the chat and project watch streams when to re-list.
+    const changeFeed = new ServerChangeFeed();
     const handleRpc = createRpcHandler(router => registerRpcServices(router, {
         dataDir,
+        changes: changeFeed,
         store,
         getLocalBaseUrl: () => localBaseUrl,
         server: {
@@ -1121,6 +1126,15 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
             releaseOrchestratorWarmClients(event, sdkServiceRegistry);
         },
     );
+    wsServer.onProcessEvent((message, workspaceId) => {
+        changeFeed.notifyIn(workspaceId, ...topicsOfServerMessage(message));
+        // A chat in one of this server's sandboxes is a project sandbox thread.
+        if (workspaceId && isSandboxWorkspaceId(workspaceId) && message.type.startsWith('process-')) changeFeed.notify('sandboxes');
+    });
+    // Remote servers' chat changes reach dashboards as `sandboxes` signals.
+    const remoteChangeRelay = new RemoteChangeRelay({ servers: () => remoteServerRuntime.list(), feed: changeFeed, scheduler: backgroundScheduler });
+    remoteChangeRelay.start();
+    server.on('close', () => remoteChangeRelay.stop());
     wsServer.browserControl.setEnabledGetter(() => runtimeConfigService.config.browserControl.enabled);
     wsServer.browserControl.setFramesEnabledGetter(() => runtimeConfigService.config.browserControl.framesEnabled === true);
     wsServer.browserControl.setHumanTakeoverEnabledGetter(() => runtimeConfigService.config.browserControl.humanTakeoverEnabled === true);

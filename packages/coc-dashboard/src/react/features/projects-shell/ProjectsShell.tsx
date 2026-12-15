@@ -18,7 +18,6 @@ import { RemoteConnectionPoller } from '../remote-shell/RemoteConnectionPoller';
 import { setProjectRouteForRouting } from '../../repos/cloneRegistry';
 import { isRemoteRepo } from '../../repos/repoGrouping';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { applyRuntimeConfigPatch } from '../../utils/config';
 import { useBreakpoint } from '../../hooks/ui/useBreakpoint';
 import { isMacDesktopShell } from '../../hooks/ui/useDesktopShell';
 import { cn } from '../../ui';
@@ -64,7 +63,6 @@ import {
     type ShellProject,
     type ShellRoute,
 } from './projectsModel';
-import { updateServerConfig } from '../../api/settings';
 import { isAdminShellHash } from '../../admin/adminDialogRoute';
 
 /**
@@ -82,18 +80,11 @@ export function useShellRoute(): ShellRoute {
     return useMemo(() => parseShellRoute(hash), [hash]);
 }
 
-/** Turn the new look off for this server and switch the page back at once. */
-export async function switchToClassicLook(): Promise<void> {
-    await updateServerConfig({ 'features.projectsShell': false } as never);
-    applyRuntimeConfigPatch({ projectsShellEnabled: false });
-}
-
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
     const { repos, loading: reposLoading, remoteGroupWorkspaces, fetchRepos } = useRepos();
     const route = useShellRoute();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
-    const [switchError, setSwitchError] = useState<string | null>(null);
     const { isMobile } = useBreakpoint();
     const [drawerOpen, setDrawerOpen] = useState(false);
     // macOS desktop app: no native title bar (hiddenInset), so this shell must
@@ -248,15 +239,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
     const messagesUnread = useMessagesUnread();
 
-    const classicLook = useCallback(async () => {
-        setSwitchError(null);
-        try {
-            await switchToClassicLook();
-        } catch (err) {
-            setSwitchError(getSpaCocClientErrorMessage(err, 'Could not switch back. Turn off "New look: Projects" in Settings.'));
-        }
-    }, []);
-
     let main: JSX.Element;
     if (route.kind === 'inbox') {
         main = <InboxView items={inbox} projects={allProjects} />;
@@ -313,7 +295,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             archived={archivedProjects}
             onProjectAction={onProjectAction}
             onRenameProject={onRenameProject}
-            footer={<AccountMenu onOpenSettings={onAdminOpen} onClassicLook={classicLook} />}
+            footer={<AccountMenu onOpenSettings={onAdminOpen} />}
             className={isMobile ? 'w-[min(320px,85vw)] shadow-xl' : undefined}
             macTitleBar={macTitleBar}
             titleBarNav={isMobile ? undefined : <TitleBarNav collapsed={false} onToggleSidebar={toggleSidebar} />}
@@ -372,7 +354,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
                         <TitleBarNav collapsed onToggleSidebar={toggleSidebar} />
                     </div>
                 )}
-                {switchError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]">{switchError}</div>}
                 {menuError && <div role="alert" className="border-b border-[#fecaca] bg-[#fef2f2] px-4 py-2 text-[12px] text-[#b91c1c]" data-testid="projects-menu-error">{menuError}</div>}
                 <div className="min-h-0 flex-1">
                     <ProjectInstructionsOpenerProvider value={openProjectInstructions}>{main}</ProjectInstructionsOpenerProvider>

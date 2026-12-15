@@ -151,6 +151,9 @@ test('thread name keeps its room at a ~270px chat column; the summary gives way'
     await sent.getByTestId('relay-row-summary').click();
     await expect(sent.getByTestId('relay-row-summary')).toHaveAttribute('aria-expanded', 'true');
     await expect(sent.getByTestId('relay-view-link')).toHaveAttribute('href', `#repos/ws/chats/${encodeURIComponent(LONG_NAME)}`);
+    // The chevron rotates with a CSS transition; mid-turn its box is up to ~2.5px
+    // wider, so measure once every transition has finished.
+    await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished)));
     const open = await measure(page, 'sent');
     // The open chevron is rotated; Chrome rounds its box out by up to 1px.
     expect(open.rowOverflow).toBeLessThanOrEqual(1);

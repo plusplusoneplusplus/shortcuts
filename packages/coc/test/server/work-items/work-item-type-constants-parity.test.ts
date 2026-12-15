@@ -1,6 +1,6 @@
 /**
  * Parity test: verifies that the ALLOWED_PARENT_TYPES and ALLOWED_CHILD_TYPES
- * exported by coc-client exactly match the authoritative definitions in the
+ * exported by coc-shared exactly match the authoritative definitions in the
  * server-side types module. This guards against the two copies drifting apart
  * when new work item types are added.
  */
@@ -12,8 +12,8 @@ import {
 } from '../../../src/server/work-items/types';
 import { ALLOWED_PARENT_TYPES, ALLOWED_CHILD_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 
-describe('work item type constants parity (coc-client vs server)', () => {
-    it('ALLOWED_PARENT_TYPES in coc-client matches the server definition', () => {
+describe('work item type constants parity (coc-shared vs server)', () => {
+    it('ALLOWED_PARENT_TYPES in coc-shared matches the server definition', () => {
         // Convert readonly arrays to plain arrays for deep equality comparison
         const clientParent = Object.fromEntries(
             Object.entries(ALLOWED_PARENT_TYPES).map(([k, v]) => [k, [...v]])
@@ -24,7 +24,7 @@ describe('work item type constants parity (coc-client vs server)', () => {
         expect(clientParent).toEqual(serverParent);
     });
 
-    it('ALLOWED_CHILD_TYPES in coc-client matches the server definition', () => {
+    it('ALLOWED_CHILD_TYPES in coc-shared matches the server definition', () => {
         const clientChild = Object.fromEntries(
             Object.entries(ALLOWED_CHILD_TYPES).map(([k, v]) => [k, [...v]])
         );

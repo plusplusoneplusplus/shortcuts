@@ -27,7 +27,7 @@ function setup(kind: 'ssh' | 'devtunnel' | 'url', onRuntimeObserved?: (serverId:
         : { kind, label: 'Remote', url: 'http://localhost:51000' });
     const state = { status: 'online', effectiveUrl: 'http://localhost:51000', port: 51000 };
     const connector = { connect: vi.fn(), getState: () => state, disconnect: vi.fn() };
-    const service = new RemoteServerRuntimeService({ store, connector: connector as any, sshConnector: connector as any, onRuntimeObserved });
+    const service = new RemoteServerRuntimeService({ store, connector: connector as any, sshConnector: connector as any, onRuntimeObserved, listHealthRefreshMs: 0 });
     vi.mocked(checkRemoteServerHealth).mockImplementation(async target => ({
         serverId: target.serverId, kind: target.kind, status: 'online',
         effectiveUrl: target.baseUrl, serverIdentity: 'destination-a', lastChecked: 1,

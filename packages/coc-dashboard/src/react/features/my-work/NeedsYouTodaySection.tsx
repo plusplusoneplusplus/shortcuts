@@ -4,7 +4,7 @@
  * Renders nothing when the bucket is empty, so an empty urgent list costs no
  * vertical space and leaves no stray header behind.
  */
-import type { MyWorkTask } from '@plusplusoneplusplus/coc-client';
+import type { MyWorkTask } from '@plusplusoneplusplus/coc-shared/coc';
 import { SectionHeading, TaskRow, type TaskRowActions } from './TaskRow';
 
 export interface NeedsYouTodaySectionProps {

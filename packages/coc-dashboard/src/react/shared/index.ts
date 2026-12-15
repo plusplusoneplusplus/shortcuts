@@ -120,3 +120,4 @@ export type { SelectionActionsGroupProps } from './SelectionActionsGroup';
 export { enqueueReviewChat } from './reviewChatRequest';
 export type { ReviewChatComposerSendOptions } from './reviewChatRequest';
 export { OPEN_CANVAS_REFERENCE_EVENT, parseCanvasLink } from './canvasLink';
+export { backgroundRefreshPaused } from './backgroundRefresh';
