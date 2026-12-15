@@ -128,9 +128,14 @@ export function recordsFetch(fake: RecordsFake, fallback?: Parameters<typeof rpc
     return rpcFetch(recordsHandlers(fake), fallback);
 }
 
-/** A fake CocClient whose record RPCs go to a records fake (other calls to the global fetch); `extra` adds other client areas. */
-export function recordsClient<T extends object>(fake: RecordsFake, extra?: T) {
-    return { ...(extra ?? {}), options: { baseUrl: '', apiBasePath: '/api', fetch: recordsFetch(fake, (url, init) => globalThis.fetch(url, init)) } } as T & { options: { baseUrl: string; apiBasePath: string; fetch: ReturnType<typeof recordsFetch> } };
+/**
+ * A fake CocClient whose record RPCs go to a records fake, `handlers` answer
+ * other RPCs (by `Service/Method`) and anything else goes to the global fetch;
+ * `extra` adds other client areas.
+ */
+export function recordsClient<T extends object>(fake: RecordsFake, extra?: T, handlers: Record<string, RpcHandler> = {}) {
+    const fetch = rpcFetch({ ...recordsHandlers(fake), ...handlers }, (url, init) => globalThis.fetch(url, init));
+    return { ...(extra ?? {}), options: { baseUrl: '', apiBasePath: '/api', fetch } } as T & { options: { baseUrl: string; apiBasePath: string; fetch: ReturnType<typeof rpcFetch> } };
 }
 
 /** An empty proto file, for tests that only need a `File` shape. */

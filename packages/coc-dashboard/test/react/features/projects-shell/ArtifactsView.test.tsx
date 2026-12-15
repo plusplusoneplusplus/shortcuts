@@ -7,15 +7,17 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { FileSchema, type File } from '@plusplusoneplusplus/coc-api';
+import { recordsClient } from '../../../helpers/canvas-rpc';
 
 const list = vi.fn();
 /** Connected servers' artifact lists, by base URL; a server missing here refuses. */
 const remoteLists = new Map<string, () => Promise<File[]>>();
+// Artifact lists are FileService ListFiles on each server's artifacts roots.
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ artifacts: { list } }),
+    getSpaCocClient: () => recordsClient({ listFiles: (req: unknown) => list(req) }),
     getCocClientFor: (baseUrl?: string) => baseUrl
-        ? { artifacts: { list: () => (remoteLists.get(baseUrl) ?? (() => Promise.reject(new Error('unreachable'))))() } }
-        : { artifacts: { list } },
+        ? recordsClient({ listFiles: () => (remoteLists.get(baseUrl) ?? (() => Promise.reject(new Error('unreachable'))))() })
+        : recordsClient({ listFiles: (req: unknown) => list(req) }),
 }));
 vi.mock('../../../../src/react/features/canvas/CanvasPanel', () => ({
     CanvasPanel: ({ workspaceId, canvasId, routingRef }: { workspaceId: string; canvasId: string; routingRef: string | null }) =>
@@ -161,7 +163,7 @@ describe('ArtifactsView', () => {
     });
 
     it('lists cards and opens one beside the list with a link to its chat', async () => {
-        list.mockImplementation(async (ws: string) => ws === 'group-a' ? [artifact('p', '2026-01-02T00:00:00Z', { processId: 'chat-9' })] : []);
+        list.mockImplementation(async (req: { root: { id: string } }) => req.root.id === 'group-a' ? [artifact('p', '2026-01-02T00:00:00Z', { processId: 'chat-9' })] : []);
         location.hash = '#artifacts';
         const sources = [GLOBAL_ARTIFACT_SOURCE, project];
         const { rerender } = render(<ArtifactsView sources={sources} />);

@@ -72,8 +72,10 @@ import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { getRepoGit } from '../../../repos/repoGitRead';
 import {
-    canvasIdOf, canvasTypeOf, createCanvas as createRecord, extensionCanvasesApi, listCanvases,
+    artifactsRoot, canvasIdOf, canvasTypeOf, createCanvas as createRecord, listCanvases, recordsRpc,
 } from '../../canvas/canvasRecords';
+import { ExtensionKind, ExtensionService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
 
 /** Results requested and rendered per query, matching QuickOpen. */
 const RESULT_LIMIT = 50;
@@ -294,9 +296,15 @@ export function UnifiedPanelOpenMenu({
     useEffect(() => {
         let cancelled = false;
         Promise.resolve()
-            .then(() => extensionCanvasesApi(getCocClientForWorkspace(workspaceId)).listCopilotExtensions(workspaceId))
-            .then(list => {
-                if (!cancelled) setExtensions(list.map(({ extensionKey, name, description }) => ({ extensionKey, name, description })));
+            .then(() => createRpcClient(ExtensionService, rpcTargetOf(getCocClientForWorkspace(workspaceId)))
+                // Empty while canvas extensions are off; never starts an extension.
+                .listExtensions({ kinds: [ExtensionKind.CANVAS_EXTENSION], repoId: workspaceId }))
+            .then(({ extensions: list }) => {
+                if (!cancelled) {
+                    setExtensions(list.map(e => ({
+                        extensionKey: e.id.replace(/^canvas-extension:/, ''), name: e.name, ...(e.description ? { description: e.description } : {}),
+                    })));
+                }
             })
             .catch(() => {
                 if (!cancelled) setExtensions([]);
@@ -461,12 +469,13 @@ export function UnifiedPanelOpenMenu({
         setOpeningExtension(extension.extensionKey);
         setExtensionError(null);
         try {
-            const opened = await extensionCanvasesApi(getCocClientForWorkspace(workspaceId)).openCopilotExtensionByKey(workspaceId, {
-                processId: chatId,
-                extensionKey: extension.extensionKey,
+            // Opens the extension's first canvas in the chat, reusing the chat's saved instance.
+            const opened = await recordsRpc(getCocClientForWorkspace(workspaceId)).runCanvas({
+                root: artifactsRoot('', chatId),
+                op: { case: 'openExtension', value: { extensionKey: extension.extensionKey } },
             });
             // Like a new canvas, the record belongs to the chat's workspace.
-            onOpenResource(canvasOpenInput({ id: opened.canvasId, title: opened.title }, {
+            onOpenResource(canvasOpenInput({ id: opened.file ? canvasIdOf(opened.file) : '', title: opened.file?.name ?? '' }, {
                 ...ownerContext,
                 ownerWorkspaceId: workspaceId,
             }));

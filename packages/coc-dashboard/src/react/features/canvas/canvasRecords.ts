@@ -14,7 +14,7 @@
 import { Code, ConnectError } from '@connectrpc/connect';
 import { timestampMs } from '@bufbuild/protobuf/wkt';
 import {
-    ChatService, ExtensionKind, ExtensionService, FileService, RootKind, parseDocumentId, recordDocumentId, type File,
+    FileService, RootKind, parseDocumentId, recordDocumentId, type File,
 } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../api/coc-client';
 import { rpcTargetOf as targetOf, createRpcClient } from '../../api/rpc';
@@ -143,38 +143,13 @@ export async function getCanvasVersion(client: CocClient, workspaceId: string, r
     return { ...got.file!, content: got.content };
 }
 
-/** The HTTP status the old REST route answered for an error: 404, 401, 403, else undefined. */
-export function recordErrorStatus(error: unknown): number | undefined {
-    const status = (error as { status?: unknown } | null)?.status;
-    return typeof status === 'number' ? status : undefined;
-}
-
-const STATUS: Partial<Record<Code, number>> = {
-    // Unimplemented: a server from before the RPC (the old route's 404).
-    [Code.NotFound]: 404, [Code.Unimplemented]: 404, [Code.Unauthenticated]: 401, [Code.PermissionDenied]: 403, [Code.InvalidArgument]: 400,
-};
-
-async function call<T>(work: () => Promise<unknown>): Promise<T> {
-    try {
-        return await work() as T;
-    } catch (error) {
-        if (error instanceof ConnectError) {
-            const status = STATUS[error.code];
-            throw Object.assign(new Error(error.rawMessage || error.message), status ? { status } : {});
-        }
-        throw error;
-    }
-}
-
 /**
  * The artifacts (not live canvases) of a workspace, or of one chat in it, as
  * proto files of its ARTIFACTS root: `name` is the title, `document` carries
  * the format, language and making chat; {@link artifactIdOf} gives the record id.
  */
-export function listArtifactFiles(client: CocClient, workspaceId: string, processId?: string): Promise<File[]> {
-    return call<File[]>(async () => (await createRpcClient(FileService, targetOf(client)).listFiles({
-        root: { kind: RootKind.ARTIFACTS, id: workspaceId, name: processId ?? '' },
-    })).files);
+export async function listArtifactFiles(client: CocClient, workspaceId: string, processId?: string): Promise<File[]> {
+    return (await recordsRpc(client).listFiles({ root: artifactsRoot(workspaceId, processId) })).files;
 }
 
 /** The record id of an artifacts-root file (its path is a document id). */
@@ -184,53 +159,3 @@ export function artifactIdOf(file: Pick<File, 'path'>): string {
 
 /** The record id of an artifact or canvas file. */
 export const canvasIdOf = artifactIdOf;
-
-/** The workspace an artifact or canvas file belongs to ('' when its path is no document id). */
-export function canvasWorkspaceIdOf(file: Pick<File, 'path'>): string {
-    return parseDocumentId(file.path)?.workspaceId ?? '';
-}
-
-/** A discovered Copilot canvas extension, for the panel's "+" menu. */
-export interface CopilotExtensionSummary { extensionKey: string; name: string; description?: string }
-
-/** An opened extension canvas: its record id in the workspace, and where the extension serves it. */
-export interface OpenedCopilotExtension { canvasId: string; instanceId: string; title: string; url?: string; embed: string; extensionKey: string }
-
-/**
- * Copilot extension canvases: discovery (ExtensionService), opening one in a
- * chat (FileService.RunCanvas open_extension) and extension slash commands
- * (ChatService.RunCommand).
- */
-export function extensionCanvasesApi(client: CocClient) {
-    const target = targetOf(client);
-    return {
-        /** Empty while canvas extensions are off; never starts an extension. */
-        listCopilotExtensions: (ws: string) => call<CopilotExtensionSummary[]>(async () => {
-            const { extensions } = await createRpcClient(ExtensionService, target)
-                .listExtensions({ kinds: [ExtensionKind.CANVAS_EXTENSION], repoId: ws });
-            return extensions.map(e => ({
-                extensionKey: e.id.replace(/^canvas-extension:/, ''), name: e.name, ...(e.description ? { description: e.description } : {}),
-            }));
-        }),
-        /** Opens the extension's first canvas in the chat, reusing the chat's saved instance. */
-        openCopilotExtensionByKey: (_ws: string, request: { processId: string; extensionKey: string }) =>
-            call<OpenedCopilotExtension>(async () => {
-                const opened = await createRpcClient(FileService, target).runCanvas({
-                    root: { kind: RootKind.ARTIFACTS, name: request.processId },
-                    op: { case: 'openExtension', value: { extensionKey: request.extensionKey } },
-                });
-                return {
-                    canvasId: parseDocumentId(opened.file?.path ?? '')?.artifactId ?? '', instanceId: opened.instanceId,
-                    title: opened.file?.name ?? '', ...(opened.url ? { url: opened.url } : {}),
-                    embed: opened.embed, extensionKey: opened.extensionKey,
-                };
-            }),
-        /** `handled` is false when no extension of the chat registers the command. */
-        runCopilotExtensionCommand: (_ws: string | undefined, request: { processId: string; name: string; args?: string }) =>
-            call<{ handled: boolean }>(async () => {
-                const { handled } = await createRpcClient(ChatService, target)
-                    .runCommand({ chatId: request.processId, name: request.name, args: request.args ?? '' });
-                return { handled };
-            }),
-    };
-}

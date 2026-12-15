@@ -13,9 +13,10 @@ const { compactSpy, sendSpy, commandSpy, getClientSpy } = vi.hoisted(() => {
     const compactSpy = vi.fn();
     const sendSpy = vi.fn().mockResolvedValue({});
     const commandSpy = vi.fn();
+    // Extension commands go over ChatService.RunCommand (read lazily: imports load after this block).
     const getClientSpy = vi.fn((_ws: string | null | undefined) => ({
         processes: { compact: compactSpy, sendMessage: sendSpy },
-        canvases: { runCopilotExtensionCommand: commandSpy },
+        get options() { return commandOptions(); },
     }));
     return { compactSpy, sendSpy, commandSpy, getClientSpy };
 });
@@ -32,7 +33,11 @@ import { useSendMessage } from '../../../src/react/features/chat/hooks/useSendMe
 import type { UseSendMessageOptions } from '../../../src/react/features/chat/hooks/useSendMessage';
 import { ChatPreferencesProvider } from '../../../src/react/contexts/ChatPreferencesContext';
 import { parseSlashCommands, META_COMMANDS } from '../../../src/react/features/chat/slash-command-parser';
-import { CocApiError, CocClient } from '../../../src/react/api/coc-client';
+import { rpcError, rpcFetch } from '../../helpers/rpc-fetch';
+
+function commandOptions() {
+    return { baseUrl: '', apiBasePath: '/api', fetch: rpcFetch({ 'ChatService/RunCommand': req => commandSpy(req) }) };
+}
 
 const WORKSPACE = 'ws-test';
 const PROCESS = 'proc-1';
@@ -91,7 +96,7 @@ describe('useSendMessage — Copilot extension commands', () => {
         const setTurnsAndRef = vi.fn();
         const { result } = renderHook(() => useSendMessage(makeOptions({ setFollowUpInput, setTurnsAndRef })), { wrapper });
         await act(async () => { await result.current.sendFollowUp('/deploy  staging now '); });
-        expect(commandSpy).toHaveBeenCalledWith(WORKSPACE, { processId: PROCESS, name: 'deploy', args: 'staging now' });
+        expect(commandSpy).toHaveBeenCalledWith({ chatId: PROCESS, name: 'deploy', args: 'staging now' });
         expect(sendSpy).not.toHaveBeenCalled();
         expect(setTurnsAndRef).not.toHaveBeenCalled();
         expect(setFollowUpInput).toHaveBeenCalledWith('');
@@ -105,8 +110,8 @@ describe('useSendMessage — Copilot extension commands', () => {
         expect(sendSpy).toHaveBeenCalledTimes(1);
     });
 
-    it('sends the text when the server has no extension command route (404)', async () => {
-        commandSpy.mockRejectedValue(new CocApiError({ status: 404, statusText: 'Not Found', url: '/x', message: 'Not found' }));
+    it.each(['not_found', 'unimplemented'])('sends the text when the server answers %s', async code => {
+        commandSpy.mockRejectedValue(rpcError(code, 'Not found'));
         const { result } = renderHook(() => useSendMessage(makeOptions()), { wrapper });
         await act(async () => { await result.current.sendFollowUp('/unknown'); });
         expect(sendSpy).toHaveBeenCalledTimes(1);
