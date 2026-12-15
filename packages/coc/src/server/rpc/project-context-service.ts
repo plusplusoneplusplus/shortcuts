@@ -16,7 +16,7 @@ import {
     type ProjectCheckoutState, type ProjectContextItem, type ProjectContextKind,
 } from '../workspaces/project-context';
 import {
-    RemoteRepoListingError, listAdoOrganizations, listAdoProjects, listAdoRepos, listGitHubRepos,
+    RemoteRepoListingError, listAdoOrganizations, listAdoProjects, listGitHubRepos, pageAdoRepos,
     type RemoteRepoListingDeps, type RemoteRepoSummary,
 } from '../workspaces/remote-repo-listing';
 import { RepoGroupValidationError, readRepoGroup } from '../workspaces/repo-group-workspace';
@@ -67,7 +67,7 @@ function rethrow(err: unknown): never {
     if (err instanceof RepoGroupValidationError) throw new ConnectError(err.message, Code.InvalidArgument);
     if (err instanceof AccountNotSignedInError) throw new ConnectError(err.message, Code.FailedPrecondition);
     if (err instanceof RemoteRepoListingError) {
-        const code = err.status === 400 ? Code.InvalidArgument : err.status === 409 ? Code.FailedPrecondition : Code.Unavailable;
+        const code = err.status === 400 ? Code.InvalidArgument : err.status === 409 ? Code.FailedPrecondition : err.status === 504 ? Code.DeadlineExceeded : Code.Unavailable;
         throw new ConnectError(err.message, code);
     }
     throw err;
@@ -194,9 +194,11 @@ export function createProjectContextMethods(deps: ProjectContextServiceDeps): Co
                         return { entries: repos.map(r => entry(ContextKind.GITHUB, r)) };
                     }
                     case 'ado': {
-                        const { org, project, query } = req.source.value;
-                        const repos = await listAdoRepos(dataDir, { login, org, project, query: query || undefined }, listingDeps);
-                        return { entries: repos.map(r => entry(ContextKind.ADO, r)) };
+                        const { org, project, query, pageSize, pageToken } = req.source.value;
+                        const page = await pageAdoRepos(dataDir, {
+                            login, org, project, query: query || undefined, pageSize, pageToken: pageToken || undefined,
+                        }, listingDeps);
+                        return { entries: page.repos.map(r => entry(ContextKind.ADO, r)), nextPageToken: page.nextPageToken ?? '', totalCount: page.total };
                     }
                     case 'adoOrgs':
                         return { entries: (await listAdoOrganizations(dataDir, { login }, listingDeps)).map(named) };

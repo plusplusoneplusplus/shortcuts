@@ -584,7 +584,13 @@ message GitHubRepoQuery {
 message AdoRepoQuery {
   string org = 1;
   string project = 2;
+  // Substring of the repo name; exact and prefix matches come first.
   string query = 3;
+  // Most repos to return; 0 returns every match. A project can hold
+  // thousands of repos, so pickers should page.
+  int32 page_size = 4;
+  // next_page_token from the previous page; empty for the first page.
+  string page_token = 5;
 }
 
 message AdoOrgsQuery {}
@@ -606,6 +612,10 @@ message RemoteEntry {
 
 message ListRemoteReposResponse {
   repeated RemoteEntry entries = 1;
+  // Set when more entries match (Azure DevOps repos with a page_size).
+  string next_page_token = 2;
+  // Every entry that matches the query, across pages; 0 when not counted.
+  int32 total_count = 3;
 }
 
 // A user-made folder in a repo's or project's chat list.
