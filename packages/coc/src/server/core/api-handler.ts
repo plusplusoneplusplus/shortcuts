@@ -22,9 +22,8 @@ import type { Route } from '../types';
 import type { AskUserAnswerInput, AskUserAnswerValue } from '../llm-tools/ask-user-tool';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { getServerLogger } from '../logging/server-logger';
-import { registerApiWorkspaceRoutes } from '../routes/api-workspace-routes';
+import { startWorkspaceGitInfoRefresh } from '../workspaces/workspace-ops';
 import { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
-import { registerDashboardActiveWorkspaceRoutes } from '../routes/dashboard-active-workspace-routes';
 import { registerGitCloneRoutes } from '../routes/api-git-clone-routes';
 import { registerApiProcessRoutes } from '../routes/api-process-routes';
 import { registerApiFsRoutes } from '../routes/api-fs-routes';
@@ -294,8 +293,8 @@ export function registerApiRoutes(
             prepareChatWorkspace,
         };
 
-        registerApiWorkspaceRoutes(ctx);
-        registerDashboardActiveWorkspaceRoutes(ctx);
+        const tracker = ctx.activeWorkspaceTracker!;
+        startWorkspaceGitInfoRefresh(store, () => tracker.getSnapshot().activeWorkspaceIds);
         registerGitCloneRoutes(ctx);
         registerApiFsRoutes(routes, { dataDir: dataDir ?? undefined, workspaceProvider: store });
         registerApiProcessRoutes(ctx);

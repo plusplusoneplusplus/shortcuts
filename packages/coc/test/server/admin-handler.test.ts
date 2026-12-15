@@ -18,6 +18,7 @@ import type { Route } from '../../src/server/types';
 import type { IAvailabilityResult } from '@plusplusoneplusplus/coc-agent-sdk';
 import { SDKServiceRegistry } from '@plusplusoneplusplus/coc-agent-sdk';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -27,6 +28,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

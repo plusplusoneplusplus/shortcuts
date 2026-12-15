@@ -11,7 +11,7 @@
 
 import type * as http from 'http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { cocClientWithRpcWorkspaces, type CocClientWithWorkspaceList } from '../workspaces/rpc-workspace-list';
 import { isLoopbackOrigin } from '../shared/cors';
 import { getServerLogger } from '../logging/server-logger';
 import type { RemoteServerSource } from '../servers/workspace-directory';
@@ -55,7 +55,7 @@ export function createMcpRequestHandler(options: McpRouteOptions): (req: http.In
  * an idle tunnel; such a server has no client and reports offline.
  */
 export function createRemoteChatToolsSource(source: RemoteServerSource): () => ChatToolsRemote[] {
-    const clients = new Map<string, CocClient>();
+    const clients = new Map<string, CocClientWithWorkspaceList>();
     return () => {
         const servers = source.list();
         const live = new Set(servers.map(server => server.effectiveUrl).filter((url): url is string => !!url));
@@ -64,9 +64,9 @@ export function createRemoteChatToolsSource(source: RemoteServerSource): () => C
         }
         return servers.map(server => {
             const baseUrl = server.effectiveUrl;
-            let client: CocClient | undefined;
+            let client: CocClientWithWorkspaceList | undefined;
             if (baseUrl) {
-                client = clients.get(baseUrl) ?? new CocClient({ baseUrl });
+                client = clients.get(baseUrl) ?? cocClientWithRpcWorkspaces(baseUrl);
                 clients.set(baseUrl, client);
             }
             return { id: server.id, name: server.label || server.id, client };
@@ -76,12 +76,12 @@ export function createRemoteChatToolsSource(source: RemoteServerSource): () => C
 
 /** A `CocClient` aimed at this server's own loopback base URL. */
 export function createLoopbackChatToolsClient(getBaseUrl: () => string): () => ChatToolsClient {
-    let client: CocClient | undefined;
+    let client: CocClientWithWorkspaceList | undefined;
     let clientBaseUrl: string | undefined;
     return () => {
         const baseUrl = getBaseUrl();
         if (!client || clientBaseUrl !== baseUrl) {
-            client = new CocClient({ baseUrl });
+            client = cocClientWithRpcWorkspaces(baseUrl);
             clientBaseUrl = baseUrl;
         }
         return client;

@@ -129,7 +129,8 @@ register_repos() {
         fi
         sleep 1
     done
-    existing=$(curl -sf "$base/api/workspaces" 2>/dev/null || printf '')
+    rpc="$base/rpc/coc.v1.ProjectService"
+    existing=$(curl -sf -H 'Content-Type: application/json' --data '{}' "$rpc/ListRepos" 2>/dev/null || printf '')
     for dir in $REPO_DIRS; do
         if printf '%s' "$existing" | grep -qF "\"rootPath\":\"$dir\""; then
             log "workspace $dir already registered"
@@ -137,7 +138,7 @@ register_repos() {
         fi
         name=$(basename "$dir")
         if curl -sf -o /dev/null -X POST -H 'Content-Type: application/json' \
-            --data "{\"name\":\"$name\",\"rootPath\":\"$dir\"}" "$base/api/workspaces"; then
+            --data "{\"name\":\"$name\",\"rootPath\":\"$dir\"}" "$rpc/CreateRepo"; then
             log "registered workspace $dir"
         else
             log "failed to register workspace $dir"

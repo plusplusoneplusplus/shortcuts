@@ -23,8 +23,17 @@ service ProjectService {
   // its id. A folder that is already known answers its existing repo.
   // INVALID_ARGUMENT when root_path is blank or not absolute.
   rpc CreateRepo(CreateRepoRequest) returns (CreateRepoResponse);
+  // UpdateRepo writes name, color, root_path, remote_url or description.
+  rpc UpdateRepo(UpdateRepoRequest) returns (UpdateRepoResponse);
   // DeleteRepo forgets a repo. Its folder and its chats stay.
   rpc DeleteRepo(DeleteRepoRequest) returns (DeleteRepoResponse);
+  // DiscoverRepos lists git repos in a server folder (the folder itself and
+  // its direct children) that aren't known repos yet, for bulk adding.
+  // INVALID_ARGUMENT when the path is blank, missing or not a folder.
+  rpc DiscoverRepos(DiscoverReposRequest) returns (DiscoverReposResponse);
+  // ReportActiveRepo records which repo a dashboard client has open, so the
+  // server refreshes that repo's git state in the background.
+  rpc ReportActiveRepo(ReportActiveRepoRequest) returns (ReportActiveRepoResponse);
   // ListEnvironments returns where a project's chats can run.
   rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
   // WatchProjects streams the project list: every project first, then
@@ -121,6 +130,27 @@ message Repo {
   bool missing = 7;
   // Only when ListReposRequest.git is set.
   RepoGit git = 8;
+  // The fields below are filled when ListReposRequest.all is set.
+  // UI color for the repo, for example "#0078d4".
+  string color = 9;
+  // root_path in the form the user's OS can paste (a Windows UNC path for a
+  // folder inside WSL on a WSL server); otherwise root_path.
+  string copy_path = 10;
+  // Set when the checkout lives inside WSL.
+  RepoWsl wsl = 11;
+  // A built-in workspace (Global, My Work) rather than a folder.
+  bool virtual = 12;
+  // The folder has a .git directory.
+  bool is_git_repo = 13;
+  // For a project's own workspace: the project's icon, color and archive time.
+  string project_icon = 14;
+  string project_color = 15;
+  google.protobuf.Timestamp archived_at = 16;
+}
+
+message RepoWsl {
+  // Empty when the server couldn't tell.
+  string distro = 1;
 }
 
 // A repo's git summary, from a short-lived server cache.
@@ -220,6 +250,9 @@ message ListReposRequest {
   bool refresh = 3;
   // Why the client asks (for server logs), for example "manual-refresh".
   string trigger = 4;
+  // Every workspace this server knows (projects' own workspaces, Global and
+  // the built-in ones too), with the display fields filled.
+  bool all = 5;
 }
 
 message ListReposResponse {
@@ -232,10 +265,50 @@ message CreateRepoRequest {
   string root_path = 1;
   // Display name; empty = the folder's name.
   string name = 2;
+  string color = 3;
+  string remote_url = 4;
+  // A fixed id for a built-in or imported workspace; empty = the server picks
+  // one from this machine and the path.
+  string id = 5;
 }
 
 message CreateRepoResponse {
   Repo repo = 1;
+}
+
+message UpdateRepoRequest {
+  Repo repo = 1;
+  google.protobuf.FieldMask update_mask = 2;
+}
+
+message UpdateRepoResponse {
+  Repo repo = 1;
+}
+
+message DiscoverReposRequest {
+  // Absolute folder on the server.
+  string path = 1;
+}
+
+message DiscoverReposResponse {
+  repeated DiscoveredRepo repos = 1;
+}
+
+message DiscoveredRepo {
+  string path = 1;
+  string name = 2;
+}
+
+message ReportActiveRepoRequest {
+  // The dashboard tab's id.
+  string client_id = 1;
+  // Empty = the client has no repo open.
+  string repo_id = 2;
+}
+
+message ReportActiveRepoResponse {
+  // Repos some client has open now.
+  repeated string active_repo_ids = 1;
 }
 
 message DeleteRepoRequest {

@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as http from 'http';
 import * as fs from 'fs';
-import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
-import type { Route } from '../../src/server/types';
+import * as os from 'os';
+import { projectRpcListener } from './helpers/project-rpc-server';
+import { workspaceRequest } from '../helpers/workspace-rpc-request';
 import { createMockProcessStore } from './helpers/mock-process-store';
 
 vi.mock('@plusplusoneplusplus/coc-core/platform', async (importOriginal) => {
@@ -37,31 +37,10 @@ vi.mock('fs', async (importOriginal) => {
     };
 });
 
-function request(url: string): Promise<{ status: number; json: () => any }> {
-    return new Promise((resolve, reject) => {
-        const parsed = new URL(url);
-        const req = http.request(
-            {
-                hostname: parsed.hostname,
-                port: parsed.port,
-                path: parsed.pathname + parsed.search,
-                method: 'GET',
-            },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', chunk => chunks.push(chunk));
-                res.on('end', () => {
-                    const body = Buffer.concat(chunks).toString('utf-8');
-                    resolve({
-                        status: res.statusCode || 0,
-                        json: () => JSON.parse(body),
-                    });
-                });
-            },
-        );
-        req.on('error', reject);
-        req.end();
-    });
+/** The workspace list over ProjectService.ListRepos `all`, in the old REST shape. */
+async function request(url: string): Promise<{ status: number; json: () => any }> {
+    const res = await workspaceRequest(url);
+    return { status: res.status, json: () => JSON.parse(res.body) };
 }
 
 describe('GET /api/workspaces — WSL repo detection', () => {
@@ -70,9 +49,7 @@ describe('GET /api/workspaces — WSL repo detection', () => {
     const store = createMockProcessStore();
 
     beforeAll(async () => {
-        const routes: Route[] = [];
-        registerApiRoutes(routes, store);
-        server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+        server = http.createServer(projectRpcListener({ dataDir: os.tmpdir(), store }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });
@@ -103,15 +80,13 @@ describe('GET /api/workspaces — WSL repo detection', () => {
     });
 });
 
-describe('GET /api/workspaces — WSL marker', () => {
+describe('ProjectService.ListRepos all — WSL marker', () => {
     let server: http.Server;
     let baseUrl: string;
     const store = createMockProcessStore();
 
     beforeAll(async () => {
-        const routes: Route[] = [];
-        registerApiRoutes(routes, store);
-        server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
+        server = http.createServer(projectRpcListener({ dataDir: os.tmpdir(), store }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
     });

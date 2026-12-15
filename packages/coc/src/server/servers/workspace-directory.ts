@@ -238,6 +238,7 @@ interface RawWorkspace {
     id: string;
     name?: string;
     virtual?: boolean;
+    isGitRepo?: boolean;
 }
 
 const DEFAULT_LIST_TIMEOUT_MS = 4_000;
@@ -312,6 +313,28 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             ahead: Number(git.ahead ?? 0),
             behind: Number(git.behind ?? 0),
         };
+    }
+
+    /**
+     * A remote server's whole workspace list (repos, virtual and group rows) in
+     * the old /api/workspaces row shape, over ProjectService.ListRepos `all`.
+     * Servers from before that either reject `all` or ignore it (rows then lack
+     * `copyPath`, which `all` always fills), so fall back to their REST list.
+     */
+    async function listRemoteWorkspaces(baseUrl: string, signal?: AbortSignal): Promise<RawWorkspace[]> {
+        try {
+            const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs, { method: 'POST', body: { all: true } }, signal);
+            const repos: Array<RawWorkspace & { copyPath?: string }> = Array.isArray(body?.repos) ? body.repos : [];
+            if (repos.length === 0 || typeof repos[0]?.copyPath === 'string') {
+                // Connect JSON leaves out false fields; the REST rows always carried isGitRepo.
+                return repos.map(r => ({ ...r, isGitRepo: r.isGitRepo === true }));
+            }
+        } catch (err) {
+            signal?.throwIfAborted();
+            if (!(err instanceof RemoteRejectedError)) throw err;
+        }
+        const legacy = await requestJson(`${baseUrl}/api/workspaces`, listTimeoutMs, undefined, signal);
+        return Array.isArray(legacy?.workspaces) ? legacy.workspaces : Array.isArray(legacy) ? legacy : [];
     }
 
     /**
@@ -470,8 +493,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
     async function listRemote(server: RemoteServerWithRuntime): Promise<WorkspaceDirectoryEntry[]> {
         const baseUrl = server.effectiveUrl;
         if (!baseUrl) throw new Error('no reachable endpoint');
-        const body = await requestJson(`${baseUrl}/api/workspaces`, listTimeoutMs);
-        const workspaces: RawWorkspace[] = Array.isArray(body?.workspaces) ? body.workspaces : Array.isArray(body) ? body : [];
+        const workspaces = await listRemoteWorkspaces(baseUrl);
         const names = new Map(workspaces.map(ws => [ws.id, ws.name || ws.id]));
         const base = { server: serverName(server), serverKind: server.kind, online: true,
             ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}) };
@@ -518,10 +540,9 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 try {
                     // The owning server's registry distinguishes non-Git from status read failures,
                     // including older git-info endpoints that encode a failed read as isGitRepo:false.
-                    const listed = await requestJson(`${binding.effectiveUrl}/api/workspaces`, listTimeoutMs, undefined, signal);
+                    const rows = await listRemoteWorkspaces(binding.effectiveUrl, signal);
                     assertCurrentTarget(server.id, binding);
-                    const rows = Array.isArray(listed) ? listed : listed?.workspaces;
-                    const ws = Array.isArray(rows) ? rows.find((row: RawWorkspace) => row.id === workspaceId) : undefined;
+                    const ws = rows.find((row: RawWorkspace) => row.id === workspaceId);
                     if (!ws || ws.virtual) return { state: 'unavailable' };
                     if (ws.isGitRepo === false) return { state: 'non-git' };
                     const info = await readRemoteGitInfo(binding.effectiveUrl, workspaceId, signal);

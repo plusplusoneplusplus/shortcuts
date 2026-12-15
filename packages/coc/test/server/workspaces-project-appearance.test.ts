@@ -9,9 +9,8 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
-import type { Route } from '../../src/server/types';
+import { projectRpcListener } from './helpers/project-rpc-server';
+import { workspaceRequest } from '../helpers/workspace-rpc-request';
 import { createMockProcessStore, type MockProcessStore } from './helpers/mock-process-store';
 
 vi.mock('child_process', function () { return ({ execSync: vi.fn(() => ''), execFileSync: vi.fn(() => '') }); });
@@ -21,16 +20,8 @@ let store: MockProcessStore;
 let server: http.Server;
 let port: number;
 
-function getJson(urlPath: string): Promise<any> {
-    return new Promise((resolve, reject) => {
-        const req = http.request({ hostname: '127.0.0.1', port, path: urlPath, method: 'GET' }, res => {
-            const chunks: Buffer[] = [];
-            res.on('data', c => chunks.push(c));
-            res.on('end', () => resolve(JSON.parse(Buffer.concat(chunks).toString('utf-8'))));
-        });
-        req.on('error', reject);
-        req.end();
-    });
+async function getJson(urlPath: string): Promise<any> {
+    return JSON.parse((await workspaceRequest(`http://127.0.0.1:${port}${urlPath}`)).body);
 }
 
 function writeGroup(id: string, file: Record<string, unknown>): void {
@@ -49,9 +40,7 @@ beforeEach(async () => {
     ]);
     writeGroup('group-styled', { name: 'Styled', members: [], icon: 'rocket', color: 'green', archivedAt: '2026-12-12T05:00:00.000Z' });
     writeGroup('group-plain', { name: 'Plain', members: [], icon: 'BAD KEY' });
-    const routes: Route[] = [];
-    registerApiRoutes(routes, store, undefined, dataDir);
-    server = http.createServer(createRouter({ routes, spaHtml: '' }));
+    server = http.createServer(projectRpcListener({ dataDir, store }));
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => { port = (server.address() as any).port; resolve(); }));
 });
 
@@ -60,7 +49,7 @@ afterEach(async () => {
     fs.rmSync(dataDir, { recursive: true, force: true });
 });
 
-describe('GET /api/workspaces project appearance', () => {
+describe('ProjectService.ListRepos all — project appearance', () => {
     it('adds projectIcon, projectColor and archivedAt to projects only', async () => {
         const { workspaces } = await getJson('/api/workspaces');
         const byId = Object.fromEntries(workspaces.map((w: any) => [w.id, w]));

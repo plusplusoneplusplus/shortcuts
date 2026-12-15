@@ -38,8 +38,8 @@ printf '%s\\n' "$*" >> "$FAKE_CURL_LOG"
 case "$*" in
   *"/api/health"*) exit 0 ;;
   *"-X POST"*) exit 0 ;;
-  *"/api/workspaces"*)
-    if [ -n "$FAKE_EXISTING_JSON" ]; then printf '%s' "$FAKE_EXISTING_JSON"; else printf '{"workspaces":[]}'; fi
+  *"/ListRepos"*)
+    if [ -n "$FAKE_EXISTING_JSON" ]; then printf '%s' "$FAKE_EXISTING_JSON"; else printf '{}'; fi
     exit 0 ;;
 esac
 exit 0
@@ -203,7 +203,7 @@ describe.skipIf(process.platform === 'win32')('docker/entrypoint.sh', () => {
 
         const result = run(defaultArgs(), {
             COC_INIT_REPOS: repos,
-            FAKE_EXISTING_JSON: JSON.stringify({ workspaces: [{ id: 'x', name: 'gamma', rootPath: path.join(sb.work, 'gamma') }] }),
+            FAKE_EXISTING_JSON: JSON.stringify({ repos: [{ id: 'x', name: 'gamma', rootPath: path.join(sb.work, 'gamma') }] }),
         });
         expect(result.status).toBe(0);
 

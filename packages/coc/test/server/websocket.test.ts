@@ -675,23 +675,11 @@ describe('WebSocket Server', () => {
             // and use the store's workspace mechanism
 
             // Register a workspace first
-            const http = await import('http');
-            const res = await new Promise<string>((resolve, reject) => {
-                const req = http.request({
-                    hostname: 'localhost',
-                    port: srv.port,
-                    path: '/api/workspaces',
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                }, (res) => {
-                    let body = '';
-                    res.on('data', (d: Buffer) => body += d.toString());
-                    res.on('end', () => resolve(body));
-                });
-                req.on('error', reject);
-                req.write(JSON.stringify({ id: 'ws-tasks-test', name: 'test', rootPath: '/tmp/test' }));
-                req.end();
-            });
+            const { workspaceRequest } = await import('../helpers/workspace-rpc-request');
+            const res = (await workspaceRequest(`http://localhost:${srv.port}/api/workspaces`, {
+                method: 'POST',
+                body: { id: 'ws-tasks-test', name: 'test', rootPath: '/tmp/test' },
+            })).body;
 
             // The tasks-changed events are triggered by the TaskWatcher,
             // but we can't easily trigger real fs events in this unit test.
@@ -759,21 +747,10 @@ describe('WebSocket Server', () => {
             fs.mkdirSync(tasksDir, { recursive: true });
 
             // Register workspace — this triggers taskWatcher.watchWorkspace
-            const http = await import('http');
-            await new Promise<void>((resolve, reject) => {
-                const req = http.request({
-                    hostname: 'localhost',
-                    port: srv.port,
-                    path: '/api/workspaces',
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                }, (res) => {
-                    res.on('data', () => {});
-                    res.on('end', () => resolve());
-                });
-                req.on('error', reject);
-                req.write(JSON.stringify({ id: 'ws-a', name: 'Workspace A', rootPath: tmpRoot }));
-                req.end();
+            const { workspaceRequest } = await import('../helpers/workspace-rpc-request');
+            await workspaceRequest(`http://localhost:${srv.port}/api/workspaces`, {
+                method: 'POST',
+                body: { id: 'ws-a', name: 'Workspace A', rootPath: tmpRoot },
             });
 
             // Give TaskWatcher time to attach

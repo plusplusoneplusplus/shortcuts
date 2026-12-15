@@ -7,6 +7,7 @@ import { pathToFileURL } from 'url';
 import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createExecutionServer } from '../../src/server/index';
+import { workspaceRequest } from '../helpers/workspace-rpc-request';
 
 function request(url: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
     return new Promise((resolve, reject) => {
@@ -96,26 +97,11 @@ describe('GET /api/workspaces/:id/files/html', () => {
     async function startServer(): Promise<ExecutionServer> {
         const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
-        const res = await request(`${server.url}/api/workspaces`);
+        const res = await workspaceRequest(`${server.url}/api/workspaces`);
         expect(res.status).toBe(200);
-        const createRes = await new Promise<{ status: number }>((resolve, reject) => {
-            const parsed = new URL(`${server!.url}/api/workspaces`);
-            const req = http.request(
-                {
-                    hostname: parsed.hostname,
-                    port: parsed.port,
-                    path: parsed.pathname,
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                },
-                (response) => {
-                    response.resume();
-                    response.on('end', () => resolve({ status: response.statusCode || 0 }));
-                },
-            );
-            req.on('error', reject);
-            req.write(JSON.stringify({ id: wsId, name: 'HTML Workspace', rootPath: workspaceDir }));
-            req.end();
+        const createRes = await workspaceRequest(`${server.url}/api/workspaces`, {
+            method: 'POST',
+            body: { id: wsId, name: 'HTML Workspace', rootPath: workspaceDir },
         });
         expect(createRes.status).toBe(201);
         return server;

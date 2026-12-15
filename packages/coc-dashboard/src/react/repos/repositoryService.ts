@@ -1,3 +1,4 @@
+import { ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers, getServerHealth } from '../utils/serverRegistry';
 import {
     CocApiError,
@@ -22,23 +23,22 @@ import { getUserPreferences, patchUserPreferences } from '../api/settings';
 import { chatReads } from '../api/chatReads';
 import { queueApi } from '../api/queue';
 import { repoGitApi } from '../api/repoGit';
+import { workspacesApi } from '../api/workspaces';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
     // In container mode, always fetch the aggregated workspace list from the
     // container-level endpoint (no agent prefix) regardless of which agent is active.
     if (isContainerMode()) {
         const rawBase = getRawApiBase();
-        const client = new CocClient({
-            baseUrl: '',
-            apiBasePath: rawBase,
-            wsPath: '/ws',
-            fetch,
-        });
-        const response = await client.workspaces.list();
-        return normalizeWorkspacesResponse(response);
+        // coccontainer's own aggregated list (not an agent RPC).
+        const response = await fetch(`${rawBase}/workspaces`);
+        if (!response.ok) {
+            throw new CocApiError({ message: `CoC API request failed: ${response.status}`, status: response.status, statusText: response.statusText, url: `${rawBase}/workspaces` });
+        }
+        return normalizeWorkspacesResponse(await response.json() as WorkspacesResponse);
     }
-    const response = await getSpaCocClient().workspaces.list();
-    return normalizeWorkspacesResponse(response);
+    const response = await workspacesApi(getSpaCocClient()).list();
+    return normalizeWorkspacesResponse(response as WorkspacesResponse);
 }
 
 /**
@@ -50,11 +50,11 @@ export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
  * itself, so ids stay server-authoritative.
  */
 export function registerWorkspace(request: RegisterWorkspaceRequest, baseUrl?: string): Promise<WorkspaceInfo> {
-    return getCocClientFor(baseUrl).workspaces.register(request);
+    return workspacesApi(getCocClientFor(baseUrl)).register(request) as Promise<WorkspaceInfo>;
 }
 
 export function updateWorkspace(workspaceId: string, updates: Partial<Omit<WorkspaceInfo, 'id'>>): Promise<{ workspace: WorkspaceInfo }> {
-    return getSpaCocClient().workspaces.update(workspaceId, updates);
+    return workspacesApi(getSpaCocClient()).update(workspaceId, updates) as Promise<{ workspace: WorkspaceInfo }>;
 }
 
 /**
@@ -66,7 +66,7 @@ export function updateWorkspace(workspaceId: string, updates: Partial<Omit<Works
  * the default page-origin client, unchanged.
  */
 export function removeWorkspace(workspaceId: string): Promise<void> {
-    return getCocClientForWorkspace(workspaceId).workspaces.delete(workspaceId);
+    return workspacesApi(getCocClientForWorkspace(workspaceId)).delete(workspaceId);
 }
 
 /**
@@ -74,7 +74,7 @@ export function removeWorkspace(workspaceId: string): Promise<void> {
  * resolved on whichever server `baseUrl` points at (page origin when omitted).
  */
 export function discoverWorkspaces(path: string, baseUrl?: string): Promise<DiscoverWorkspacesResponse> {
-    return getCocClientFor(baseUrl).workspaces.discover(path);
+    return workspacesApi(getCocClientFor(baseUrl)).discover(path) as Promise<DiscoverWorkspacesResponse>;
 }
 
 /**
@@ -166,7 +166,7 @@ async function loadRemoteWorkspaceTargetSource(server: RemoteServer): Promise<{ 
             fetch,
             timeoutMs: 15_000,
         });
-        const workspaces = normalizeWorkspacesResponse(await remoteClient.workspaces.list());
+        const workspaces = normalizeWorkspacesResponse(await workspacesApi(remoteClient).list() as WorkspacesResponse);
         const gitInfoResults = workspaces.length > 0
             ? (await repoGitApi(remoteClient).gitInfoBatch(workspaces.map(workspace => workspace.id))).results ?? {}
             : {};
@@ -211,6 +211,9 @@ export function getRepositoryApiErrorMessage(error: unknown, fallback: string, n
     }
     if (error instanceof CocNetworkError) {
         return networkFallback;
+    }
+    if (error instanceof ConnectError) {
+        return error.rawMessage || fallback;
     }
     if (error instanceof Error) {
         return error.message || fallback;

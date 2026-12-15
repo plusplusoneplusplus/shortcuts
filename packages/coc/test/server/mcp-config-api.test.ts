@@ -7,7 +7,7 @@
 import { describe, it, expect, beforeAll, afterAll, vi, beforeEach } from 'vitest';
 import * as http from 'http';
 import { createRouter } from '../../src/server/shared/router';
-import { registerApiWorkspaceRoutes } from '../../src/server/routes/api-workspace-routes';
+import type { ApiRouteContext } from '../../src/server/routes/api-shared';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { registerMcpRpcRoutes } from './helpers/mcp-rpc-routes';
@@ -84,7 +84,7 @@ describe('MCP Config API endpoints', () => {
 
     const WORKSPACE_ID = 'ws-1';
     const createClient = vi.fn();
-    let ctx: Parameters<typeof registerApiWorkspaceRoutes>[0];
+    let ctx: ApiRouteContext;
 
     beforeAll(async () => {
         mockStore = createMockProcessStore({
@@ -99,7 +99,6 @@ describe('MCP Config API endpoints', () => {
 
         const routes: Route[] = [];
         ctx = { routes, store: mockStore, createCopilotMcpClient: createClient };
-        registerApiWorkspaceRoutes(ctx);
         registerMcpRpcRoutes(routes, ctx);
         const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handleRequest);

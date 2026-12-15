@@ -26,6 +26,7 @@ import { routeProjectFileLinkNow } from '../project-files/projectFileLinks';
 import { workspacePreviewClient } from '../file-viewer/workspacePreview';
 import { panelBrowserLinkFromClick, requestPanelBrowserTab } from './browser-bridge';
 import { desktopHtmlPageBridge, type DesktopHtmlPageBridge, type OpenHtmlPageDetail } from './html-page-bridge';
+import { workspacesApi } from '../../api/workspaces';
 import {
     isExternalFileReferenceHref,
     isSourceCanvasDirectoryPath,
@@ -191,7 +192,7 @@ async function fetchWorkspaces(): Promise<WorkspaceInfo[]> {
     }
     if (workspacesLoading) return workspacesLoading;
 
-    workspacesLoading = getSpaCocClient().workspaces.list()
+    workspacesLoading = workspacesApi(getSpaCocClient()).list()
         .then((body) => Array.isArray(body?.workspaces) ? body.workspaces as WorkspaceInfo[] : [])
         .catch(() => [])
         .finally(() => {

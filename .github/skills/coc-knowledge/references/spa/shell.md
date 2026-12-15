@@ -1183,10 +1183,8 @@ fetch. Both `cancelIdle()` in cleanup.
 
 ### Short-lived HTTP cache headers
 
-Two static-config GETs carry `Cache-Control: private, max-age=60` via
-`setStaticConfigCacheHeaders(res)` (`src/server/shared/router.ts`), on the 200 path only:
-`routes/queue-enqueue.ts` (`models`), `routes/api-workspace-routes.ts`
-(`llm-tools-config`). Invalidate-on-mutate covers same-session edits, so the header only
+Static-config GETs carry `Cache-Control: private, max-age=60` via
+`setStaticConfigCacheHeaders(res)` (`src/server/shared/router.ts`), on the 200 path only. Invalidate-on-mutate covers same-session edits, so the header only
 bounds cross-reload staleness.
 
 ## Feature flags

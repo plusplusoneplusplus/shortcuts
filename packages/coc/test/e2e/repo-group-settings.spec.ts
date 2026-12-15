@@ -25,7 +25,7 @@ import { test, expect } from './fixtures/server-fixture';
 import { openWorkspacePanel } from './fixtures/remote-shell';
 import { seedWorkspace, request, patchUserSettings } from './fixtures/seed';
 import type { Page } from '@playwright/test';
-import { routeMcpConfig } from './fixtures/mcp-rpc';
+import { getMcpEnabledServers, routeMcpConfig } from './fixtures/mcp-rpc';
 import { getLlmTools } from './fixtures/llm-tools-rpc';
 
 // ---------------------------------------------------------------------------
@@ -96,17 +96,6 @@ async function openGroupSettings(page: Page, serverUrl: string, groupId: string,
     if (section) await page.getByTestId(`nav-item-${section}`).click();
 }
 
-/** GET a JSON API and parse it. */
-async function getJson(serverUrl: string, path: string): Promise<any> {
-    const res = await request(`${serverUrl}${path}`);
-    return JSON.parse(res.body);
-}
-
-/** Read one workspace record back out of the registry listing. */
-async function getWorkspaceRecord(serverUrl: string, id: string): Promise<any> {
-    const { workspaces } = await getJson(serverUrl, '/api/workspaces');
-    return workspaces.find((ws: { id: string }) => ws.id === id);
-}
 
 /**
  * The MCP toggle checkbox is `sr-only`, so the visible slider swallows clicks —
@@ -218,13 +207,12 @@ test.describe('Project Settings — MCP Servers (AC-02)', () => {
 
         // The write landed on the group's workspace record...
         await expect.poll(
-            async () => (await getWorkspaceRecord(serverUrl, groupId))?.enabledMcpServers,
+            async () => getMcpEnabledServers(serverUrl, groupId),
             { timeout: 10_000 },
         ).toEqual(['web-search']);
 
         // ...and nowhere near the member repo.
-        const member = await getWorkspaceRecord(serverUrl, MEMBER_ID);
-        expect(member.enabledMcpServers ?? null).toBeNull();
+        expect(await getMcpEnabledServers(serverUrl, MEMBER_ID)).toBeNull();
     });
 
     test('GS.7 the workspace-scope add-server affordances are absent for a group', async ({ page, serverUrl }) => {

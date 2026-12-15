@@ -10,6 +10,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
 import { seedQueueTask, seedWorkspace, request } from './fixtures/seed';
+import { LIST_REPOS_ROUTE, fulfillRepoList } from './fixtures/workspaces-rpc';
 import type { Page } from '@playwright/test';
 
 // ── Shared helpers ────────────────────────────────────────────────────────────
@@ -190,17 +191,11 @@ test.describe('File Path Hover Tooltip', () => {
 
             // Mock workspace list to include the real workspace AND a fake Windows
             // workspace for file-path-hover resolution (D:/projects/shortcuts).
-            await page.route('**/api/workspaces', (route) =>
-                route.fulfill({
-                    status: 200,
-                    body: JSON.stringify({
-                        workspaces: [
-                            { id: wsId, name: 'test', rootPath },
-                            { id: 'ws-windows', name: 'shortcuts', rootPath: 'D:/projects/shortcuts' },
-                        ],
-                    }),
-                    contentType: 'application/json',
-                }),
+            await page.route(LIST_REPOS_ROUTE, (route) =>
+                fulfillRepoList(route, [
+                    { id: wsId, name: 'test', rootPath },
+                    { id: 'ws-windows', name: 'shortcuts', rootPath: 'D:/projects/shortcuts' },
+                ]),
             );
             await page.route('**/api/workspaces/*/files/preview*', (route) =>
                 route.fulfill({
@@ -245,17 +240,11 @@ test.describe('File Path Hover Tooltip', () => {
                 sessionId: 'sess-fp-5',
             });
 
-            await page.route('**/api/workspaces', (route) =>
-                route.fulfill({
-                    status: 200,
-                    body: JSON.stringify({
-                        workspaces: [
-                            { id: wsId, name: 'test', rootPath },
-                            { id: 'ws-windows', name: 'shortcuts', rootPath: 'D:/projects/shortcuts' },
-                        ],
-                    }),
-                    contentType: 'application/json',
-                }),
+            await page.route(LIST_REPOS_ROUTE, (route) =>
+                fulfillRepoList(route, [
+                    { id: wsId, name: 'test', rootPath },
+                    { id: 'ws-windows', name: 'shortcuts', rootPath: 'D:/projects/shortcuts' },
+                ]),
             );
             await page.route('**/api/workspaces/*/files/preview*', (route) =>
                 route.fulfill({

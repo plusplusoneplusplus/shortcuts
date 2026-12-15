@@ -18,6 +18,7 @@ import { safeRm, safeRmSync } from '../helpers/safe-rm';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -821,6 +822,7 @@ describe('Server Integration', () => {
     });
 });/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
 async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
 }
 

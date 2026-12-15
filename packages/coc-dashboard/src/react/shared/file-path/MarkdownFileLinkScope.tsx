@@ -16,6 +16,7 @@ import { isSourceCanvasDirectoryPath } from '../file-path-utils';
 import type { FileReference } from './file-path-preview';
 import { OPEN_CANVAS_REFERENCE_EVENT } from '../canvasLink';
 import { openCanvasLink } from '../../features/repo-detail/unified-right-panel/openCanvasLink';
+import { workspacesApi } from '../../api/workspaces';
 
 const PreviewPane = lazy(() => import('../../features/repo-detail/explorer/PreviewPane').then(module => ({ default: module.PreviewPane })));
 
@@ -82,7 +83,7 @@ export function MarkdownFileLinkScope({ workspaceId, routingRef, sourceFilePath,
                     throw new Error('The owning remote server is unavailable.');
                 }
                 const client = workspacePreviewClient(rawWorkspaceId, ownerRoute ?? null);
-                const result = await client.request<WorkspacesResponse>('/workspaces', { signal: controller.signal });
+                const result = await workspacesApi(client).list({ signal: controller.signal }) as WorkspacesResponse;
                 if (controller.signal.aborted) return;
                 const remote = parseRemoteCloneKey(ownerRoute);
                 const candidates = (result.workspaces ?? []).map(ws => ({

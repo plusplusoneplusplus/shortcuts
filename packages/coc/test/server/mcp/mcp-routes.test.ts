@@ -125,11 +125,11 @@ describe('createRemoteChatToolsSource', () => {
         expect(getRemotes()[0].client).not.toBe(first[0].client);
     });
 
-    it('lists a real remote CoC REST server\'s workspaces through list_workspaces', async () => {
+    it('lists a real remote CoC server\'s workspaces (ProjectService.ListRepos) through list_workspaces', async () => {
         server = http.createServer((req, res) => {
             res.setHeader('Content-Type', 'application/json');
-            if (req.url?.startsWith('/api/workspaces')) {
-                res.end(JSON.stringify({ workspaces: [{ id: 'wsB', name: 'B repo', rootPath: '/b' }] }));
+            if (req.method === 'POST' && req.url === '/rpc/coc.v1.ProjectService/ListRepos') {
+                res.end(JSON.stringify({ repos: [{ id: 'wsB', name: 'B repo', rootPath: '/b', copyPath: '/b' }] }));
             } else {
                 res.statusCode = 404;
                 res.end('{}');

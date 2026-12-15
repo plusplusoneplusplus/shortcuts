@@ -1,4 +1,5 @@
-import { CocApiError, CocClient, CocNetworkError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, CocNetworkError } from '@plusplusoneplusplus/coc-client';
+import { cocClientWithRpcWorkspaces } from '../server/workspaces/rpc-workspace-list';
 import type {
     EnqueueTaskRequest,
     EnqueueTaskResponse,
@@ -156,7 +157,7 @@ export async function executeQueueSubmit(
 
     try {
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? new CocClient({ baseUrl: serverUrl });
+        const client = deps.client ?? cocClientWithRpcWorkspaces(serverUrl);
         const prompt = await resolvePrompt(message, deps.stdin ?? process.stdin, stderr);
         const request = await buildQueueSubmitRequest(prompt, opts, client, deps.cwd ?? process.cwd());
         const response = await client.queue.enqueue(request);

@@ -13,6 +13,7 @@ import { test, expect, safeRmSync, getTaskRoot } from './fixtures/server-fixture
 import { seedProcess, seedQueueTask, seedWorkspace, request } from './fixtures/seed';
 import { createRepoFixture, createTasksFixture } from './fixtures/repo-fixtures';
 import { gotoWorkspace } from './fixtures/remote-shell';
+import { LIST_REPOS_ROUTE } from './fixtures/workspaces-rpc';
 
 // ================================================================
 // Helpers
@@ -74,9 +75,9 @@ test.describe('Error Handling (008)', () => {
     // ----------------------------------------------------------------
 
     test('8.12 handles network failure on init without crash', async ({ page, serverUrl }) => {
-        // Abort the processes and workspaces API calls
+        // Abort the processes and repo list calls
         await page.route('**/api/processes', route => route.abort('failed'));
-        await page.route('**/api/workspaces', route => route.abort('failed'));
+        await page.route(LIST_REPOS_ROUTE, route => route.abort('failed'));
 
         await page.goto(serverUrl);
 

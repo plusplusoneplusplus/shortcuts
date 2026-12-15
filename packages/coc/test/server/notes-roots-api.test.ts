@@ -26,6 +26,7 @@ import type { ExecutionServer } from '../../src/server/types';
 import { writeRepoPreferences, readRepoPreferences } from '../../src/server/preferences-handler';
 import { safeRm } from '../helpers/safe-rm';
 import { MAX_ADDITIONAL_NOTES_ROOTS } from '../../src/server/notes/notes-root-resolver';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -35,6 +36,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

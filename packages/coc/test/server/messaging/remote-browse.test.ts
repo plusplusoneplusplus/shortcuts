@@ -10,6 +10,7 @@ import { parseMessagingCommand, type MessagingControlCommand } from '@pluspluson
 import { createCache } from '../../../src/server/cache';
 import { handleMessagingCommand, type MessagingCommandContext } from '../../../src/server/messaging/messaging-commands';
 import { formatRelativeAge, formatTopicList, RemoteRefMemory } from '../../../src/server/messaging/remote-browse';
+import { listReposOverRest } from '../../helpers/workspaces-rpc-over-rest';
 import {
     createWorkspaceDirectory, RemoteServerOfflineError,
     type WorkspaceDirectoryEntry, type WorkspaceDirectoryOptions,
@@ -61,11 +62,12 @@ function makeDirectory(opts: Partial<WorkspaceDirectoryOptions> = {}) {
                 remoteServer('srv-lap', 'laptop', 'devtunnel'),
             ],
         },
-        fetchImpl: routedFetch({
+        fetchImpl: listReposOverRest(opts.fetchImpl ?? routedFetch({
             [`${DEVBOX}/api/workspaces`]: () => json({ workspaces: [{ id: 'w1', name: 'shortcuts' }, { id: 'w2', name: 'shortcuts-2' }] }),
             [processesUrl(DEVBOX, 'w2')]: () => json({ processes: chats('w2', 12) }),
-        }),
+        })),
         ...opts,
+        ...(opts.fetchImpl ? { fetchImpl: listReposOverRest(opts.fetchImpl) } : {}),
     });
 }
 

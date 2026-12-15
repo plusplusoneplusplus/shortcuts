@@ -26,6 +26,7 @@ import { writeLanguageServerConfig } from '../../../src/server/language-servers/
 import type { LanguageServerDefinition } from '../../../src/server/language-servers/types';
 import { safeRm } from '../../helpers/safe-rm';
 import type { LanguageServerServerMessage } from '../../../src/server/language-servers/ws-bridge';
+import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
 
 const FIXTURE_SERVER = path.join(__dirname, 'fixtures', 'echo-language-server.mjs');
 
@@ -183,6 +184,7 @@ describe('createLanguageServerInfrastructure', () => {
 // ============================================================================
 
 function request(url: string, options: { method?: string; body?: string } = {}): Promise<{ status: number; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

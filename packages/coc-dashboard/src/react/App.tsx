@@ -59,6 +59,7 @@ import { useEnforceWindowLock } from './features/scope-window/useWindowLock';
 
 import { ContainerAgentProvider } from './contexts/ContainerAgentContext';
 import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
+import { workspacesApi } from './api/workspaces';
 
 // Admin is an overlay dialog, not a route. Lazy so the (large) admin shell
 // stays out of the initial bundle even though the host is always mounted.
@@ -367,7 +368,7 @@ function AppInner() {
             // else the local server 404s an unknown remote id. null/local → default.
             // The remote server knows the workspace by its own id, not by our
             // `remote:<serverId>:<id>` selection id.
-            getCocClientForWorkspace(workspaceId).workspaces.reportActiveWorkspace({
+            workspacesApi(getCocClientForWorkspace(workspaceId)).reportActiveWorkspace({
                 clientId,
                 workspaceId: workspaceId ? getWorkspaceIdFromSelectionId(workspaceId) : null,
             }).catch(() => {});

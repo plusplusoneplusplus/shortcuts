@@ -19,11 +19,10 @@ import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
-import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { workspaceRequest } from '../helpers/workspace-rpc-request';
+import { projectRpcListener } from './helpers/project-rpc-server';
 
 // ── Silence git / git-related calls ──────────────────────────────────────────
 
@@ -88,24 +87,9 @@ async function stopServer(): Promise<void> {
     return new Promise(resolve => server.close(() => resolve()));
 }
 
-function get(urlPath: string): Promise<{ status: number; body: any }> {
-    return new Promise((resolve, reject) => {
-        const req = http.request(
-            { hostname: '127.0.0.1', port, path: urlPath, method: 'GET' },
-            (res) => {
-                const chunks: Buffer[] = [];
-                res.on('data', c => chunks.push(c));
-                res.on('end', () => {
-                    const text = Buffer.concat(chunks).toString('utf-8');
-                    let body: any;
-                    try { body = JSON.parse(text); } catch { body = text; }
-                    resolve({ status: res.statusCode || 0, body });
-                });
-            },
-        );
-        req.on('error', reject);
-        req.end();
-    });
+async function get(urlPath: string): Promise<{ status: number; body: any }> {
+    const r = await workspaceRequest(`http://127.0.0.1:${port}${urlPath}`);
+    return { status: r.status, body: JSON.parse(r.body) };
 }
 
 // ── Setup / Teardown ──────────────────────────────────────────────────────────
@@ -115,10 +99,7 @@ beforeEach(async () => {
     store = createMockProcessStore();
     (store.getWorkspaces as any).mockResolvedValue([]);
 
-    const routes: Route[] = [];
-    registerApiRoutes(routes, store);
-    const handler = createRouter({ routes, spaHtml: '' });
-    server = http.createServer(handler);
+    server = http.createServer(projectRpcListener({ dataDir: tmpDir, store }));
     await startServer();
 });
 
