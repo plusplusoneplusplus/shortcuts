@@ -106,6 +106,8 @@ describe('remoteChatNote / remoteChatLabel', () => {
         expect(remoteChatNote(chat({ online: false }))).toBe('Build box is offline.');
         expect(remoteChatNote(chat({ sandboxState: SandboxState.REMOVED }))).toBe('The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.');
         expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1' }))).toBe('The sandbox is closed; its work is kept on coc/fix-1. Send a message to continue and it comes back.');
+        expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1', keptBranches: ['coc/item18b-page-watch'] }))).toBe('The sandbox is closed; its work is kept on coc/item18b-page-watch. Send a message to continue and it comes back.');
+        expect(remoteChatNote(chat({ sandboxState: SandboxState.PARKED, branch: 'coc/fix-1', keptBranches: ['coc/fix-1', 'coc/next'] }))).toContain('kept on coc/fix-1, coc/next.');
         expect(remoteChatNote(chat())).toBeNull();
         // A started thread whose host didn't answer the listing comes without a URL: say so instead of a blank panel.
         expect(remoteChatNote(chat({ online: true, baseUrl: '' }))).toBe("Build box can't be reached right now. The thread shows here once it is back.");

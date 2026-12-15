@@ -25,6 +25,7 @@ import {
     SandboxError,
     SandboxManager,
     clonePath,
+    holdsWork,
     parseSandboxRepoUrl,
     repoKey,
     type GitCredentialSource,
@@ -90,6 +91,8 @@ export interface SandboxServiceOptions {
     startChat?: (sandbox: SandboxInfo, request: SandboxFirstChatRequest) => Promise<string>;
     /** Reads a pull request's current state by URL (see {@link SandboxService.refreshPullRequestStates}). */
     pullRequestState?: (url: string) => Promise<SandboxPullRequestState>;
+    /** Whether a pull request from `branch` of the repo at `url` was merged (the sandbox's auto-close waits for work on other branches until it is). */
+    branchMerged?: (url: string, branch: string) => Promise<boolean>;
     now?: () => string;
 }
 
@@ -120,6 +123,11 @@ const STOP_CHATS_POLL_MS = 200;
 export const IDLE_RELEASE_MS = 30 * 60 * 1000;
 
 export const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
+
+/** Repo name for a close-check row; a worktree other than the main checkout adds its branch (or folder). */
+function worktreeLabel(repo: SandboxRepo, extra?: string): string {
+    return extra ? `${repo.name} (${extra})` : repo.name;
+}
 
 export function isSandboxWorkspaceId(workspaceId: string): boolean {
     return workspaceId.startsWith(SANDBOX_WORKSPACE_PREFIX);
@@ -181,6 +189,7 @@ export class SandboxService {
             credentials: options.credentials,
             authHosts: ['github.com', 'dev.azure.com'],
             now: options.now,
+            ...(options.branchMerged ? { branchMerged: (repo: SandboxRepo, branch: string) => options.branchMerged!(repo.url, branch) } : {}),
             onPrepared: async sandbox => {
                 await store.registerWorkspace({ id: sandbox.workspaceId, name: sandbox.title, rootPath: sandbox.rootPath, virtual: true });
             },
@@ -482,10 +491,13 @@ export class SandboxService {
         if (!record || record.status === 'removed') {throw new SandboxError(404, `Sandbox "${id}" not found`);}
         const check: SandboxCloseCheck = { running: [], waiting: [], repos: [] };
         if (record.status === 'parked') {
+            const branches = [...new Set([record.branch, ...(record.keptBranches ?? [])])];
             for (const repo of record.repos) {
                 if (repo.readOnly) {continue;}
-                const unpushedCommits = await this.unpushedCommits(repo, clonePath(path.dirname(record.rootPath), repo.url), record.branch);
-                if (unpushedCommits > 0) {check.repos.push({ name: repo.name, uncommitted: false, unpushedCommits });}
+                for (const branch of branches) {
+                    const unpushedCommits = await this.unpushedCommits(repo, clonePath(path.dirname(record.rootPath), repo.url), branch);
+                    if (unpushedCommits > 0) {check.repos.push({ name: worktreeLabel(repo, branch === record.branch ? undefined : branch), uncommitted: false, unpushedCommits });}
+                }
             }
             return check;
         }
@@ -501,9 +513,12 @@ export class SandboxService {
         }
         for (const repo of record.repos) {
             if (repo.readOnly || !fs.existsSync(repo.path)) {continue;}
-            const uncommitted = await this.manager.isDirty(repo).catch(() => false);
-            const unpushedCommits = await this.unpushedCommits(repo);
-            if (uncommitted || unpushedCommits > 0) {check.repos.push({ name: repo.name, uncommitted, unpushedCommits });}
+            const worktrees = await this.manager.worktreeWork(record, repo, { lookupMerged: false }).catch(() => []);
+            for (const work of worktrees) {
+                if (work.uncommitted || work.unpushedCommits > 0) {
+                    check.repos.push({ name: worktreeLabel(repo, work.main ? undefined : work.branch ?? path.basename(work.path)), uncommitted: work.uncommitted, unpushedCommits: work.unpushedCommits });
+                }
+            }
         }
         return check;
     }
@@ -625,8 +640,9 @@ export class SandboxService {
      * (park: worktrees go, branch stays, threads resolved; a new message brings
      * it back), so they stop holding a slot. Done means idle (no chat running,
      * none waiting on an answer) and either every chat resolved, or at least
-     * one PR with every PR merged or closed and no other repo holding commits
-     * or changes outside a PR, or no PR at all and no chat activity for 30
+     * one PR with every PR merged or closed and no worktree (the main checkout
+     * or one a chat added) holding changes, commits on no remote branch, or a
+     * branch with commits not in main whose PR is not merged, or no PR at all and no chat activity for 30
      * minutes (closed without resolving its threads). Runs after each PR state check and when a new
      * sandbox hits a limit. With hosting off, only local sandboxes. Returns
      * the ids closed.
@@ -674,9 +690,14 @@ export class SandboxService {
         }
         if (!prs.every(isPullRequestSettled)) {return false;}
         for (const repo of writable) {
-            if (repo.pullRequest || !fs.existsSync(repo.path)) {continue;}
-            // Work in a repo with no PR yet: it may still become one.
-            if (await this.manager.isDirty(repo) || await this.manager.hasCommits(repo)) {return false;}
+            if (!fs.existsSync(repo.path)) {continue;}
+            // Work in any worktree (not just the main checkout) that is neither pushed and merged nor
+            // covered by a settled PR may still become a PR. Unreadable counts as work.
+            try {
+                if ((await this.manager.worktreeWork(record, repo)).some(holdsWork)) {return false;}
+            } catch {
+                return false;
+            }
         }
         return 'done';
     }
