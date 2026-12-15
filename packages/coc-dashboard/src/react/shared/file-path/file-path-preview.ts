@@ -34,6 +34,7 @@ import {
     parseFilePathRef,
     recoverDashboardFileHref,
 } from '../file-path-utils';
+import { filePreviews } from '../../api/filePreviews';
 
 interface WorkspaceInfo {
     id: string;
@@ -220,8 +221,8 @@ async function fetchPreview(path: string, knownWsId?: string, serverIdentity?: s
     if (projectFile?.kind === 'error') throw new Error(projectFile.message);
     if (projectFile) {
         try {
-            return await workspacePreviewClient(projectFile.group.id, projectFile.group.remote ? projectFile.group.selectionId : null)
-                .tasks.previewWorkspaceFile(projectFile.group.id, projectFile.absolutePath) as PreviewResponse;
+            return await filePreviews(workspacePreviewClient(projectFile.group.id, projectFile.group.remote ? projectFile.group.selectionId : null))
+                .previewWorkspaceFile(projectFile.group.id, projectFile.absolutePath) as PreviewResponse;
         } catch (err) {
             throw new Error(getSpaCocClientErrorMessage(err, 'Failed to load preview'));
         }
@@ -235,8 +236,8 @@ async function fetchPreview(path: string, knownWsId?: string, serverIdentity?: s
     }
 
     try {
-        const preview = await getCocClientForWorkspace(target.wsId)
-            .tasks.previewWorkspaceFile(target.wsId, target.path) as PreviewResponse;
+        const preview = await filePreviews(getCocClientForWorkspace(target.wsId))
+            .previewWorkspaceFile(target.wsId, target.path) as PreviewResponse;
         const ownerId = preview.resolvedWorkspaceId || target.wsId;
         const owner = workspaces.find((ws) => ws.id === ownerId);
         lastResolvedRootPath = owner?.rootPath ? normalizePath(owner.rootPath) : '';
@@ -303,8 +304,8 @@ async function openHtmlPageOrSource(ref: FileReference, bridge: DesktopHtmlPageB
         let ownerId = target.wsId;
         if (!isAbsolutePath(filePath)) {
             // A repo-group relative ref needs the server's ordered member probe.
-            const preview = await getCocClientForWorkspace(ownerId)
-                .tasks.previewWorkspaceFile(ownerId, filePath) as PreviewResponse;
+            const preview = await filePreviews(getCocClientForWorkspace(ownerId))
+                .previewWorkspaceFile(ownerId, filePath) as PreviewResponse;
             if (!('path' in preview)) {
                 dispatchOpenSourceCanvas(ref);
                 return;
@@ -319,8 +320,8 @@ async function openHtmlPageOrSource(ref: FileReference, bridge: DesktopHtmlPageB
             return;
         }
 
-        const resolved = await getCocClientForWorkspace(owner.id)
-            .tasks.resolveWorkspaceHtml(owner.id, filePath);
+        const resolved = await filePreviews(getCocClientForWorkspace(owner.id))
+            .resolveWorkspaceHtml(owner.id, filePath);
         filePath = resolved.path;
 
         const pageKey = `${ref.wsId ?? owner.id}\0${filePath}`;
@@ -480,6 +481,8 @@ function findChatAnchorForHint(target: EventTarget | null): HTMLAnchorElement | 
     if (!link.closest('.chat-message')) return null;
     // File-path spans keep their existing rich preview tooltip.
     if (link.classList.contains('file-path-link') || link.hasAttribute('data-full-path')) return null;
+    // Links with their own hover card (PR chips) already show where they go.
+    if (link.hasAttribute('data-hover-card')) return null;
     const href = link.getAttribute('href') || '';
     if (!href || href.startsWith('#')) return null;
     return link;

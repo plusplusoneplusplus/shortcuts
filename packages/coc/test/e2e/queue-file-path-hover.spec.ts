@@ -197,11 +197,11 @@ test.describe('File Path Hover Tooltip', () => {
                     { id: 'ws-windows', name: 'shortcuts', rootPath: 'D:/projects/shortcuts' },
                 ]),
             );
-            await page.route('**/api/workspaces/*/files/preview*', (route) =>
+            await page.route('**/rpc/coc.v1.FileService/PreviewFile', (route) =>
                 route.fulfill({
                     status: 200,
                     body: JSON.stringify({
-                        type: 'file',
+                        kind: 'PREVIEW_KIND_FILE',
                         lines: ['line 1', 'line 2', 'line 3'],
                         totalLines: 3,
                     }),
@@ -246,11 +246,11 @@ test.describe('File Path Hover Tooltip', () => {
                     { id: 'ws-windows', name: 'shortcuts', rootPath: 'D:/projects/shortcuts' },
                 ]),
             );
-            await page.route('**/api/workspaces/*/files/preview*', (route) =>
+            await page.route('**/rpc/coc.v1.FileService/PreviewFile', (route) =>
                 route.fulfill({
                     status: 200,
                     body: JSON.stringify({
-                        type: 'file',
+                        kind: 'PREVIEW_KIND_FILE',
                         lines: ['line 1'],
                         totalLines: 1,
                     }),

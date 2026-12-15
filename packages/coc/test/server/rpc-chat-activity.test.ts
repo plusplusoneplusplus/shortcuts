@@ -13,7 +13,7 @@ import { create } from '@bufbuild/protobuf';
 import { createCocClient, createCocTransport, EventService, WatchChatRequestSchema } from '@plusplusoneplusplus/coc-api';
 import type { WatchChatResponse } from '@plusplusoneplusplus/coc-api';
 import type { ConversationTurn, ProcessOutputEvent } from '@plusplusoneplusplus/forge';
-import { handleProcessStream } from '../../src/server/streaming/sse-handler';
+import { handleProcessStream } from '../helpers/sse-chat-stream';
 import { createChatActivityWatch } from '../../src/server/rpc/chat-activity';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerChatService } from '../../src/server/rpc/chat-service';

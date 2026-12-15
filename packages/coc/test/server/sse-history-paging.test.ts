@@ -11,7 +11,7 @@ import {
     type ProcessOutputEvent,
 } from '@plusplusoneplusplus/forge';
 import { PAGE_TURNS } from '@plusplusoneplusplus/coc-shared';
-import { handleProcessStream } from '../../src/server/streaming/sse-handler';
+import { handleProcessStream } from '../helpers/sse-chat-stream';
 import type { WarmStatusBridge } from '../../src/server/streaming/warm-status-bridge';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
 import { createMockProcessStore, createProcessFixture } from '../helpers/mock-process-store';

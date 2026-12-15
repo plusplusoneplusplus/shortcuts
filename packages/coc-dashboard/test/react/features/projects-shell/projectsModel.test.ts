@@ -30,6 +30,8 @@ import {
     type ProcessSummaryLike,
     panelThreadFromHash,
     withPanelThread,
+    linkedChatProcessId,
+    projectThreadIdForChat,
 } from '../../../../src/react/features/projects-shell/projectsModel';
 import { buildInbox } from '../../../../src/react/features/projects-shell/InboxView';
 import { folderName } from '../../../../src/react/features/projects-shell/projectActions';
@@ -197,6 +199,12 @@ describe('routes', () => {
         expect(parseShellRoute('')).toEqual({ kind: 'home' });
         expect(parseShellRoute('#admin')).toEqual({ kind: 'home' });
     });
+
+    it('holds chat reference links for the reference route instead of falling back to home', () => {
+        const hash = '#chat-references/srv/sandbox-sb1/queue_1';
+        expect(parseShellRoute(hash)).toEqual({ kind: 'chat-reference', hash });
+        expect(shellRouteSelectionId(hash)).toBeNull();
+    });
 });
 
 describe('buildInbox', () => {
@@ -313,5 +321,35 @@ describe('panel thread in the hash', () => {
         expect(withPanelThread('#repos/g1/chats/orch?agent=a&thread=t2', null)).toBe('#repos/g1/chats/orch?agent=a');
         expect(withPanelThread('#repos/g1/chats/orch?thread=t2', null)).toBe('#repos/g1/chats/orch');
         expect(panelThreadFromHash(withPanelThread('#x', 't 1'))).toBe('t 1');
+    });
+});
+
+describe('"View thread" links in a project', () => {
+    it('reads the chat a thread link opens', () => {
+        expect(linkedChatProcessId('#chat-references/srv/sandbox-sb1/queue_1')).toBe('queue_1');
+        expect(linkedChatProcessId('#chat-references/srv/ws%2F1/q%201')).toBe('q 1');
+        expect(linkedChatProcessId('#repos/group-coc/chats/queue_2')).toBe('queue_2');
+        // Artifact links, other routes and malformed references are not thread links.
+        expect(linkedChatProcessId('#chat-references/srv/ws/q/artifacts/a.md')).toBeNull();
+        expect(linkedChatProcessId('#chat-references/srv/ws')).toBeNull();
+        expect(linkedChatProcessId('#repos/group-coc/project')).toBeNull();
+        expect(linkedChatProcessId('#repos/group-coc/chats')).toBeNull();
+        expect(linkedChatProcessId('https://example.com')).toBeNull();
+        expect(linkedChatProcessId(null)).toBeNull();
+    });
+
+    it('maps a chat id to the project thread row that shows it', () => {
+        const rows = [
+            { id: 'queue_local' },
+            { id: 'sandbox:link1', linkId: 'link1' },
+            { id: 'sandbox:link1:queue_child', linkId: 'link1', processId: 'queue_child' },
+        ];
+        const links = [{ id: 'link1', processId: 'queue_linked' }, { id: 'link2' }];
+        expect(projectThreadIdForChat('queue_local', rows, links)).toBe('queue_local');
+        expect(projectThreadIdForChat('queue_linked', rows, links)).toBe('sandbox:link1');
+        expect(projectThreadIdForChat('queue_child', rows, links)).toBe('sandbox:link1:queue_child');
+        expect(projectThreadIdForChat('sandbox:link1', rows, links)).toBe('sandbox:link1');
+        expect(projectThreadIdForChat('queue_unknown', rows, links)).toBeNull();
+        expect(projectThreadIdForChat('queue_linked', rows)).toBeNull();
     });
 });

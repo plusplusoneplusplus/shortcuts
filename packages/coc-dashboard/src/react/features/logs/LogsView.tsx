@@ -1,7 +1,7 @@
 /**
  * LogsView — top-level route component for #logs.
  *
- * Streams live server logs via SSE (/api/logs/stream) and supports:
+ * Streams live server logs (AdminService.WatchLogs, api/logs.ts) and supports:
  * - Level threshold filter (All / Debug+ / Info+ / Warn+ / Error+)
  * - Free-text search (client-side, highlights matches)
  * - Pause / Resume auto-scroll
@@ -16,6 +16,7 @@
 
 import { useState, useEffect, useRef, useCallback, useMemo, Fragment } from 'react';
 import { useAdminServer } from '../../admin/adminTarget';
+import { openLogStream } from '../../api/logs';
 import { cn } from '../../ui/cn';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -247,7 +248,6 @@ export function LogsView() {
     const listRef = useRef<HTMLDivElement>(null);
     const pausedRef = useRef(false);
     const entriesRef = useRef<LogEntry[]>([]);
-    const sseRef = useRef<EventSource | null>(null);
 
     // Keep ref in sync
     pausedRef.current = paused;
@@ -281,13 +281,11 @@ export function LogsView() {
         }
     }, [scrollToBottom]);
 
-    // SSE connection — reconnects when sessionFilter changes
+    // Log stream — reconnects when sessionFilter changes or the stream drops.
     useEffect(() => {
-        const apiBase = adminServer.apiBase;
         let disposed = false;
         let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
-        const params = sessionFilter ? `?sessionId=${encodeURIComponent(sessionFilter)}` : '';
-        const streamUrl = `${apiBase}/logs/stream${params}`;
+        let close: (() => void) | undefined;
 
         // Clear entries when filter changes
         setEntries([]);
@@ -295,39 +293,17 @@ export function LogsView() {
 
         const connect = () => {
             if (disposed) return;
-            const es = new EventSource(streamUrl);
-            sseRef.current = es;
             setSseStatus('connecting');
-
-            es.addEventListener('history', (e: MessageEvent) => {
-                try {
-                    const history: LogEntry[] = JSON.parse(e.data);
-                    appendEntries(history);
-                    setSseStatus('open');
-                } catch { /* ignore parse error */ }
+            close = openLogStream({ apiBase: adminServer.apiBase, fetch: adminServer.fetch }, { sessionId: sessionFilter ?? undefined }, {
+                onHistory: lines => appendEntries(lines as LogEntry[]),
+                onEntries: lines => appendEntries(lines as LogEntry[]),
+                onAlive: () => setSseStatus('open'),
+                onClosed: () => {
+                    setSseStatus('closed');
+                    // Reconnect after 3 s
+                    if (!disposed) reconnectTimer = setTimeout(connect, 3000);
+                },
             });
-
-            es.addEventListener('log-entry', (e: MessageEvent) => {
-                try {
-                    const entry: LogEntry = JSON.parse(e.data);
-                    appendEntries([entry]);
-                } catch { /* ignore */ }
-            });
-
-            es.addEventListener('heartbeat', () => {
-                setSseStatus('open');
-            });
-
-            es.onerror = () => {
-                setSseStatus('closed');
-                es.close();
-                // Reconnect after 3 s
-                if (!disposed) reconnectTimer = setTimeout(connect, 3000);
-            };
-
-            es.onopen = () => {
-                setSseStatus('open');
-            };
         };
 
         connect();
@@ -337,8 +313,7 @@ export function LogsView() {
             // target change.
             disposed = true;
             if (reconnectTimer) clearTimeout(reconnectTimer);
-            sseRef.current?.close();
-            sseRef.current = null;
+            close?.();
         };
     }, [adminServer, appendEntries, sessionFilter]);
 

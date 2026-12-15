@@ -13,6 +13,17 @@ service ServerService {
   rpc GetTokenUsage(GetTokenUsageRequest) returns (GetTokenUsageResponse);
   // Time to first token and tokens per second of finished turns, grouped.
   rpc GetTurnPerformance(GetTurnPerformanceRequest) returns (GetTurnPerformanceResponse);
+  // Remote delegation, called by another CoC server that sends a chat, a Ralph
+  // run or a follow-up here. The caller polls; this server never calls back.
+  // GetDelegationCapabilities says whether this server takes delegations with
+  // result return (NotFound when it does not).
+  rpc GetDelegationCapabilities(GetDelegationCapabilitiesRequest) returns (GetDelegationCapabilitiesResponse);
+  // AdmitDelegation admits a launch, Ralph run or follow-up once per request
+  // and answers its receipt. InvalidArgument proves nothing was admitted;
+  // PermissionDenied: the request belongs to another caller.
+  rpc AdmitDelegation(AdmitDelegationRequest) returns (AdmitDelegationResponse);
+  // GetDelegationReceipt reads an admitted request's receipt again.
+  rpc GetDelegationReceipt(GetDelegationReceiptRequest) returns (GetDelegationReceiptResponse);
   // Voice dictation on this machine: engine state and the whisper.cpp model
   // catalog. Transcription always runs on the server that serves the client.
   rpc GetVoice(GetVoiceRequest) returns (GetVoiceResponse);
@@ -37,6 +48,167 @@ service ServerService {
   // keeping its scrollback, as a new session. FAILED_PRECONDITION while it
   // still runs.
   rpc RestartTerminal(RestartTerminalRequest) returns (RestartTerminalResponse);
+  // GetContainerLink is this server's link to a CoC container, if any.
+  rpc GetContainerLink(GetContainerLinkRequest) returns (GetContainerLinkResponse);
+  // UpdateContainerLink connects to a container URL, or disconnects with an empty one.
+  rpc UpdateContainerLink(UpdateContainerLinkRequest) returns (UpdateContainerLinkResponse);
+  // Container sessions (containerDefaultAgent.enabled): meta chats that route
+  // each message to the agent and repo that fit it. Unavailable while off.
+  rpc ListContainerSessions(ListContainerSessionsRequest) returns (ListContainerSessionsResponse);
+  rpc CreateContainerSession(CreateContainerSessionRequest) returns (CreateContainerSessionResponse);
+  // GetContainerSession is one session with its turns.
+  rpc GetContainerSession(GetContainerSessionRequest) returns (GetContainerSessionResponse);
+  // SendContainerSessionMessage routes a message and forwards it to the chosen agent.
+  rpc SendContainerSessionMessage(SendContainerSessionMessageRequest) returns (SendContainerSessionMessageResponse);
+  // UpdateContainerSession sets or clears the routing override.
+  rpc UpdateContainerSession(UpdateContainerSessionRequest) returns (UpdateContainerSessionResponse);
+  rpc DeleteContainerSession(DeleteContainerSessionRequest) returns (DeleteContainerSessionResponse);
+}
+
+enum ContainerLinkStatus {
+  CONTAINER_LINK_STATUS_UNSPECIFIED = 0;
+  CONTAINER_LINK_STATUS_DISCONNECTED = 1;
+  CONTAINER_LINK_STATUS_CONNECTING = 2;
+  CONTAINER_LINK_STATUS_CONNECTED = 3;
+  // Connected and given an agent id.
+  CONTAINER_LINK_STATUS_REGISTERED = 4;
+}
+
+message ContainerLink {
+  ContainerLinkStatus status = 1;
+  // Empty when not linked.
+  string container_url = 2;
+  // The agent id the container assigned to this server.
+  string agent_id = 3;
+  string agent_name = 4;
+}
+
+message GetContainerLinkRequest {}
+
+message GetContainerLinkResponse {
+  ContainerLink link = 1;
+}
+
+message UpdateContainerLinkRequest {
+  // Empty disconnects.
+  string container_url = 1;
+  // Kept as is when empty.
+  string agent_name = 2;
+}
+
+message UpdateContainerLinkResponse {
+  ContainerLink link = 1;
+}
+
+// Where a container session sends a message: an agent and one of its repos.
+message ContainerRouting {
+  string agent_id = 1;
+  string repo_id = 2;
+  // 0 to 1; 1 for a manual override.
+  double confidence = 3;
+  string reason = 4;
+}
+
+message ContainerSessionTurn {
+  int32 index = 1;
+  // "user" or "assistant".
+  string role = 2;
+  string content = 3;
+  ContainerRouting routing = 4;
+  // The chat on the agent the message went to.
+  string chat_id = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+message ContainerSession {
+  string id = 1;
+  bool closed = 2;
+  // Set when routing is pinned to one agent and repo.
+  ContainerRouting routing_override = 3;
+  google.protobuf.Timestamp created_at = 4;
+  google.protobuf.Timestamp updated_at = 5;
+  repeated ContainerSessionTurn turns = 6;
+}
+
+message ListContainerSessionsRequest {
+  // Default 50.
+  int32 page_size = 1;
+  int32 offset = 2;
+}
+
+message ListContainerSessionsResponse {
+  repeated ContainerSession sessions = 1;
+}
+
+message CreateContainerSessionRequest {}
+
+message CreateContainerSessionResponse {
+  ContainerSession session = 1;
+}
+
+message GetContainerSessionRequest {
+  string id = 1;
+}
+
+message GetContainerSessionResponse {
+  ContainerSession session = 1;
+}
+
+message SendContainerSessionMessageRequest {
+  string id = 1;
+  string content = 2;
+}
+
+message SendContainerSessionMessageResponse {
+  ContainerSessionTurn turn = 1;
+}
+
+message UpdateContainerSessionRequest {
+  string id = 1;
+  // Unset clears the override.
+  ContainerRouting routing_override = 2;
+}
+
+message UpdateContainerSessionResponse {
+  ContainerSession session = 1;
+}
+
+message DeleteContainerSessionRequest {
+  string id = 1;
+}
+
+message DeleteContainerSessionResponse {}
+
+message GetDelegationCapabilitiesRequest {}
+
+message GetDelegationCapabilitiesResponse {
+  int32 version = 1;
+  // Results of admitted work can be read back.
+  bool results = 2;
+  // The caller polls for receipts; this server never calls it.
+  bool sender_polling = 3;
+  string server_identity = 4;
+}
+
+// Delegation payloads are carried as the JSON the delegation protocol signs and
+// digests, so both sides hash the same bytes.
+message AdmitDelegationRequest {
+  // The caller's claim, with its private per-request proof token.
+  string claim_json = 1;
+  // What to run: kind (launch, ralph or follow-up), workspace and body.
+  string intent_json = 2;
+}
+
+message AdmitDelegationResponse {
+  string receipt_json = 1;
+}
+
+message GetDelegationReceiptRequest {
+  string claim_json = 1;
+}
+
+message GetDelegationReceiptResponse {
+  string receipt_json = 1;
 }
 
 message VoiceDownload {
@@ -208,6 +380,14 @@ message Server {
   int64 chat_count = 11;
   // Git commit this build was made from ("dev" for a source checkout).
   string commit = 12;
+  // The dashboard's feature flags and capability signals from the live
+  // config, for example {"serversEnabled": true}; servers older than this
+  // field leave it unset.
+  google.protobuf.Struct features = 13;
+  // Bumps with every config write.
+  int64 config_revision = 14;
+  // Address the HTTP server is bound to, for example "127.0.0.1".
+  string bind_address = 15;
 }
 
 message TokenCostBreakdown {

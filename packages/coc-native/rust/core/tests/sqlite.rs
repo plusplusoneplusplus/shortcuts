@@ -1132,3 +1132,62 @@ fn process_database_checkpoints_the_wal_in_the_background() {
     }
     database.close().unwrap();
 }
+
+#[test]
+fn read_transactions_do_not_wait_for_another_threads_writer() {
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    let directory = tempdir().unwrap();
+    let database = Database::open(&directory.path().join("read-tx.db"), false).unwrap();
+    database
+        .exec(
+            "PRAGMA journal_mode=WAL; CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);
+             INSERT INTO items (name) VALUES ('committed')",
+        )
+        .unwrap();
+
+    // With the writer free, the reads run in one transaction on it.
+    let count = |database: &Database| {
+        database.prepare("SELECT count(*) AS n FROM items").get(&Parameters::None).unwrap().unwrap()
+            ["n"]
+            .clone()
+    };
+    assert_eq!(database.read_transaction(|| Ok(count(&database))).unwrap(), Value::Integer(1));
+
+    let (started, wait_started) = mpsc::channel();
+    let (release, wait_release) = mpsc::channel::<()>();
+    let writer = database.clone();
+    let holder = std::thread::spawn(move || {
+        writer
+            .transaction(|| {
+                writer
+                    .prepare("INSERT INTO items (name) VALUES ('uncommitted')")
+                    .run(&Parameters::None)?;
+                started.send(()).unwrap();
+                wait_release.recv().unwrap();
+                Ok(())
+            })
+            .unwrap();
+    });
+    wait_started.recv().unwrap();
+
+    let begin = Instant::now();
+    let seen = database.read_transaction(|| Ok(count(&database))).unwrap();
+    assert!(begin.elapsed() < Duration::from_secs(2), "read transaction waited for the writer");
+    assert_eq!(seen, Value::Integer(1));
+
+    release.send(()).unwrap();
+    holder.join().unwrap();
+    // This thread's own transaction still sees its own writes.
+    database
+        .transaction(|| {
+            database.prepare("INSERT INTO items (name) VALUES ('mine')").run(&Parameters::None)?;
+            assert_eq!(
+                database.read_transaction(|| Ok(count(&database))).unwrap(),
+                Value::Integer(3)
+            );
+            Ok(())
+        })
+        .unwrap();
+}

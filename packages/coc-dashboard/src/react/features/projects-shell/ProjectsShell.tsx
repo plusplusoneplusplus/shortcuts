@@ -40,6 +40,7 @@ import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './Ar
 import { useProjectChats } from './useProjectChats';
 import { ProjectPinsContext } from './ThreadList';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
+import { DashboardChatReferenceRoute } from '../../layout/DashboardChatReferenceRoute';
 import {
     GLOBAL_WORKSPACE_ID,
     NEW_GLOBAL_CHAT_HASH,
@@ -263,6 +264,9 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <ScheduledView sources={localSources} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
         main = <ProjectsListView projectSections={projectSections} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} />;
+    } else if (route.kind === 'chat-reference') {
+        // A chat link from another chat: find the chat, then open it like the classic look does.
+        main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;
     } else if (!scope) {
         main = (
             <div className="flex h-full flex-col items-center justify-center gap-3 text-[13px] text-[#616161]" data-testid="projects-empty">

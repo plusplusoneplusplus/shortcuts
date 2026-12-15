@@ -193,19 +193,6 @@ export interface WorkspaceMcpToolsResponse {
   servers: Record<string, McpServerToolsResult>;
 }
 
-export type WorkspaceInstructionMode = 'base' | 'ask' | 'autopilot';
-
-export type WorkspaceInstructionsResponse = Record<WorkspaceInstructionMode, string | null>;
-
-export interface WorkspaceInstructionResponse {
-  mode: WorkspaceInstructionMode;
-  content: string;
-}
-
-export interface UpdateWorkspaceInstructionRequest {
-  content: string;
-}
-
 export interface WorkspacesResponse {
   workspaces: WorkspaceInfo[];
 }

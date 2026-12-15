@@ -11,19 +11,18 @@
 
 import type * as http from 'http';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { cocClientWithRpcWorkspaces, type CocClientWithWorkspaceList } from '../workspaces/rpc-workspace-list';
 import { isLoopbackOrigin } from '../shared/cors';
 import { getServerLogger } from '../logging/server-logger';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { ServerListRow } from '../servers/server-list';
-import { createChatToolsServer, type ChatToolsClient, type ChatToolsOptions, type ChatToolsRemote } from './chat-tools';
+import { createChatToolsClient, createChatToolsServer, type ChatToolsClient, type ChatToolsOptions, type ChatToolsRemote } from './chat-tools';
 
 export const MCP_PATH = '/mcp';
 
 export interface McpRouteOptions {
     /** Whether the endpoint is on right now. */
     isEnabled: () => boolean;
-    /** Client the tools use to reach this server's REST API. */
+    /** Client the tools use to reach this server's RPCs. */
     getClient: () => ChatToolsClient;
     /** Registered remote CoC servers whose workspaces the tools also expose. */
     getRemotes?: () => ChatToolsRemote[];
@@ -50,12 +49,12 @@ export function createMcpRequestHandler(options: McpRouteOptions): (req: http.In
 }
 
 /**
- * Map registered remote servers to chat-tool remotes, each with a `CocClient`
+ * Map registered remote servers to chat-tool remotes, each with a client
  * aimed at its current effective URL (cached per URL). Listing never connects
  * an idle tunnel; such a server has no client and reports offline.
  */
 export function createRemoteChatToolsSource(source: RemoteServerSource): () => ChatToolsRemote[] {
-    const clients = new Map<string, CocClientWithWorkspaceList>();
+    const clients = new Map<string, ChatToolsClient>();
     return () => {
         const servers = source.list();
         const live = new Set(servers.map(server => server.effectiveUrl).filter((url): url is string => !!url));
@@ -64,9 +63,9 @@ export function createRemoteChatToolsSource(source: RemoteServerSource): () => C
         }
         return servers.map(server => {
             const baseUrl = server.effectiveUrl;
-            let client: CocClientWithWorkspaceList | undefined;
+            let client: ChatToolsClient | undefined;
             if (baseUrl) {
-                client = clients.get(baseUrl) ?? cocClientWithRpcWorkspaces(baseUrl);
+                client = clients.get(baseUrl) ?? createChatToolsClient(baseUrl);
                 clients.set(baseUrl, client);
             }
             return { id: server.id, name: server.label || server.id, client };
@@ -74,14 +73,14 @@ export function createRemoteChatToolsSource(source: RemoteServerSource): () => C
     };
 }
 
-/** A `CocClient` aimed at this server's own loopback base URL. */
+/** A chat tools client aimed at this server's own loopback base URL. */
 export function createLoopbackChatToolsClient(getBaseUrl: () => string): () => ChatToolsClient {
-    let client: CocClientWithWorkspaceList | undefined;
+    let client: ChatToolsClient | undefined;
     let clientBaseUrl: string | undefined;
     return () => {
         const baseUrl = getBaseUrl();
         if (!client || clientBaseUrl !== baseUrl) {
-            client = cocClientWithRpcWorkspaces(baseUrl);
+            client = createChatToolsClient(baseUrl);
             clientBaseUrl = baseUrl;
         }
         return client;

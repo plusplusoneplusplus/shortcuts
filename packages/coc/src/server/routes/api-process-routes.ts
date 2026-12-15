@@ -20,11 +20,11 @@ import { deserializeProcess, PASTE_THRESHOLD, isQueueProcessId } from '@plusplus
 import { getLogger, LogCategory } from '@plusplusoneplusplus/coc-core';
 import type { Route } from '../types';
 import {
-    sendJSON, parseBody, parseQueryParams, parseIncludeFields,
+    sendJSON, parseBody, parseQueryParams,
 } from '../core/api-handler';
 import type { QueueExecutorBridge } from '../core/api-handler';
 import { handleAPIError, missingFields, notFound, badRequest, internalError, APIError } from '../errors';
-import { handleProcessStream, emitPendingMessageAdded } from '../streaming/sse-handler';
+import { emitPendingMessageAdded } from '../streaming/sse-handler';
 import { saveImagesToTempFiles, isImageDataUrl } from '../core/image-utils';
 import { processMessageAttachments } from '../core/attachment-utils';
 import { parseBodyOrReject } from '../shared/handler-utils';
@@ -55,7 +55,6 @@ import { readActiveProviderSession } from '../processes/active-provider-session'
 import { recordProviderSwitchServerTelemetry } from '../provider-switch-telemetry';
 import { processOperationAdmission } from '../processes/process-operation-admission';
 import { pendingMessageTask } from '../processes/queued-pending-message';
-import { parseChatHistoryQuery, readChatHistory } from '../processes/chat-history-read-model';
 import { createChatReadOps, resolveProcess } from '../processes/chat-read-ops';
 import { readEffectiveDisabledLlmTools } from '../preferences-handler';
 import { resolveChatEnvironmentVariables } from '../environments/chat-environment';
@@ -74,39 +73,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
     });
     const projectProcess = reads.project;
 
-
-    // GET /api/processes/summaries — Lightweight index-only process list (no file I/O per process)
-    routes.push(createRoute({
-        method: 'GET',
-        pattern: '/api/processes/summaries',
-        handler: async ({ req }) => reads.summaries(parseQueryParams(req.url || '/')),
-    }));
-
-    // GET /api/processes — List processes with filtering + pagination
-    routes.push(createRoute({
-        method: 'GET',
-        pattern: '/api/processes',
-        handler: async ({ req, res }) => {
-            const parsed = url.parse(req.url || '/', true);
-            const sdkSessionId = typeof parsed.query.sdkSessionId === 'string' ? parsed.query.sdkSessionId : '';
-
-            if (sdkSessionId) {
-                const match = 'getProcessBySdkSessionId' in store
-                    ? (store as any).getProcessBySdkSessionId(sdkSessionId) as AIProcess | undefined
-                    : (await store.getAllProcesses()).find(p => p.sdkSessionId === sdkSessionId);
-                if (!match) {
-                    return void handleAPIError(res, notFound('Process with sdkSessionId: ' + sdkSessionId));
-                }
-                const workspaceId = parseQueryParams(req.url || '/').workspaceId;
-                if (workspaceId && match.metadata?.workspaceId !== workspaceId) {
-                    return void handleAPIError(res, notFound('Process'));
-                }
-                return { process: projectProcess(match) };
-            }
-
-            return reads.list(parseQueryParams(req.url || '/'));
-        },
-    }));
 
     // DELETE /api/processes — Bulk-clear processes by status
     routes.push(createRoute({
@@ -182,69 +148,6 @@ export function registerApiProcessRoutes(ctx: ApiRouteContext): void {
 
             await store.addProcess(proc);
             return projectProcess(proc);
-        },
-    }));
-
-    // GET /api/processes/search — Full-text search across conversations
-    // Registered before :id regex patterns to avoid "search" matching as a process ID.
-    routes.push(createRoute({
-        method: 'GET',
-        pattern: '/api/processes/search',
-        handler: async ({ req, res }) => {
-            const parsed = url.parse(req.url || '/', true);
-            const q = typeof parsed.query.q === 'string' ? parsed.query.q : '';
-            const result = await reads.search(q, parseQueryParams(req.url || '/'));
-            return result.query ? result : { results: [], total: 0, query: '' };
-        },
-    }));
-
-    // GET /api/processes/:id/stream — SSE stream for real-time output
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)\/stream$/,
-        handler: async (req, res, match) => {
-            let id = decodeURIComponent(match![1]);
-            // Resolve queue_ prefix mismatch for forked processes
-            const workspaceId = parseQueryParams(req.url || '/').workspaceId;
-            const resolved = (await readChatHistory(store, id, workspaceId))?.process;
-            if (resolved) id = resolved.id;
-            return handleProcessStream(req, res, id, store, undefined, undefined,
-                () => ctx.getLiveFeatureFlags?.().botManagedConversationsEnabled === true);
-        },
-    });
-
-    routes.push(createRoute({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)\/turns$/,
-        handler: async ({ req, res, match }) => {
-            const query = new URL(req.url || '/', 'http://localhost').searchParams;
-            const options = parseChatHistoryQuery(query);
-            const page = await reads.turns(decodeURIComponent(match[1]), parseQueryParams(req.url || '/').workspaceId, options);
-            if (!page) return void handleAPIError(res, notFound('Process'));
-            return page;
-        },
-    }));
-
-    // GET /api/processes/:id — Single process detail
-    // By default, children are NOT embedded (saves an extra SQL query on a hot
-    // path that is overwhelmingly used for chat sessions without children).
-    // Opt back in with `?include=children`.
-    routes.push(createRoute({
-        method: 'GET',
-        pattern: /^\/api\/processes\/([^/]+)$/,
-        handler: async ({ req, res, match }) => {
-            const filter = parseQueryParams(req.url || '/');
-            const query = new URL(req.url || '/', 'http://localhost').searchParams;
-            const preview = query.get('preview') === 'true';
-            const detail = await reads.get(decodeURIComponent(match[1]), {
-                workspaceId: filter.workspaceId,
-                exclude: filter.exclude,
-                includeChildren: parseIncludeFields(req.url || '/').has('children'),
-                history: !preview && query.has('turnsLimit') ? parseChatHistoryQuery(query, true) : undefined,
-                preview,
-            });
-            if (!detail) return void handleAPIError(res, notFound('Process'));
-            return detail;
         },
     }));
 

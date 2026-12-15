@@ -258,7 +258,7 @@ export function sandboxThreadMessage(t: RemoteProjectChatJson): SandboxThread {
         })),
         setupFailures: (t.setupFailures ?? []).map(f => create(SandboxSetupFailureSchema, { repo: f.name, output: f.output ?? '' })),
         availableRepos: t.availableRepos ?? [],
-        sandboxState: t.sandboxStatus && t.sandboxStatus !== 'removed' ? STATE[t.sandboxStatus] : SandboxState.UNSPECIFIED,
+        sandboxState: t.sandboxStatus === 'removed' ? SandboxState.REMOVED : t.sandboxStatus ? STATE[t.sandboxStatus] : SandboxState.UNSPECIFIED,
         chatStatus: t.chatStatus ?? '', activityAt: time(t.activityAt), pendingQuestions: t.pendingAskUserCount ?? 0,
         lastReplyPreview: t.lastReplyPreview ?? '', liveStatus: t.liveStatus ?? '', resolvedAt: time(t.resolvedAt),
         sandboxChats: (t.sandboxChats ?? []).map(sandboxChatMessage), parentChatId: t.parentProcessId ?? '',
@@ -404,7 +404,8 @@ export function sandboxThreadJson(t: SandboxThread): RemoteProjectChatJson {
         })) } : {}),
         ...(t.setupFailures.length ? { setupFailures: t.setupFailures.map(f => ({ name: f.repo, ...opt('output', f.output) })) } : {}),
         ...(t.availableRepos.length ? { availableRepos: t.availableRepos } : {}),
-        ...(t.sandboxState ? { sandboxStatus: STATE_JSON[t.sandboxState as keyof typeof STATE_JSON] } : {}),
+        ...(t.sandboxState === SandboxState.REMOVED ? { sandboxStatus: 'removed' as const }
+            : t.sandboxState ? { sandboxStatus: STATE_JSON[t.sandboxState as keyof typeof STATE_JSON] } : {}),
         ...opt('chatStatus', t.chatStatus), ...opt('activityAt', iso(t.activityAt)),
         ...(t.pendingQuestions ? { pendingAskUserCount: t.pendingQuestions } : {}),
         ...opt('lastReplyPreview', t.lastReplyPreview), ...opt('liveStatus', t.liveStatus), ...opt('resolvedAt', iso(t.resolvedAt)),

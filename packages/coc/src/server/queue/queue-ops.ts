@@ -29,6 +29,7 @@ import { projectBotControl } from '../processes/bot-control-read-model';
 import { ImageBlobStore } from './image-blob-store';
 import { serializeTask } from '../routes/queue-shared';
 import type { QueueEnqueueOps } from '../routes/queue-enqueue';
+import type { QueueProviderOps } from '../routes/queue-provider';
 
 export class QueueOpError extends Error {
     constructor(readonly status: 400 | 404 | 409 | 500, message: string) {
@@ -578,5 +579,5 @@ export function resolveTaskPrompt(taskId: string, task: Pick<QueuedTask, 'type' 
     return result;
 }
 
-/** Queue reads and controls plus the chat-creating retry and summarize (registerQueueRoutes builds both). */
-export type QueueOps = ReturnType<typeof createQueueOps> & QueueEnqueueOps;
+/** Queue reads and controls, the chat-creating enqueue, retry and summarize, and a queued chat's provider. */
+export type QueueOps = ReturnType<typeof createQueueOps> & QueueEnqueueOps & QueueProviderOps;

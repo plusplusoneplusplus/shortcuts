@@ -246,6 +246,32 @@ describe('local project sandboxes', () => {
         expect(removed.status).toBe('removed');
     });
 
+    it('lists a deleted local sandbox\'s thread as resolved, keeps it through a repeat delete, and opens it again when the sandbox comes back', async () => {
+        const chat = await startChat('Go');
+        const sandbox = (await service.get(chat.sandboxId))!;
+        const [{ processId }] = (await chats.list(groupId)).filter(link => link.id === chat.id);
+        await store.addProcess({ id: processId!, type: 'chat', status: 'completed', startTime: new Date('2026-12-11T23:00:00Z'),
+            lastEventAt: new Date('2026-12-11T23:30:00Z'), workingDirectory: sandbox.rootPath, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' } } as never);
+        expect((await chats.list(groupId))[0].resolvedAt).toBeUndefined();
+
+        // Its branch outlives the sandbox (as if pushed), so a new message can bring the sandbox back.
+        const clone = path.resolve(sandbox.repos[0].path, git(sandbox.repos[0].path, 'rev-parse', '--git-common-dir'));
+        const head = git(sandbox.repos[0].path, 'rev-parse', 'HEAD');
+        await service.remove(chat.sandboxId, { force: true });
+        if (!git(clone, 'branch', '--list', sandbox.branch)) git(clone, 'branch', sandbox.branch, head);
+        const [removed] = (await call(baseUrl, `/api/repo-groups/${groupId}/remote-chats`)).json().chats;
+        expect(removed).toMatchObject({ id: chat.id, state: 'started', sandboxStatus: 'removed', resolvedAt: expect.any(String) });
+        await expect(service.remove(chat.sandboxId, { force: true })).rejects.toMatchObject({ status: 404 });
+        expect((await chats.list(groupId))[0].resolvedAt).toBe(removed.resolvedAt);
+
+        // A new message brings the sandbox back: the removal mark goes, and the chat's run reopens it.
+        await service.ensureReadyForWorkspace(sandbox.workspaceId);
+        await store.updateProcess(processId!, { status: 'running', lastEventAt: new Date('2026-12-12T02:00:00Z') } as never);
+        const [back] = await chats.list(groupId);
+        expect(back).toMatchObject({ sandboxStatus: 'ready', chatStatus: 'running' });
+        expect(back.resolvedAt).toBeUndefined();
+    });
+
     it('passes the local limit error through with its status', async () => {
         service = new SandboxService({ dataDir, store, isEnabled: () => false, maxSandboxes: () => 0 });
         chats = new RemoteProjectChats({

@@ -145,7 +145,7 @@ and returns server/workspace labels plus `ambiguous` across all matches.
 Custom titles take precedence over generated titles and prompt previews. Ambiguous
 results instruct the Sentinel to ask which chat to attach. Remote clone keys use
 `WorkspaceDirectory.getRemoteChatSummaries` and the selected registered server's
-current endpoint (`GET /api/processes/summaries`). Results retain the clone key,
+current endpoint (ChatService `ListChats` with `all_workspaces`). Results retain the clone key,
 connection alias, optional durable `serverIdentity` and raw workspace ID. Directory
 rows/cache retain observed identity; a known replacement excludes cached rows. A
 summary scan binds to the listing identity and one internal endpoint/identity target;
@@ -248,7 +248,7 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   background job (every 10 s while any thread is watched) pulls each host's
   `GET /api/sandboxes?origin=` listing (sender-only, local or remote alike); each newly finished
   run of the linked chat (key: its status and `endTime`), or a failed start, is read
-  (`GET /api/processes/:id?turnsLimit=4` on a remote) and handed to `sandboxes/thread-run-reports.ts`.
+  (ChatService `GetChat` + `ListMessages` with 4 turns on a remote) and handed to `sandboxes/thread-run-reports.ts`.
   The result read must match the listed terminal status and end time. Summaries use the latest
   request's last eligible assistant response, taking only timeline text after its last tool or
   steering boundary. Streaming, interrupted, historical and display-only output is excluded;
@@ -377,7 +377,7 @@ StartRalph `capabilities`; unsupported targets fail before admission, and uncert
 acceptance reports inspection/recovery without duplicate dispatch. There is no local fallback for offline or
 unreachable servers. Enabled Auto becomes the remote queue routing marker
 (Ralph: `autoProviderRouting: true`).
-Remote Auto preflights `/api/config/runtime`; a disabled/missing routing flag or a 404
+Remote Auto preflights the remote's runtime config (`fetchRuntimeConfig`: `Server.features`, or `/api/config/runtime` on older servers); a disabled/missing routing flag or a 404
 capability endpoint selects the local parent's concrete provider, validated through the remote's
 `ProviderService.ListProviders` (`/api/agent-providers` on older servers). Other capability request failures abort. Only that fallback provider and
 explicit provider/model/tier overrides travel; remote defaults own model/effort, and no local
@@ -656,7 +656,7 @@ reaches a new root domain. `browserApprovalSite(url)` in
 `BrowserNavigationApprovals(dataDir)` keeps "Allow once" sites per
 [workspaceId, processId] in memory (dropped on process delete) and "Always allow"
 sites in global `<dataDir>/browser-approved-sites.json`, listed and removable in
-Admin → Browser. A missing file reads as `DEFAULT_BROWSER_APPROVED_SITES` (major
+Admin → Browser (SettingService `List`/`Create`/`DeleteBrowserApprovedSite`). A missing file reads as `DEFAULT_BROWSER_APPROVED_SITES` (major
 sign-in roots such as `microsoftonline.com`, `google.com`, `github.com`; no
 shared-hosting roots), so the first edit saves the defaults with it and removed
 defaults stay removed. While a prompt waits, the conversation's pending actions pause

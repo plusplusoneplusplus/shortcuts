@@ -517,7 +517,7 @@ target: with no `baseUrl` it reads live dashboard config and subscribes to
 `useResolveCloneBaseUrl` / `sourceRemoteInfo`, the shape sibling hooks like
 `useAgentProviders` take — it appends the configured api base path itself (mirroring
 `cloneApiBase`; remote servers are never container-mode) and fetches
-`${root}${apiBasePath}/config/runtime`, cached per root, treating unreachable or older
+its runtime config with `fetchRuntimeConfig({ apiBase: root + apiBasePath })`, cached per root, treating unreachable or older
 servers as unsupported.
 
 `NewChatArea` shows the chip for Ask/Autopilot only and always starts on

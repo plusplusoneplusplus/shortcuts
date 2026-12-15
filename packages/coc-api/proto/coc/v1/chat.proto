@@ -597,6 +597,9 @@ message ListChatsRequest {
   optional bool archived = 17;
   // With all_workspaces: only this repo or project workspace's chats.
   string workspace_id = 18;
+  // With all_workspaces: only chats started at or after / before these times.
+  google.protobuf.Timestamp since = 19;
+  google.protobuf.Timestamp until = 20;
 }
 
 message SearchChatsRequest {
@@ -673,6 +676,9 @@ message GetChatRequest {
   // config in details), rebuilt from the stored record once the queue no
   // longer tracks it.
   bool include_queue_task = 22;
+  // For a queued independent Ask/Autopilot chat: fill
+  // Chat.queue.provider_choices.
+  bool include_queue_providers = 23;
 }
 
 message GetChatResponse {
@@ -733,7 +739,8 @@ message UpdateChatRequest {
   // A chat waiting in its queue also takes queue.position (0-based place),
   // queue.priority (only "high", with queue.position 0: moves it to the top
   // as high priority), queue.frozen (with queue.frozen_until) and
-  // queue.admitted.
+  // queue.admitted, and queue.provider (a queued independent Ask/Autopilot
+  // chat only).
   // Also: metadata (merges keys; null removes), auto_compact,
   // auto_compact.paused (false resumes a paused auto-compact), restart_resume
   // (unset cancels a pending resume), usage_limit (unset cancels the pending

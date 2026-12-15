@@ -16,6 +16,7 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { EXPORT_SCHEMA_VERSION } from '@plusplusoneplusplus/coc-server';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { chatReadsRequest, isChatReadUrl } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -25,6 +26,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
+    if (isChatReadUrl(url, options.method)) {return chatReadsRequest(url, options) as never;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

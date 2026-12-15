@@ -1,10 +1,11 @@
 /**
  * useProjectChats — a project's chats and their threads, from the owning
- * server's `processes.summaries` page, refreshed on a short interval so new
+ * server's chat summaries page (ChatService), refreshed on a short interval so new
  * threads and state changes show up while the shell is open.
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { chatReads } from '../../api/chatReads';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { buildChats, type ProcessSummaryLike, type ShellChat } from './projectsModel';
 
@@ -48,7 +49,7 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
         const controller = new AbortController();
         let pending = false;
         let again = false;
-        const processes = getCocClientForWorkspace(selectionId).processes;
+        const processes = chatReads(getCocClientForWorkspace(selectionId));
         const load = () => {
             if (controller.signal.aborted) return;
             pending = true;

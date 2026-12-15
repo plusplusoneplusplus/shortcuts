@@ -12,7 +12,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import {
-    BranchSchema, ChangeStage, CommitSchema, CompareBase, FileChangeSchema, FileStatus, GitService, ResetMode,
+    BranchSchema, ChangeStage, CommitSchema, CompareBase, FileChangeSchema, FileStatus, GitService, NotesAutoCommitStatusSchema, ResetMode,
     type Commit, type FileChange, type RunRequest, type RunResponseSchema,
 } from '@plusplusoneplusplus/coc-api';
 import type { JsonObject, MessageInitShape } from '@bufbuild/protobuf';
@@ -33,7 +33,7 @@ import { resolveDefaultModel } from '../preferences/repository';
 import { createWorktreeOps } from '../worktree/worktree-ops';
 import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
 import { NotesGitError, notesGitOps } from '../notes/git/notes-git-ops';
-import type { NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
+import type { NotesAutoCommitState, NotesGitTimerManager } from '../notes/git/notes-git-timer-manager';
 
 export interface GitServiceDeps {
     store: ProcessStore;
@@ -137,6 +137,17 @@ async function withConnectErrors<T>(work: () => Promise<T>): Promise<T> {
     } catch (err) {
         throw connectError(err);
     }
+}
+
+/** Notes auto-commit state as NotesAutoCommitStatus. */
+export function toAutoCommitStatus(state: NotesAutoCommitState) {
+    return create(NotesAutoCommitStatusSchema, {
+        enabled: state.enabled,
+        intervalMs: BigInt(state.intervalMs),
+        lastCommittedAt: state.lastCommittedAt ? timestampFromDate(new Date(state.lastCommittedAt)) : undefined,
+        error: state.error ?? '',
+        gitInitialized: state.gitInitialized,
+    });
 }
 
 export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitService> {
@@ -514,6 +525,9 @@ export function createGitService(deps: GitServiceDeps): ServiceImpl<typeof GitSe
                             ...rows(st.untracked, ChangeStage.UNTRACKED, FileStatus.UNTRACKED),
                         ],
                         uninitialized: !st.initialized,
+                        autoCommit: deps.notesGitTimerManager && deps.dataDir
+                            ? toAutoCommitStatus(await deps.notesGitTimerManager.status(req.repoId, deps.dataDir))
+                            : undefined,
                     };
                 });
             }

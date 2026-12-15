@@ -85,6 +85,13 @@ describe('provider todo lists', () => {
             .toEqual([{ text: 'A', status: 'done' }, { text: 'B', status: 'in_progress' }, { text: 'C', status: 'pending' }]);
     });
 
+    it('keeps Copilot todos whose finished timeline row has no arguments', () => {
+        const todos = [{ id: 'a', title: 'A', status: 'done' }, { id: 'b', title: 'B', status: 'in_progress' }];
+        const started = { id: 't1', name: 'update_todos', args: { todos }, status: 'running' };
+        const turns = [user, { role: 'assistant', timeline: [{ toolCall: started }, { toolCall: { ...started, args: {}, status: 'completed' } }] }];
+        expect(latestChecklist(turns as never)?.steps).toEqual([{ text: 'A', status: 'done' }, { text: 'B', status: 'in_progress' }]);
+    });
+
     it('lets the latest writer win between update_checklist and a provider list', () => {
         const turns = [user, reply([call({ title: 'Plan', steps: steps('in_progress') }), named('todo_list', { items: [{ text: 'X', completed: false }] })])];
         expect(latestChecklist(turns)).toEqual({ steps: [{ text: 'X', status: 'in_progress' }] });

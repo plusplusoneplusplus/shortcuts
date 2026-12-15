@@ -8,8 +8,11 @@ import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge'
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createExecutionServer } from '../../src/server/index';
 import { workspaceRequest } from '../helpers/workspace-rpc-request';
+import { filePreviewRequest, isFilePreviewUrl } from '../helpers/file-preview-rpc-request';
 
 function request(url: string): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    // The HTML resolve route is gone: run the old wire over FileService.
+    if (isFilePreviewUrl(url)) {return filePreviewRequest(url).then(r => ({ headers: {}, ...r }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

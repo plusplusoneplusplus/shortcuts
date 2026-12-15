@@ -20,6 +20,7 @@ import type { ExecutionServer } from '../../src/server/types';
 import { writeRepoPreferences } from '../../src/server/preferences-handler';
 import { safeRm } from '../helpers/safe-rm';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -30,6 +31,8 @@ function request(
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string; rawBody: Buffer }> {
     if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
+    // The notes roots / file-preview routes are gone: run the old wire over FileService.
+    if (isNotesFileUrl(url)) {return notesRequest(url, options).then(r => ({ ...r, rawBody: Buffer.from(r.body) }));}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

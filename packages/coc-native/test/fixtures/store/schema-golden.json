@@ -93,6 +93,12 @@
             "type": "index"
           },
           {
+            "sql": "CREATE INDEX idx_processes_ws_heads\n                ON processes(workspace_id, status, id, type, archived, pinned_at, start_time, end_time, last_event_at,\n                    (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),\n                    (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0\n                        OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))\n        ",
+            "name": "idx_processes_ws_heads",
+            "tbl_name": "processes",
+            "type": "index"
+          },
+          {
             "sql": "CREATE INDEX idx_processes_ws_seen\n                    ON processes(workspace_id, status, end_time, seen_at, id)\n            ",
             "tbl_name": "processes",
             "name": "idx_processes_ws_seen",
@@ -737,6 +743,12 @@
             "name": "idx_processes_ws_activity",
             "type": "index",
             "sql": "CREATE INDEX idx_processes_ws_activity\n                ON processes(workspace_id, last_event_at DESC)"
+          },
+          {
+            "tbl_name": "processes",
+            "name": "idx_processes_ws_heads",
+            "type": "index",
+            "sql": "CREATE INDEX idx_processes_ws_heads\n                ON processes(workspace_id, status, id, type, archived, pinned_at, start_time, end_time, last_event_at,\n                    (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),\n                    (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0\n                        OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))\n        "
           },
           {
             "sql": "CREATE INDEX idx_processes_ws_seen\n                    ON processes(workspace_id, status, end_time, seen_at, id)\n            ",
@@ -1389,6 +1401,12 @@
           },
           {
             "type": "index",
+            "name": "idx_processes_ws_heads",
+            "tbl_name": "processes",
+            "sql": "CREATE INDEX idx_processes_ws_heads\n                ON processes(workspace_id, status, id, type, archived, pinned_at, start_time, end_time, last_event_at,\n                    (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),\n                    (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0\n                        OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))\n        "
+          },
+          {
+            "type": "index",
             "name": "idx_processes_ws_seen",
             "sql": "CREATE INDEX idx_processes_ws_seen\n                    ON processes(workspace_id, status, end_time, seen_at, id)\n            ",
             "tbl_name": "processes"
@@ -2034,6 +2052,12 @@
             "sql": "CREATE INDEX idx_processes_ws_activity\n                ON processes(workspace_id, last_event_at DESC)",
             "tbl_name": "processes",
             "name": "idx_processes_ws_activity",
+            "type": "index"
+          },
+          {
+            "sql": "CREATE INDEX idx_processes_ws_heads\n                ON processes(workspace_id, status, id, type, archived, pinned_at, start_time, end_time, last_event_at,\n                    (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),\n                    (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0\n                        OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))\n        ",
+            "tbl_name": "processes",
+            "name": "idx_processes_ws_heads",
             "type": "index"
           },
           {
@@ -2688,6 +2712,12 @@
             "sql": "CREATE INDEX idx_processes_ws_activity\n                ON processes(workspace_id, last_event_at DESC)",
             "tbl_name": "processes",
             "name": "idx_processes_ws_activity"
+          },
+          {
+            "type": "index",
+            "sql": "CREATE INDEX idx_processes_ws_heads\n                ON processes(workspace_id, status, id, type, archived, pinned_at, start_time, end_time, last_event_at,\n                    (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),\n                    (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0\n                        OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))\n        ",
+            "tbl_name": "processes",
+            "name": "idx_processes_ws_heads"
           },
           {
             "sql": "CREATE INDEX idx_processes_ws_seen\n                    ON processes(workspace_id, status, end_time, seen_at, id)\n            ",
@@ -3545,6 +3575,12 @@
             "tbl_name": "processes",
             "name": "idx_processes_ws_activity",
             "sql": "CREATE INDEX idx_processes_ws_activity\n                ON processes(workspace_id, last_event_at DESC)",
+            "type": "index"
+          },
+          {
+            "tbl_name": "processes",
+            "name": "idx_processes_ws_heads",
+            "sql": "CREATE INDEX idx_processes_ws_heads\n                ON processes(workspace_id, status, id, type, archived, pinned_at, start_time, end_time, last_event_at,\n                    (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),\n                    (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0\n                        OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))\n        ",
             "type": "index"
           },
           {
@@ -4422,6 +4458,12 @@
             "name": "idx_processes_ws_activity",
             "type": "index",
             "sql": "CREATE INDEX idx_processes_ws_activity\n                ON processes(workspace_id, last_event_at DESC)"
+          },
+          {
+            "tbl_name": "processes",
+            "name": "idx_processes_ws_heads",
+            "type": "index",
+            "sql": "CREATE INDEX idx_processes_ws_heads\n                ON processes(workspace_id, status, id, type, archived, pinned_at, start_time, end_time, last_event_at,\n                    (CASE WHEN json_valid(metadata) THEN json_type(metadata, '$.dreamStep') END IS NOT NULL),\n                    (CASE WHEN json_valid(metadata) THEN COALESCE(json_array_length(metadata, '$.__pendingAskUser'), 0) > 0\n                        OR json_type(metadata, '$.threadResolution') IS NOT NULL END IS 1))\n        "
           },
           {
             "name": "idx_processes_ws_seen",

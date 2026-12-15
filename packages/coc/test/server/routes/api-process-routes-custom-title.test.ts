@@ -11,6 +11,7 @@ import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../../src/server/index';
 import type { ExecutionServer } from '../../../src/server/types';
+import { chatReadsRequest } from '../../helpers/chat-reads-rpc-request';
 
 function requestHttp(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<{ status: number; body: string }> {
     return new Promise((resolve, reject) => {
@@ -211,7 +212,7 @@ describe('PATCH /api/processes/:id — customTitle', () => {
     });
 });/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
 async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
-    return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+    return (await chatReadsRequest(url, options)) ?? (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
 }
 
 

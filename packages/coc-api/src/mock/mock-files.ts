@@ -1,7 +1,7 @@
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import { FileSchema, FileService, RootKind, type File, type Root } from '../gen/coc/v1/file_pb';
+import { FileSchema, FileService, PreviewKind, RootInfoSchema, RootKind, RootSchema, type File, type Root } from '../gen/coc/v1/file_pb';
 import { codePointRange } from '../search';
 import { fuzzy, type MockRepo } from './mock-repo';
 
@@ -57,6 +57,20 @@ export function createMockFileService(
     projectFiles: Record<string, Record<string, string>> = defaultMockProjectFiles(),
 ): ServiceImpl<typeof FileService> {
     const roots = new Map<string, MockRoot>();
+    /** Folders added as notes roots, by repo id. */
+    const addedNotesRoots = new Map<string, string[]>();
+    const MAX_ADDED_ROOTS = 10;
+    const notesRootInfo = (id: string, name: string) => create(RootInfoSchema, {
+        root: create(RootSchema, { kind: RootKind.NOTES, id, name }),
+        label: name || 'Notes',
+        isDefault: !name,
+    });
+    const notesOnly = (kind: RootKind, id: string) => {
+        if (kind !== RootKind.NOTES) {throw new ConnectError('only notes roots are named', Code.InvalidArgument);}
+        if (!id) {throw new ConnectError('id is required', Code.InvalidArgument);}
+        if (!repos[id]) {throw new ConnectError(`repo ${id} not found`, Code.NotFound);}
+        return addedNotesRoots.get(id) ?? [];
+    };
     const fresh = (files: Record<string, string>): MockRoot => ({ files, dirs: new Set(), meta: new Map(), order: new Map() });
 
     const rootOf = (root: Root | undefined): MockRoot => {
@@ -70,8 +84,10 @@ export function createMockFileService(
             if (!repo) {throw new ConnectError(`repo ${root.id} not found`, Code.NotFound);}
             made = fresh(repo.files);
         } else if (root.kind === RootKind.NOTES) {
-            if (root.name) {throw new ConnectError(`notes root ${root.name} not found`, Code.NotFound);}
-            made = fresh(notes[root.id] ?? (notes[root.id] = {}));
+            if (root.name && !(addedNotesRoots.get(root.id) ?? []).includes(root.name)) {
+                throw new ConnectError(`notes root ${root.name} not found`, Code.NotFound);
+            }
+            made = root.name ? fresh({}) : fresh(notes[root.id] ?? (notes[root.id] = {}));
         } else if (root.kind === RootKind.PROJECT_FILES) {
             made = fresh(projectFiles[root.id] ?? (projectFiles[root.id] = {}));
         } else {
@@ -216,6 +232,76 @@ export function createMockFileService(
                 return highlights.length > 0 ? [{ path, line: i + 1, text, highlights }] : [];
             }));
             return { results: results.slice(0, limit), truncated: results.length > limit };
+        },
+        listRoots(req) {
+            const added = notesOnly(req.kind, req.id);
+            return {
+                roots: [notesRootInfo(req.id, ''), ...added.map(name => notesRootInfo(req.id, name))],
+                maxAdditional: MAX_ADDED_ROOTS,
+            };
+        },
+        createRoot(req) {
+            const added = notesOnly(req.kind, req.id);
+            const path = clean(req.path.replace(/\\/g, '/'));
+            if (!path || path.split('/').includes('..')) {throw new ConnectError('path must be a folder inside the repo', Code.InvalidArgument);}
+            if (added.includes(path)) {throw new ConnectError(`Root '${path}' is already configured.`, Code.AlreadyExists);}
+            if (added.length >= MAX_ADDED_ROOTS) {throw new ConnectError(`Maximum of ${MAX_ADDED_ROOTS} additional roots allowed.`, Code.InvalidArgument);}
+            addedNotesRoots.set(req.id, [...added, path]);
+            return { root: notesRootInfo(req.id, path) };
+        },
+        previewFile(req) {
+            const repo = repos[req.repoId];
+            if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
+            const path = clean(req.path);
+            if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
+            if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Access denied: path is outside workspace', Code.PermissionDenied);}
+            const name = nameOf(path);
+            const text = repo.files[path];
+            if (text === undefined) {
+                const children = new Map<string, boolean>();
+                for (const p of Object.keys(repo.files).filter(p => p.startsWith(`${path}/`))) {
+                    const rest = p.slice(path.length + 1);
+                    const child = rest.split('/')[0];
+                    children.set(child, (children.get(child) ?? false) || rest.includes('/'));
+                }
+                if (children.size === 0) {throw new ConnectError('File not found', Code.NotFound);}
+                const entries = [...children].map(([n, isDir]) => ({ name: n, isDir }))
+                    .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name));
+                return { kind: PreviewKind.DIRECTORY, path, resolvedRepoId: req.repoId, name, entries: entries.slice(0, 30), totalEntries: entries.length, truncated: entries.length > 30 };
+            }
+            if (BINARY.test(path)) {throw new ConnectError('Binary files are not supported', Code.InvalidArgument);}
+            const all = text.split('\n');
+            if (all.at(-1) === '') {all.pop();}
+            const max = Math.min(req.lines ?? 20, 500);
+            return {
+                kind: PreviewKind.FILE, path, resolvedRepoId: req.repoId, name, size: BigInt(text.length),
+                lines: max === 0 ? all : all.slice(0, max), totalLines: all.length, truncated: max > 0 && all.length > max,
+                language: name.includes('.') ? name.slice(name.lastIndexOf('.') + 1) : '',
+                mtimeMs: 0, ...(max === 0 ? { content: text } : {}),
+            };
+        },
+        resolveFile(req) {
+            const repo = repos[req.repoId];
+            if (!repo) {throw new ConnectError(`repo ${req.repoId} not found`, Code.NotFound);}
+            const path = clean(req.path);
+            if (!path) {throw new ConnectError('path is required', Code.InvalidArgument);}
+            if (path.split('/').includes('..') || req.path.startsWith('/')) {throw new ConnectError('Access denied: path is outside workspace', Code.PermissionDenied);}
+            if (req.html && !/\.html?$/i.test(path)) {throw new ConnectError('Unsupported HTML type', Code.InvalidArgument);}
+            const text = repo.files[path];
+            const isDir = text === undefined && Object.keys(repo.files).some(p => p.startsWith(`${path}/`));
+            if (text === undefined && !isDir) {throw new ConnectError('File not found', Code.NotFound);}
+            if (req.html && isDir) {throw new ConnectError('Unsupported HTML type', Code.InvalidArgument);}
+            return { isDir, path, resolvedRepoId: req.repoId, name: nameOf(path), size: BigInt(text?.length ?? 0) };
+        },
+        deleteRoot(req) {
+            const root = req.root;
+            const name = clean(root?.name ?? '');
+            if (root?.kind === RootKind.NOTES && !name) {throw new ConnectError('Cannot remove the default managed root.', Code.InvalidArgument);}
+            const added = notesOnly(root?.kind ?? RootKind.UNSPECIFIED, root?.id ?? '');
+            if (!added.includes(name)) {throw new ConnectError(`Root '${name}' is not configured.`, Code.NotFound);}
+            addedNotesRoots.set(root!.id, added.filter(n => n !== name));
+            for (const key of [...roots.keys()].filter(k => k === `${RootKind.NOTES}:${root!.id}:${name}`)) {roots.delete(key);}
+            return {};
         },
     };
 }

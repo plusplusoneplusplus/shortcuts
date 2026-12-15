@@ -15,6 +15,7 @@ import type { AgentStore } from '../store/agent-store';
 import type { TunnelBridge } from '../proxy/tunnel-bridge';
 import type { ResolvedWhatsAppConfig } from '../config';
 import { MessagingStore } from './messaging-store';
+import { agentChatReadsAt } from './agent-chat-reads';
 
 export interface WhatsAppBridgeOptions {
     config: ResolvedWhatsAppConfig;
@@ -342,12 +343,15 @@ export class WhatsAppBridge {
         if (!agentAddr) { console.log(`[whatsapp-bridge] No address for agent ${agentId}`); lock.delete(owner); return; }
 
         try {
-            const url = `${agentAddr}/api/processes/${processId}?workspaceId=${encodeURIComponent(workspaceId)}`;
-            console.log(`[whatsapp-bridge] Fetching turns from ${url}`);
-            const res = await fetch(url, { signal });
-            if (!res.ok) { console.log(`[whatsapp-bridge] Fetch failed: ${res.status}`); return; }
-            const body = await res.json() as Record<string, unknown>;
-            const processData = (body.process ?? body) as Record<string, unknown>;
+            console.log(`[whatsapp-bridge] Fetching turns of ${processId} from ${agentAddr}`);
+            let processData: Record<string, unknown>;
+            try {
+                ({ process: processData } = await agentChatReadsAt(agentAddr).get(processId, { workspace: workspaceId || undefined }, { signal }));
+            } catch (err) {
+                if (signal.aborted) throw err;
+                console.log(`[whatsapp-bridge] Fetch failed: ${(err as Error).message}`);
+                return;
+            }
             const turns = (processData.conversationTurns ?? processData.conversation ?? processData.turns) as Array<{ role: string; content?: string; text?: string; streaming?: boolean }> | undefined;
             console.log(`[whatsapp-bridge] Got ${turns?.length ?? 0} turns`);
             if (!turns || turns.length === 0) return;

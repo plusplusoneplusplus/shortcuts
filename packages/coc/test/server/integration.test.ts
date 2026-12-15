@@ -5,7 +5,6 @@
  * Uses port 0 (OS-assigned) for test isolation.
  */
 
-import { parseSSEFrames } from '../helpers/sse-test-utils';
 import { chatSettingsRequest } from '../helpers/chat-settings-rpc-request';
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as http from 'http';
@@ -19,6 +18,9 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
+import { Code } from '@connectrpc/connect';
+import { collectChatActivity } from '../helpers/chat-activity-rpc';
 
 // ============================================================================
 // Helpers
@@ -222,17 +224,18 @@ describe('Server Integration', () => {
     describe('sse streaming', () => {
         it('uses explicit fixture defaults independently of ambient configuration', async () => {
             for (const url of [baseUrl, stubBaseUrl]) {
-                const res = await request(`${url}/api/config/runtime`);
+                const res = await request(`${url}/rpc/coc.v1.ServerService/GetServer`, {
+                    method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' },
+                });
                 expect(res.status).toBe(200);
-                const { features } = JSON.parse(res.body);
+                const { features } = JSON.parse(res.body).server;
                 expect(features.chatHistoryPagingEnabled).toBe(true);
                 expect(features.browserControlEnabled).toBe(false);
             }
         });
 
-        it('should return 404 for non-existent process', async () => {
-            const res = await request(`${baseUrl}/api/processes/nonexistent/stream`);
-            expect(res.status).toBe(404);
+        it('should answer NotFound for a non-existent process', async () => {
+            await expect(collectChatActivity(baseUrl, 'nonexistent')).rejects.toMatchObject({ code: Code.NotFound });
         });
 
         it('should return immediate status + done for completed process', async () => {
@@ -242,11 +245,7 @@ describe('Server Integration', () => {
                 body: makeProcessBody('sse-completed', { status: 'completed', result: 'ok' }),
             });
 
-            const res = await request(`${baseUrl}/api/processes/sse-completed/stream`);
-            expect(res.status).toBe(200);
-            expect(res.headers['content-type']).toBe('text/event-stream');
-
-            const events = parseSSEFrames([res.body]);
+            const events = await collectChatActivity(baseUrl, 'sse-completed');
             expect(events.some(e => e.event === 'status')).toBe(true);
             expect(events.some(e => e.event === 'done')).toBe(true);
 
@@ -264,57 +263,19 @@ describe('Server Integration', () => {
                 body: makeProcessBody('sse-running', { status: 'running' }),
             });
 
-            // Collect SSE events
-            const events = await new Promise<Array<{ event: string; data: unknown }>>((resolve, reject) => {
-                const parsed = new URL(`${baseUrl}/api/processes/sse-running/stream`);
-                const req = http.request({
-                    hostname: parsed.hostname,
-                    port: parsed.port,
-                    path: parsed.pathname,
-                    method: 'GET',
-                }, (res) => {
-                    let buffer = '';
-                    const collected: Array<{ event: string; data: unknown }> = [];
-                    let emitted = false;
-
-                    res.on('data', (chunk: Buffer) => {
-                        buffer += chunk.toString();
-                        // Parse complete events
-                        const parts = buffer.split('\n\n');
-                        buffer = parts.pop() || '';
-                        for (const part of parts) {
-                            if (!part.trim()) { continue; }
-                            const lines = part.split('\n');
-                            let event = '';
-                            let data = '';
-                            for (const line of lines) {
-                                if (line.startsWith('event: ')) { event = line.slice(7); }
-                                if (line.startsWith('data: ')) { data = line.slice(6); }
-                            }
-                            if (event && data) {
-                                collected.push({ event, data: JSON.parse(data) });
-                            }
-                            // Emit process events only after the server confirms the stream is
-                            // ready via the initial heartbeat, avoiding the race between the
-                            // server's async subscription setup and test event emission.
-                            if (event === 'heartbeat' && !emitted) {
-                                emitted = true;
-                                store.emitProcessOutput('sse-running', 'hello ');
-                                store.emitProcessOutput('sse-running', 'world');
-                                store.emitProcessComplete('sse-running', 'completed', '1s');
-                            }
-                            if (event === 'done') {
-                                resolve(collected);
-                            }
-                        }
-                    });
-
-                    res.on('end', () => resolve(collected));
-                    res.on('error', reject);
-                });
-
-                req.on('error', reject);
-                req.end();
+            // Collect the chat's activity events
+            let emitted = false;
+            const events = await collectChatActivity(baseUrl, 'sse-running', {
+                onEvent: ({ event }) => {
+                    // Emit only after the server signals readiness via heartbeat.
+                    if (event === 'heartbeat' && !emitted) {
+                        emitted = true;
+                        store.emitProcessOutput('sse-running', 'hello ');
+                        store.emitProcessOutput('sse-running', 'world');
+                        store.emitProcessComplete('sse-running', 'completed', '1s');
+                    }
+                },
+                until: ({ event }) => event === 'done',
             });
 
             const chunks = events.filter(e => e.event === 'chunk');
@@ -335,10 +296,7 @@ describe('Server Integration', () => {
                 body: makeProcessBody('sse-failed', { status: 'failed', error: 'boom' }),
             });
 
-            const res = await request(`${baseUrl}/api/processes/sse-failed/stream`);
-            expect(res.status).toBe(200);
-
-            const events = parseSSEFrames([res.body]);
+            const events = await collectChatActivity(baseUrl, 'sse-failed');
             const statusEvent = events.find(e => e.event === 'status');
             expect((statusEvent!.data as any).status).toBe('failed');
             expect((statusEvent!.data as any).error).toBe('boom');
@@ -352,87 +310,52 @@ describe('Server Integration', () => {
                 body: makeProcessBody('sse-tools', { status: 'running' }),
             });
 
-            const events = await new Promise<Array<{ event: string; data: unknown }>>((resolve, reject) => {
-                const parsed = new URL(`${baseUrl}/api/processes/sse-tools/stream`);
-                const req = http.request({
-                    hostname: parsed.hostname,
-                    port: parsed.port,
-                    path: parsed.pathname,
-                    method: 'GET',
-                }, (res) => {
-                    let buffer = '';
-                    const collected: Array<{ event: string; data: unknown }> = [];
-                    let emitted = false;
-
-                    res.on('data', (chunk: Buffer) => {
-                        buffer += chunk.toString();
-                        const parts = buffer.split('\n\n');
-                        buffer = parts.pop() || '';
-                        for (const part of parts) {
-                            if (!part.trim()) { continue; }
-                            const lines = part.split('\n');
-                            let event = '';
-                            let data = '';
-                            for (const line of lines) {
-                                if (line.startsWith('event: ')) { event = line.slice(7); }
-                                if (line.startsWith('data: ')) { data = line.slice(6); }
-                            }
-                            if (event && data) {
-                                collected.push({ event, data: JSON.parse(data) });
-                            }
-                            // Emit tool events only after the server signals readiness via heartbeat
-                            if (event === 'heartbeat' && !emitted) {
-                                emitted = true;
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'tool-start',
-                                    turnIndex: 0,
-                                    toolCallId: 'call_abc',
-                                    toolName: 'view',
-                                    parameters: { path: '/src/app.ts' },
-                                });
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'tool-complete',
-                                    turnIndex: 0,
-                                    toolCallId: 'call_abc',
-                                    result: 'File contents here',
-                                });
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'tool-start',
-                                    turnIndex: 0,
-                                    toolCallId: 'call_def',
-                                    parentToolCallId: 'call_abc',
-                                    toolName: 'edit',
-                                    parameters: { path: '/src/app.ts' },
-                                });
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'tool-failed',
-                                    turnIndex: 0,
-                                    toolCallId: 'call_def',
-                                    parentToolCallId: 'call_abc',
-                                    error: 'Permission denied',
-                                });
-                                store.emitProcessEvent('sse-tools', {
-                                    type: 'permission-request',
-                                    turnIndex: 1,
-                                    permissionId: 'perm_xyz',
-                                    kind: 'write',
-                                    description: 'Write to /src/app.ts',
-                                });
-                                store.emitProcessOutput('sse-tools', 'Done.');
-                                store.emitProcessComplete('sse-tools', 'completed', '2s');
-                            }
-                            if (event === 'done') {
-                                resolve(collected);
-                            }
-                        }
+            let emitted = false;
+            const events = await collectChatActivity(baseUrl, 'sse-tools', {
+                onEvent: ({ event }) => {
+                    // Emit only after the server signals readiness via heartbeat.
+                    if (event === 'heartbeat' && !emitted) {
+                        emitted = true;
+                        store.emitProcessEvent('sse-tools', {
+                            type: 'tool-start',
+                            turnIndex: 0,
+                            toolCallId: 'call_abc',
+                            toolName: 'view',
+                            parameters: { path: '/src/app.ts' },
                     });
-
-                    res.on('end', () => resolve(collected));
-                    res.on('error', reject);
-                });
-
-                req.on('error', reject);
-                req.end();
+                    store.emitProcessEvent('sse-tools', {
+                        type: 'tool-complete',
+                        turnIndex: 0,
+                        toolCallId: 'call_abc',
+                        result: 'File contents here',
+                    });
+                    store.emitProcessEvent('sse-tools', {
+                        type: 'tool-start',
+                        turnIndex: 0,
+                        toolCallId: 'call_def',
+                        parentToolCallId: 'call_abc',
+                        toolName: 'edit',
+                        parameters: { path: '/src/app.ts' },
+                    });
+                    store.emitProcessEvent('sse-tools', {
+                        type: 'tool-failed',
+                        turnIndex: 0,
+                        toolCallId: 'call_def',
+                        parentToolCallId: 'call_abc',
+                        error: 'Permission denied',
+                    });
+                    store.emitProcessEvent('sse-tools', {
+                        type: 'permission-request',
+                        turnIndex: 1,
+                        permissionId: 'perm_xyz',
+                        kind: 'write',
+                        description: 'Write to /src/app.ts',
+                    });
+                    store.emitProcessOutput('sse-tools', 'Done.');
+                    store.emitProcessComplete('sse-tools', 'completed', '2s');
+                    }
+                },
+                until: ({ event }) => event === 'done',
             });
 
             // Verify tool events arrived
@@ -691,16 +614,12 @@ describe('Server Integration', () => {
             });
 
             // Connect to SSE stream — should get status + done immediately
-            const sseRes = await request(`${stubBaseUrl}/api/processes/stub-sse-1/stream`);
-            expect(sseRes.status).toBe(200);
-            expect(sseRes.headers['content-type']).toBe('text/event-stream');
-            expect(sseRes.body).toContain('event: status');
-            expect(sseRes.body).toContain('event: done');
+            const events = await collectChatActivity(stubBaseUrl, 'stub-sse-1');
+            expect(events.map(e => e.event)).toEqual(expect.arrayContaining(['status', 'done']));
         });
 
         it('should return 404 for SSE stream of nonexistent process', async () => {
-            const res = await request(`${stubBaseUrl}/api/processes/nonexistent-sse/stream`);
-            expect(res.status).toBe(404);
+            await expect(collectChatActivity(stubBaseUrl, 'nonexistent-sse')).rejects.toMatchObject({ code: Code.NotFound });
         });
     });
 
@@ -823,7 +742,7 @@ describe('Server Integration', () => {
 });/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
 async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
     if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
-    return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+    return (await chatReadsRequest(url, options)) ?? (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
 }
 
 

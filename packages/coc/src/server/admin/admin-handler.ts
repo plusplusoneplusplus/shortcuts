@@ -8,16 +8,12 @@
  * Domains:
  *   - data      → admin-data-ops.ts (stats / wipe / restart, AdminService)
  *                 + admin-data-routes.ts (export / import file transfers)
- *   - prompts   → admin-prompt-routes.ts (+ admin-prompt-catalog.ts)
- *   - providers → admin-provider-routes.ts
- *   - browser   → admin-browser-routes.ts (always-allowed sites)
+ *   - prompts   → admin-prompt-catalog.ts
  */
 
 import type { Route } from '../types';
-import { registerBrowserRoutes } from './admin-browser-routes';
 import { createAdminDataOps, type AdminDataOps } from './admin-data-ops';
 import { registerDataRoutes } from './admin-data-routes';
-import { registerProviderRoutes } from './admin-provider-routes';
 import type { AdminRouteOptions } from './admin-route-types';
 
 // ============================================================================
@@ -48,7 +44,5 @@ export {
 export function registerAdminRoutes(routes: Route[], options: AdminRouteOptions): AdminDataOps {
     const ops = createAdminDataOps(options);
     registerDataRoutes(routes, options, ops);
-    registerProviderRoutes(routes, options);
-    registerBrowserRoutes(routes, options);
     return ops;
 }

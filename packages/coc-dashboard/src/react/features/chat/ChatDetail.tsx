@@ -508,7 +508,20 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     // local flag (the compact POST is blocking); reloads and other tabs derive it
     // from the persisted process metadata fetched via processes.get.
     const persistedCompaction = metadataProcess?.metadata?.compaction as
-        { state?: string; customInstructions?: string; error?: string } | undefined;
+        { state?: string; customInstructions?: string; error?: string; taskId?: string; startedAt?: string } | undefined;
+    // A failed compaction leaves a quiet note until the user dismisses it; the
+    // dismissal is remembered per attempt so it doesn't come back on reload.
+    const failedCompactionKey = persistedCompaction?.state === 'failed' && persistedCompaction.error
+        ? `coc:compaction-dismissed:${processId}:${persistedCompaction.taskId ?? persistedCompaction.startedAt ?? ''}`
+        : undefined;
+    const [dismissedCompactionKey, setDismissedCompactionKey] = useState<string | undefined>(undefined);
+    const compactionErrorDismissed = failedCompactionKey !== undefined && (dismissedCompactionKey === failedCompactionKey
+        || (() => { try { return window.localStorage.getItem(failedCompactionKey) === '1'; } catch { return false; } })());
+    const dismissCompactionError = useCallback(() => {
+        if (!failedCompactionKey) return;
+        try { window.localStorage.setItem(failedCompactionKey, '1'); } catch { /* storage unavailable */ }
+        setDismissedCompactionKey(failedCompactionKey);
+    }, [failedCompactionKey]);
     const compactionQueued = persistedCompaction?.state === 'queued';
     const isCompacting = compacting || persistedCompaction?.state === 'running';
     const compactInstructions = compacting ? localCompactInstructions : persistedCompaction?.customInstructions;
@@ -2931,7 +2944,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         restartAction={restartAction}
                         isCompacting={isCompacting}
                         compactionQueued={compactionQueued}
-                        compactionError={persistedCompaction?.state === 'failed' ? persistedCompaction.error : undefined}
+                        compactionError={failedCompactionKey && !compactionErrorDismissed ? persistedCompaction?.error : undefined}
+                        onDismissCompactionError={dismissCompactionError}
                         onCancelCompaction={() => {
                             if (!processId) return;
                             void chatSettings(client).cancelCompaction(processId,

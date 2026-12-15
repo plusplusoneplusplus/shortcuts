@@ -2,11 +2,12 @@
  * Old chat-settings REST calls (`PATCH /api/processes/:id` with customTitle or
  * metadataPatch, `DELETE /api/processes/:id`, `POST /api/processes/:id/cancel`)
  * sent over ChatService instead, for server suites written against that wire.
- * Answers in the old shape: `{ process }` read back from the REST detail route.
+ * Answers in the old shape: `{ process }` read back over ChatService.GetChat.
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ChatService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { chatReadsRequest } from './chat-reads-rpc-request';
 
 export interface WireResponse { status: number; body: string; headers: Record<string, string> }
 
@@ -33,8 +34,8 @@ export async function chatSettingsRequest(url: string, options: { method?: strin
 
     const rpc = createCocClient(ChatService, createCocTransport({ baseUrl: parsed.origin }));
     const readBack = async () => {
-        const res = await fetch(`${parsed.origin}/api/processes/${encodeURIComponent(id)}${parsed.search}`);
-        return res.ok ? (await res.json() as { process?: unknown }).process : undefined;
+        const res = await chatReadsRequest(`${parsed.origin}/api/processes/${encodeURIComponent(id)}${parsed.search}`);
+        return res && res.status === 200 ? (JSON.parse(res.body) as { process?: unknown }).process : undefined;
     };
     try {
         if (isDelete) {

@@ -5,6 +5,7 @@ import { buildChatToolBundle } from '../../../src/server/executors/chat-tool-bui
 import { createSearchConversationsTool } from '../../../src/server/llm-tools/search-conversations-tool';
 import { buildRemoteCloneKey, createWorkspaceDirectory, type WorkspaceDirectoryEntry } from '../../../src/server/servers/workspace-directory';
 import { listReposOverRest } from '../../helpers/workspaces-rpc-over-rest';
+import { chatRpcOverRest } from '../../helpers/chat-rpc-over-rest';
 
 const invocation = { sessionId: 'session', toolCallId: 'call', toolName: 'search_conversations', arguments: {} };
 const entry = (id: string, extra: Partial<ProcessIndexEntry> = {}): ProcessIndexEntry => ({
@@ -31,7 +32,7 @@ function setup(kind = 'ssh', entries = [entry('current')]) {
         throw new Error('Unexpected endpoint');
     });
     const directory = createWorkspaceDirectory({
-        store, remoteServers: { list: () => servers as any }, fetchImpl: listReposOverRest(fetchImpl as typeof fetch),
+        store, remoteServers: { list: () => servers as any }, fetchImpl: listReposOverRest(chatRpcOverRest(fetchImpl) as typeof fetch),
         lastKnownCache: createCache<WorkspaceDirectoryEntry[]>({ namespace: 'remote-title-test', immutable: true }),
     });
     const { tool } = createSearchConversationsTool({ store, workspaceId: 'shared-workspace', currentProcessId: 'current', directory });

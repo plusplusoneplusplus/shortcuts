@@ -70,15 +70,15 @@ export const createNotesApi = (client: (wsId: string) => CocClient) => {
         },
 
         listRoots(wsId: string): Promise<NotesRootsResponse> {
-            return withSpaErrors(notesClient(wsId).listRoots(wsId));
+            return withSpaErrors(files(wsId).listRoots(wsId));
         },
 
         addRoot(wsId: string, rootPath: string): Promise<NotesRootEntry> {
-            return withSpaErrors(notesClient(wsId).addRoot(wsId, rootPath));
+            return withSpaErrors(files(wsId).addRoot(wsId, rootPath));
         },
 
         removeRoot(wsId: string, rootPath: string): Promise<{ removed: string }> {
-            return withSpaErrors(notesClient(wsId).removeRoot(wsId, rootPath));
+            return withSpaErrors(files(wsId).removeRoot(wsId, rootPath));
         },
 
         getContent(wsId: string, notePath: string, root?: string): Promise<NoteContentResponse> {
@@ -114,7 +114,7 @@ export const createNotesApi = (client: (wsId: string) => CocClient) => {
         },
 
         getFilePreview(wsId: string, filePath: string): Promise<NoteFilePreviewResponse> {
-            return withSpaErrors(notesClient(wsId).previewFile(wsId, filePath));
+            return withSpaErrors(files(wsId).previewFile(wsId, filePath));
         },
 
         initializeGit(wsId: string): Promise<{ initialized: boolean }> {
@@ -150,19 +150,19 @@ export const createNotesApi = (client: (wsId: string) => CocClient) => {
         },
 
         getAutoCommitStatus(wsId: string): Promise<NotesGitAutoCommitStatus> {
-            return withSpaErrors(notesClient(wsId).getAutoCommitStatus(wsId));
+            return withSpaErrors(git(wsId).getAutoCommitStatus(wsId));
         },
 
         enableAutoCommit(wsId: string, intervalMs?: number): Promise<{ enabled: boolean; intervalMs: number }> {
-            return withSpaErrors(notesClient(wsId).enableAutoCommit(wsId, intervalMs));
+            return withSpaErrors(git(wsId).enableAutoCommit(wsId, intervalMs));
         },
 
         disableAutoCommit(wsId: string): Promise<{ deleted: boolean }> {
-            return withSpaErrors(notesClient(wsId).disableAutoCommit(wsId));
+            return withSpaErrors(git(wsId).disableAutoCommit(wsId));
         },
 
         updateAutoCommitInterval(wsId: string, intervalMs: number): Promise<{ enabled: boolean; intervalMs: number }> {
-            return withSpaErrors(notesClient(wsId).updateAutoCommitInterval(wsId, intervalMs));
+            return withSpaErrors(git(wsId).updateAutoCommitInterval(wsId, intervalMs));
         },
 
         getFileLog(wsId: string, notePath: string, limit = 50): Promise<NoteFileLogResponse> {

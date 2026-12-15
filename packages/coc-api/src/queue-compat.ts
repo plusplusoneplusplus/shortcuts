@@ -430,6 +430,18 @@ export function createQueueFacade(rpc: Client<typeof ChatService>) {
         },
 
         /** Cancels a queued or running chat. */
+        /** The providers a queued chat can switch to ("auto" first when auto routing is on). */
+        async providerChoices(taskId: string) {
+            const chat = (await taskRead(rpc.getChat({ id: chatIdOfQueueTask(taskId), includeQueueProviders: true }))).chat;
+            return { providers: [...(chat?.queue?.providerChoices ?? [])] };
+        },
+
+        /** Switch a queued chat to `provider` ("auto" or a provider id); answers the updated task row. */
+        async setProvider(taskId: string, provider: string) {
+            await rpc.updateChat({ chat: { id: chatIdOfQueueTask(taskId), queue: { provider } }, updateMask: { paths: ['queue.provider'] } });
+            return this.getTask(taskId);
+        },
+
         async cancel(taskId: string, options: { reason?: string } = {}) {
             await rpc.stopChat({ id: chatIdOfQueueTask(taskId), reason: options.reason ?? '' });
             return { cancelled: true };

@@ -4,84 +4,62 @@
  * Every tool speaks of one thing, a **chat**, identified by a single `chatId`
  * (the conversation process id). Queue tasks are an internal detail: a chat
  * started here is a queued chat task whose process id is `queue_<taskId>`, and
- * the tools map between the two. Each tool is a thin proxy over CoC's own REST
- * API through `CocClient`, the same path `coc queue` uses.
+ * the tools map between the two. Each tool is a thin proxy over CoC's own
+ * ChatService and ProjectService RPCs, the same path `coc queue` uses.
  *
  * Remote CoC servers registered in this server's Servers view are exposed one
  * level deep: their workspaces and chats carry ids of the form
  * `remote:<serverId>:<id>` (the clone key the dashboard already uses), and a
- * tool given such an id runs the same REST call against that server, then
+ * tool given such an id runs the same RPC against that server, then
  * qualifies every id it returns the same way. A remote's own remotes are never
- * listed, since its `/api/workspaces` only returns its own registry.
+ * listed, since its ListRepos only returns its own registry.
  */
 
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { defaultFollowUpDelivery } from '../processes/follow-up-delivery';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
-import { ChatService, ChatState as RpcChatState, createCocClient, createCocTransport, createQueueFacade, type QueueFacade } from '@plusplusoneplusplus/coc-api';
-import { CocApiError, type CreateSandboxRequest, type RemoteProjectChat, type SandboxInfo, type StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
-import type {
-    AIProcess,
-    ConversationTurnsPage,
-    ProcessDetailResponse,
-    ProcessListQuery,
-    ProcessListResponse,
-    ProcessMessageRequest,
-    ProcessMessageResponse,
-    ProcessSearchQuery,
-    ProcessSearchResponse,
-    ProcessTurnsQuery,
-    WorkspacesResponse,
-} from '@plusplusoneplusplus/coc-client';
+import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
+import {
+    ChatMode,
+    ChatService,
+    ChatState as RpcChatState,
+    ChatView,
+    createCocClient,
+    createCocTransport,
+    createQueueFacade,
+    DeliveryMode,
+    ProjectService,
+    Role,
+    type Chat,
+    type Message,
+    type QueueFacade,
+} from '@plusplusoneplusplus/coc-api';
+import type { CreateSandboxRequest, RemoteProjectChat, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
 import { QUEUE_PROCESS_PREFIX, toQueueProcessId } from '@plusplusoneplusplus/forge';
-import { ConnectError } from '@connectrpc/connect';
+import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { z } from 'zod';
-import { buildQueueSubmitRequest, formatQueueCliError } from '../../commands/queue';
+import { buildQueueSubmitRequest, formatQueueCliError, listRepoWorkspaces } from '../../commands/queue';
 import { buildRemoteCloneKey, parseRemoteCloneKey } from '../servers/workspace-directory';
 import { LIST_REMOTE_SERVERS_DESCRIPTION, type ServerListRow } from '../servers/server-list';
 
-/** The slice of `CocClient` the chat tools use. */
+/** The RPCs of one CoC server the chat tools use. */
 export interface ChatToolsClient {
-    workspaces: {
-        list(): Promise<WorkspacesResponse>;
-    };
-    /** Queue enqueue, task reads and cancel; defaults to ChatService on the client's server. */
-    queueRpc?: Pick<QueueFacade, 'enqueue' | 'getTask' | 'cancel'>;
-    processes: {
-        list(query?: ProcessListQuery): Promise<ProcessListResponse>;
-        get(processId: string): Promise<ProcessDetailResponse>;
-        listTurns(processId: string, query?: ProcessTurnsQuery): Promise<ConversationTurnsPage>;
-        sendMessage(processId: string, request: ProcessMessageRequest): Promise<ProcessMessageResponse>;
-        search(query: ProcessSearchQuery): Promise<ProcessSearchResponse>;
-    };
-    /** Stop a chat's running work; defaults to ChatService.StopChat on the client's server. */
-    stopChat?(chatId: string): Promise<{ state: string }>;
-    /** REST base of the server, for its Connect services at `/rpc`. */
-    options?: { baseUrl?: string; fetch?: typeof fetch; defaultHeaders?: ConstructorParameters<typeof Headers>[0] };
+    chat: Pick<Client<typeof ChatService>, 'listChats' | 'getChat' | 'listMessages' | 'sendMessage' | 'searchChats' | 'stopChat'>;
+    repos: Pick<Client<typeof ProjectService>, 'listRepos'>;
+    /** Queue enqueue, task reads and cancel (over ChatService). */
+    queue: Pick<QueueFacade, 'enqueue' | 'getTask' | 'cancel'>;
 }
 
-/** ChatService on the server behind `client`, with the client's headers. */
-function chatRpcOf(client: ChatToolsClient) {
-    const { baseUrl, fetch: fetchImpl = globalThis.fetch, defaultHeaders } = client.options ?? {};
-    return createCocClient(ChatService, createCocTransport({
-        baseUrl,
-        fetch: ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-            const headers = new Headers(defaultHeaders);
-            new Headers(init?.headers).forEach((value, key) => headers.set(key, value));
-            return fetchImpl(input, { ...init, headers });
-        }) as typeof fetch,
-    }));
-}
-
-/** Queue enqueue, task reads and cancel for `client`'s server. */
-function queueOf(client: ChatToolsClient): Pick<QueueFacade, 'enqueue' | 'getTask' | 'cancel'> {
-    return client.queueRpc ?? createQueueFacade(chatRpcOf(client));
+/** Chat tools client for the CoC server at `baseUrl`. */
+export function createChatToolsClient(baseUrl: string, fetchImpl?: typeof fetch): ChatToolsClient {
+    const transport = createCocTransport({ baseUrl, ...(fetchImpl ? { fetch: fetchImpl } : {}) });
+    const chat = createCocClient(ChatService, transport);
+    return { chat, repos: createCocClient(ProjectService, transport), queue: createQueueFacade(chat) };
 }
 
 /** ChatService.StopChat on the server behind `client`. */
 async function stopChat(client: ChatToolsClient, chatId: string): Promise<string> {
-    if (client.stopChat) {return (await client.stopChat(chatId)).state;}
-    const { chat } = await chatRpcOf(client).stopChat({ id: chatId });
+    const { chat } = await client.chat.stopChat({ id: chatId });
     return chat ? RpcChatState[chat.state].toLowerCase() : 'idle';
 }
 
@@ -91,7 +69,7 @@ export interface ChatToolsRemote {
     id: string;
     /** Display name (the server's label). */
     name: string;
-    /** Client for the server's REST API; absent while it has no reachable endpoint. */
+    /** Client for the server's RPCs; absent while it has no reachable endpoint. */
     client?: ChatToolsClient;
 }
 
@@ -146,10 +124,10 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
     }, () => run(async () => {
         const remotes = getRemotes();
         const [local, ...remoteResults] = await Promise.all([
-            client.workspaces.list(),
+            listRepoWorkspaces(client.repos),
             ...remotes.map(remote => listRemoteWorkspaces(remote, remoteListTimeoutMs)),
         ]);
-        const workspaces: Record<string, unknown>[] = local.workspaces.map(w => ({ id: w.id, name: w.name, rootPath: w.rootPath, server: LOCAL_SERVER }));
+        const workspaces: Record<string, unknown>[] = local.map(w => ({ id: w.id, name: w.name, rootPath: w.rootPath, server: LOCAL_SERVER }));
         const servers: Record<string, unknown>[] = [{ server: LOCAL_SERVER, online: true }];
         remoteResults.forEach((result, i) => {
             workspaces.push(...result.workspaces);
@@ -206,16 +184,17 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             const extra = newOnly.filter(key => args[key] !== undefined);
             if (extra.length > 0) {throw new Error(`${extra.join(', ')} only apply to a new thread; omit thread.`);}
             const target = route(args.thread);
-            const response = await target.client.processes.sendMessage(target.id, {
-                content: args.content,
-                // `immediate` (not `steer`): older servers only accept immediate/enqueue.
-                deliveryMode: (args.delivery ?? defaultFollowUpDelivery({ mode: args.mode, model: args.model, effort: args.reasoningEffort })) === 'steer'
-                    ? 'immediate' as const : 'enqueue' as const,
-                ...(args.mode ? { mode: args.mode } : {}),
-                ...(args.model ? { model: args.model } : {}),
-                ...(args.reasoningEffort ? { reasoningEffort: args.reasoningEffort } : {}),
+            const steer = (args.delivery ?? defaultFollowUpDelivery({ mode: args.mode, model: args.model, effort: args.reasoningEffort })) === 'steer';
+            const { message, chat } = await target.client.chat.sendMessage({
+                chatId: target.id,
+                text: args.content,
+                delivery: steer ? DeliveryMode.STEER : DeliveryMode.QUEUE,
+                ...(args.mode ? { mode: args.mode === 'ask' ? ChatMode.ASK : ChatMode.AUTOPILOT } : {}),
+                ...(args.model || args.reasoningEffort ? { model: { model: args.model ?? '', effort: args.reasoningEffort ?? '' } } : {}),
             });
-            return { thread: args.thread, delivery: response.delivery ?? 'queued' };
+            // A message still waiting for the running turn is queued; anything else joined it.
+            const queued = !message || !!chat?.queued.some(q => q.id === message.id);
+            return { thread: args.thread, delivery: queued ? 'queued' : 'steered' };
         }
         if (args.delivery !== undefined) {throw new Error('delivery applies to follow-ups only; pass thread or omit delivery.');}
         const places = [args.workspaceId !== undefined, args.project !== undefined, args.repos !== undefined && args.project === undefined].filter(Boolean).length;
@@ -255,8 +234,8 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
             ...args,
             workspaceId: target.id,
             displayName: args.title,
-        }, target.client, process.cwd());
-        const { task } = await queueOf(target.client).enqueue(request);
+        }, { listWorkspaces: () => listRepoWorkspaces(target.client.repos) }, process.cwd());
+        const { task } = await target.client.queue.enqueue(request);
         return { thread: target.qualify(toQueueProcessId(String(task.id))), status: task.status ?? 'queued' };
     }));
     server.registerTool('list_chats', {
@@ -270,13 +249,14 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         annotations: { readOnlyHint: true },
     }, args => run(async () => {
         const target = args.workspaceId ? route(args.workspaceId) : localTarget(client);
-        const { processes } = await target.client.processes.list({
-            workspace: args.workspaceId ? target.id : undefined,
-            status: args.status,
-            limit: args.limit ?? 20,
-            exclude: ['conversation', 'toolCalls'],
+        const { chats } = await target.client.chat.listChats({
+            allWorkspaces: true,
+            includeDetail: true,
+            workspaceId: args.workspaceId ? target.id : '',
+            statusIn: args.status ? [args.status] : [],
+            pageSize: args.limit ?? 20,
         });
-        return processes.map(proc => toChatSummary(proc, target));
+        return chats.map(chat => toChatSummary(chat, target));
     }));
 
     server.registerTool('get_chat', {
@@ -299,8 +279,8 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         if (!chat.started) {
             return { ...chat.summary, messages: [] };
         }
-        const page = await target.client.processes.listTurns(target.id, { limit: args.lastMessages ?? 2 });
-        const messages = page.turns.map(turn => ({ role: turn.role, content: turn.content }));
+        const page = await target.client.chat.listMessages({ chatId: target.id, pageSize: args.lastMessages ?? 2, toolOutputMaxBytes: 0, omitAttachmentData: true });
+        const messages = page.messages.map(toToolMessage);
         return { ...chat.summary, messages };
     }));
 
@@ -315,16 +295,17 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         annotations: { readOnlyHint: true },
     }, args => run(async () => {
         const target = args.workspaceId ? route(args.workspaceId) : localTarget(client);
-        const { results } = await target.client.processes.search({
-            q: args.query,
-            workspace: args.workspaceId ? target.id : undefined,
+        const { results } = await target.client.chat.searchChats({
+            query: args.query,
+            messagesOnly: true,
+            workspaceId: args.workspaceId ? target.id : '',
             limit: args.limit ?? 20,
         });
-        return results.map(r => ({
-            chatId: target.qualify(r.processId),
-            title: r.processTitle || r.promptPreview,
-            status: r.processStatus,
-            workspaceId: target.qualify(r.workspaceId),
+        return results.map(r => compact({
+            chatId: target.qualify(r.chat?.id ?? ''),
+            title: r.chat?.title || r.chat?.detail?.promptPreview,
+            status: r.chat?.detail?.status,
+            workspaceId: target.qualify(r.chat?.detail?.workspaceId ?? ''),
             snippet: r.snippet,
         }));
     }));
@@ -342,12 +323,12 @@ export function createChatToolsServer(client: ChatToolsClient, options: ChatTool
         const taskId = queueTaskId(target.id);
         if (taskId) {
             try {
-                await queueOf(target.client).cancel(taskId, args.reason ? { reason: args.reason } : undefined);
+                await target.client.queue.cancel(taskId, args.reason ? { reason: args.reason } : undefined);
                 return { thread: args.thread, cancelled: true };
             } catch (error) {
                 // The first turn's queue task may already be done while a
                 // follow-up turn runs; fall through to the conversation.
-                if (!(error instanceof CocApiError) && !(error instanceof ConnectError)) {throw error;}
+                if (!(error instanceof ConnectError)) {throw error;}
             }
         }
         return { thread: args.thread, cancelled: true, status: await stopChat(target.client, target.id) };
@@ -389,7 +370,7 @@ function resolveTarget(client: ChatToolsClient, getRemotes: () => ChatToolsRemot
 async function listRemoteWorkspaces(remote: ChatToolsRemote, timeoutMs: number): Promise<{ online: boolean; workspaces: Record<string, unknown>[] }> {
     if (!remote.client) {return { online: false, workspaces: [] };}
     try {
-        const { workspaces } = await withTimeout(remote.client.workspaces.list(), timeoutMs);
+        const workspaces = await withTimeout(listRepoWorkspaces(remote.client.repos), timeoutMs);
         return {
             online: true,
             // Remote root paths live on another machine, so they are left out.
@@ -418,12 +399,14 @@ interface ChatState {
 /** Read a chat, falling back to its queue task before the conversation exists. */
 async function readChat(target: Target): Promise<ChatState> {
     try {
-        const { process: proc } = await target.client.processes.get(target.id);
-        return { status: proc.status, started: true, summary: toChatSummary(proc, target) };
+        const { chat } = await target.client.chat.getChat({ id: target.id, view: ChatView.RECORD });
+        if (!chat) {throw new ConnectError(`chat ${target.id} not found`, Code.NotFound);}
+        const summary = toChatSummary(chat, target);
+        return { status: String(summary.status ?? ''), started: true, summary };
     } catch (error) {
         const taskId = queueTaskId(target.id);
-        if (!taskId || !(error instanceof CocApiError) || error.status !== 404) {throw error;}
-        const { task } = await queueOf(target.client).getTask(taskId);
+        if (!taskId || !(error instanceof ConnectError) || error.code !== Code.NotFound) {throw error;}
+        const { task } = await target.client.queue.getTask(taskId);
         const status = typeof task.status === 'string' ? task.status : 'queued';
         return {
             status,
@@ -433,27 +416,31 @@ async function readChat(target: Target): Promise<ChatState> {
     }
 }
 
-function toChatSummary(proc: AIProcess, target: Pick<Target, 'qualify'>): Record<string, unknown> {
-    const workspaceId = proc.metadata?.workspaceId;
+function toChatSummary(chat: Chat, target: Pick<Target, 'qualify'>): Record<string, unknown> {
+    const detail = chat.detail;
     return compact({
-        chatId: target.qualify(proc.id),
-        title: proc.title || proc.promptPreview,
-        status: proc.status,
-        workspaceId: typeof workspaceId === 'string' ? target.qualify(workspaceId) : undefined,
-        startTime: toIso(proc.startTime),
-        endTime: toIso(proc.endTime),
-        error: proc.error,
+        chatId: target.qualify(chat.id),
+        title: chat.title || detail?.promptPreview,
+        status: detail?.status || RpcChatState[chat.state].toLowerCase(),
+        workspaceId: detail?.workspaceId ? target.qualify(detail.workspaceId) : undefined,
+        startTime: toIso(chat.createdAt),
+        endTime: toIso(detail?.endedAt),
+        error: detail?.error,
     });
+}
+
+/** A message as the tools return it: role and its text. */
+function toToolMessage(message: Message): { role: string; content: string } {
+    const content = message.parts.map(part => (part.kind.case === 'text' ? part.kind.value : '')).filter(Boolean).join('\n');
+    return { role: message.role === Role.ASSISTANT ? 'assistant' : 'user', content };
 }
 
 function queueTaskId(chatId: string): string | undefined {
     return chatId.startsWith(QUEUE_PROCESS_PREFIX) ? chatId.slice(QUEUE_PROCESS_PREFIX.length) : undefined;
 }
 
-function toIso(value: unknown): string | undefined {
-    if (value === undefined || value === null) {return undefined;}
-    const date = new Date(value as string | number | Date);
-    return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
+function toIso(value: Timestamp | undefined): string | undefined {
+    return value ? timestampDate(value).toISOString() : undefined;
 }
 
 function compact(record: Record<string, unknown>): Record<string, unknown> {

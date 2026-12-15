@@ -35,6 +35,7 @@ import {
     getSourceCanvasWorkspaceRelativePath,
 } from './resolve';
 import type { SourceCanvasFileRef } from './types';
+import { filePreviews } from '../../../api/filePreviews';
 
 export type SourceCanvasTreeStatus = 'loading' | 'success' | 'error';
 
@@ -165,8 +166,8 @@ export function useSourceCanvasTree(
                 // stat each candidate. Resolve ownership there, then route the
                 // root and every lazy child request through the owning member.
                 if (resolvedWorkspaceId.startsWith('group-') && !isAbsolutePath(resolvedPath)) {
-                    const preview = await getClient(resolvedWorkspaceId)
-                        .tasks.previewWorkspaceFile(resolvedWorkspaceId, resolvedPath);
+                    const preview = await filePreviews(getClient(resolvedWorkspaceId))
+                        .previewWorkspaceFile(resolvedWorkspaceId, resolvedPath);
                     if (gen !== genRef.current) {
                         return;
                     }

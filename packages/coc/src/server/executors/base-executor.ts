@@ -334,6 +334,23 @@ export abstract class BaseExecutor {
     // Streaming / throttling
     // ========================================================================
 
+    /**
+     * A tool event's arguments. Some providers (Copilot) send them only on
+     * `tool-start`, so a finished call keeps the arguments it started with:
+     * readers keep a call's latest timeline row, and an empty one would lose
+     * them (the to-do checklist and the live status read them).
+     */
+    private toolCallArgs(processId: string, event: ToolEvent): Record<string, unknown> {
+        const given = event.parameters;
+        if (event.type === 'tool-start' || (given && Object.keys(given).length > 0)) return given || {};
+        const buffer = this.sessions.getStreamingIfPresent(processId)?.timelineBuffer ?? [];
+        for (let i = buffer.length - 1; i >= 0; i--) {
+            const call = buffer[i].toolCall;
+            if (call?.id === event.toolCallId && call.args && Object.keys(call.args).length > 0) return call.args;
+        }
+        return given || {};
+    }
+
     /** Append a timeline item to the in-memory buffer for a process. */
     protected appendTimelineItem(processId: string, item: TimelineItem): void {
         const streaming = this.sessions.getStreaming(processId);
@@ -541,6 +558,7 @@ export abstract class BaseExecutor {
                 : event.type === 'tool-complete' ? 'tool-complete'
                     : 'tool-failed';
             const now = new Date();
+            const args = this.toolCallArgs(processId, event);
             this.appendTimelineItem(processId, {
                 type: timelineType,
                 timestamp: now,
@@ -551,7 +569,7 @@ export abstract class BaseExecutor {
                         : event.type === 'tool-complete' ? 'completed' : 'failed',
                     startTime: now,
                     ...(event.type !== 'tool-start' ? { endTime: now } : {}),
-                    args: event.parameters || {},
+                    args,
                     result: event.result,
                     error: event.error,
                     ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
@@ -564,7 +582,7 @@ export abstract class BaseExecutor {
                     toolCallId: event.toolCallId,
                     toolName: event.toolName,
                     ...(event.parentToolCallId ? { parentToolCallId: event.parentToolCallId } : {}),
-                    parameters: event.parameters,
+                    parameters: args,
                     result: event.result,
                     error: event.error,
                     ...(approvalOutcome ? { approvalOutcome } : {}),

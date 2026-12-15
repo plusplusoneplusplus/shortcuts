@@ -14,6 +14,7 @@ import { createRouter } from '../../../src/server/shared/router';
 import { registerApiRoutes } from '../../../src/server/core/api-handler';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
+import { registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 
 vi.mock('child_process', function () { return ({
     execSync: vi.fn(() => ''),
@@ -72,6 +73,7 @@ describe('GET /api/processes/:id — queued chat style', () => {
         const bridge = { getTask: (id: string) => tasks.get(id) } as any;
         const routes: Route[] = [];
         registerApiRoutes(routes, store as any, bridge);
+        registerChatReadTestRoutes(routes, { store: store, bridge: bridge });
         server = http.createServer(createRouter({ routes, spaHtml: '<html></html>' }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;

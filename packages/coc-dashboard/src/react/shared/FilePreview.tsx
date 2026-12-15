@@ -21,6 +21,7 @@ import {
     isSourceCanvasResolveError,
     resolveSourceCanvasTarget,
 } from '../features/chat/source-canvas/resolve';
+import { filePreviews } from '../api/filePreviews';
 
 interface FilePreviewResponse {
     type?: 'file';
@@ -120,8 +121,8 @@ export function FilePreview({ filePath, wsId, children }: FilePreviewProps) {
 
         setLoading(true);
         try {
-            const data = await getCocClientForWorkspace(resolved.wsId)
-                .tasks.previewWorkspaceFile(resolved.wsId, resolved.path) as PreviewResponseData;
+            const data = await filePreviews(getCocClientForWorkspace(resolved.wsId))
+                .previewWorkspaceFile(resolved.wsId, resolved.path) as PreviewResponseData;
             // Evict oldest if at capacity
             if (cache.size >= MAX_CACHE_ENTRIES) {
                 const oldest = cache.keys().next().value;

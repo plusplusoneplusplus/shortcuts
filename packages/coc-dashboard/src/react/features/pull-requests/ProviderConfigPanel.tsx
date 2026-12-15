@@ -1,13 +1,17 @@
 /**
  * ProviderConfigPanel — inline UI shown when a provider is detected from the
  * git remote URL but no credentials are configured. Renders the appropriate
- * token input field(s), saves via PUT /api/providers/config, and re-triggers
- * the PR fetch on success.
+ * token input field(s), saves them (a GitHub token becomes a connected
+ * account; for Azure DevOps the organization URL is saved, sign-in comes from
+ * the Azure CLI), and re-triggers the PR fetch on success.
  */
 
 import { useState } from 'react';
-import { CocApiError, CocNetworkError, type ProviderConfigRequest } from '@plusplusoneplusplus/coc-client';
+import { ConnectError } from '@connectrpc/connect';
+import { CocApiError, CocNetworkError } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../../api/cocClient';
+import { integrationCredentialsApi } from '../../api/integrations';
+import { accountsApi } from '../../admin/accounts/accountsApi';
 
 export interface ProviderConfigPanelProps {
     detected: 'GitHub' | 'ADO' | string | null;
@@ -27,11 +31,12 @@ export function ProviderConfigPanel({ detected, remoteUrl, noCredentials, onConf
     const handleSave = async () => {
         setSaving(true);
         setSaveError(null);
-        const body: ProviderConfigRequest = detected === 'ADO'
-            ? { ado: { token, orgUrl } }
-            : { github: { token } };
         try {
-            await getSpaCocClient().pullRequests.saveProviderConfig(body);
+            if (detected === 'ADO') {
+                await integrationCredentialsApi(getSpaCocClient()).saveAdoOrgUrl(orgUrl);
+            } else {
+                await accountsApi(getSpaCocClient()).addGitHubToken(token);
+            }
             setSaveSuccess(true);
             setTimeout(() => onConfigured(), 800);
         } catch (err: unknown) {
@@ -161,6 +166,9 @@ export function ProviderConfigPanel({ detected, remoteUrl, noCredentials, onConf
 }
 
 function formatSaveError(err: unknown): string {
+    if (err instanceof ConnectError) {
+        return err.rawMessage;
+    }
     if (err instanceof CocApiError) {
         return `API error: ${err.status} ${err.statusText}`;
     }

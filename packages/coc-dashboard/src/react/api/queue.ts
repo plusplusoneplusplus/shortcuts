@@ -88,6 +88,8 @@ export function queueApi(client: CocClient) {
         retry: (taskId: string, options?: { provider?: string }) => call<EnqueueTaskResponse>(() => q().retry(taskId, options)),
         summarize: (request: QueueSummarizeRequest) => call<QueueSummarizeResponse>(() => q().summarize(request)),
         cancel: (taskId: string, options?: { reason?: string }) => call<{ cancelled: boolean }>(() => q().cancel(taskId, options)),
+        providerChoices: (taskId: string) => call<{ providers: string[] }>(() => q().providerChoices(taskId)),
+        setProvider: (taskId: string, provider: string) => call<QueueTaskResponse>(() => q().setProvider(taskId, provider)),
     };
 }
 

@@ -35,6 +35,7 @@
   "dependencies": {
     "@plusplusoneplusplus/coc-shared": "^0.1.0",
     "@plusplusoneplusplus/coc": "^1.2.0",
+    "@plusplusoneplusplus/coc-api": "^0.1.0",
     "@plusplusoneplusplus/coc-connector": "^0.1.0",
     "@plusplusoneplusplus/coc-native": "^0.1.0",
     "@plusplusoneplusplus/forge": "^1.2.0",

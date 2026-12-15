@@ -6,6 +6,7 @@ import { createMockProcessStore } from '../helpers/mock-process-store';
 import { buildJobPreviewProcess } from '../../../src/server/processes/process-metadata-read-model';
 import type { AIProcess } from '@plusplusoneplusplus/forge';
 import type { Route } from '../../../src/server/types';
+import { chatReadDepsOf, registerChatReadTestRoutes } from '../../helpers/chat-read-routes';
 const at = new Date('2026-10-11T00:00:00Z');
 const process = {
     id: 'job', workspaceId: 'owner', type: 'clarification', status: 'running', startTime: at,
@@ -41,14 +42,18 @@ describe('owner-scoped preview HTTP contract', () => {
         store.getProcess.mockImplementation(async id => id === 'job' ? process : undefined);
         store.getProcessHistory = readHistory;
         const routes: Route[] = [];
-        registerApiProcessRoutes({ routes, store, getLiveFeatureFlags: () => ({
+        {
+            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = { routes, store, getLiveFeatureFlags: () => ({
             excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
             chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
             defaultChatStyle: 'default',
         }), bridge: {
             executeFollowUp: vi.fn(), isSessionAlive: vi.fn(), cancelProcess: vi.fn(),
             getTask: id => id === 'pending' ? { id, repoId: 'owner', type: 'chat', status: 'queued', payload: { prompt: 'Private queued prompt', workspaceId: 'owner' }, createdAt: at } as any : undefined,
-        } });
+        } };
+            registerApiProcessRoutes(readCtx);
+            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+        }
         server = http.createServer(createRouter({ routes, spaHtml: '' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
         base = `http://127.0.0.1:${(server.address() as http.AddressInfo).port}`;

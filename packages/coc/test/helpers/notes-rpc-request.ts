@@ -1,6 +1,7 @@
 /**
  * Runs a notes request written against the old `/api/workspaces/:ws/notes/*`
- * file routes (tree, content, page, path, order, search) through FileService
+ * file routes (tree, content, page, path, order, search, roots, file-preview)
+ * through FileService
  * on the same server, via the dashboard's facade, and answers in that wire's
  * shape: the HTTP status the route used to send and its JSON body.
  *
@@ -16,7 +17,7 @@ export interface NotesWireResponse {
     body: string;
 }
 
-const NOTES = /^\/api\/workspaces\/([^/]+)\/notes\/(tree|content|page|path|order|search)$/;
+const NOTES = /^\/api\/workspaces\/([^/]+)\/notes\/(tree|content|page|path|order|search|roots|file-preview)$/;
 
 /** Whether a URL names one of the old notes file routes. */
 export function isNotesFileUrl(url: string): boolean {
@@ -90,6 +91,17 @@ export async function notesRequest(url: string, options: { method?: string; body
             case 'GET search':
                 if (!q.q) {return missing('q', 'query');}
                 return json(200, await notes.search(ws, q.q, root));
+            case 'GET roots':
+                return json(200, await notes.listRoots(ws));
+            case 'POST roots':
+                if (typeof body.rootPath !== 'string' || !body.rootPath.trim()) {return missing('rootPath');}
+                return json(201, await notes.addRoot(ws, body.rootPath));
+            case 'DELETE roots':
+                if (typeof body.rootPath !== 'string' || !body.rootPath.trim()) {return missing('rootPath');}
+                return json(200, await notes.removeRoot(ws, body.rootPath));
+            case 'GET file-preview':
+                if (!q.path) {return missing('path', 'query');}
+                return json(200, await notes.filePreview(ws, q.path));
             default:
                 return json(404, { error: 'Not found' });
         }
