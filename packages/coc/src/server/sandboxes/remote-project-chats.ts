@@ -470,6 +470,8 @@ export class RemoteProjectChats {
                         ...(chat.activityAt ? { activityAt: chat.activityAt } : {}),
                         ...(chat.pendingAskUserCount ? { pendingAskUserCount: chat.pendingAskUserCount } : {}),
                         ...(chat.openDecisionCount ? { openDecisionCount: chat.openDecisionCount } : {}),
+            ...(chat.needsYouNote ? { needsYouNote: chat.needsYouNote } : {}),
+                        ...(chat.needsYouNote ? { needsYouNote: chat.needsYouNote } : {}),
                         ...(chat.lastReplyPreview ? { lastReplyPreview: chat.lastReplyPreview } : {}),
                         ...(chat.liveStatus ? { liveStatus: chat.liveStatus } : {}),
                         ...(chat.resolvedAt ? { resolvedAt: chat.resolvedAt } : {}),
@@ -1050,7 +1052,7 @@ function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime'>, chat: S
 }
 
 /** The chat state a link remembers from its last listing (besides the title). */
-const KNOWN_CHAT_KEYS = ['chatStatus', 'activityAt', 'pendingAskUserCount', 'openDecisionCount', 'lastReplyPreview', 'resolvedAt', 'usageLimitRetryAt'] as const;
+const KNOWN_CHAT_KEYS = ['chatStatus', 'activityAt', 'pendingAskUserCount', 'openDecisionCount', 'needsYouNote', 'lastReplyPreview', 'resolvedAt', 'usageLimitRetryAt'] as const;
 
 /** A live listing without the chat: what the link remembered no longer holds. */
 function withoutKnownChat(link: StoredLink): StoredLink {

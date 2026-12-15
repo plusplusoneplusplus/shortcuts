@@ -85,6 +85,8 @@ message SandboxChat {
   string usage_limit_provider = 17;
   // When the chat's first run started (its record is made then).
   google.protobuf.Timestamp started_at = 18;
+  // Why it needs the user besides a question or decision, e.g. GitHub refused its push.
+  string needs_you_note = 19;
 }
 
 // An artifact a sandbox chat saved.
@@ -497,6 +499,8 @@ message SandboxThread {
   google.protobuf.Timestamp chat_queued_at = 36;
   // When its chat's first run started.
   google.protobuf.Timestamp chat_started_at = 37;
+  // Why its chat needs the user besides a question or decision.
+  string needs_you_note = 38;
 }
 
 // Where a chat runs, as the desktop's run-location icon shows it.

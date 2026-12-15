@@ -33,6 +33,7 @@ import {
 } from '@plusplusoneplusplus/coc-git-providers';
 import { readGitHubCredential } from '@plusplusoneplusplus/coc-native';
 import { AccountsStore } from './accounts-store';
+import { inspectGitHubToken, type GitHubTokenAccess } from './github-token-access';
 import { listGhCliAccounts, type GhCliAccount } from './gh-cli-import';
 import { readProvidersConfig } from '../providers/providers-config';
 
@@ -50,6 +51,13 @@ export class AccountNotSignedInError extends Error {
     constructor(readonly host: string, readonly login: string, reason: string) {
         super(`This repo uses the ${host} account "${login}" (${reason}), which is not signed in on this server. Sign in under Settings > Accounts.`);
         this.name = 'AccountNotSignedInError';
+    }
+}
+
+export class LegacyTokenUnavailableError extends Error {
+    constructor() {
+        super('There is no old GitHub token to import, or a GitHub account is already connected.');
+        this.name = 'LegacyTokenUnavailableError';
     }
 }
 
@@ -203,20 +211,31 @@ export class AccountsService {
         });
     }
 
-    private legacyChecked = false;
+    /**
+     * Whether the old single GitHub token (providers.json) can be offered for
+     * import: a token exists and no GitHub account is connected. Changes nothing.
+     */
+    async legacyGitHubTokenOffered(read: () => Promise<string | undefined>): Promise<boolean> {
+        if ((await this.store.read()).accounts.some(a => a.provider === 'github')) return false;
+        return Boolean(await read().catch(() => undefined));
+    }
 
     /**
-     * Once per process: turn the old single GitHub token (providers.json) into
-     * a connected account when no GitHub account exists yet. A token GitHub
-     * rejects is left where it was (it still works as the no-account fallback).
+     * Turn the old providers.json GitHub token into a connected account, on the
+     * user's click only. GitHub rejecting the token throws; the token stays
+     * where it was and keeps working as the no-account fallback.
      */
-    async importLegacyGitHubToken(read: () => Promise<string | undefined>): Promise<void> {
-        if (this.legacyChecked) return;
-        this.legacyChecked = true;
-        if ((await this.store.read()).accounts.some(a => a.provider === 'github')) return;
-        const token = await read().catch(() => undefined);
-        if (!token) return;
-        await this.addGitHubToken(token).catch(() => undefined);
+    async importLegacyGitHubToken(read: () => Promise<string | undefined>): Promise<{ account: ConnectedAccount; token: string }> {
+        if (!await this.legacyGitHubTokenOffered(read)) {
+            throw new LegacyTokenUnavailableError();
+        }
+        const token = (await read())!;
+        return { account: await this.addGitHubToken(token), token };
+    }
+
+    /** What a GitHub token can do, from read-only GitHub calls. Never blocks, never throws. */
+    inspectGitHubToken(token: string, account: ConnectedAccount, repos: string[]): Promise<GitHubTokenAccess> {
+        return inspectGitHubToken({ token, host: account.host, scopes: account.scopes ?? [], repos, fetch: this.fetch });
     }
 
     // -- GitHub ------------------------------------------------------------------

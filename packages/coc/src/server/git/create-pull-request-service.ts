@@ -101,6 +101,8 @@ export class CreatePullRequestError extends Error {
         message: string,
         /** The commit whose cherry-pick conflicted (commits mode). */
         readonly commit?: string,
+        /** For `not-authorized`: the provider and the step the host refused. */
+        readonly refusal?: { provider: PullRequestProvider; step: 'push' | 'pull-request' },
     ) {
         super(message);
         this.name = 'CreatePullRequestError';
@@ -428,7 +430,7 @@ class PullRequestRun {
             await this.gitOps.pushBranch(root, branch);
         } catch (err) {
             const text = errorText(err);
-            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text));
+            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'push' });
             throw new CreatePullRequestError('command-failed', text);
         }
     }
@@ -438,7 +440,7 @@ class PullRequestRun {
             return await call();
         } catch (err) {
             const text = `Could not ${what}: ${errorText(err)}`;
-            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text));
+            if (isAuthRefusal(err)) throw new CreatePullRequestError('not-authorized', notAuthorizedMessage(target.provider, text), undefined, { provider: target.provider, step: 'pull-request' });
             throw new CreatePullRequestError('command-failed', text);
         }
     }
