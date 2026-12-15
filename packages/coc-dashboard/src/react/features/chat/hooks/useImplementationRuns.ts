@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import type { QueueContextState } from '../../../contexts/QueueContext';
 import type { ImplementationRecord, ExistingRun, RunLiveStatus } from '../ImplementPlanCard';

@@ -4,7 +4,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../../src/react/api/coc-client';
 import { AskUserInline } from '../../../../src/react/features/chat/AskUserInline';
 import type { AskUserBatch, AskUserQuestion } from '../../../../src/react/features/chat/hooks/useChatSSE';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';

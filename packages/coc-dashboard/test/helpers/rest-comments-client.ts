@@ -7,7 +7,7 @@
  * in test/react/api/comments.test.ts.
  */
 
-import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter } from '../../src/react/api/coc-client';
 import { type AskCommentAIResponse, type CommentKey, type CommentKind, type CommentKinds, type CommentOf, type CommentsApi, type GitDiffCommentCountsQuery, type GitDiffCommentListQuery, type GitDiffCommentTotalsQuery, type ResolveCommentsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { type AddTaskCommentReplyRequest, type AskTaskCommentAIRequest, type GitDiffComment, type TaskCommentReply } from '@plusplusoneplusplus/coc-shared/coc';
 

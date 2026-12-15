@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/pullRequests');
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { create, toBinary } from '@bufbuild/protobuf';
 import { PullRequestAccessErrorSchema } from '@plusplusoneplusplus/coc-api';
 import { prReads } from '../../../src/react/api/pullRequests';

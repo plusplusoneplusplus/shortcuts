@@ -1,6 +1,5 @@
 ---
 "@plusplusoneplusplus/coc": minor
-"@plusplusoneplusplus/coc-client": minor
 ---
 
 Sandbox manager status and sign-ins.

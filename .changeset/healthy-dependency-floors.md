@@ -2,7 +2,6 @@
 "@plusplusoneplusplus/coc": patch
 "@plusplusoneplusplus/forge": patch
 "@plusplusoneplusplus/coccontainer": patch
-"@plusplusoneplusplus/coc-client": patch
 "@plusplusoneplusplus/coc-connector": patch
 ---
 

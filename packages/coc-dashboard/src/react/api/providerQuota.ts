@@ -8,7 +8,7 @@
  */
 
 import { ProviderService, createProviderQuotaFacade, type ProvidersQuotaRecord } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../../../src/react/api/coc-client';
 
 vi.unmock('../../../src/react/api/notesMirror');
 const { notesMirrorApi } = await import('../../../src/react/api/notesMirror');

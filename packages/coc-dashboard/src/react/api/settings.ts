@@ -13,7 +13,7 @@ import { fromJson, toJson, type JsonObject, type JsonValue } from '@bufbuild/pro
 import { ValueSchema, type Value } from '@bufbuild/protobuf/wkt';
 import { ConnectError } from '@connectrpc/connect';
 import { ServerService, SettingScopeKind, SettingService, SettingSource } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { AdminConfigResponse, AdminConfigUpdate, GlobalPreferences, PerRepoPreferences } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from './cocClient';
 import { createRpcClient } from './rpc';

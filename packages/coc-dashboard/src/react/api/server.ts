@@ -6,7 +6,7 @@
 
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { AdminService, ServerService, type DataStats } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 
 type ClientLike = Pick<CocClient, 'options'>;

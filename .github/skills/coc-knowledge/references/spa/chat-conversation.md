@@ -145,8 +145,9 @@ saves the Stopped turn. Each check is a `goal-check` timeline item
 `metadata.compaction` carries queued/running/completed/failed/cancelled state and the durable
 task ID. `CompactionBubble` offers Cancel while queued; messages remain sendable and follow
 the admission boundary. Owning-server socket updates refresh state across tabs and reloads;
-completion refreshes the transcript, failure shows a dismissible note (`CompactionErrorNote`),
-and queued state preserves the active turn's streaming placeholder. Compact and Cancel route
+completion refreshes the transcript, failure shows a dismissible note (`CompactionErrorNote`)
+that stops showing once newer work finishes after the failure's `completedAt` (a settled reply
+or a `completed` process `endTime`; `utils/compactionFailureNotice.ts`), and queued state preserves the active turn's streaming placeholder. Compact and Cancel route
 through the workspace client. A finished compaction reads as a wavy "Earlier messages
 summarized" divider (`conversation/CompactionDivider.tsx`, the `WavyDivider` of the dated and
 "New" dividers) with the counts in its hover title: `ConversationArea` renders the persisted

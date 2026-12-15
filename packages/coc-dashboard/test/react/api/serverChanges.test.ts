@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/serverChanges');
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { subscribeServerChanges, serverChangesLive, resetServerChanges, CHANGES_RETRY_MS } from '../../../src/react/api/serverChanges';
 
 /** A Connect JSON server-stream body: one enveloped frame per message, then the end-of-stream frame. */

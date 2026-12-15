@@ -1,4 +1,4 @@
-import { CocClient, buildApiUrl, encodePathSegment as encodeSegment } from '@plusplusoneplusplus/coc-client';
+import { CocClient, buildApiUrl, encodePathSegment as encodeSegment } from '../../src/react/api/coc-client';
 import { vi } from 'vitest';
 
 // Chat reads go over ChatService, but component tests fake them as

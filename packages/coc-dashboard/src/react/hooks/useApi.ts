@@ -1,5 +1,5 @@
 /**
- * Delegates transport behavior to @plusplusoneplusplus/coc-client.
+ * Delegates transport behavior to the dashboard's api/coc-client.
  */
 
 import { requestSpaApi } from '../api/cocClient';

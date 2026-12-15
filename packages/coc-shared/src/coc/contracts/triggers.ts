@@ -29,6 +29,9 @@ export interface ConditionMonitorEvent {
   conflictAttemptKey?: string;
   conflictAwaitingHead?: string;
   conflictBlocked?: string;
+  conflictNoticeKey?: string;
+  /** Client-side only: the server says repair stopped and needs a person (or a new commit). */
+  repairGaveUp?: boolean;
   repairDelivery?: { id: string; prompt: string; state: 'pending' | 'admitted' | 'blocked'; attempts: number; retryAt?: number };
 }
 

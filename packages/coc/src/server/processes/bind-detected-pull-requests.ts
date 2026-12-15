@@ -60,6 +60,16 @@ export async function bindDetectedPullRequestsForProcess(
     workspaceId: string | undefined,
     dataDir?: string,
 ): Promise<string[]> {
+    return (await bindDetectedPullRequestTargetsForProcess(store, processId, workspaceId, dataDir)).map(target => target.prId);
+}
+
+/** {@link bindDetectedPullRequestsForProcess}, returning each bound PR with its origin. */
+export async function bindDetectedPullRequestTargetsForProcess(
+    store: PrBindingProcessStore,
+    processId: string,
+    workspaceId: string | undefined,
+    dataDir?: string,
+): Promise<Array<{ originId: string; prId: string }>> {
     try {
         if (!workspaceId) return [];
 
@@ -80,7 +90,7 @@ export async function bindDetectedPullRequestsForProcess(
             : [{ workspaceId, stale: false }];
         const taskId = bareTaskIdForProcess(processId);
         const bindingStore = new PullRequestChatBindingStore(db);
-        const bound: string[] = [];
+        const bound: Array<{ originId: string; prId: string }> = [];
         const seen = new Set<string>();
         for (const member of members) {
             if (member.stale) continue;
@@ -97,14 +107,14 @@ export async function bindDetectedPullRequestsForProcess(
                 if (seen.has(key)) continue;
                 seen.add(key);
                 bindingStore.bind(originId, prId, taskId);
-                bound.push(prId);
+                bound.push({ originId, prId });
             }
         }
 
         if (bound.length > 0) {
             logger.debug(
                 LogCategory.AI,
-                `[PrChatBinding] Bound PR(s) ${bound.join(', ')} to ${taskId} for workspace ${workspaceId}`,
+                `[PrChatBinding] Bound PR(s) ${bound.map(target => target.prId).join(', ')} to ${taskId} for workspace ${workspaceId}`,
             );
         }
         return bound;

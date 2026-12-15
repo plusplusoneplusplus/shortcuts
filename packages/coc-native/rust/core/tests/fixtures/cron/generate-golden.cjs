@@ -8,7 +8,7 @@ const path = require('path');
 const fs = require('fs');
 const { execFileSync } = require('child_process');
 
-const SOURCE = path.resolve(process.argv[3] ?? path.join(__dirname, '../../../../../../coc-client/src/cron-utils.ts'));
+const SOURCE = path.resolve(process.argv[3] ?? path.join(__dirname, '../../../../../../coc-shared/src/coc/cron-utils.ts'));
 
 // parseCron/nextCronTime never finish on a zero step over a non-empty range;
 // those expressions are pinned by Rust unit tests instead.

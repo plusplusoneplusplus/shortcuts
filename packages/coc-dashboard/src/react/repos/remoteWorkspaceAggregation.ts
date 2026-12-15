@@ -21,7 +21,7 @@
  */
 
 import { fetchRemoteServers } from '../utils/serverRegistry';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../api/coc-client';
 import { type GitInfoResponse, type QueueReposResponse, type RemoteServer, type RemoteServerRuntimeStatus, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../api/cocClient';
 import { registerCloneBaseUrls } from './cloneRegistry';

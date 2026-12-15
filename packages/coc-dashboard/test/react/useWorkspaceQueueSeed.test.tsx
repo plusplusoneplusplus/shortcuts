@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../../src/react/api/coc-client';
 import { QueueProvider, useQueue } from '../../src/react/contexts/QueueContext';
 import { useWorkspaceQueueSeed } from '../../src/react/queue/hooks/useWorkspaceQueueSeed';
 import { useRepoQueueJobs } from '../../src/react/queue/hooks/useRepoQueueStats';

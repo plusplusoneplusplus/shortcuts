@@ -7,7 +7,7 @@
  * longer matches the rows the user confirmed, so a stale list never loses more.
  */
 import { useState } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import type { GitWorkingTreeRevertRow } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ContextMenuItem } from '../../../tasks/comments/ContextMenu';
 import { Dialog } from '../../../ui/Dialog';

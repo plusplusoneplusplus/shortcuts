@@ -5,7 +5,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import type { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import type { McpOAuthPromptData } from './hooks/useChatSSE';
 

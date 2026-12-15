@@ -19,7 +19,7 @@
  *     this hook is invoked at lower priority
  */
 
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import { useCallback, useRef } from 'react';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { promptHistoryApi } from '../api/chatGroups';

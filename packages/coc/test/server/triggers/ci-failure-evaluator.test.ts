@@ -150,6 +150,28 @@ describe('CiFailureEvaluator', () => {
             expect(outcome.event).toMatchObject({ conflictAttempts: { [key]: 3 } });
         });
 
+        it('asks once for an owner-thread note when conflict repair gives up', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([conflict()]));
+            const capped = await evaluator.evaluate(trigger({ conflictAttempts: { [key]: MAX_CONFLICT_FIX_ATTEMPTS } }));
+            expect(capped.notice).toEqual({ key, text: expect.stringContaining("couldn't resolve the merge conflict on PR #42") });
+            expect(capped.notice?.text).toContain('retry budget exhausted');
+            expect(capped.notice?.text).toContain('Merge `main` into `feature`');
+            expect(capped.notice?.text).not.toContain('human action required');
+            const noted = await evaluator.evaluate(trigger({ conflictAttempts: { [key]: MAX_CONFLICT_FIX_ATTEMPTS }, conflictNoticeKey: key }));
+            expect(noted.fire).toBe(false);
+            expect(noted.notice).toBeUndefined();
+        });
+
+        it('asks for a note when a repair produced no new head, and none while repairing', async () => {
+            const evaluator = new CiFailureEvaluator(queuedFetcher([conflict(), conflict()]));
+            const first = await evaluator.evaluate(trigger());
+            expect(first.fire).toBe(true);
+            expect(first.notice).toBeUndefined();
+            const stuck = await evaluator.evaluate(trigger(first.event as ConditionMonitorEvent));
+            expect(stuck.fire).toBe(false);
+            expect(stuck.notice?.text).toContain('produced no new head');
+        });
+
         it('enforces the per-PR/head/base attempt cap', async () => {
             const evaluator = new CiFailureEvaluator(queuedFetcher([conflict()]));
             const capped = await evaluator.evaluate(trigger({ conflictAttempts: { [key]: MAX_CONFLICT_FIX_ATTEMPTS } }));

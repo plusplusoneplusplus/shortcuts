@@ -2,7 +2,7 @@
  * Five-field cron expressions for CoC schedules: validation, the next firing
  * time, and the dashboard's one-line description.
  *
- * Synchronous, as the TypeScript it replaced (`coc-client`'s `cron-utils.ts`,
+ * Synchronous, as the TypeScript it replaced (`coc-shared`'s `cron-utils.ts`,
  * which the browser still uses) was. Answers are pinned to that code by
  * `rust/core/tests/cron.rs` across time zones and DST transitions. There is no
  * JavaScript fallback.

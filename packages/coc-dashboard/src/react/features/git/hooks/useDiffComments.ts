@@ -7,7 +7,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import { getWsPath } from '../../../utils/config';
 import { useCocClient, useCloneBaseUrl } from '../../../repos/cloneRouting';
 import { useRequestScope } from '../../../hooks/useRequestScope';

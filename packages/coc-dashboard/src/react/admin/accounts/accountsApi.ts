@@ -8,7 +8,7 @@ import {
     AccountBindingScope, AccountProvider, AccountSignInState, AccountSource, SettingService,
     type Account, type AccountSignIn,
 } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { createRpcClient } from '../../api/rpc';
 
 export interface ConnectedAccountView {

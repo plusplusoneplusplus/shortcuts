@@ -7,7 +7,7 @@
 
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { ExtensionKind, ExtensionService, ExtensionSetting, type Extension } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { createRpcClient } from '../../api/rpc';
 
 export interface PluginComponentsView {

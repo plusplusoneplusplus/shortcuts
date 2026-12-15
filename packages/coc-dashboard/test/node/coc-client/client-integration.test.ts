@@ -10,7 +10,7 @@ import {
   type CocRequestOptions,
   type CocWebSocket,
   type RequestAdapter,
-} from '../src';
+} from '../../../src/react/api/coc-client';
 import { startMockServer, type MockServer } from './mock-server';
 
 const resolvedFetch = (() => Promise.resolve(new Response('{}', {
@@ -313,7 +313,7 @@ function typeCheckPublicSurface(): string {
       type NormalizedCocClientOptions,
       type RequestAdapter,
       type WebSocketConstructor,
-    } from '../src';
+    } from '../../../src/react/api/coc-client';
     import type {
       AIProcess,
       GitBranchRangeResponse,

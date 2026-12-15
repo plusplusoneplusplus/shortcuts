@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AdminClient } from '../../src';
+import { AdminClient } from '../../../../src/react/api/coc-client';
 import { createMockAdapter } from './helpers';
 
 describe('AdminClient', () => {

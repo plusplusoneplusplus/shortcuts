@@ -120,6 +120,11 @@ export function wakeupToAutomation(workspaceId: string, wakeup: WakeupEntry): Au
     });
 }
 
+/** Whether a repair status says the monitor stopped and a person (or a new commit) must act. */
+export function prRepairGaveUp(repairStatus: string | undefined): boolean {
+    return !!repairStatus && /human action required|exhausted|ambiguous/i.test(repairStatus);
+}
+
 function watchEvent(t: Trigger): ConditionMonitorEvent | undefined {
     return t.event.type === 'condition-monitor' && t.event.monitor === 'ci-failure' ? t.event : undefined;
 }
@@ -136,6 +141,8 @@ export function watchToAutomation(t: Trigger): Automation | undefined {
         triggers: [trigger({ case: 'pullRequest', value: {
             $typeName: 'coc.v1.PullRequestTrigger', originId: event.originId, prId: event.prId,
             fixConflicts: event.repairScope === 'ci-and-conflicts',
+            repairStatus: event.repairStatus ?? '',
+            gaveUp: prRepairGaveUp(event.repairStatus),
         } })],
         action: { kind: AutomationActionKind.PROMPT },
         state: stopped ? AutomationState.STOPPED : t.status === 'paused' ? AutomationState.PAUSED : AutomationState.ACTIVE,

@@ -5,7 +5,7 @@ vi.mock('../../../src/react/api/repoPreferences', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../../src/react/api/repoPreferences')>()),
     patchRepoPreferences,
 }));
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { recordSkillUsage } from '../../../src/react/api/skillUsage';
 
 describe('recordSkillUsage over SettingService', () => {

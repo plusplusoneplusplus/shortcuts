@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { useApp } from '../../contexts/AppContext';
 import { ToastContext } from '../../contexts/ToastContext';
 import { useOptionalChatPrefs } from '../../contexts/chatPrefsConsumer';

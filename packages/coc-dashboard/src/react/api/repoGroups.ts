@@ -9,7 +9,7 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import { ProjectService, RepoAccessSchema, createRepoGroupsFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 
 const STATUS: Partial<Record<Code, number>> = {

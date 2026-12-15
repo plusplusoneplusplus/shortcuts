@@ -1,6 +1,6 @@
 import WebSocket from 'ws';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CocClient, type ProcessEvent, type WebSocketConstructor } from '../../src';
+import { CocClient, type ProcessEvent, type WebSocketConstructor } from '../../../../src/react/api/coc-client';
 import { startMockServer, type MockServer } from '../mock-server';
 
 const NodeWebSocket = WebSocket as unknown as WebSocketConstructor;

@@ -31,7 +31,7 @@ const APP_PACKAGES = new Set(['coc', 'coc-dashboard', 'coccontainer', 'coc-deskt
 
 // Dashboard client code may depend only on these packages.
 const SPA_CLIENT_DIR = 'packages/coc-dashboard/src/';
-const SPA_ALLOWED_PACKAGES = new Set(['coc-api', 'coc-client', 'coc-shared', 'tiptap-kit', 'tiptap-react', 'tiptap-embeds', 'monaco-kit']);
+const SPA_ALLOWED_PACKAGES = new Set(['coc-api', 'coc-shared', 'tiptap-kit', 'tiptap-react', 'tiptap-embeds', 'monaco-kit']);
 // Browser-safe entry points of otherwise Node-side packages.
 const SPA_ALLOWED_SPECIFIERS = new Set(['@plusplusoneplusplus/coc-core/platform/path-utils']);
 

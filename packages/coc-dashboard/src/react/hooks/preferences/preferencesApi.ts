@@ -1,4 +1,4 @@
-import { CocApiError, type CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CocClient } from '../../api/coc-client';
 import { type PerRepoPreferences } from '@plusplusoneplusplus/coc-shared/coc';
 import type { NotesGitConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { translateSpaCocClientError } from '../../api/cocClient';

@@ -8,7 +8,7 @@
  * call. The RPC wire itself is tested in test/react/api/chatList.test.ts.
  */
 
-import { encodePathSegment, HttpTransport, type CocClient } from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type CocClient } from '../../src/react/api/coc-client';
 import type { ChatListApi } from '../../src/react/api/chatList';
 
 export function restChatListFor(client: Pick<CocClient, 'options'>): ChatListApi {

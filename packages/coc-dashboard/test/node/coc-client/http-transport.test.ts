@@ -5,7 +5,7 @@ import {
   HttpTransport,
   normalizeOptions,
   type CocClientOptions,
-} from '../src';
+} from '../../../src/react/api/coc-client';
 import { startMockServer, type MockServer } from './mock-server';
 
 function jsonResponse(body: unknown, init?: ResponseInit): Response {

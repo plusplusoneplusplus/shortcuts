@@ -6,7 +6,7 @@
  * without depending on a single DiffCommentContext at hook construction time.
  */
 
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../api/coc-client';
 import type { DiffComment, DiffCommentContext } from '../../comments/diff-comment-types';
 import type { UpdateDiffCommentRequest } from '../features/git/hooks/useDiffComments';
 import { getCocClientForWorkspace } from '../repos/cloneRegistry';

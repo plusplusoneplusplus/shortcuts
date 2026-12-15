@@ -74,8 +74,10 @@ import { cleanupChatAttachmentTempDir } from './chat-image-policy';
 import { buildLiveConversationCostEstimate } from '../processes/process-metadata-read-model';
 import { finalizeOrphanedProcess } from '../processes/finalize-orphaned-turn';
 import { turnProviderAttribution } from '../processes/active-provider-session';
-import { recordDetectedSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
-import { bindDetectedPullRequestsForProcess } from '../processes/bind-detected-pull-requests';
+import { bindDetectedSandboxPullRequests, recordDetectedSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
+import { bindDetectedPullRequestTargetsForProcess } from '../processes/bind-detected-pull-requests';
+import { autoArmPrRepairs, isProjectThreadWorkspace } from '../triggers/pr-auto-repair';
+import { isOrchestratorProcess } from './orchestrator-profile';
 import type { FollowUpTurnOptions } from './follow-up-executor';
 import {
     isChatFollowUp,
@@ -1291,10 +1293,11 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             // that opens a PR and is never opened would stay unbound. Runs on
             // every exit path — a chat that opened a PR and then crashed still
             // opened a PR. Self-swallowing; never fails the task.
-            await bindDetectedPullRequestsForProcess(
+            const prWorkspaceId = (task.payload as any)?.workspaceId as string | undefined;
+            const boundPrs = await bindDetectedPullRequestTargetsForProcess(
                 this.store,
                 processId,
-                (task.payload as any)?.workspaceId as string | undefined,
+                prWorkspaceId,
                 this.dataDir,
             );
             // A sandbox chat's PRs also go on its sandbox, whose host tracks
@@ -1302,8 +1305,20 @@ export class ProcessLifecycleRunner extends BaseExecutor {
             await recordDetectedSandboxPullRequests(
                 this.store,
                 processId,
-                (task.payload as any)?.workspaceId as string | undefined,
+                prWorkspaceId,
             );
+            // Project threads own their PRs: auto-fix CI and merge conflicts
+            // on them by default (once per PR, so turning it off sticks).
+            if (isProjectThreadWorkspace(prWorkspaceId)) {
+                const sandboxPrs = await bindDetectedSandboxPullRequests(this.store, processId, prWorkspaceId);
+                const triggerInfra = this.runtime.getTriggerInfra?.();
+                await autoArmPrRepairs({
+                    getDatabase: () => this.store.getDatabase(),
+                    createTrigger: triggerInfra?.createTrigger,
+                    enabled: () => triggerInfra?.autoRepairProjectThreads?.() ?? true,
+                    isOrchestrator: id => isOrchestratorProcess(this.store, id, prWorkspaceId),
+                }, prWorkspaceId, processId, [...boundPrs, ...sandboxPrs]);
+            }
         }
     }
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../../../src/react/api/coc-client';
 import { readWorkspaceGitInfo, readWorkspaceQueue } from '../../../src/react/api/workspaceReads';
 
 function makeClient(baseUrl = '') {

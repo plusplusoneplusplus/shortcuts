@@ -12,7 +12,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback, useId } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { gitRun } from '../../../api/gitRun';
 import { gitApi } from '../../../api/git';

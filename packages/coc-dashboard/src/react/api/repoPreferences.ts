@@ -1,4 +1,4 @@
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { PerRepoPreferences } from '@plusplusoneplusplus/coc-shared/coc';
 import { getWorkspaceSettings, patchWorkspaceSettings } from './settings';
 import { configCacheKey, getOrFetchConfig, invalidateConfig, peekConfig } from './staticConfigCache';

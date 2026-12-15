@@ -1,10 +1,10 @@
 /**
  * WebSocket hook: connection with exponential backoff reconnect.
- * React state wrapper around @plusplusoneplusplus/coc-client realtime primitives.
+ * React state wrapper around the realtime primitives in api/coc-client.
  */
 
 import { useRef, useEffect, useState, useCallback } from 'react';
-import type { ConnectionStatus, ProcessWebSocketConnection } from '@plusplusoneplusplus/coc-client';
+import type { ConnectionStatus, ProcessWebSocketConnection } from '../api/coc-client';
 import { getSpaCocClient } from '../api/cocClient';
 import { createBrowserSocketRelay } from '../shared/file-path/browser-control-relay';
 import { createDashboardDiscoverySocketRelay } from '../shared/dashboard-discovery/socket-relay';

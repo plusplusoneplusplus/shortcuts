@@ -7,7 +7,7 @@
  */
 
 import { ExtensionService, createSkillsFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { DiscoveredSkill, EffectiveSkillPathsResponse, GlobalSkillsConfig, InstallSkillsRequest, InstallSkillsResponse, MergedSkillsResponse, ScanSkillsRequest, ScanSkillsResponse, SkillDetailResponse, SkillFileResponse, SkillInfo, UpdateGlobalSkillsConfigRequest, UpdateWorkspaceSkillsConfigRequest, WorkspaceSkillsConfig, WorkspaceSkillsPathResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 

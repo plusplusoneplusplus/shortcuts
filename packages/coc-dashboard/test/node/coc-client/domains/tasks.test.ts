@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TasksClient } from '../../src';
+import { TasksClient } from '../../../../src/react/api/coc-client';
 import { createMockAdapter } from './helpers';
 
 describe('TasksClient', () => {

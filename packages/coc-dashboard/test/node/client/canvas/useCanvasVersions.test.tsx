@@ -7,7 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { useRef, useState } from 'react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../../src/react/api/coc-client';
 
 import { useCanvasVersions } from '../../../../src/react/features/canvas/hooks/useCanvasVersions';
 

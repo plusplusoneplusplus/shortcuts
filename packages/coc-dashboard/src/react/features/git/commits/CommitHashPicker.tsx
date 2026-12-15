@@ -1,7 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { HTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../api/coc-client';
 import { CommitDetailIcon } from './CommitDetailIcon';
 import type { GitCommitItem } from './commitListTypes';
 import { writePointerContextDragData, type GitCommitContextDragPayload } from '../../chat/sessionContextDrag';

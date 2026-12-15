@@ -108,14 +108,15 @@ export async function createTriggerInfrastructure(
     const prMergedEvaluator = new PrMergedEvaluator(
         options.prStatusFetcher ?? createPrStatusFetcher({ dataDir }), now);
 
+    const messageDelivery = new ProcessMessageDeliveryService({
+        store, bridge: options.deliveryBridge, listTasks: () => queueFacade.getAll(),
+    });
     // The single action executor: queue-backed send-message into a conversation.
     const actionExecutor = new QueueActionExecutor({
         processStore: store,
         queueManager: queueFacade,
         resolveWorkspaceId,
-        messageDelivery: new ProcessMessageDeliveryService({
-            store, bridge: options.deliveryBridge, listTasks: () => queueFacade.getAll(),
-        }),
+        messageDelivery,
         recoverPendingMessages: options.recoverPendingMessages,
         validatePrOwner: createPrRepairOwnerValidator(store, resolveWorkspaceId),
     });
@@ -129,6 +130,10 @@ export async function createTriggerInfrastructure(
         },
         actionExecutor,
         emit,
+        // A display-only note in the owner thread (e.g. conflict repair gave up);
+        // deferred while that chat is running, so the next tick retries.
+        notify: async (trigger, receiptId, text) => await messageDelivery.deliverNoticeOnce(
+            trigger.workspaceId, trigger.action.processId, receiptId, text) === 'delivered',
         ...(now ? { now } : {}),
     });
     // A completed persisted turn can outlive its in-memory completion callback.

@@ -61,6 +61,8 @@ export interface ConditionMonitorEvent {
     conflictAttemptKey?: string;
     conflictAwaitingHead?: string;
     conflictBlocked?: string;
+    /** Conflict attempt key whose "gave up" notice was delivered to the owner thread. */
+    conflictNoticeKey?: string;
     repairDelivery?: { id: string; prompt: string; state: 'pending' | 'admitted' | 'blocked'; attempts: number; retryAt?: number };
     /**
      * Head commit SHA the retry counter is currently keyed to (AC-05). The empty

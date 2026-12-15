@@ -1,4 +1,4 @@
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import type { SeenStateEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { patchSeenState } from '../../hooks/preferences/seenStateApi';
 import { getRepoGroupChats } from '../../repos/repoGroupService';

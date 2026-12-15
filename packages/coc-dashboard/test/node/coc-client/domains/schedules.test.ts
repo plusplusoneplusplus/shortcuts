@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SchedulesClient } from '../../src/domains/schedules';
+import { SchedulesClient } from '../../../../src/react/api/coc-client/domains/schedules';
 
 describe('SchedulesClient', () => {
   it('builds the API trigger fire path with encoded segments', () => {
