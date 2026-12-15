@@ -767,8 +767,13 @@ function processUpdateAssignments(
 const FINISHED_PREVIEW_STATUSES: ReadonlySet<string> = new Set(['completed', 'failed', 'cancelled']);
 /** Latest turns read for a finished chat's final answer: its reply, plus room for display-only rows after it. */
 const FINAL_PREVIEW_TURNS = 4;
-/** Finished-chat previews kept between summary reads (a finished run does not change). */
-const FINAL_PREVIEW_CACHE_MAX = 2000;
+/**
+ * Finished-chat previews kept between summary reads (a finished run does not change).
+ * Must exceed the finished chats one list can hold: the cache evicts oldest first, so a
+ * longer list evicts every entry before it is read again and re-reads each chat's history
+ * on every listing (blocking the event loop while live chat lists re-list on each change).
+ */
+const FINAL_PREVIEW_CACHE_MAX = 50_000;
 
 export class SqliteProcessStore implements ProcessStore {
     private readonly db: NativeDatabase;
