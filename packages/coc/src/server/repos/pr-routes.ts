@@ -1214,14 +1214,10 @@ export function createPullRequestActions(
         reviewers: async (repoId, prId, force) => loadPullRequestReviewers(await readOptions(repoId, prId, force)),
         commits: async (repoId, prId) => loadPullRequestCommits(await readOptions(repoId, prId)),
         checks: async (repoId, prId, force) => loadPullRequestChecks(await readOptions(repoId, prId, force)),
-        async setAutoMerge(repoId, prId, enabled, mergeMethod) {
-            const { repo } = await readOptions(repoId, prId);
-            const prSvc = await serviceForRepo(repo);
-            if (typeof prSvc.setAutoMerge !== 'function') {
-                throw new PullRequestRouteError(501, 'Auto-merge is not supported for this repository');
-            }
-            await prSvc.setAutoMerge(repoId, prId, enabled, mergeMethod ? { mergeMethod } : undefined);
-        },
+        // A provider refusal (GitHub's own text) answers 409, and the cached
+        // detail is dropped so the next read shows the real auto-merge state.
+        setAutoMerge: (repoId, prId, enabled, mergeMethod) => providerWrite(repoId, prId, 'Auto-merge',
+            prSvc => prSvc.setAutoMerge?.(repoId, prId, enabled, mergeMethod ? { mergeMethod } : undefined), 'all'),
         async list(repoId, options = {}) {
             if (!repoId) {throw new PullRequestRouteError(400, 'repo_id is required');}
             const { storageScope } = await stateScope(repoId);
