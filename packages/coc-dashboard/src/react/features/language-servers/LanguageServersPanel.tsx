@@ -23,7 +23,7 @@ import type {
     LanguageServerDefinition,
     LanguageServerRuntimeState,
 } from '@plusplusoneplusplus/coc-client';
-import { languageServersApi, parseLanguageServerRejection } from './languageServersApi';
+import { languageServersApi, languageServersFor, parseLanguageServerRejection } from './languageServersApi';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 
 interface LanguageServersPanelProps {
@@ -166,7 +166,8 @@ function runtimeSummary(runtimes: LanguageServerRuntimeState[]): string {
 }
 
 export function LanguageServersPanel({ workspaceId }: LanguageServersPanelProps) {
-    const api = useWorkspaceOwner(workspaceId)?.client?.languageServers ?? languageServersApi;
+    const owner = useWorkspaceOwner(workspaceId)?.client;
+    const api = useMemo(() => (owner ? languageServersFor(owner) : languageServersApi), [owner]);
     const [stored, setStored] = useState<LanguageServerDefinition[]>([]);
     const [effective, setEffective] = useState<LanguageServerDefinition[]>([]);
     const [disabled, setDisabled] = useState<string[]>([]);

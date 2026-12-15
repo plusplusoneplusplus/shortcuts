@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSandboxRepoUrl } from '../src/repo-url';
+import { canonicalAdoCloneUrl, parseSandboxRepoUrl } from '../src/repo-url';
 
 describe('parseSandboxRepoUrl', () => {
     it.each([
@@ -40,5 +40,36 @@ describe('parseSandboxRepoUrl', () => {
         expect(parsed.ok).toBe(false);
         if (parsed.ok) return;
         expect(parsed.error).toContain(message);
+    });
+
+    it.each([
+        ['https://msazure.visualstudio.com/DefaultCollection/One/_git/_optimized/Storage-XStore',
+            'https://msazure.visualstudio.com/DefaultCollection/One/_git/Storage-XStore', 'msazure.visualstudio.com', ['DefaultCollection', 'One', '_git', 'Storage-XStore']],
+        ['https://dev.azure.com/org/proj/_git/_full/repo.git',
+            'https://dev.azure.com/org/proj/_git/repo.git', 'dev.azure.com', ['org', 'proj', '_git', 'repo']],
+        ['https://user@dev.azure.com/org/proj/_git/_Optimized/repo',
+            'https://user@dev.azure.com/org/proj/_git/repo', 'dev.azure.com', ['org', 'proj', '_git', 'repo']],
+    ])('clones the plain Azure DevOps URL for %s', (input, url, host, segments) => {
+        const parsed = parseSandboxRepoUrl(input);
+        expect(parsed.ok).toBe(true);
+        if (!parsed.ok) return;
+        expect(parsed.value).toEqual({ url, host, segments, name: segments.at(-1) });
+    });
+
+    it('gives the _optimized, _full and plain URLs of one ADO repo the same clone key', () => {
+        const keys = [
+            'https://dev.azure.com/org/proj/_git/_optimized/repo',
+            'https://dev.azure.com/org/proj/_git/_full/repo',
+            'https://dev.azure.com/org/proj/_git/repo',
+        ].map(url => { const p = parseSandboxRepoUrl(url); return p.ok ? p.value.segments.join('/') : ''; });
+        expect(new Set(keys)).toEqual(new Set(['org/proj/_git/repo']));
+    });
+
+    it('leaves other hosts and repos named like the view segments alone', () => {
+        const other = parseSandboxRepoUrl('https://git.example.test/team/_git/_optimized/app');
+        expect(other.ok && other.value.url).toBe('https://git.example.test/team/_git/_optimized/app');
+        // A repo literally called _optimized (nothing after it) keeps its name.
+        expect(canonicalAdoCloneUrl('https://dev.azure.com/org/proj/_git/_optimized')).toBe('https://dev.azure.com/org/proj/_git/_optimized');
+        expect(canonicalAdoCloneUrl('https://dev.azure.com/org/proj/_git/_optimized/')).toBe('https://dev.azure.com/org/proj/_git/_optimized/');
     });
 });

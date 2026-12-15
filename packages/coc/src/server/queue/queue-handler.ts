@@ -8,7 +8,7 @@ import type { StoredEffortTiersMap } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Route } from '../types';
 import type { MultiRepoQueueRouter } from './multi-repo-queue-router';
 import type { QueueGlobalState } from '../routes/queue-shared';
-import { registerQueueEnqueueRoutes } from '../routes/queue-enqueue';
+import { createQueueEnqueueOps } from '../routes/queue-enqueue';
 import { registerQueueProviderRoutes } from '../routes/queue-provider';
 import { createQueueOps, type QueueOps } from './queue-ops';
 import type { ChatProvider } from '../tasks/task-types';
@@ -62,7 +62,7 @@ export function registerQueueRoutes(
         validateProvider: options.validateProvider,
         botManagedConversationsEnabled: options.botManagedConversationsEnabled,
     };
-    const enqueueOps = registerQueueEnqueueRoutes(routes, ctx);
+    const enqueueOps = createQueueEnqueueOps(ctx);
     registerQueueProviderRoutes(routes, ctx);
     return Object.assign(createQueueOps(ctx), enqueueOps);
 }

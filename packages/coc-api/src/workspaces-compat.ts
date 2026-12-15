@@ -22,6 +22,8 @@ export interface WorkspaceJson {
     projectIcon?: string;
     projectColor?: string;
     archivedAt?: string;
+    projectPinned?: boolean;
+    projectSortOrder?: number;
     [key: string]: unknown;
 }
 
@@ -57,6 +59,8 @@ export function workspaceJson(r: Repo): WorkspaceJson {
         ...(r.projectIcon ? { projectIcon: r.projectIcon } : {}),
         ...(r.projectColor ? { projectColor: r.projectColor } : {}),
         ...(r.archivedAt ? { archivedAt: timestampDate(r.archivedAt).toISOString() } : {}),
+        ...(r.projectPinned !== undefined ? { projectPinned: r.projectPinned } : {}),
+        ...(r.projectSortOrder !== undefined ? { projectSortOrder: r.projectSortOrder } : {}),
     };
 }
 

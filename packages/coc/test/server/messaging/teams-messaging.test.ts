@@ -898,86 +898,6 @@ describe('Teams messaging routes (integration)', () => {
         }
     });
 
-    it('exposes explicit 1:1 sends with typed outcomes, no fallback/replay, and strict options', async () => {
-        const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
-        const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-direct-api-'));
-        const manager = new TeamsMessagingManager(dir, { homeDir: path.join(dir, 'home') });
-        const routes: Route[] = [];
-        registerTeamsMessagingRoutes(routes, { dataDir: dir, manager });
-        manager.setMessageHandler(async () => {});
-        const server = http.createServer((req, res) => {
-            const pathname = new URL(req.url!, 'http://localhost').pathname;
-            const route = routes.find(r => r.method === req.method && r.pattern.test(pathname));
-            if (route) void Promise.resolve(route.handler(req, res, pathname.match(route.pattern)!));
-            else { res.writeHead(404); res.end(); }
-        });
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        try {
-            const address = server.address();
-            if (!address || typeof address === 'string') throw new Error('Expected TCP address');
-            const base = `http://127.0.0.1:${address.port}/api/messaging/teams`;
-            const post = (suffix: string, body: object) => fetch(base + suffix, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-            });
-            const payload = {
-                chatId: '19:direct@thread.v2', recipientId: '00000000-0000-0000-0000-000000000003',
-                connectionId: 'test-connection', content: 'plain <text>', contentType: 'text',
-            };
-            expect((await post('/direct-message', payload)).status).toBe(409);
-            expect((await post('/config', { tenantId: '11111111-1111-4111-8111-111111111111' })).status).toBe(200);
-            expect((await post('/config', {
-                enabled: true, teamName: 'TestTeam', channelName: 'TestChannel',
-                ic3Region: 'amer',
-            })).status).toBe(200);
-            expect((await post('/reconnect', {})).status).toBe(200);
-            const status = await (await fetch(base + '/status')).json();
-            expect(status.connectionId).toBe('test-connection');
-            const bot = vi.mocked(TeamsBot).mock.results.at(-1)!.value;
-            for (const patch of [{ mentions: [] }, { replyToId: 'root' }, { contentType: 'markdown' },
-                { recipientId: '' }, { connectionId: '' }, { chatId: '' }, { content: ' ' }]) {
-                expect((await post('/direct-message', { ...payload, ...patch })).status).toBe(400);
-            }
-            expect(bot.sendMessage).not.toHaveBeenCalled();
-            const response = await post('/direct-message', payload);
-            expect(response.status).toBe(201);
-            expect(await response.json()).toMatchObject({ outcome: 'accepted', message: { backend: 'ic3', messageId: '123' } });
-            expect(bot.sendMessage).toHaveBeenCalledExactlyOnceWith({
-                kind: 'chat', chatId: payload.chatId, recipientId: payload.recipientId, connectionId: payload.connectionId,
-            }, { content: '<p>CoC \u00b7 plain &lt;text&gt;</p>', contentType: 'html' }, { signal: expect.any(AbortSignal) });
-            for (const outcome of ['rejected', 'unknown'] as const) {
-                bot.sendMessage.mockRejectedValueOnce(new TeamsOperationError('Safe IC3 error', 'ic3', 'network', outcome));
-                const failure = await post('/direct-message', payload);
-                expect(failure.status).toBe(outcome === 'unknown' ? 502 : 409);
-                expect(await failure.json()).toMatchObject({ outcome, backend: 'ic3', code: 'network' });
-            }
-            expect(bot.sendMessage).toHaveBeenCalledTimes(3);
-            expect(bot.send).not.toHaveBeenCalled();
-            let sendSignal: AbortSignal | undefined;
-            bot.sendMessage.mockImplementationOnce((_destination: unknown, _body: unknown, context: { signal: AbortSignal }) =>
-                new Promise((_resolve, reject) => {
-                    sendSignal = context.signal;
-                    context.signal.addEventListener('abort', () => reject(
-                        new TeamsOperationError('Cancelled IC3 write', 'ic3', 'unavailable', 'unknown'),
-                    ), { once: true });
-                }));
-            const cancelled = new AbortController();
-            const pending = fetch(base + '/direct-message', {
-                method: 'POST', headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload), signal: cancelled.signal,
-            });
-            await vi.waitFor(() => expect(sendSignal).toBeInstanceOf(AbortSignal));
-            cancelled.abort();
-            await expect(pending).rejects.toThrow();
-            await vi.waitFor(() => expect(sendSignal?.aborted).toBe(true));
-            expect((await post('/config', { enabled: false })).status).toBe(200);
-            expect((await post('/direct-message', payload)).status).toBe(409);
-            expect(bot.sendMessage).toHaveBeenCalledTimes(4);
-        } finally {
-            await manager.disconnect();
-            await new Promise<void>((resolve, reject) => server.close(err => err ? reject(err) : resolve()));
-            fs.rmSync(dir, { recursive: true, force: true });
-        }
-    });
     it('retains the original receipt and pauses delivery when relay is disabled', async () => {
         const { registerTeamsMessagingRoutes } = await import('../../../src/server/messaging/teams-messaging-handler');
         const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'teams-opt-out-test-'));
@@ -1123,7 +1043,7 @@ describe('Teams messaging routes (integration)', () => {
         try {
             const routes: any[] = [];
             registerTeamsMessagingRoutes(routes, { dataDir: tmpDir });
-            expect(routes.length).toBe(9);
+            expect(routes.length).toBe(8);
             expect(routes[0].method).toBe('GET');
             expect(routes[0].pattern).toEqual(/^\/api\/messaging\/teams\/channel-binding$/);
             expect(routes[1].method).toBe('POST');
@@ -1134,8 +1054,7 @@ describe('Teams messaging routes (integration)', () => {
             expect(routes[5].pattern).toEqual(/^\/api\/messaging\/teams\/attempts\/([^/]+)$/);
             expect(routes[6].method).toBe('POST');
             expect(routes[6].pattern).toEqual(/^\/api\/messaging\/teams\/config$/);
-            expect(routes[7].pattern).toEqual(/^\/api\/messaging\/teams\/direct-message$/);
-            expect(routes[8].pattern).toEqual(/^\/api\/messaging\/teams\/reconnect$/);
+            expect(routes[7].pattern).toEqual(/^\/api\/messaging\/teams\/reconnect$/);
         } finally {
             fs.rmSync(tmpDir, { recursive: true, force: true });
         }

@@ -13,6 +13,8 @@ import { gitCache } from '../../src/server/git/git-cache';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import { NativeDatabase } from '@plusplusoneplusplus/coc-native';
 import { initializeDatabase } from '@plusplusoneplusplus/forge';
+import { DocumentCollection } from '../../src/server/storage/document-collection';
+import { sandboxRepoIds } from '../../src/server/sandboxes/sandbox-repo-ids';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', args, { cwd, encoding: 'utf-8', env: { ...process.env, GIT_AUTHOR_NAME: 'Dev', GIT_AUTHOR_EMAIL: 'dev@example.com', GIT_COMMITTER_NAME: 'Dev', GIT_COMMITTER_EMAIL: 'dev@example.com' } }).trim();
@@ -59,6 +61,23 @@ describe('Connect RPC: GitService', () => {
     });
 
     const client = () => createCocClient(GitService, createCocTransport({ baseUrl }));
+
+    it('reads a sandbox checkout by its sandbox-<id>/<repo> id', async () => {
+        const db = (store as any).getDatabase();
+        new DocumentCollection(db, 'sandboxes').put('_server', 'sb1', {
+            id: 'sb1', title: 'Sandbox', status: 'ready', workspaceId: 'sandbox-sb1', rootPath: tmp, branch: 'main',
+            repos: [{ url: 'https://example.com/repo.git', name: 'repo', path: repo, readOnly: false }],
+            createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z',
+        });
+        fs.writeFileSync(path.join(repo, 'n.txt'), 'new\n');
+        const status = await client().getStatus({ repoId: 'sandbox-sb1/repo', refresh: true });
+        expect(status).toMatchObject({ branch: 'main', rootPath: repo, dirty: true });
+        expect(status.changes.map(c => c.path)).toEqual(['n.txt']);
+        await expect(client().getStatus({ repoId: 'sandbox-sb1/other' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(client().getStatus({ repoId: 'sandbox-nope/repo' })).rejects.toMatchObject({ code: Code.NotFound });
+        expect(sandboxRepoIds(store, 'sandbox-sb1')).toEqual(['sandbox-sb1/repo']);
+        expect(sandboxRepoIds(store, 'ws1')).toEqual([]);
+    });
 
     it('reports status: branch, changes relative to root_path, and the parts asked for', async () => {
         fs.writeFileSync(path.join(repo, 'a.ts'), 'one\ntwo\nthree\nfour\n');

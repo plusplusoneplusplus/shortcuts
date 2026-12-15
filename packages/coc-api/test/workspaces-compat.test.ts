@@ -15,11 +15,11 @@ describe('workspaceJson', () => {
         expect(workspaceJson(create(RepoSchema, {
             id: 'b', name: 'B', rootPath: '/b', color: '#fff', remoteUrl: 'https://x/y.git', description: 'about',
             isGitRepo: true, copyPath: '\\\\wsl$\\Ubuntu\\b', wsl: create(RepoWslSchema, { distro: '' }), virtual: true,
-            projectIcon: 'rocket', projectColor: 'blue', archivedAt: timestampFromDate(at),
+            projectIcon: 'rocket', projectColor: 'blue', archivedAt: timestampFromDate(at), projectPinned: false, projectSortOrder: 0,
         }))).toEqual({
             id: 'b', name: 'B', rootPath: '/b', color: '#fff', remoteUrl: 'https://x/y.git', description: 'about',
             isGitRepo: true, copyPath: '\\\\wsl$\\Ubuntu\\b', wsl: { distro: null }, virtual: true,
-            projectIcon: 'rocket', projectColor: 'blue', archivedAt: at.toISOString(),
+            projectIcon: 'rocket', projectColor: 'blue', archivedAt: at.toISOString(), projectPinned: false, projectSortOrder: 0,
         });
     });
 });

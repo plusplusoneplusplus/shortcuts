@@ -79,6 +79,7 @@ interface GitReads {
     startFreshCommitChat: GitCommitChatFreshResponse;
     listWorktrees: ListWorktreesResponse;
     cleanupWorktree: CleanupWorktreeResponse;
+    cloneRepository: { clonedPath: string };
 }
 
 export type GitApi = { [K in keyof GitReads]: (...args: Parameters<GitFacade[K]>) => Promise<GitReads[K]> };

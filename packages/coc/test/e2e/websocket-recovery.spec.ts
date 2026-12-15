@@ -133,15 +133,17 @@ async function seedWorkspace(baseUrl: string, id: string, name = id): Promise<vo
 
 /** Seed a queue task scoped to a workspace; returns the created task id. */
 async function seedScopedQueueTask(baseUrl: string, wsId: string, displayName: string): Promise<string> {
-    const res = await postJson(baseUrl, '/api/queue', {
-        type: 'chat',
-        priority: 'normal',
-        displayName,
-        repoId: wsId,
-        payload: { workspaceId: wsId, prompt: `Test prompt for ${displayName}` },
+    const res = await postJson(baseUrl, '/rpc/coc.v1.ChatService/CreateChat', {
+        task: {
+            type: 'chat',
+            priority: 'normal',
+            displayName,
+            repoId: wsId,
+            payload: { workspaceId: wsId, prompt: `Test prompt for ${displayName}` },
+        },
     });
     const json = JSON.parse(res.body);
-    return (json.task ?? json).id as string;
+    return json.chat.queue.id as string;
 }
 
 async function setupPage(page: Page): Promise<void> {

@@ -183,30 +183,30 @@ export async function seedQueueTask(
     return json.task ?? json;
 }
 
-/** Seed multiple queue tasks via POST /api/queue/bulk.  Returns created tasks. */
+/** Seed multiple queue tasks, one CreateChat each, in order.  Returns created tasks. */
 export async function seedQueueTasks(
     baseURL: string,
     tasks: QueueTaskOverrides[],
 ): Promise<Record<string, unknown>[]> {
-    const taskSpecs = tasks.map((t) => ({
-        type: t.type ?? 'chat',
-        priority: t.priority ?? 'normal',
-        displayName: t.displayName,
-        payload: t.payload ?? { prompt: 'Bulk task prompt' },
-        config: t.config,
-        repoId: t.repoId,
-        ...t,
-    }));
-
-    const body = JSON.stringify({ tasks: taskSpecs });
-    const res = await request(`${baseURL}/api/queue/bulk`, { method: 'POST', body });
-
-    if (res.status !== 201 && res.status !== 207) {
-        throw new Error(`Failed to seed bulk queue tasks: ${res.status} ${res.body}`);
+    const created: Record<string, unknown>[] = [];
+    for (const t of tasks) {
+        const body = JSON.stringify({
+            type: t.type ?? 'chat',
+            priority: t.priority ?? 'normal',
+            displayName: t.displayName,
+            payload: t.payload ?? { prompt: 'Bulk task prompt' },
+            config: t.config,
+            repoId: t.repoId,
+            ...t,
+        });
+        const res = await request(`${baseURL}/api/queue`, { method: 'POST', body });
+        if (res.status !== 201) {
+            throw new Error(`Failed to seed queue task: ${res.status} ${res.body}`);
+        }
+        const json = JSON.parse(res.body);
+        created.push(json.task ?? json);
     }
-
-    const json = JSON.parse(res.body);
-    return (json.success ?? json.tasks ?? []).map((s: Record<string, unknown>) => s.task ?? s);
+    return created;
 }
 
 /** Seed conversation turns for an existing process via PATCH /api/processes/:id. */

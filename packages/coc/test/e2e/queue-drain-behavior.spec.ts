@@ -183,17 +183,22 @@ test.describe('Queue Drain Behavior', () => {
             expect(await getTaskStatus(serverUrl, t2.id as string)).toBe('queued');
             expect(await getTaskStatus(serverUrl, t3.id as string)).toBe('queued');
 
+            // A task shows 'running' a moment before its AI call starts: wait for
+            // the call, so its deferred resolver is set before it is used.
+            await waitForAICalls(mockAI, 1);
             // Complete task 1 → task 2 picks up
             resolve1({ success: true, response: 'Response 1', sessionId: 'sess-1' });
             await waitForTaskStatus(serverUrl, t1.id as string, ['completed']);
             await waitForTaskStatus(serverUrl, t2.id as string, ['running']);
             expect(await getTaskStatus(serverUrl, t3.id as string)).toBe('queued');
 
+            await waitForAICalls(mockAI, 2);
             // Complete task 2 → task 3 picks up
             resolve2({ success: true, response: 'Response 2', sessionId: 'sess-2' });
             await waitForTaskStatus(serverUrl, t2.id as string, ['completed']);
             await waitForTaskStatus(serverUrl, t3.id as string, ['running']);
 
+            await waitForAICalls(mockAI, 3);
             // Complete task 3
             resolve3({ success: true, response: 'Response 3', sessionId: 'sess-3' });
             await waitForTaskStatus(serverUrl, t3.id as string, ['completed']);

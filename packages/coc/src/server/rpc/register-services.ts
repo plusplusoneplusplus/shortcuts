@@ -134,7 +134,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...deps.gitWrites,
     });
 
-    const messagingRpc = registerMessagingService(router, ctx.teamsChats);
+    const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingRoutes);
 
     const projectRpc = registerProjectService(router, deps.projects);
 
@@ -156,6 +156,8 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         ...ctx.server,
         dataDir: ctx.dataDir,
         stats: deps.stats,
+        terminals: deps.terminals,
+        voice: deps.voice,
     });
 
     registerSettingService(router, {

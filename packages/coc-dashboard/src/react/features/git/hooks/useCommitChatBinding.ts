@@ -3,6 +3,7 @@ import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { isQueueProcessId, toTaskId } from '../../../utils/queue-process-id';
 import type { AttachmentPayload } from '../../../types/attachments';
 import { gitApi } from '../../../api/git';
+import { queueApi } from '../../../api/queue';
 
 export interface UseCommitChatBindingOptions {
     workspaceId: string;
@@ -96,7 +97,7 @@ export function useCommitChatBinding(opts: UseCommitChatBindingOptions): UseComm
         }
         try {
             // Create queue task
-            const res = await getCocClientForWorkspace(workspaceId).queue.enqueue({
+            const res = await queueApi(getCocClientForWorkspace(workspaceId)).enqueue({
                 type: 'chat',
                 priority: 'normal',
                 payload: {

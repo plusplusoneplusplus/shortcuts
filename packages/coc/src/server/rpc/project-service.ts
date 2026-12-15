@@ -1,10 +1,11 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { create, equals } from '@bufbuild/protobuf';
 import {
-    EnvironmentSchema, ModelChoiceSchema, ProjectSchema, ProjectService, RepoSchema,
+    EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoSchema,
+    applyProjectReorder, moveProjectToFront, sortProjectsByOrder,
     type ModelChoice, type Project, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
@@ -20,6 +21,7 @@ import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registr
 import { readRepoGitSummaries, type GitInfoReader } from '../workspaces/repo-git-summary';
 import { DiscoverReposError, discoverRepos, hasGitDirectory, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
 import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
+import { readSavedProjectOrder, writeSavedProjectOrder } from '../workspaces/project-order-store';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
     readRepoGroup, resolveRepoGroupMembers, updateRepoGroup,
@@ -35,6 +37,8 @@ export interface ProjectServiceDeps {
     onProjectCreated?: (ws: WorkspaceInfo) => void | Promise<void>;
     /** Tell open dashboards the project list changed. */
     onProjectChanged?: (projectId: string, action: 'added' | 'updated' | 'removed') => void;
+    /** Tell open dashboards the project order changed (ReorderProjects, pin or unpin). */
+    onProjectsReordered?: () => void;
     /** Read the repo-group exclusive-writer flag the REST routes honour. */
     exclusiveWriter?: () => boolean;
     /** Registered remote CoC servers, offered as environments. */
@@ -60,6 +64,8 @@ function fullRepo(w: WorkspaceListEntry) {
         color: w.color ?? '', copyPath: w.copyPath, isGitRepo: w.isGitRepo, virtual: w.virtual === true,
         ...(w.wsl ? { wsl: { distro: w.wsl.distro ?? '' } } : {}),
         projectIcon: w.projectIcon ?? '', projectColor: w.projectColor ?? '',
+        ...(w.projectPinned !== undefined ? { projectPinned: w.projectPinned } : {}),
+        ...(w.projectSortOrder !== undefined ? { projectSortOrder: w.projectSortOrder } : {}),
         ...(w.archivedAt && !Number.isNaN(Date.parse(w.archivedAt)) ? { archivedAt: timestampFromDate(new Date(w.archivedAt)) } : {}),
     });
 }
@@ -120,7 +126,16 @@ function rethrow(err: unknown): never {
 export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): ServiceImpl<typeof ProjectService> {
     const { dataDir, store } = deps;
 
-    async function toProject(id: string, file: RepoGroupFile, workspaces: Map<string, WorkspaceInfo>): Promise<Project> {
+    /** Every project (archived too) as the order sorts it: id, name, pinned. */
+    function orderEntries(workspaces: Iterable<string>) {
+        const entries = [...workspaces]
+            .filter(isRepoGroupWorkspaceId)
+            .map(id => ({ id, file: readRepoGroup(dataDir, id) }))
+            .filter((e): e is { id: string; file: RepoGroupFile } => !!e.file);
+        return sortProjectsByOrder(entries.map(e => ({ id: e.id, name: e.file.name, pinned: !!e.file.pinnedAt, file: e.file })), readSavedProjectOrder(dataDir));
+    }
+
+    async function toProject(id: string, file: RepoGroupFile, workspaces: Map<string, WorkspaceInfo>, sortOrder?: number): Promise<Project> {
         const members = await resolveRepoGroupMembers(dataDir, { getWorkspaces: async () => [...workspaces.values()] }, id);
         const updated = groupMtime(dataDir, id);
         return create(ProjectSchema, {
@@ -147,6 +162,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             savedEnvironmentId: file.environmentId ?? '',
             projectChatId: file.orchestratorProcessId ?? '',
             updatedAt: updated ? timestampFromDate(updated) : undefined,
+            sortOrder: sortOrder ?? orderEntries(workspaces.keys()).findIndex(e => e.id === id),
         });
     }
 
@@ -157,18 +173,21 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         return toProject(id, file, workspaces);
     }
 
+    /** Projects in the user's order (pinned first), each with its sort_order. */
     async function listAll(includeArchived: boolean): Promise<Project[]> {
         const workspaces = new Map((await store.getWorkspaces()).map(w => [w.id, w]));
-        const entries = [...workspaces.keys()]
-            .filter(isRepoGroupWorkspaceId)
-            .map(id => ({ id, file: readRepoGroup(dataDir, id) }))
-            .filter((e): e is { id: string; file: RepoGroupFile } => !!e.file && (includeArchived || !e.file.archivedAt));
-        const projects = await Promise.all(entries.map(e => toProject(e.id, e.file, workspaces)));
-        const pinnedAt = new Map(entries.map(e => [e.id, e.file.pinnedAt ?? '']));
-        const time = (p: Project) => (p.updatedAt ? timestampDate(p.updatedAt).getTime() : 0);
-        projects.sort((a, b) =>
-            (pinnedAt.get(b.id) ?? '').localeCompare(pinnedAt.get(a.id) ?? '') || time(b) - time(a) || a.name.localeCompare(b.name));
-        return projects;
+        const ordered = orderEntries(workspaces.keys());
+        return Promise.all(ordered
+            .map((e, i) => ({ ...e, sortOrder: i }))
+            .filter(e => includeArchived || !e.file.archivedAt)
+            .map(e => toProject(e.id, e.file, workspaces, e.sortOrder)));
+    }
+
+    /** Save the full order after `change` rewrote it, and tell dashboards. */
+    async function saveOrder(change: (current: string[]) => string[]): Promise<void> {
+        const current = orderEntries((await store.getWorkspaces()).map(w => w.id)).map(e => e.id);
+        writeSavedProjectOrder(dataDir, change(current));
+        deps.onProjectsReordered?.();
     }
 
     /** Where a project's chats can run: its own folders, a sandbox here, or a remote server. */
@@ -240,6 +259,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     ...(has('thread_model') ? { threads: fromModelChoice(input.threadModel) } : {}),
                 }
                 : undefined;
+            const wasPinned = isRepoGroupWorkspaceId(input.id) && !!readRepoGroup(dataDir, input.id)?.pinnedAt;
             try {
                 const updated = await updateRepoGroup(dataDir, store, input.id, {
                     ...(has('name') ? { name: input.name } : {}),
@@ -258,6 +278,8 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             } catch (err) {
                 rethrow(err);
             }
+            // A pin or unpin lands the project on top of its new section.
+            if (has('pinned') && input.pinned !== wasPinned) {await saveOrder(current => moveProjectToFront(current, input.id));}
             deps.onProjectChanged?.(input.id, 'updated');
             return { project: await load(input.id) };
         },
@@ -395,6 +417,19 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
 
         listEnvironments() {
             return { environments: environments() };
+        },
+
+        async reorderProjects(req) {
+            if (req.projectIds.length > MAX_REORDER_PROJECTS) {
+                throw new ConnectError(`at most ${MAX_REORDER_PROJECTS} projects`, Code.InvalidArgument);
+            }
+            try {
+                await saveOrder(current => applyProjectReorder(current, req.projectIds));
+            } catch (err) {
+                if (err instanceof ProjectReorderError) {throw new ConnectError(err.message, Code.InvalidArgument);}
+                throw err;
+            }
+            return { projects: await listAll(false) };
         },
 
         async deleteProject(req) {

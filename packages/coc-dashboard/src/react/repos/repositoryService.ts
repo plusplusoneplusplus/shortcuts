@@ -23,6 +23,7 @@ import { getUserPreferences, patchUserPreferences } from '../api/settings';
 import { chatReads } from '../api/chatReads';
 import { queueApi } from '../api/queue';
 import { repoGitApi } from '../api/repoGit';
+import { gitApi } from '../api/git';
 import { workspacesApi } from '../api/workspaces';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
@@ -106,23 +107,8 @@ export async function cloneRepository(
     request: CloneRepositoryRequest,
     baseUrl?: string,
 ): Promise<CloneRepositoryResponse> {
-    try {
-        return await getCocClientFor(baseUrl).request<CloneRepositoryResponse>('/git/clone', {
-            method: 'POST',
-            body: request,
-        });
-    } catch (error) {
-        if (error instanceof CocApiError) {
-            const body = error.body;
-            if (body && typeof body === 'object') {
-                const message = (body as Record<string, unknown>).error;
-                if (typeof message === 'string' && message.trim()) {
-                    throw new Error(message);
-                }
-            }
-        }
-        throw error;
-    }
+    // GitService Run{clone}; git's own error comes back as the Error message.
+    return gitApi(getCocClientFor(baseUrl)).cloneRepository(request);
 }
 
 export function getWorkspaceGitInfo(workspaceId: string): Promise<GitInfoResponse> {

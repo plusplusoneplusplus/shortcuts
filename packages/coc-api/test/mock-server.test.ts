@@ -3,7 +3,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
-import {
+import { CompareBase,
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
     type WatchChatsResponse,
 } from '../src';
@@ -334,7 +334,9 @@ describe('mock CoC server', () => {
         expect(project).toMatchObject({ name: 'Garden', icon: 'leaf', color: 'green' });
         await projects.deleteProject({ id: project!.id });
         await reading;
-        expect(seen.slice(seen.indexOf('synced') + 1)).toEqual(['project:Garden', 'removedProjectId']);
+        // Projects whose place in the order moved are sent again too.
+        const after = seen.slice(seen.indexOf('synced') + 1);
+        expect(after.filter(e => e === 'project:Garden' || e === 'removedProjectId')).toEqual(['project:Garden', 'removedProjectId']);
     });
 
     it('sends removals only for chats the stream sent, and heartbeats when idle', async () => {
@@ -447,6 +449,9 @@ describe('mock CoC server', () => {
         expect(detail.files.length).toBeGreaterThan(0);
         const commitDiff = await git.diff({ repoId: 'repo-shortcuts', path: detail.files[0]!.path, source: { case: 'commitSha', value: sha } });
         expect(commitDiff.diff).toContain('API_VERSION');
+        const compared = await git.compare({ repoId: 'repo-shortcuts' });
+        const branchDiff = await git.diff({ repoId: 'repo-shortcuts', path: compared.files[0]!.path, source: { case: 'compare', value: CompareBase.DEFAULT_BRANCH } });
+        expect(branchDiff.diff).toContain('+export const API_VERSION');
         expect((await git.listBranches({ repoId: 'repo-shortcuts' })).branches.every(b => !b.remote)).toBe(true);
         const made = await git.run({ repoId: 'repo-shortcuts', op: { case: 'commit', value: { message: 'Update README' } } });
         expect(made).toMatchObject({ success: true, fileCount: 1, commitMode: 'staged' });
@@ -579,6 +584,28 @@ describe('mock CoC server', () => {
         expect(sides?.path).toBe(path);
         expect(sides?.head?.content).toContain('API_VERSION = 6');
         expect(sides?.base?.content).toContain('API_VERSION = 5');
+
+        // PR 1312 carries one file of each kind for Changes views.
+        const whole = (await prs.getPullRequestDiff({ repoId, number: 1312 })).diff;
+        // Every hunk header counts the lines that follow it (up to the next file).
+        for (const hunk of whole.split(/^(?=@@ )/m).slice(1)) {
+            const [header, ...rest] = hunk.split('\n');
+            const [, oldCount, newCount] = /^@@ -\d+,(\d+) \+\d+,(\d+) @@/.exec(header)!;
+            const end = rest.findIndex(l => l.startsWith('diff --git '));
+            const body = (end < 0 ? rest : rest.slice(0, end)).filter(l => /^[-+ ]/.test(l));
+            expect([body.filter(l => !l.startsWith('+')).length, body.filter(l => !l.startsWith('-')).length]).toEqual([Number(oldCount), Number(newCount)]);
+        }
+        for (const marker of ['new file mode', 'deleted file mode', 'rename from packages/coc-api/src/badges.ts', 'Binary files /dev/null and b/docs/images/schedules.png differ', '+        return { text: text.slice(0, SNIPPET_LENGTH), highlights: [] };']) {
+            expect(whole).toContain(marker);
+        }
+        expect((await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/pr-badges.ts' })).diff).toContain('rename to packages/coc-api/src/pr-badges.ts');
+        const added = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/schedules.ts', sides: true })).sides;
+        expect([added?.base?.exists, added?.head?.exists]).toEqual([false, true]);
+        expect(added?.head?.content).toContain('export function nextRun');
+        const deleted = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'packages/coc-api/src/legacy-badges.ts', sides: true })).sides;
+        expect([deleted?.base?.exists, deleted?.head?.exists]).toEqual([true, false]);
+        const image = (await prs.getPullRequestDiff({ repoId, number: 1312, path: 'docs/images/schedules.png', sides: true })).sides;
+        expect(image).toMatchObject({ binary: true, base: { content: '' }, head: { content: '' } });
     });
     it('lists, creates, updates, runs and deletes work items', async () => {
         const items = client(WorkItemService);

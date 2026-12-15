@@ -270,41 +270,6 @@ describe('Per-Repo Queue Integration', () => {
         });
     });
 
-    // ------------------------------------------------------------------
-    // Scenario 2: Bulk Enqueue with RepoId
-    // ------------------------------------------------------------------
-    describe('bulk enqueue with repoId', () => {
-        it('should enqueue multiple tasks with different repoIds in bulk', async () => {
-            // Pause to prevent auto-execution
-            await postJSON(`${baseUrl}/api/queue/pause`, {});
-
-            const res = await postJSON(`${baseUrl}/api/queue/bulk`, {
-                tasks: [
-                    makeTask('/repo-bulk-a', { displayName: 'Bulk A1' }),
-                    makeTask('/repo-bulk-a', { displayName: 'Bulk A2' }),
-                    makeTask('/repo-bulk-b', { displayName: 'Bulk B1' }),
-                ],
-            });
-            expect(res.status).toBe(201);
-            const body = JSON.parse(res.body);
-            expect(body.summary.succeeded).toBe(3);
-            expect(body.summary.failed).toBe(0);
-
-            // Verify each task has correct workingDirectory
-            for (const item of body.success) {
-                const taskRes = await request(`${baseUrl}/api/queue/${item.taskId}`);
-                const task = JSON.parse(taskRes.body).task;
-                if (item.index < 2) {
-                    expect(task.payload?.workingDirectory).toBe('/repo-bulk-a');
-                } else {
-                    expect(task.payload?.workingDirectory).toBe('/repo-bulk-b');
-                }
-            }
-
-            // Resume for cleanup
-            await postJSON(`${baseUrl}/api/queue/resume`, {});
-        });
-    });
 
     // ------------------------------------------------------------------
     // Scenario 3: Queue Operations with Multi-Repo Context

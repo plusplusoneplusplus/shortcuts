@@ -517,7 +517,7 @@ describe('WebSocket Server', () => {
             const { ws, messages } = await connectWebSocket(srv.port);
             await waitForMessages(messages, 1); // welcome
 
-            // Enqueue a task via REST
+            // Enqueue a task via ChatService.CreateChat
             const res = await new Promise<string>((resolve, reject) => {
                 const reqBody = JSON.stringify({
                     type: 'chat',
@@ -528,7 +528,7 @@ describe('WebSocket Server', () => {
                 const req = http.request({
                     hostname: 'localhost',
                     port: srv.port,
-                    path: '/api/queue',
+                    path: '/rpc/coc.v1.ChatService/CreateChat',
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                 }, (res) => {
@@ -537,7 +537,7 @@ describe('WebSocket Server', () => {
                     res.on('end', () => resolve(body));
                 });
                 req.on('error', reject);
-                req.write(reqBody);
+                req.write(JSON.stringify({ task: JSON.parse(reqBody) }));
                 req.end();
             });
 
@@ -573,7 +573,7 @@ describe('WebSocket Server', () => {
                 const req = http.request({
                     hostname: 'localhost',
                     port: srv.port,
-                    path: '/api/queue',
+                    path: '/rpc/coc.v1.ChatService/CreateChat',
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                 }, (res) => {
@@ -582,7 +582,7 @@ describe('WebSocket Server', () => {
                     res.on('end', () => resolve());
                 });
                 req.on('error', reject);
-                req.write(reqBody);
+                req.write(JSON.stringify({ task: JSON.parse(reqBody) }));
                 req.end();
             });
 

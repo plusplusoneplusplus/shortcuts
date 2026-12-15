@@ -75,6 +75,7 @@ import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
+import { nativeCompactionOptions } from '../processes/auto-compact';
 // ============================================================================
 // Types
 // ============================================================================
@@ -683,7 +684,13 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             // and hooks), but still keeps native CLI plugins off.
             const chatPlugins = await this.resolveChatPluginDirectories(sessionProvider, wsId, processId);
             const pluginDirectories = reviewOnly && chatPlugins ? [] : chatPlugins;
-            const environmentVariables = await this.resolveChatEnvironmentVariables(wsId);
+            // Copilot and Claude compact in the background themselves; the
+            // chat's auto-compact threshold becomes their native trigger.
+            const nativeCompaction = nativeCompactionOptions(sessionProvider, process);
+            const chatEnvironment = await this.resolveChatEnvironmentVariables(wsId);
+            const environmentVariables = chatEnvironment || nativeCompaction.environmentVariables
+                ? { ...chatEnvironment, ...nativeCompaction.environmentVariables }
+                : undefined;
 
             let strictResumeMismatch = false;
             // Everything that is not continuation-specific comes from the
@@ -721,6 +728,9 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                     disabledSkills,
                     ...(pluginDirectories ? { pluginDirectories } : {}),
                     ...(environmentVariables ? { environmentVariables } : {}),
+                    ...(nativeCompaction.backgroundCompactionThreshold !== undefined
+                        ? { backgroundCompactionThreshold: nativeCompaction.backgroundCompactionThreshold }
+                        : {}),
                     mcpServers: reviewOnly ? {} : resolvedMcpServers,
                     approvePermissions: this.approvePermissions,
                     // Ask/sentinel only, and interactive only: a cron/wakeup/trigger

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { API_VERSION, ServerService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 import { itUnlessGap } from './helpers';
@@ -26,5 +27,22 @@ describe.each(conformanceTargets())('ServerService ($name)', (factory) => {
         const b = (await client.getServer({})).server!;
         expect(b.identity).toBe(a.identity);
         expect(timestampDate(b.startedAt!).getTime()).toBe(timestampDate(a.startedAt!).getTime());
+    });
+
+    const codeOf = (work: Promise<unknown>) => work.then(() => undefined, (err: unknown) => ConnectError.from(err).code);
+
+    it('describes voice dictation and rejects unknown models', async () => {
+        const client = t.client(ServerService);
+        const { voice } = await client.getVoice({});
+        expect(['whisper-cpp', 'foundry-local']).toContain(voice!.engine);
+        expect(voice!.models.length).toBeGreaterThan(0);
+        expect(await codeOf(client.installVoice({ model: 'no-such-model' }))).toBe(Code.InvalidArgument);
+        expect(await codeOf(client.deleteVoiceModel({ model: 'no-such-model' }))).toBe(Code.InvalidArgument);
+    });
+
+    it('answers NOT_FOUND for a terminal session that does not exist', async () => {
+        const client = t.client(ServerService);
+        expect(await codeOf(client.deleteTerminal({ repoId: 'no-such-repo', id: 'no-such-session' }))).toBe(Code.NotFound);
+        expect(await codeOf(client.restartTerminal({ repoId: 'no-such-repo', id: 'no-such-session' }))).toBe(Code.NotFound);
     });
 });

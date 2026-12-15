@@ -192,6 +192,12 @@ message Chat {
   // Raw process data for a dashboard row. Set only when the request asks for
   // it (ListChatsRequest.include_detail).
   ChatListDetail detail = 35;
+  // GitService repo ids of the checkouts the chat works in, so a client can
+  // show its changes (GetStatus, Compare, Diff) before any PR exists: the
+  // chat's own repo, or for a sandbox chat each writable checkout as
+  // `sandbox-<id>/<repo name>`. Always set on GetChat (list answers may leave
+  // it empty); empty for chats that run in no single checkout.
+  repeated string work_repo_ids = 36;
 }
 
 message AutoCompact {
@@ -700,6 +706,12 @@ message CreateChatRequest {
   repeated string summarize_chat_ids = 21;
   // With summarize_chat_ids: the new chat inherits the commit chat lens.
   bool lens_chat = 22;
+  // Enqueue this task as the chat: the queue task body (type, payload,
+  // config, priority, display_name, repo_id, folder_path, client_token...,
+  // in camelCase as the queue stores it). The server validates it like any
+  // queued task; other request fields are ignored. Chat.queue carries the
+  // created task.
+  google.protobuf.Struct task = 23;
 }
 
 message CreateChatResponse {

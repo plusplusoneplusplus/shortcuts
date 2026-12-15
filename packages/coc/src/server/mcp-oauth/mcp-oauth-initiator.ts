@@ -94,7 +94,7 @@ export interface McpOauthSdkService extends ISDKService {
  *  - The SDK rejects the login call (network, invalid config).
  *
  * Caller is expected to register a route and surface the result to the
- * dashboard, which polls `/api/mcp-oauth/pending/:id` until completion.
+ * dashboard, which polls ExtensionService.GetMcpAuthRequest until completion.
  */
 export async function initiateMcpOAuth(opts: InitiateMcpOAuthOptions): Promise<InitiateMcpOAuthResult> {
     const log = getLogger();

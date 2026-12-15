@@ -15,6 +15,13 @@ service ProjectService {
   rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
   // DeleteProject removes the project. Its chats stay, as chats with no project.
   rpc DeleteProject(DeleteProjectRequest) returns (DeleteProjectResponse);
+  // ReorderProjects saves the user's project order (sidebar drag and drop).
+  // The given projects take the places they hold now, in the given order;
+  // every other project keeps its place. Send a whole section (the pinned
+  // projects, or the rest) in its new order. Pinned projects always list
+  // first: reordering doesn't pin or unpin. Unknown ids are skipped;
+  // INVALID_ARGUMENT when an id repeats.
+  rpc ReorderProjects(ReorderProjectsRequest) returns (ReorderProjectsResponse);
   // ListRepos returns the repos and folders this server knows, for adding
   // context to a project; with git, each repo's cached git summary (branch,
   // dirty, ahead/behind), for repo lists and switchers.
@@ -113,6 +120,11 @@ message Project {
   // its setup prepares this server's sandboxes and its variables and secrets
   // reach the agent. Empty = none.
   string saved_environment_id = 16;
+  // Place in the user's project order, from 0: ListProjects sorts by it.
+  // Pinned projects come before the rest. Projects created since the last
+  // reorder come first, by name. Counts archived projects too, so values can
+  // skip numbers.
+  int32 sort_order = 17;
 }
 
 // A repo or folder attached to a project.
@@ -146,6 +158,10 @@ message Repo {
   string project_icon = 14;
   string project_color = 15;
   google.protobuf.Timestamp archived_at = 16;
+  // ListRepos `all`, project rows only: pinned in the sidebar, and the place
+  // in the user's project order (ReorderProjects). Unset on repo rows.
+  optional bool project_pinned = 17;
+  optional int32 project_sort_order = 18;
 }
 
 message RepoWsl {
@@ -179,7 +195,7 @@ message ListProjectsRequest {
 }
 
 message ListProjectsResponse {
-  // Pinned first, then most recently active.
+  // By sort_order: pinned first, then the rest, each in the user's order.
   repeated Project projects = 1;
   string next_page_token = 2;
 }
@@ -221,6 +237,16 @@ message DeleteProjectRequest {
 }
 
 message DeleteProjectResponse {}
+
+message ReorderProjectsRequest {
+  // Project ids in their new order; at most 1000.
+  repeated string project_ids = 1;
+}
+
+message ReorderProjectsResponse {
+  // Every project that isn't archived, in the new order (as ListProjects).
+  repeated Project projects = 1;
+}
 
 message WatchProjectsRequest {
   bool include_archived = 1;

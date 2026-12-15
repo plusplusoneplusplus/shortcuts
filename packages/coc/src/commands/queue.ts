@@ -157,7 +157,10 @@ export async function executeQueueSubmit(
 
     try {
         const serverUrl = resolveServerUrl(opts, deps.env ?? process.env);
-        const client = deps.client ?? cocClientWithRpcWorkspaces(serverUrl);
+        const client = deps.client ?? {
+            queue: queueFacadeFor(serverUrl) as unknown as QueueSubmitApiClient['queue'],
+            workspaces: cocClientWithRpcWorkspaces(serverUrl).workspaces,
+        };
         const prompt = await resolvePrompt(message, deps.stdin ?? process.stdin, stderr);
         const request = await buildQueueSubmitRequest(prompt, opts, client, deps.cwd ?? process.cwd());
         const response = await client.queue.enqueue(request);

@@ -404,6 +404,12 @@ export function createQueueFacade(rpc: Client<typeof ChatService>) {
             return chat.queue.resolvedPrompt as Row;
         },
 
+        /** Enqueues a task in the old POST /api/queue body shape (`{ task }` = the created task row). */
+        async enqueue(request: object) {
+            const chat = (await rpc.createChat({ task: jsonClean(request) })).chat;
+            return { task: chat?.queue ? queueTaskRow(chat.queue) : { id: taskIdOfChat(chat?.id ?? '') } };
+        },
+
         /** Re-runs a failed or cancelled chat as a new one; `provider` restarts it on another provider. */
         async retry(taskId: string, options: { provider?: string } = {}) {
             const chat = (await rpc.createChat({ retryChatId: chatIdOfQueueTask(taskId), ...(options.provider ? { model: { provider: options.provider } } : {}) })).chat;

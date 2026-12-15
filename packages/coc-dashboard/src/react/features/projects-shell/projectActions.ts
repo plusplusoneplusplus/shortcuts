@@ -6,7 +6,9 @@
  */
 
 import { LOCAL_SANDBOX_SERVER_ID, type WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import { ProjectService } from '@plusplusoneplusplus/coc-api';
 import { getCocClientFor } from '../../api/cocClient';
+import { createRpcClient, rpcTargetForBaseUrl } from '../../api/rpc';
 import { createRepoGroup, deleteRepoGroup, getRepoGroup, updateRepoGroup, type RepoGroupDetails } from '../../repos/repoGroupService';
 import { registerWorkspace } from '../../repos/repositoryService';
 
@@ -94,4 +96,16 @@ export async function setProjectArchived(groupId: string, archived: boolean, bas
 /** Remove the project entry only: its chats, threads, files and member repos stay. */
 export async function deleteProject(groupId: string, baseUrl?: string): Promise<void> {
     await deleteRepoGroup(groupId, baseUrl);
+}
+
+const projectRpc = (baseUrl?: string) => createRpcClient(ProjectService, rpcTargetForBaseUrl(baseUrl));
+
+/** Pin or unpin a project on its server, so every client shows the same Pinned list. */
+export async function setProjectPinned(projectId: string, pinned: boolean, baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).updateProject({ project: { id: projectId, pinned }, updateMask: { paths: ['pinned'] } });
+}
+
+/** Save a section's new project order on its server (the given projects take the places they hold). */
+export async function reorderProjects(projectIds: string[], baseUrl?: string): Promise<void> {
+    await projectRpc(baseUrl).reorderProjects({ projectIds });
 }

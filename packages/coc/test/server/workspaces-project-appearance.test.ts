@@ -59,4 +59,15 @@ describe('ProjectService.ListRepos all — project appearance', () => {
         expect(byId['group-plain'].archivedAt).toBeUndefined();
         expect(byId['ws-repo'].projectIcon).toBeUndefined();
     });
+
+    it('adds each project\'s pin and place in the saved order', async () => {
+        writeGroup('group-plain', { name: 'Plain', members: [], pinnedAt: '2026-12-14T00:00:00.000Z' });
+        fs.writeFileSync(path.join(dataDir, 'project-order.json'), JSON.stringify({ order: ['group-styled', 'group-plain'] }));
+        const { workspaces } = await getJson('/api/workspaces');
+        const byId = Object.fromEntries(workspaces.map((w: any) => [w.id, w]));
+        // Pinned projects come first.
+        expect(byId['group-plain']).toMatchObject({ projectPinned: true, projectSortOrder: 0 });
+        expect(byId['group-styled']).toMatchObject({ projectPinned: false, projectSortOrder: 1 });
+        expect(byId['ws-repo'].projectSortOrder).toBeUndefined();
+    });
 });
