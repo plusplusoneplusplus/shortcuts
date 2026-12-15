@@ -20,6 +20,32 @@ describe('WorkspaceAggregationService', () => {
         expect(res[0]).toMatchObject({ id: 'w1', agentId: 'a1', agentName: 'Agent1', agentAddress: 'http://h:1' });
     });
 
+    it('reads ProjectService.ListRepos `all` first', async () => {
+        const proxy = { proxy: vi.fn().mockResolvedValue({ status: 200, body: JSON.stringify({ repos: [{ id: 'w1', rootPath: '/r', name: 'R' }] }), headers: {} }) };
+        const svc = new WorkspaceAggregationService(proxy as any, {} as any);
+        const res = await svc.aggregate([agent({})]);
+        expect(proxy.proxy).toHaveBeenCalledTimes(1);
+        expect(proxy.proxy).toHaveBeenCalledWith(expect.anything(), 'POST', '/rpc/coc.v1.ProjectService/ListRepos', JSON.stringify({ all: true }));
+        expect(res).toEqual([expect.objectContaining({ id: 'w1', name: 'R', agentId: 'a1' })]);
+    });
+
+    it('treats an empty ListRepos answer as no workspaces', async () => {
+        const proxy = { proxy: vi.fn().mockResolvedValue({ status: 200, body: '{}', headers: {} }) };
+        const svc = new WorkspaceAggregationService(proxy as any, {} as any);
+        expect(await svc.aggregate([agent({})])).toEqual([]);
+        expect(proxy.proxy).toHaveBeenCalledTimes(1);
+    });
+
+    it('falls back to GET /api/workspaces for agents without the RPC', async () => {
+        const proxy = { proxy: vi.fn() };
+        proxy.proxy.mockResolvedValueOnce({ status: 404, body: '{"code":"unimplemented"}', headers: {} });
+        proxy.proxy.mockResolvedValueOnce({ status: 200, body: JSON.stringify({ workspaces: [{ id: 'old', rootPath: '/o' }] }), headers: {} });
+        const svc = new WorkspaceAggregationService(proxy as any, {} as any);
+        const res = await svc.aggregate([agent({})]);
+        expect(proxy.proxy).toHaveBeenLastCalledWith(expect.anything(), 'GET', '/api/workspaces', undefined);
+        expect(res.map(w => w.id)).toEqual(['old']);
+    });
+
     it('accepts the { workspaces: [...] } response shape', async () => {
         const proxy = { proxy: vi.fn().mockResolvedValue({ status: 200, body: JSON.stringify({ workspaces: [{ id: 'w1', rootPath: '/r' }] }), headers: {} }) };
         const svc = new WorkspaceAggregationService(proxy as any, {} as any);

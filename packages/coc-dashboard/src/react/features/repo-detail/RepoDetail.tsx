@@ -62,6 +62,7 @@ import {
 } from '../chat/sessionContextDrop';
 import { resolveRepoWorkItemOriginScope } from '../work-items/workItemOriginScope';
 import { queueApi } from '../../api/queue';
+import { workspacesApi } from '../../api/workspaces';
 
 interface RepoDetailProps {
     repo: RepoData;
@@ -406,7 +407,7 @@ export function RepoDetail({ repo, repos, onRefresh, chromeless = false }: RepoD
 
     const handleRemove = async () => {
         if (!confirm('Remove this repo from the dashboard? Processes will be preserved.')) return;
-        await getSpaCocClient().workspaces.delete(ws.id);
+        await workspacesApi(getSpaCocClient()).delete(ws.id);
         dispatch({ type: 'SET_SELECTED_REPO', id: null });
         location.hash = '';
         onRefresh();

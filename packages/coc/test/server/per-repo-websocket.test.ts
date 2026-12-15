@@ -14,6 +14,7 @@ import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { safeRmSync } from '../helpers/safe-rm';
 import { isQueueWireRequest, queueRequest } from '../helpers/queue-rpc-request';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -25,6 +26,7 @@ function postJSON(
 ): Promise<{ status: number; body: string }> {
     // The queue control routes are gone: run the old wire over ChatService.
     if (isQueueWireRequest(url, 'POST')) {return queueRequest(url, url, { method: 'POST', body: JSON.stringify(data) });}
+    if (isWorkspaceWireRequest(url, 'POST')) {return workspaceRequest(url, { method: 'POST', body: data });}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const body = JSON.stringify(data);

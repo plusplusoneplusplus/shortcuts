@@ -87,7 +87,7 @@ test('Markdown file-tab clicks reveal exact ranges without navigation and retain
     await page.route('http://markdown.test/**', async route => {
         const url = new URL(route.request().url());
         if (url.pathname.endsWith('editor.worker.js')) return route.fulfill({ contentType: 'text/javascript', body: worker });
-        if (url.pathname === '/api/workspaces') return route.fulfill({ json: { workspaces: [{ id: 'ws', rootPath: '/repo' }] } });
+        if (url.pathname === '/rpc/coc.v1.ProjectService/ListRepos') return route.fulfill({ json: { repos: [{ id: 'ws', name: 'ws', rootPath: '/repo', copyPath: '/repo', isGitRepo: true }] } });
         if (url.pathname === '/rpc/coc.v1.FileService/GetFile') {
             const filePath = (route.request().postDataJSON() as { path?: string }).path ?? '';
             return route.fulfill({ json: {

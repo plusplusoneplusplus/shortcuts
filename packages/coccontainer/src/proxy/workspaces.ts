@@ -2,6 +2,7 @@
  * Fetch and aggregate workspaces from remote CoC agents.
  */
 
+import { listAgentWorkspaces } from './agent-workspace-list';
 import { proxyRequest } from './http';
 
 export interface RemoteWorkspace {
@@ -26,13 +27,11 @@ const workspaceCache = new Map<string, RemoteWorkspace[]>();
  */
 export async function fetchAgentWorkspaces(agentAddress: string): Promise<RemoteWorkspace[]> {
     try {
-        const result = await proxyRequest(agentAddress, 'GET', '/api/workspaces');
-        let workspaces: RemoteWorkspace[] = [];
-        if (Array.isArray(result)) {
-            workspaces = result as RemoteWorkspace[];
-        } else if (result && typeof result === 'object' && 'workspaces' in result) {
-            workspaces = (result as { workspaces: RemoteWorkspace[] }).workspaces;
-        } else {
+        const workspaces = await listAgentWorkspaces(async (method, path, body) => ({
+            status: 200,
+            body: JSON.stringify(await proxyRequest(agentAddress, method, path, body === undefined ? undefined : JSON.parse(body))),
+        }));
+        if (!workspaces) {
             // Non-JSON response (e.g. redirect HTML from devtunnel auth) — treat as failure
             return workspaceCache.get(agentAddress) || [];
         }

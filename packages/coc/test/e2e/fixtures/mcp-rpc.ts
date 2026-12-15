@@ -85,6 +85,18 @@ export async function routeMcpConfig(page: Page, workspaceId: string, handler: L
     });
 }
 
+/** A workspace's enabled MCP servers on a running server (null = all on), like the old record's `enabledMcpServers`. */
+export async function getMcpEnabledServers(serverUrl: string, workspaceId: string): Promise<string[] | null> {
+    const res = await fetch(`${serverUrl}${SERVICE}ListExtensions`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ kinds: [KIND], repoId: workspaceId }),
+    });
+    if (!res.ok) { throw new Error(`ListExtensions failed: ${res.status} ${await res.text()}`); }
+    const policy = ((await res.json()) as { mcpPolicy?: { serversRestricted?: boolean; enabledServers?: string[] } }).mcpPolicy;
+    return policy?.serversRestricted ? (policy.enabledServers ?? []) : null;
+}
+
 /** Set a workspace's MCP policy on a running server (the old `PUT /api/workspaces/:id/mcp-config`). */
 export async function setMcpPolicy(serverUrl: string, workspaceId: string, enabledMcpServers: string[] | null): Promise<number> {
     const res = await fetch(`${serverUrl}${SERVICE}UpdateExtension`, {

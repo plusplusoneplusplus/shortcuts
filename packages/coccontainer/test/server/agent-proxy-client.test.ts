@@ -39,7 +39,7 @@ describe('AgentProxyClient.proxy', () => {
 
         const res = await client.proxy(agent({ address: 'inbound://xyz' }), 'GET', '/api/workspaces');
         expect(mgr.hasAgent).toHaveBeenCalledWith('xyz');
-        expect(mgr.proxyRequest).toHaveBeenCalledWith('xyz', 'GET', '/api/workspaces');
+        expect(mgr.proxyRequest).toHaveBeenCalledWith('xyz', 'GET', '/api/workspaces', {}, undefined);
         expect(res.status).toBe(200);
     });
 });

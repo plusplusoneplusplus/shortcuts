@@ -1,5 +1,6 @@
 /**
- * ProjectService repo registration: CreateRepo / ListRepos / DeleteRepo.
+ * ProjectService repo registration: CreateRepo / ListRepos / UpdateRepo /
+ * DeleteRepo, plus DiscoverRepos and ReportActiveRepo.
  * Every check makes its own temp folder and forgets it again, so it also
  * runs against a shared server.
  */
@@ -59,5 +60,76 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
     it('answers invalid_argument for an empty id and not_found for an unknown one', async () => {
         await expectCode(client().deleteRepo({ id: '' }), Code.InvalidArgument);
         await expectCode(client().deleteRepo({ id: 'no-such-repo' }), Code.NotFound);
+    });
+    it('keeps an explicit id and answers full rows from ListRepos all', async () => {
+        const gitDir = path.join(dir, 'explicit-git');
+        fs.mkdirSync(path.join(gitDir, '.git'), { recursive: true });
+        const id = uniqueLabel('conformance-repo-id');
+        const { repo } = await client().createRepo({ id, rootPath: gitDir, name: 'explicit' });
+        try {
+            expect(repo?.id).toBe(id);
+            const plain = (await client().listRepos({ ids: [id] })).repos[0];
+            expect(plain?.rootPath).toBe(gitDir);
+            const full = (await client().listRepos({ all: true, ids: [id] })).repos[0];
+            expect(full?.id).toBe(id);
+            expect(full?.isGitRepo).toBe(true);
+            expect(full?.copyPath).toBe(gitDir);
+        } finally {
+            await client().deleteRepo({ id });
+        }
+    });
+
+    it('updates the masked fields of a repo and leaves the rest', async () => {
+        const { repo } = await client().createRepo({ rootPath: dir, name: uniqueLabel('conformance-update') });
+        try {
+            const renamed = uniqueLabel('conformance-renamed');
+            const { repo: updated } = await client().updateRepo({
+                repo: { id: repo!.id, name: renamed, description: 'about this repo', rootPath: '/ignored' },
+                updateMask: { paths: ['name', 'description'] },
+            });
+            expect(updated?.name).toBe(renamed);
+            expect(updated?.description).toBe('about this repo');
+            expect(updated?.rootPath).toBe(dir);
+            expect((await client().listRepos({ ids: [repo!.id] })).repos[0]?.name).toBe(renamed);
+            await expectCode(client().updateRepo({ repo: { id: repo!.id }, updateMask: { paths: ['id'] } }), Code.InvalidArgument);
+        } finally {
+            await client().deleteRepo({ id: repo!.id });
+        }
+    });
+
+    it('answers invalid_argument for UpdateRepo without an id and not_found for an unknown one', async () => {
+        await expectCode(client().updateRepo({ repo: { name: 'x' }, updateMask: { paths: ['name'] } }), Code.InvalidArgument);
+        await expectCode(client().updateRepo({ repo: { id: 'no-such-repo', name: 'x' }, updateMask: { paths: ['name'] } }), Code.NotFound);
+    });
+
+    it('answers invalid_argument for DiscoverRepos with a blank or missing path', async () => {
+        await expectCode(client().discoverRepos({ path: ' ' }), Code.InvalidArgument);
+        await expectCode(client().discoverRepos({ path: 'relative/no-such-folder' }), Code.InvalidArgument);
+    });
+
+    it('lists only unregistered repos from DiscoverRepos', async () => {
+        const { repos } = await client().discoverRepos({ path: dir });
+        const known = new Set((await client().listRepos({})).repos.map(r => r.rootPath));
+        for (const found of repos) {
+            expect(found.path).toBeTruthy();
+            expect(found.name).toBeTruthy();
+            expect(known.has(found.path)).toBe(false);
+        }
+    });
+
+    it('tracks the active repo per client', async () => {
+        const { repo } = await client().createRepo({ rootPath: dir, name: uniqueLabel('conformance-active') });
+        const clientId = uniqueLabel('conformance-client');
+        try {
+            expect((await client().reportActiveRepo({ clientId, repoId: repo!.id })).activeRepoIds).toContain(repo!.id);
+            expect((await client().reportActiveRepo({ clientId, repoId: '' })).activeRepoIds).not.toContain(repo!.id);
+        } finally {
+            await client().deleteRepo({ id: repo!.id });
+        }
+    });
+
+    it('answers invalid_argument for ReportActiveRepo without a client and not_found for an unknown repo', async () => {
+        await expectCode(client().reportActiveRepo({ clientId: ' ', repoId: '' }), Code.InvalidArgument);
+        await expectCode(client().reportActiveRepo({ clientId: uniqueLabel('conformance-client'), repoId: 'no-such-repo' }), Code.NotFound);
     });
 });

@@ -16,6 +16,7 @@ import { createExecutionServer } from '../../src/server/index';
 import type { ExecutionServer } from '../../src/server/types';
 import { safeRm } from '../helpers/safe-rm';
 import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 // ============================================================================
 // HTTP helpers
@@ -25,6 +26,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     // The notes file routes are gone: run the old wire over FileService.
     if (isNotesFileUrl(url)) {return notesRequest(url, options).then(r => ({ headers: {}, rawBody: Buffer.from(r.body), ...r }));}
     return new Promise((resolve, reject) => {

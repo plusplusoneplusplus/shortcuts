@@ -16,9 +16,10 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { test, expect, safeRmSync } from './fixtures/server-fixture';
-import { seedWorkspace, seedQueueTask, request } from './fixtures/seed';
+import { seedWorkspace, seedQueueTask } from './fixtures/seed';
 import { createRepoFixture } from './fixtures/repo-fixtures';
 import { openAddRepoOption, openRemotePicker } from './fixtures/remote-shell';
+import { CREATE_REPO_ROUTE, fulfillConnectError, listRepoRows } from './fixtures/workspaces-rpc';
 
 // ============================================================================
 // Helper: Open the Add Repo dialog via the remote-chip picker
@@ -59,15 +60,9 @@ async function openRemoveConfirmDialog(page: import('@playwright/test').Page, na
 
 test.describe('Repo add — invalid path error', () => {
     test('server 400 for non-existent path is shown in the validation area', async ({ page, serverUrl }) => {
-        // Mock the workspace creation endpoint to return 400 (simulates server-side path validation)
-        await page.route('**/api/workspaces', (route, req) => {
-            if (req.method() !== 'POST') return route.continue();
-            return route.fulfill({
-                status: 400,
-                contentType: 'application/json',
-                body: JSON.stringify({ error: 'Path does not exist or is not accessible' }),
-            });
-        });
+        // Fake repo registration (CreateRepo) to return 400 (simulates server-side path validation)
+        await page.route(CREATE_REPO_ROUTE, route =>
+            fulfillConnectError(route, 400, 'invalid_argument', 'Path does not exist or is not accessible'));
 
         await openAddRepoDialog(page, serverUrl);
 
@@ -91,15 +86,9 @@ test.describe('Repo add — invalid path error', () => {
 
 test.describe('Repo add — duplicate name conflict', () => {
     test('server 409 for duplicate name is shown in the validation area', async ({ page, serverUrl }) => {
-        // Mock the workspace creation endpoint to return 409
-        await page.route('**/api/workspaces', (route, req) => {
-            if (req.method() !== 'POST') return route.continue();
-            return route.fulfill({
-                status: 409,
-                contentType: 'application/json',
-                body: JSON.stringify({ error: 'A repository with this name already exists' }),
-            });
-        });
+        // Fake repo registration (CreateRepo) to return 409
+        await page.route(CREATE_REPO_ROUTE, route =>
+            fulfillConnectError(route, 409, 'already_exists', 'A repository with this name already exists'));
 
         await openAddRepoDialog(page, serverUrl);
 
@@ -122,14 +111,8 @@ test.describe('Repo add — duplicate name conflict', () => {
 
 test.describe('Repo add — generic server error handling', () => {
     test('500 error during add shows a fallback message in the validation area', async ({ page, serverUrl }) => {
-        await page.route('**/api/workspaces', (route, req) => {
-            if (req.method() !== 'POST') return route.continue();
-            return route.fulfill({
-                status: 500,
-                contentType: 'application/json',
-                body: JSON.stringify({ error: 'Internal Server Error' }),
-            });
-        });
+        await page.route(CREATE_REPO_ROUTE, route =>
+            fulfillConnectError(route, 500, 'internal', 'Internal Server Error'));
 
         await openAddRepoDialog(page, serverUrl);
 
@@ -206,7 +189,7 @@ test.describe('Repo remove — in-app confirm dialog', () => {
 //
 // NOTE: Currently the UI does NOT warn about in-progress tasks when removing
 // a repo. It only shows the generic "Remove from CoC?" confirm dialog. This
-// test documents that the DELETE /api/workspaces/:id succeeds regardless of
+// test documents that the DeleteRepo RPC succeeds regardless of
 // task state.
 // ============================================================================
 
@@ -234,9 +217,7 @@ test.describe('Repo remove — with in-progress tasks (current behavior)', () =>
         await expect(page.locator('[data-testid="remote-dropdown-item"]')).toHaveCount(0, { timeout: 10_000 });
 
         // Verify the workspace is actually gone from the API
-        const res = await request(`${serverUrl}/api/workspaces`);
-        const { workspaces } = JSON.parse(res.body);
-        const found = workspaces.find((w: Record<string, unknown>) => w.id === 'ws-remove-task');
+        const found = (await listRepoRows(serverUrl)).find(w => w.id === 'ws-remove-task');
         expect(found).toBeUndefined();
     });
 });

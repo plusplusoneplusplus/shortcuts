@@ -20,6 +20,7 @@ import * as path from 'path';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
 import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================
@@ -434,7 +435,7 @@ describe('API Handler', () => {
             const body = JSON.parse(patchRes.body);
             expect(body.workspace.name).toBe('new-name');
             expect(body.workspace.color).toBe('#fff');
-            expect(body.workspace.rootPath).toBe('/tmp/patch');
+            expect(body.workspace.rootPath).toBe(path.resolve('/tmp/patch'));
         });
 
         it('should return 404 when patching non-existent workspace', async () => {
@@ -1662,6 +1663,7 @@ describe('API Handler', () => {
     });
 });/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
 async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     return (await chatReadsRequest(url, options)) ?? (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
 }
 

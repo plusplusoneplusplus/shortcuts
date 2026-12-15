@@ -1,9 +1,10 @@
 import type { CocClient, SkillInfo } from '@plusplusoneplusplus/coc-client';
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import { skillsApi } from '../api/skills';
+import { workspacesApi } from '../api/workspaces';
 
 export async function loadEnabledAdminWorkspaceSkills(client: CocClient, workspaceId: string): Promise<SkillInfo[]> {
-    const { workspaces } = await client.workspaces.list();
+    const { workspaces } = await workspacesApi(client).list();
     if (!workspaces.some(workspace => workspace.id === workspaceId
         && (!workspace.virtual || isRepoGroupWorkspaceId(workspace.id)) && workspace.rootPath?.trim())) {
         throw new Error('Select a registered local execution workspace or project on the configured machine.');
