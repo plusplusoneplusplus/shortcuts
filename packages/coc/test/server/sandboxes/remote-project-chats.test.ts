@@ -331,6 +331,27 @@ describe('remote project chats', () => {
         expect((await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Again' })).status).toBe(409);
     });
 
+    it('keeps each thread\'s last listed chat state while its host is offline, across restarts', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        await settle(created.sandboxId);
+        const workspaceId = (await host.get(created.sandboxId))!.workspaceId;
+        hostStore.processes.set('queue_task-1', { id: 'queue_task-1', type: 'chat', status: 'completed', title: 'Go',
+            startTime: new Date('2026-12-12T10:00:00Z'), lastEventAt: new Date('2026-12-12T10:05:00Z'),
+            metadata: { workspaceId, threadResolution: { resolved: true, at: '2026-12-12T11:00:00.000Z' } } } as any);
+        expect((await chats.list(groupId))[0]).toMatchObject({ online: true, chatStatus: 'completed', resolvedAt: '2026-12-12T11:00:00.000Z' });
+
+        remoteOnline = false;
+        const restarted = new RemoteProjectChats({
+            dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity',
+            remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, addedAt: 0, updatedAt: 0 } as any] },
+        });
+        for (const list of [chats, restarted]) {
+            const [chat] = await list.list(groupId);
+            expect(chat).toMatchObject({ id: created.id, online: false, chatStatus: 'completed', resolvedAt: '2026-12-12T11:00:00.000Z' });
+            expect(chat.liveStatus).toBeUndefined();
+        }
+    });
+
     it('answers from a slow host\'s last listing instead of waiting, with one shared read for concurrent lists', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);

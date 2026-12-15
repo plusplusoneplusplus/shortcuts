@@ -398,7 +398,8 @@ export function sandboxThreadJson(t: SandboxThread): RemoteProjectChatJson {
         id: t.id, projectId: t.projectId, serverId: t.serverId, ...opt('serverLabel', t.serverLabel), sandboxId: t.sandboxId,
         workspaceId: t.workspaceId, title: t.title, state: THREAD_JSON[t.state as keyof typeof THREAD_JSON] ?? 'uncertain',
         ...opt('processId', t.chatId), ...opt('error', t.error), createdAt: iso(t.createdAt) ?? '', updatedAt: iso(t.updatedAt) ?? '',
-        ...(t.online ? { online: true } : {}), ...opt('baseUrl', t.baseUrl), ...opt('branch', t.branch),
+        // Always set: false tells the dashboard the host is offline (not just unknown).
+        online: t.online, ...opt('baseUrl', t.baseUrl), ...opt('branch', t.branch),
         ...(t.pullRequests.length ? { pullRequests: t.pullRequests.map(p => ({
             name: p.repo, url: p.url, ...(p.state ? { state: PR_STATE_JSON[p.state] } : {}),
         })) } : {}),

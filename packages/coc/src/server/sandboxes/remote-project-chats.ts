@@ -421,8 +421,10 @@ export class RemoteProjectChats {
         for (const { serverLinks, host, live } of listed) {
             for (const stored of serverLinks) {
                 const sandbox = live?.get(stored.sandboxId);
-                const link = live ? this.trackRemoval(stored, sandbox) : stored;
-                const chat = sandbox?.chats?.find(c => c.processId === link.processId);
+                const tracked = live ? this.trackRemoval(stored, sandbox) : stored;
+                const chat = sandbox?.chats?.find(c => c.processId === tracked.processId);
+                // Offline, the row keeps the chat's last listed state instead of looking busy.
+                const link = !live ? tracked : chat ? this.rememberChat(tracked, chat) : withoutKnownChat(tracked);
                 out.push({
                     ...publicLink(link, host?.label),
                     online: live !== undefined,
@@ -803,6 +805,31 @@ export class RemoteProjectChats {
         return next;
     }
 
+    /**
+     * Store the chat's listed state on its link (only when it changed), so a
+     * restart or an unreachable host still lists the thread as it last was.
+     * The live status line is left out: it is stale the moment the host goes.
+     */
+    private rememberChat(link: StoredLink, chat: SandboxChat): StoredLink {
+        const known: Partial<RemoteProjectChat> = {
+            chatStatus: chat.status,
+            title: chat.title || link.title,
+            ...(chat.activityAt ? { activityAt: chat.activityAt } : {}),
+            ...(chat.pendingAskUserCount ? { pendingAskUserCount: chat.pendingAskUserCount } : {}),
+            ...(chat.lastReplyPreview ? { lastReplyPreview: chat.lastReplyPreview } : {}),
+            ...(chat.resolvedAt ? { resolvedAt: chat.resolvedAt } : {}),
+        };
+        const keys = [...KNOWN_CHAT_KEYS, 'title'] as const;
+        if (keys.every(k => link[k] === known[k])) return link;
+        const current = this.links.get(link.projectId, link.id);
+        if (!current) return link;
+        const next: StoredLink = { ...current };
+        for (const k of keys) delete next[k];
+        Object.assign(next, known);
+        this.links.put(link.projectId, link.id, next);
+        return next;
+    }
+
     private async finish(link: StoredLink, update: Partial<RemoteProjectChat>): Promise<void> {
         const { pending: _pending, ...rest } = link;
         this.links.put(link.projectId, link.id, { ...rest, ...update, updatedAt: this.now().toISOString() });
@@ -905,6 +932,17 @@ function rpcError(error: unknown): never {
 function sameFinishedRun(process: Pick<AIProcess, 'status' | 'endTime'>, chat: SandboxChat): boolean {
     return process.status === chat.status && (!chat.endTime
         || (!!process.endTime && new Date(process.endTime).getTime() === new Date(chat.endTime).getTime()));
+}
+
+/** The chat state a link remembers from its last listing (besides the title). */
+const KNOWN_CHAT_KEYS = ['chatStatus', 'activityAt', 'pendingAskUserCount', 'lastReplyPreview', 'resolvedAt'] as const;
+
+/** A live listing without the chat: what the link remembered no longer holds. */
+function withoutKnownChat(link: StoredLink): StoredLink {
+    if (KNOWN_CHAT_KEYS.every(k => link[k] === undefined)) return link;
+    const next = { ...link };
+    for (const k of KNOWN_CHAT_KEYS) delete next[k];
+    return next;
 }
 
 function publicLink(link: StoredLink, serverLabel?: string): RemoteProjectChat {
