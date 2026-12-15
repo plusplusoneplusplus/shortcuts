@@ -21,14 +21,13 @@ import { publishDashboardTopology } from '../shared/dashboard-discovery/topology
 import { useWebSocket } from '../hooks/useWebSocket';
 import { subscribeServerChanges, subscribeServerConnected } from '../api/serverChanges';
 import { subscribeChatChanges } from '../api/chatChanges';
-import { countTasks } from '../repos/repoGrouping';
 import { fetchBadgeCounts } from '../api/badgeCounts';
 import {
     getWorkspaceGitInfo,
     getWorkspaceGitInfoBatch,
     listProcessSummaries,
     listQueueRepos,
-    listWorkspaces,
+    listWorkspacesWithPlanCounts,
 } from '../repos/repositoryService';
 import { aggregateRemoteWorkspaces, isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
 import {
@@ -53,7 +52,6 @@ import {
 } from '../repos/cloneIdentity';
 import { registerLocalWorkspaceIds, setActiveCloneForRouting } from '../repos/cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
-import { tasksFiles } from '../tasks/tasksRpc';
 import { ServerService } from '@plusplusoneplusplus/coc-api';
 import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { workspaceReadSource } from '../api/workspaceReads';
@@ -330,8 +328,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         try {
             // Fetch local workspaces, process summaries, and remote-server
             // workspaces in parallel.
-            const [workspaces, processRes, remoteAggregate] = await Promise.all([
-                listWorkspaces(),
+            const [workspaceRows, processRes, remoteAggregate] = await Promise.all([
+                listWorkspacesWithPlanCounts(),
                 listProcessSummaries().catch(() => null),
                 aggregateRemoteWorkspaces().catch((error: unknown): AggregatedRemoteWorkspaces => ({
                     sources: [],
@@ -350,6 +348,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             setTargetServerSources(remoteAggregate.sources);
             setRemoteGroupWorkspaces(remoteAggregate.groupWorkspaces ?? []);
             setRemoteFailures(remoteAggregate.failures ?? []);
+            const workspaces = workspaceRows?.workspaces;
+            const planCounts = workspaceRows?.planCounts ?? {};
             if (!Array.isArray(workspaces)) {
                 setRepos([]);
                 setLoading(false);
@@ -369,29 +369,25 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // has a workspace with the same id (project ids are name slugs).
             registerLocalWorkspaceIds(workspaces.map((ws: any) => ws?.id).filter((id: unknown): id is string => typeof id === 'string'));
 
-            // Per-workspace: fetch summary only; derive process stats from global data
-            const enriched: RepoData[] = await Promise.all(
-                visibleWorkspaces.map(async (ws: any) => {
-                    const taskTree = await tasksFiles(getSpaCocClient()).getTree(ws.id).catch(() => null);
+            // Per-workspace: Plans count came with the list; derive process stats from global data
+            const enriched: RepoData[] = visibleWorkspaces.map((ws: any) => {
+                // Derive process stats by filtering global summaries
+                const wsProcesses = allSummaries.filter((p: any) => p.workspaceId === ws.id);
+                const stats = { success: 0, failed: 0, running: 0 };
+                for (const p of wsProcesses) {
+                    if (p.status === 'completed') stats.success++;
+                    else if (p.status === 'failed') stats.failed++;
+                    else if (p.status === 'running') stats.running++;
+                }
 
-                    // Derive process stats by filtering global summaries
-                    const wsProcesses = allSummaries.filter((p: any) => p.workspaceId === ws.id);
-                    const stats = { success: 0, failed: 0, running: 0 };
-                    for (const p of wsProcesses) {
-                        if (p.status === 'completed') stats.success++;
-                        else if (p.status === 'failed') stats.failed++;
-                        else if (p.status === 'running') stats.running++;
-                    }
-
-                    return {
-                        workspace: ws,
-                        gitInfo: { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
-                        gitInfoLoading: true,
-                        stats,
-                        taskCount: countTasks(taskTree),
-                    };
-                })
-            );
+                return {
+                    workspace: ws,
+                    gitInfo: { isGitRepo: !!ws.isGitRepo, branch: null, dirty: false },
+                    gitInfoLoading: true,
+                    stats,
+                    taskCount: planCounts[ws.id] ?? 0,
+                };
+            });
 
             // Merge in remote-server workspaces. Remote rows already carry git-info
             // from the per-server batch, so they render fully resolved alongside

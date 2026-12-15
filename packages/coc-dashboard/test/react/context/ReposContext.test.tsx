@@ -44,10 +44,17 @@ const repositoryServiceMocks = vi.hoisted(() => ({
     listProcessSummaries: vi.fn(),
     listQueueRepos: vi.fn(),
     listWorkspaces: vi.fn(),
+    planCounts: {} as Record<string, number>,
 }));
 
 vi.mock('../../../src/react/repos/repositoryService', () => ({
     ...repositoryServiceMocks,
+    // ReposContext lists workspaces with their Plans counts in one call; the
+    // tests drive the rows through listWorkspaces and the counts through planCounts.
+    listWorkspacesWithPlanCounts: vi.fn(async () => ({
+        workspaces: await repositoryServiceMocks.listWorkspaces(),
+        planCounts: repositoryServiceMocks.planCounts,
+    })),
 }));
 
 // Stub only aggregateRemoteWorkspaces so the test controls the remote workspaces
@@ -179,6 +186,12 @@ function RepoStatsConsumer() {
     return <div data-testid="repo-stats">{repo.stats.running}/{repo.stats.success}/{repo.stats.failed}</div>;
 }
 
+function TaskCountConsumer() {
+    const { repos, loading } = useRepos();
+    if (loading || repos.length === 0) return <div data-testid="loading">Loading</div>;
+    return <div data-testid="task-counts">{repos.map(r => `${r.workspace.id}:${r.taskCount}`).join(',')}</div>;
+}
+
 function AttentionConsumer() {
     const { badgeCounts, badgePartial, unseenCounts } = useRepos();
     return <div data-testid="attention">{JSON.stringify({ badgeCounts, badgePartial, unseenCounts })}</div>;
@@ -254,6 +267,7 @@ describe('ReposContext', () => {
         vi.mocked(fetchUnseenCount).mockResolvedValue(0);
         webSocketMock.options = null;
         repositoryServiceMocks.listWorkspaces.mockResolvedValue([]);
+        repositoryServiceMocks.planCounts = {};
         repositoryServiceMocks.listProcessSummaries.mockResolvedValue({ summaries: [], total: 0, limit: 5000, offset: 0 });
         repositoryServiceMocks.getWorkspaceSummary.mockResolvedValue({ tasks: null });
         repositoryServiceMocks.getWorkspaceGitInfoBatch.mockResolvedValue({ results: {} });
@@ -507,6 +521,13 @@ describe('ReposContext', () => {
         attention.mockResolvedValue({ count: 0 });
         await act(async () => emitServerChange('ralph', ['ws-1'], [], ''));
         await waitFor(() => expect(JSON.parse(screen.getByTestId('attention').textContent!).badgeCounts['ws-1']).toBe(2));
+    });
+
+    it('takes each repo\'s Plans count from the workspace list instead of reading every task tree', async () => {
+        repositoryServiceMocks.listWorkspaces.mockResolvedValue([makeWorkspace('ws-1'), makeWorkspace('ws-2')]);
+        repositoryServiceMocks.planCounts = { 'ws-1': 4 };
+        render(<Wrapper><ReposProvider><TaskCountConsumer /></ReposProvider></Wrapper>);
+        await waitFor(() => expect(screen.getByTestId('task-counts').textContent).toBe('ws-1:4,ws-2:0'));
     });
 
     it('loads page-load badges with one batched call per server instead of per-repo calls', async () => {

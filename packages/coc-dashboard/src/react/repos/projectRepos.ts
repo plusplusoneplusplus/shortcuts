@@ -43,3 +43,16 @@ export async function listWorkspaceRows(client: Pick<CocClient, 'options'>, sign
     const { repos } = await repoClient(client).listRepos({ all: true }, signal ? { signal } : undefined);
     return repos.map(workspaceInfoFromRepo);
 }
+
+/**
+ * Every workspace row plus each repo's Plans count (ListRepos `tasks`), in
+ * one call: the repo grid used to fetch every repo's whole task tree just to
+ * count it.
+ */
+export async function listWorkspaceRowsWithPlanCounts(client: Pick<CocClient, 'options'>, signal?: AbortSignal): Promise<{ workspaces: WorkspaceInfo[]; planCounts: Record<string, number> }> {
+    const { repos } = await repoClient(client).listRepos({ all: true, tasks: true }, signal ? { signal } : undefined);
+    return {
+        workspaces: repos.map(workspaceInfoFromRepo),
+        planCounts: Object.fromEntries(repos.map(r => [r.id, r.taskCount])),
+    };
+}

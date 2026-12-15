@@ -11,10 +11,15 @@ import { readQueueRepos } from '../queue/queueRpc';
 import { getRepoGit, listRepoGit, type RepoGit } from './repoGitRead';
 import { gitService } from '../features/git/gitService';
 import { serverFiles } from '../features/repo-detail/explorer/repoFiles';
-import { listWorkspaceRows, repoClient, workspaceInfoFromRepo } from './projectRepos';
+import { listWorkspaceRows, listWorkspaceRowsWithPlanCounts, repoClient, workspaceInfoFromRepo } from './projectRepos';
 
 export async function listWorkspaces(): Promise<WorkspaceInfo[]> {
     return listWorkspaceRows(getSpaCocClient());
+}
+
+/** The page server's workspaces with each repo's Plans count, in one call. */
+export async function listWorkspacesWithPlanCounts(): Promise<{ workspaces: WorkspaceInfo[]; planCounts: Record<string, number> }> {
+    return listWorkspaceRowsWithPlanCounts(getSpaCocClient());
 }
 
 /**
