@@ -30,13 +30,19 @@ function ThreadIcon() {
     );
 }
 
-/** "orchestrator" as a plain word; a thread as an icon + title in the primary text color. */
-function TargetName({ target }: { target: RelayTarget }) {
-    if (target.orchestrator) return <span>orchestrator</span>;
+/**
+ * "orchestrator" as a plain word; a thread as an icon + title in the primary
+ * text color. `fit` lays the chip out as a flex item of the one-line summary:
+ * it keeps its room and only its title truncates.
+ */
+function TargetName({ target, fit = false }: { target: RelayTarget; fit?: boolean }) {
+    if (target.orchestrator) return <span className={fit ? 'flex-shrink-0 whitespace-nowrap' : undefined}>orchestrator</span>;
+    const text = relayTargetText(target);
     return (
-        <span className="inline-flex max-w-full items-center gap-1 align-bottom text-[#1e1e1e] dark:text-[#e0e0e0]" data-testid="relay-thread-chip">
+        <span className={`inline-flex items-center gap-1 align-bottom text-[#1e1e1e] dark:text-[#e0e0e0] ${fit ? 'min-w-0 max-w-[70%]' : 'max-w-full'}`}
+            title={text} data-testid="relay-thread-chip">
             <ThreadIcon />
-            <span className="truncate">{relayTargetText(target)}</span>
+            <span className="truncate" data-testid="relay-thread-name">{text}</span>
         </span>
     );
 }
@@ -63,6 +69,7 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
     if (items.length === 0) return null;
     // A lone message says what it was about without opening it.
     const preview = !open && items.length === 1 ? relayPreview(items[0].content) : undefined;
+    const lone = items[0];
     return (
         <div className="relay-row py-0.5 text-[13px] text-[#616161] dark:text-[#9a9a9a]" data-testid="relay-row">
             <button
@@ -72,17 +79,27 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
                 onClick={() => setOpen(value => !value)}
                 data-testid="relay-row-summary"
             >
-                <span className={preview ? 'max-w-[60%] flex-shrink-0 truncate' : 'min-w-0'}>
-                    {items.map((item, i) => (
-                        <span key={item.key}>
-                            <ItemLabel item={item} first={i === 0} />
-                            {i < items.length - 1 && ', '}
+                {preview ? (
+                    // One line: the verb stays whole and the thread name keeps its room.
+                    // The summary starts at zero width and only grows into what is left
+                    // (up to its own width), so it gives way first and can drop out.
+                    // The flex row does not draw the space; it keeps the text "Sent to ‹name›".
+                    <>
+                        <span className="flex-shrink-0 whitespace-nowrap">{relayVerb(lone.kind, true)}</span>
+                        {' '}
+                        <TargetName target={lone.target} fit />
+                        <span className="min-w-0 max-w-max flex-grow basis-0 truncate text-[#8a8a8a] dark:text-[#7d7d7d]" title={preview} data-testid="relay-row-preview">
+                            <span aria-hidden="true">· </span>{preview}
                         </span>
-                    ))}
-                </span>
-                {preview && (
-                    <span className="min-w-0 truncate text-[#8a8a8a] dark:text-[#7d7d7d]" title={preview} data-testid="relay-row-preview">
-                        <span aria-hidden="true">· </span>{preview}
+                    </>
+                ) : (
+                    <span className="min-w-0">
+                        {items.map((item, i) => (
+                            <span key={item.key}>
+                                <ItemLabel item={item} first={i === 0} />
+                                {i < items.length - 1 && ', '}
+                            </span>
+                        ))}
                     </span>
                 )}
                 <Chevron open={open} />
