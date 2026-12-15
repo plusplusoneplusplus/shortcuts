@@ -57,6 +57,7 @@ export * from './ralph-compat';
 export * from './remote-server-compat';
 export * from './repo-chat-list-compat';
 export * from './repo-git-compat';
+export * from './sandboxes-compat';
 export * from './search';
 export * from './skills-compat';
 export * from './tasks-compat';

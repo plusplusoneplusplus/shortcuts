@@ -20,6 +20,8 @@ import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
+import { isSandboxWorkspaceId } from '../sandboxes/sandbox-service';
+import { sandboxRepoIds } from '../sandboxes/sandbox-repo-ids';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
 import { ChatUpdateError, type ChatUpdates } from '../processes/chat-updates';
@@ -38,6 +40,7 @@ import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPro
 import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import type { AskUserAnswerRequest, TurnActions } from '../processes/turn-actions-ops';
 
+import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
     searchWarmupMs?: number;
@@ -49,6 +52,8 @@ export interface ChatServiceDeps {
     pollMs?: number;
     /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
+    /** Copilot extension slash commands (RunCommand); every command is unhandled without it. */
+    canvasExtensions?: Pick<CanvasExtensionOps, 'runCommand'>;
     /** PR badges; chats carry none without it. */
     pullRequests?: ChatPullRequests;
     /** Pin, archive, resolve, folder and move writes for UpdateChat; UpdateChat is Unimplemented without it. */
@@ -436,6 +441,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         });
     }
 
+    /** GitService repo ids of the checkouts a chat in this workspace works in. */
+    async function workRepoIdsOf(workspaceId: string): Promise<string[]> {
+        if (isSandboxWorkspaceId(workspaceId)) {return sandboxRepoIds(store, workspaceId);}
+        if (!workspaceId || workspaceId === GLOBAL_WORKSPACE_ID || isRepoGroupWorkspaceId(workspaceId)) {return [];}
+        const known = (await store.getWorkspaces()).some(w => w.id === workspaceId);
+        return known ? [workspaceId] : [];
+    }
+
     function groupOf(workspaceId: string): RepoGroupFile | undefined {
         return isRepoGroupWorkspaceId(workspaceId) ? readRepoGroup(dataDir, workspaceId) : undefined;
     }
@@ -536,6 +549,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         chat.metadata = metadataOf(process);
         chat.autoCompact = autoCompactOf(process);
         chat.restartResume = restartResumeOf(process);
+        chat.workRepoIds = await workRepoIdsOf(entry.workspaceId);
         return { chat, process };
     }
 
@@ -1112,6 +1126,18 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 chat: (await load(req.chatId)).chat, state,
                 messagesRemoved: result.messagesRemoved ?? 0, tokensRemoved: BigInt(Math.round(result.tokensRemoved ?? 0)),
             };
+        },
+
+        async runCommand(req, context) {
+            const { process } = await load(req.chatId);
+            if (!req.name) {throw new ConnectError('name is required', Code.InvalidArgument);}
+            const workspaceId = (process.metadata as { workspaceId?: string } | undefined)?.workspaceId;
+            if (!deps.canvasExtensions || !workspaceId) {return { handled: false };}
+            try {
+                return { handled: await deps.canvasExtensions.runCommand(workspaceId, req.chatId, req.name, req.args, context.signal) };
+            } catch (error) {
+                throw new ConnectError(error instanceof Error ? error.message : String(error), Code.FailedPrecondition);
+            }
         },
 
         async *watchChats(req, context): AsyncGenerator<WatchChatsResponse> {

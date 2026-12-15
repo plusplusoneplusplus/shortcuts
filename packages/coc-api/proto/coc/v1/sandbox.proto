@@ -20,6 +20,25 @@ service SandboxService {
   rpc CreateSandboxPullRequests(CreateSandboxPullRequestsRequest) returns (CreateSandboxPullRequestsResponse);
   // DeleteSandbox discards it; force also when chats still run in it.
   rpc DeleteSandbox(DeleteSandboxRequest) returns (DeleteSandboxResponse);
+  // CreateSandbox makes a sandbox for another server's project (or one of
+  // this server's) and answers at once with it preparing.
+  rpc CreateSandbox(CreateSandboxRequest) returns (CreateSandboxResponse);
+  // GetSandbox is one sandbox with its chats; with close_check also what
+  // closing it would cut short.
+  rpc GetSandbox(GetSandboxRequest) returns (GetSandboxResponse);
+  // ParkSandbox closes it: the checkout goes, the branch is kept, and a new
+  // message in one of its chats restores it.
+  rpc ParkSandbox(ParkSandboxRequest) returns (ParkSandboxResponse);
+  // ListSandboxThreads is a project's threads running in sandboxes, here or
+  // on a remote server, with their live state.
+  rpc ListSandboxThreads(ListSandboxThreadsRequest) returns (ListSandboxThreadsResponse);
+  // CreateSandboxThread starts a project thread in a fresh sandbox where the
+  // project runs its chats.
+  rpc CreateSandboxThread(CreateSandboxThreadRequest) returns (CreateSandboxThreadResponse);
+  // ApplySandboxThread merges a local sandbox's branch into the project's folders.
+  rpc ApplySandboxThread(ApplySandboxThreadRequest) returns (ApplySandboxThreadResponse);
+  // DeleteSandboxThread forgets the link; a deleted sandbox's chats are purged on its host.
+  rpc DeleteSandboxThread(DeleteSandboxThreadRequest) returns (DeleteSandboxThreadResponse);
 }
 
 enum SandboxState {
@@ -42,12 +61,110 @@ message SandboxChat {
   google.protobuf.Timestamp activity_at = 6;
   // First words of the opening prompt, for a chat with no title yet.
   string prompt_preview = 7;
+  // When its latest run finished.
+  google.protobuf.Timestamp end_time = 8;
+  // Unanswered ask-user questions.
+  int32 pending_questions = 9;
+  // Start of its latest reply.
+  string last_reply_preview = 10;
+  // What the running chat is doing now.
+  string live_status = 11;
+  // When it was resolved, if it has not run since.
+  google.protobuf.Timestamp resolved_at = 12;
+  // A restart cut off its latest run and a "continue" is scheduled then.
+  google.protobuf.Timestamp restart_resume_at = 13;
+}
+
+enum SandboxPullRequestState {
+  SANDBOX_PULL_REQUEST_STATE_UNSPECIFIED = 0;
+  SANDBOX_PULL_REQUEST_STATE_OPEN = 1;
+  SANDBOX_PULL_REQUEST_STATE_DRAFT = 2;
+  SANDBOX_PULL_REQUEST_STATE_MERGED = 3;
+  SANDBOX_PULL_REQUEST_STATE_CLOSED = 4;
 }
 
 message SandboxPullRequest {
   // The repo's name.
   string repo = 1;
   string url = 2;
+  // UNSPECIFIED for pull requests recorded before states were tracked (read as open).
+  SandboxPullRequestState state = 3;
+  int64 number = 4;
+  google.protobuf.Timestamp state_at = 5;
+}
+
+// A repo to check out in a sandbox, by clone URL.
+message SandboxRepoSpec {
+  // https://, ssh:// or git@host:owner/repo.
+  string url = 1;
+  // Branch, tag or commit to start from; empty = the default branch.
+  string base_ref = 2;
+  // Checked out detached for reading only.
+  bool read_only = 3;
+  // Run in the checkout once it is ready, for example "npm ci".
+  string setup_command = 4;
+  // Folder name inside the sandbox; set in answers.
+  string name = 5;
+}
+
+// One repo checked out in a sandbox.
+message SandboxRepo {
+  string url = 1;
+  string name = 2;
+  // Absolute checkout path on the host.
+  string path = 3;
+  bool read_only = 4;
+  string base_ref = 5;
+  string base_sha = 6;
+  // Ignored files copied in from the project's own folder.
+  repeated string copied = 7;
+  // How its setup command went; absent when it has none.
+  SandboxSetup setup = 8;
+  // The pull request opened from its branch, when there is one.
+  SandboxPullRequest pull_request = 9;
+}
+
+message SandboxSetup {
+  string command = 1;
+  bool ok = 2;
+  // The end of its output, or why it could not run.
+  string output = 3;
+}
+
+// Who asked for a sandbox. Informational: it grants nothing.
+message SandboxOrigin {
+  // The requesting server's durable identity.
+  string server = 1;
+  // The requesting project's id on that server.
+  string project = 2;
+  // The project's instructions, added to every chat in the sandbox.
+  string instructions = 3;
+}
+
+// The first chat a new sandbox queues once it is ready.
+message SandboxFirstChat {
+  string content = 1;
+  // "ask" or "autopilot" (default).
+  string mode = 2;
+  string provider = 3;
+  string model = 4;
+  string reasoning_effort = 5;
+  string effort_tier = 6;
+  // Task attachments the content names, as JSON.
+  string attachments_json = 7;
+}
+
+enum SandboxFirstChatState {
+  SANDBOX_FIRST_CHAT_STATE_UNSPECIFIED = 0;
+  SANDBOX_FIRST_CHAT_STATE_PENDING = 1;
+  SANDBOX_FIRST_CHAT_STATE_STARTED = 2;
+  SANDBOX_FIRST_CHAT_STATE_FAILED = 3;
+}
+
+message SandboxFirstChatStatus {
+  SandboxFirstChatState state = 1;
+  string chat_id = 2;
+  string error = 3;
 }
 
 message Sandbox {
@@ -73,9 +190,26 @@ message Sandbox {
   google.protobuf.Timestamp activity_at = 16;
   google.protobuf.Timestamp parked_at = 17;
   string error = 18;
+  // The hidden workspace its chats are queued in.
+  string workspace_id = 19;
+  // Absolute sandbox folder on the host.
+  string root_path = 20;
+  // Each checked-out repo in full (repos has their names).
+  repeated SandboxRepo repo_details = 21;
+  // Each repo it can add, in full (available_repos has their names).
+  repeated SandboxRepoSpec available_repo_details = 22;
+  SandboxOrigin origin = 23;
+  google.protobuf.Timestamp updated_at = 24;
+  string request_id = 25;
+  SandboxFirstChatStatus first_chat = 26;
+  string environment_id = 27;
 }
 
-message ListSandboxesRequest {}
+message ListSandboxesRequest {
+  // When set: only the sandboxes made for this origin key, in full, from a
+  // server that hosts sandboxes. Empty: every sandbox here with who uses it.
+  string origin = 1;
+}
 
 message ListSandboxesResponse {
   repeated Sandbox sandboxes = 1;
@@ -105,6 +239,34 @@ message GetSandboxCapacityResponse {
   // 0 when unknown.
   int64 free_bytes = 8;
   int64 min_free_bytes = 9;
+  // Whether this server hosts sandboxes for other servers.
+  bool enabled = 10;
+  repeated SandboxRepoUsage repo_usage = 11;
+  // Bytes the shared clones take.
+  int64 cache_bytes = 12;
+  repeated SandboxCachedRepo cached_repos = 13;
+  repeated SandboxHostSignIn sign_ins = 14;
+}
+
+message SandboxRepoUsage {
+  // host/owner/repo
+  string repo = 1;
+  int32 active = 2;
+  int32 limit = 3;
+}
+
+message SandboxCachedRepo {
+  // host/owner/repo
+  string repo = 1;
+  google.protobuf.Timestamp last_fetch_at = 2;
+}
+
+// Whether this server can clone from a Git host with its own sign-in.
+message SandboxHostSignIn {
+  string host = 1;
+  bool ok = 2;
+  // "account", "gh", "az" or "git"; empty when unknown.
+  string how = 3;
 }
 
 message RestoreSandboxRequest {
@@ -144,15 +306,217 @@ message SandboxPullRequestResult {
 
 message CreateSandboxPullRequestsRequest {
   string id = 1;
+  // Defaults to the sandbox title.
+  string title = 2;
+  string body = 3;
+  bool draft = 4;
 }
 
 message CreateSandboxPullRequestsResponse {
   repeated SandboxPullRequestResult results = 1;
+  Sandbox sandbox = 2;
 }
 
 message DeleteSandboxRequest {
   string id = 1;
   bool force = 2;
+  // Also delete its chats and their data.
+  bool purge = 3;
 }
 
-message DeleteSandboxResponse {}
+message DeleteSandboxResponse {
+  Sandbox sandbox = 1;
+}
+
+message CreateSandboxRequest {
+  repeated SandboxRepoSpec repos = 1;
+  // Repos it can add later, on demand.
+  repeated SandboxRepoSpec available = 2;
+  // Used for the branch name and the workspace name.
+  string title = 3;
+  SandboxOrigin origin = 4;
+  // Retry key: the same key within 24 hours answers the sandbox the first request made.
+  string request_id = 5;
+  SandboxFirstChat first_chat = 6;
+  // One of this server's environments: per-repo setup, variables and secrets.
+  string environment_id = 7;
+}
+
+message CreateSandboxResponse {
+  Sandbox sandbox = 1;
+}
+
+message GetSandboxRequest {
+  string id = 1;
+  // Also answer what closing it would cut short.
+  bool close_check = 2;
+}
+
+message GetSandboxResponse {
+  Sandbox sandbox = 1;
+  SandboxCloseCheck close_check = 2;
+}
+
+// What closing a sandbox would cut short.
+message SandboxCloseCheck {
+  // Chats still running or queued; closing stops them.
+  repeated SandboxChat running = 1;
+  // Chats waiting on an answer (pending_questions set); their questions are dropped.
+  repeated SandboxChat waiting = 2;
+  repeated SandboxRepoCloseState repos = 3;
+}
+
+message SandboxRepoCloseState {
+  string name = 1;
+  bool uncommitted = 2;
+  int32 unpushed_commits = 3;
+}
+
+message ParkSandboxRequest {
+  string id = 1;
+  // Stop chats still running first; without it a busy sandbox is refused.
+  bool stop_chats = 2;
+}
+
+message ParkSandboxResponse {
+  Sandbox sandbox = 1;
+}
+
+enum SandboxThreadState {
+  SANDBOX_THREAD_STATE_UNSPECIFIED = 0;
+  // The sandbox is being made; the first message waits.
+  SANDBOX_THREAD_STATE_PREPARING = 1;
+  SANDBOX_THREAD_STATE_STARTED = 2;
+  SANDBOX_THREAD_STATE_FAILED = 3;
+  // The host did not confirm the chat; check before retrying.
+  SANDBOX_THREAD_STATE_UNCERTAIN = 4;
+}
+
+enum SandboxThreadReportState {
+  SANDBOX_THREAD_REPORT_STATE_UNSPECIFIED = 0;
+  SANDBOX_THREAD_REPORT_STATE_WATCHING = 1;
+  SANDBOX_THREAD_REPORT_STATE_REPORTED = 2;
+  SANDBOX_THREAD_REPORT_STATE_FAILED = 3;
+  SANDBOX_THREAD_REPORT_STATE_STOPPED = 4;
+}
+
+// A project thread running in a sandbox, here or on a remote server.
+message SandboxThread {
+  string id = 1;
+  string project_id = 2;
+  // "local" or a remote server id.
+  string server_id = 3;
+  string server_label = 4;
+  string sandbox_id = 5;
+  // The host workspace its chat runs in.
+  string workspace_id = 6;
+  string title = 7;
+  SandboxThreadState state = 8;
+  // The chat on the host once started.
+  string chat_id = 9;
+  string error = 10;
+  google.protobuf.Timestamp created_at = 11;
+  google.protobuf.Timestamp updated_at = 12;
+  // Live fields from the host when it answered.
+  bool online = 13;
+  // The host's URL as this server reaches it, while online.
+  string base_url = 14;
+  string branch = 15;
+  repeated SandboxPullRequest pull_requests = 16;
+  // Repos whose setup command failed.
+  repeated SandboxSetupFailure setup_failures = 17;
+  repeated string available_repos = 18;
+  SandboxState sandbox_state = 19;
+  string chat_status = 20;
+  google.protobuf.Timestamp activity_at = 21;
+  int32 pending_questions = 22;
+  string last_reply_preview = 23;
+  string live_status = 24;
+  google.protobuf.Timestamp resolved_at = 25;
+  // Other chats in the same sandbox.
+  repeated SandboxChat sandbox_chats = 26;
+  // The project chat that started it, when one did.
+  string parent_chat_id = 27;
+  SandboxThreadReport report = 28;
+}
+
+message SandboxSetupFailure {
+  string repo = 1;
+  string output = 2;
+}
+
+// Reporting a thread's finished runs back to the chat that started it.
+message SandboxThreadReport {
+  SandboxThreadReportState state = 1;
+  google.protobuf.Timestamp reported_at = 2;
+  string reason = 3;
+}
+
+message ListSandboxThreadsRequest {
+  string project_id = 1;
+}
+
+message ListSandboxThreadsResponse {
+  repeated SandboxThread threads = 1;
+}
+
+message CreateSandboxThreadRequest {
+  string project_id = 1;
+  string content = 2;
+  // "ask" or "autopilot".
+  string mode = 3;
+  string provider = 4;
+  string model = 5;
+  string reasoning_effort = 6;
+  string effort_tier = 7;
+  string title = 8;
+}
+
+message CreateSandboxThreadResponse {
+  SandboxThread thread = 1;
+}
+
+enum SandboxApplyMode {
+  SANDBOX_APPLY_MODE_UNSPECIFIED = 0;
+  // One commit with the chat title (default).
+  SANDBOX_APPLY_MODE_SQUASH = 1;
+  // A merge commit keeping the sandbox commits.
+  SANDBOX_APPLY_MODE_MERGE = 2;
+}
+
+message ApplySandboxThreadRequest {
+  string project_id = 1;
+  string id = 2;
+  SandboxApplyMode mode = 3;
+}
+
+enum SandboxApplyOutcome {
+  SANDBOX_APPLY_OUTCOME_UNSPECIFIED = 0;
+  SANDBOX_APPLY_OUTCOME_APPLIED = 1;
+  SANDBOX_APPLY_OUTCOME_NO_CHANGES = 2;
+  SANDBOX_APPLY_OUTCOME_UNCOMMITTED = 3;
+  SANDBOX_APPLY_OUTCOME_NO_FOLDER = 4;
+  SANDBOX_APPLY_OUTCOME_FOLDER_DIRTY = 5;
+  SANDBOX_APPLY_OUTCOME_CONFLICT = 6;
+  SANDBOX_APPLY_OUTCOME_FAILED = 7;
+}
+
+message SandboxApplyResult {
+  string repo = 1;
+  SandboxApplyOutcome outcome = 2;
+  // The folder it was applied to.
+  string folder = 3;
+  string commit = 4;
+  string error = 5;
+}
+
+message ApplySandboxThreadResponse {
+  repeated SandboxApplyResult results = 1;
+}
+
+message DeleteSandboxThreadRequest {
+  string project_id = 1;
+  string id = 2;
+}
+
+message DeleteSandboxThreadResponse {}

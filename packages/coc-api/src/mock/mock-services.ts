@@ -46,6 +46,8 @@ import { SettingService } from '../gen/coc/v1/setting_pb';
 import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
+import { createMockTerminals } from './mock-terminals';
+import { createMockVoice } from './mock-voice';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 import { createMockChatList } from './mock-chat-list';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
@@ -369,6 +371,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
             excludedNonCompleted: 0, excludedNoFirstToken: 0, excludedNoTokenUsage: 0, generatedAt: timestampFromDate(new Date()) }),
+        ...createMockTerminals(),
+        ...createMockVoice(),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
@@ -804,6 +808,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
             store.emit({ message });
             return { chat: store.touch(target, { contextPercent: Math.min(target.contextPercent, 3) || 3 }), state: CompactState.COMPLETED, messagesRemoved: 2, tokensRemoved: 1000n };
         },
+        // No Copilot extensions run in the mock, so no command is ever theirs.
+        runCommand: (req) => {
+            store.chat(req.chatId);
+            if (!req.name) {throw new ConnectError('name is required', Code.InvalidArgument);}
+            return { handled: false };
+        },
         getQueue: (req) => {
             // The mock runs every chat at once: its queues hold nothing, only their controls.
             const queue = mockQueue(req.repoId);
@@ -1011,6 +1021,13 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const entry = documentEntry(req.id);
             if (entry.document.format !== 'kusto') {throw new ConnectError('only Kusto canvases run', Code.InvalidArgument);}
             throw new ConnectError('Kusto is turned off', Code.FailedPrecondition);
+        },
+        // The mock runs no Copilot extensions: canvas extensions are always off.
+        openDocument: (req) => {
+            if (req.id) {documentEntry(req.id);} else if (!req.chatId || !req.extensionKey) {
+                throw new ConnectError('id, or chat_id and extension_key, required', Code.InvalidArgument);
+            }
+            throw new ConnectError('Canvas extensions are turned off', Code.NotFound);
         },
     };
 

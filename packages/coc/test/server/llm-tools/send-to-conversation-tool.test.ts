@@ -1462,6 +1462,35 @@ describe('remote request identities through the public tool', () => {
     });
 });
 
+describe('follow-ups to a remote project thread that reports back', () => {
+    function fixture(reporting: string | undefined) {
+        const postRemoteChat = vi.fn<NonNullable<WorkspaceDirectory['postRemoteChat']>>().mockResolvedValue({
+            serverIdentity: 'destination-owner', processId: 'queue_target', turnIndex: -1,
+        });
+        const reportingThread = vi.fn(() => reporting);
+        const directory: WorkspaceDirectory = { list: vi.fn(), listRemoteChats: vi.fn(), startRemoteChat: vi.fn(), postRemoteChat };
+        const { tool } = makeTool({ storeWorkspaces: ['ws-1'], runtime: {
+            workspaceDirectory: directory, getRemoteResultsEnabled: () => true,
+            projectThreads: { start: vi.fn(), list: vi.fn(), reportingThread },
+        } });
+        return { tool, postRemoteChat, reportingThread };
+    }
+
+    it('reports tracked delivery for the project thread and sends no second result origin', async () => {
+        const { tool, postRemoteChat, reportingThread } = fixture('thread-7');
+        const result = asSuccess(await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub));
+        expect(reportingThread).toHaveBeenCalledWith('ws-1', { serverId: 'srv-1', workspaceId: 'sandbox-1', processId: 'queue_target', parentProcessId: DEFAULT_PARENT_ID });
+        expect(result.resultDelivery).toEqual({ status: 'tracked', jobId: 'thread-7' });
+        expect(postRemoteChat.mock.lastCall![0]).not.toHaveProperty('resultOrigin');
+    });
+
+    it('keeps the remote result origin for a chat that is not a reporting project thread', async () => {
+        const { tool, postRemoteChat } = fixture(undefined);
+        await tool.handler({ content: 'Next step', processId: 'queue_target', workspaceId: 'remote:srv-1:sandbox-1' }, invocationStub);
+        expect(postRemoteChat.mock.lastCall![0]).toHaveProperty('resultOrigin');
+    });
+});
+
 describe('remote follow-up transport (real directory, isolated HTTP fixtures)', () => {
     it('reports unsupported result return without hiding a successful untracked remote launch', async () => {
         const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => Response.json(
