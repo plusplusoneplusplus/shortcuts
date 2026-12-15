@@ -405,6 +405,8 @@ import { registerCloneBaseUrls, resetCloneRegistryForTests, setActiveCloneForRou
 import { getCocClientFor } from '../../../src/react/api/cocClient';
 import { WorkspaceOwnerContext } from '../../../src/react/repos/workspaceOwnerContext';
 
+const bodyText = (init?: RequestInit) => { const raw = init?.body as unknown; return raw == null ? '' : typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array); };
+
 // ── Provider wrapper ───────────────────────────────────────────────────────
 
 function Wrap({ children }: { children: ReactNode }) {
@@ -2146,10 +2148,15 @@ describe('ChatDetail', () => {
                 fireEvent.click(screen.getByTestId('move-to-top-btn'));
             });
             await waitFor(() => {
+                // Move to top = ChatService.UpdateChat queue.position 0 + priority high.
                 const moveToTopCalls = fetchMock.mock.calls.filter(
-                    ([url]: [string, RequestInit?]) => typeof url === 'string' && url.includes('/queue/task-1/move-to-top'),
+                    ([url, init]: [string, RequestInit?]) => typeof url === 'string' && url.includes('.ChatService/UpdateChat')
+                        && bodyText(init).includes('queue.position'),
                 );
                 expect(moveToTopCalls.length).toBe(1);
+                expect(JSON.parse(bodyText(moveToTopCalls[0][1]))).toEqual({
+                    chat: { id: 'queue_task-1', queue: { priority: 'high' } }, updateMask: 'queue.position,queue.priority',
+                });
             });
         });
     });
