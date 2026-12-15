@@ -10,7 +10,7 @@
 import type React from 'react';
 import { cn } from '../../ui/cn';
 import { formatDuration } from '../../utils/format';
-import type { ParsedProgressSection, RalphIterationRecord } from '@plusplusoneplusplus/coc-client';
+import type { ParsedProgressSection, RalphIterationRecord } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface RalphWorkflowNodeProps {
     iteration: number;

@@ -5,8 +5,8 @@
  * re-sent — so this is not gated by `features.chatProviderSwitching`.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { AgentProvidersQuotaResponse, AgentProviderStatus } from '@plusplusoneplusplus/coc-client';
-import { getQuotaPercent, getTightestFiniteQuotaType } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse, AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
+import { getQuotaPercent, getTightestFiniteQuotaType } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAgentProviders } from '../../hooks/useAgentProviders';
 import { useAgentProvidersQuota } from '../../shared/useAgentProvidersQuota';
 import { Dialog } from '../../ui/Dialog';

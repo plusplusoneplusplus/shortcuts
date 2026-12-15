@@ -1,4 +1,4 @@
-import type { SkillInfo } from '@plusplusoneplusplus/coc-client';
+import type { SkillInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface SkillFileEntry {
     name: string;

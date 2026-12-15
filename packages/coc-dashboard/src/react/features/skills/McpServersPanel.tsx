@@ -1,14 +1,7 @@
 import React, { useState, useMemo, useEffect } from 'react';
 import './mcp-servers-redesign.css';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
-import type {
-    McpServerDetail as ClientMcpServerDetail,
-    McpConfigScope,
-    McpServerToolsResult,
-    McpServerCreateRequest,
-    McpServerUpdateRequest,
-    McpDiscoveredTool,
-} from '@plusplusoneplusplus/coc-client';
+import type { McpServerDetail as ClientMcpServerDetail, McpConfigScope, McpServerToolsResult, McpServerCreateRequest, McpServerUpdateRequest, McpDiscoveredTool } from '@plusplusoneplusplus/coc-shared/coc';
 import { isMcpToolEnabled } from './mcpToolsAllowList';
 import {
     buildMcpServerListModel,

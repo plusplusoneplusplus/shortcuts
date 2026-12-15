@@ -1,6 +1,6 @@
 import type { ConnectionStatus, ConnectEventsOptions, NormalizedCocClientOptions, WebSocketConstructor, CocWebSocket } from '../types';
 import { buildWebSocketUrl } from '../url';
-import { isProcessEvent } from './events';
+import { isProcessEvent } from '@plusplusoneplusplus/coc-shared/coc';
 
 export class ProcessWebSocketConnection {
   /** Send a targeted client protocol message over the current connection. */

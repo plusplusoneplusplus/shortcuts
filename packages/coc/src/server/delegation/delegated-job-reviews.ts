@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { toQueueProcessId, type ProcessStore, type QueuedTask, type WorkspaceInfo } from '@plusplusoneplusplus/forge';
-import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-client';
+import { buildDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { onTaskTerminal } from '../messaging/chat-target';
 import type { MessagingJobNotices } from '../messaging/job-notices';
 import { findRequestAnswer, findRequestTurn, RELAY_ANSWER_TEXT, isTerminalStatus } from '../messaging/relay-answer';
@@ -9,7 +9,7 @@ import {
     emitDeliveryEvents, ProcessMessageDeliveryService, ReviewDeliveryRejectedError,
 } from '../processes/process-message-delivery-service';
 import { DelegatedJobStore, grillingResultJob, type DelegatedJob, type DelegatedJobDelivery } from './delegated-job-store';
-import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { SENTINEL_JOB_REVIEW_INSTRUCTIONS, SENTINEL_JOB_REVIEW_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 
 export function delegatedReviewReceipt(job: DelegatedJob): string {
     const identity = [job.parent.workspaceId, job.parent.processId, job.id,

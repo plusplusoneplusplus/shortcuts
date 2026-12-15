@@ -11,7 +11,7 @@
  * `withChatAutomationTab`).
  */
 
-import type { CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry, Trigger, UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { browserOpenInput } from './unifiedBrowserTabs';
 import { openTab, unifiedTabId, type OpenUnifiedTabInput, type UnifiedPanelState } from './unifiedPanelTabsModel';
 

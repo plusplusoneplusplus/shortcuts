@@ -16,7 +16,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import type { GitCommitItem } from '../commits/CommitList';
 import { COMMIT_PAGE_SIZE } from '../commits/outgoingCommits';

@@ -8,7 +8,7 @@
  */
 
 import type { BranchRangeInfo } from '../branches/BranchChanges';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface CachedBranchRange {
     data: BranchRangeInfo | null;

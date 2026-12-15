@@ -12,7 +12,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { chatListApi } from '../../../api/chatList';
-import type { ChatFolder } from '@plusplusoneplusplus/coc-client';
+import type { ChatFolder } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface UseChatFoldersResult {
     folders: ChatFolder[];

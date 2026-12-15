@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { CanvasSummary } from '@plusplusoneplusplus/coc-client';
+import type { CanvasSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     buildBlankKustoContent,
     extractKustoSeed,

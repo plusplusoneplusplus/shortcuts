@@ -7,7 +7,8 @@
  * `workspaces.<op>` fake.
  */
 
-import { encodePathSegment, HttpTransport, type CocClient, type ProcessHistoryResponse, type WorkspaceHistoryQuery, type WorkspacePinnedResponse } from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type CocClient } from '@plusplusoneplusplus/coc-client';
+import { type ProcessHistoryResponse, type WorkspaceHistoryQuery, type WorkspacePinnedResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 export function restRepoChatListFor(client: Pick<CocClient, 'options'>) {
     const transport = new HttpTransport(client.options);

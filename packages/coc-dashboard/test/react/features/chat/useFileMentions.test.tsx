@@ -12,7 +12,7 @@
 import { act, render } from '@testing-library/react';
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { ExplorerSearchResult } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 
 const { mockSearchFiles } = vi.hoisted(() => ({ mockSearchFiles: vi.fn() }));
 

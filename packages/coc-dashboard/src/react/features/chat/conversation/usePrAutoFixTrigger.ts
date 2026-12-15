@@ -15,7 +15,7 @@
  * than a half-wired one.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Trigger } from '@plusplusoneplusplus/coc-client';
+import type { Trigger } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import type { CiFixCheck } from './prAutoFixPrompt';

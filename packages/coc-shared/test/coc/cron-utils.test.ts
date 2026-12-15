@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { parseCron, nextCronTime, describeCron, slugifyName } from '../src/cron-utils';
-import type { CronFields } from '../src/cron-utils';
+import { parseCron, nextCronTime, describeCron, slugifyName } from '../../src/coc/cron-utils';
+import type { CronFields } from '../../src/coc/cron-utils';
 
 // ============================================================================
 // parseCron

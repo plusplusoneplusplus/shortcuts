@@ -3,7 +3,7 @@ import { DEFAULT_CONFIG, mergeConfig } from '../../src/config';
 import { CLIConfigSchema } from '../../src/config/schema';
 import { RuntimeConfigService } from '../../src/config/runtime-config-service';
 import { getNamespaceFieldSource } from '../../src/config/namespace-registry';
-import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS } from '@plusplusoneplusplus/coc-shared/coc';
 
 const azureCli = {
     account: 'fixture-account',

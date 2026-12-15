@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { MessageSteeringPayload, SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { MessageSteeringPayload, SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyAcceptedSteering,
     insertSteeringBoundary,

@@ -12,21 +12,8 @@
 
 import { ConnectError } from '@connectrpc/connect';
 import { FileService, NotesConflict, createNotesFilesFacade } from '@plusplusoneplusplus/coc-api';
-import type {
-    CocClient,
-    CreateNoteNodeResponse,
-    NoteChatBindingsResponse,
-    NoteContentResponse,
-    NoteFilePreviewResponse,
-    NoteNodeType,
-    NoteSearchResponse,
-    NoteTreeResponse,
-    NotesRootEntry,
-    NotesRootsResponse,
-    RenameNoteNodeResponse,
-    ReorderNotesResponse,
-    SaveNoteContentResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CreateNoteNodeResponse, NoteChatBindingsResponse, NoteContentResponse, NoteFilePreviewResponse, NoteNodeType, NoteSearchResponse, NoteTreeResponse, NotesRootEntry, NotesRootsResponse, RenameNoteNodeResponse, ReorderNotesResponse, SaveNoteContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 

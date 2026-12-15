@@ -11,7 +11,7 @@
  */
 
 import { useRef } from 'react';
-import { LOCAL_SANDBOX_SERVER_ID, type RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID, type RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 import { HoverTip, useHoverTip } from '../../ui/HoverTip';
 import { cn } from '../../ui/cn';
 import { getHostname } from '../../utils/config';

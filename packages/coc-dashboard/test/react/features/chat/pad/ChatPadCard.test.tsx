@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
-import type { ChatPad, ChatPadRowInput } from '@plusplusoneplusplus/coc-client';
+import type { ChatPad, ChatPadRowInput } from '@plusplusoneplusplus/coc-shared/coc';
 import { ChatPadCard, PAD_FLASH_MS } from '../../../../../src/react/features/chat/pad/ChatPadCard';
 import {
     CHAT_PAD_VIEW_STORAGE_KEY,

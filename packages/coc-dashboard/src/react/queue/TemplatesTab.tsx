@@ -7,8 +7,8 @@
 
 import React from 'react';
 import type { SkillTemplate } from '../features/templates/hooks/useSkillTemplates';
-import type { PostAction } from '@plusplusoneplusplus/coc-client';
-import { TaskDefs } from '@plusplusoneplusplus/coc-client';
+import type { PostAction } from '@plusplusoneplusplus/coc-shared/coc';
+import { TaskDefs } from '@plusplusoneplusplus/coc-shared/coc';
 
 interface TemplatesTabProps {
     templates: SkillTemplate[];

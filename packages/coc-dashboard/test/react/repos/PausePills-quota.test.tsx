@@ -12,7 +12,7 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-client';
+import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { renderWithProviders } from '../test-utils';
 import { ChatListPane } from '../../../src/react/features/chat/ChatListPane';
 

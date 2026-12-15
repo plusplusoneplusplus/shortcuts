@@ -12,7 +12,7 @@
  */
 
 import type { editor as monacoEditor, IMarkdownString } from 'monaco-editor';
-import type { GitFileBlameCommit, GitFileBlameResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileBlameCommit, GitFileBlameResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { EditorModelMountContext } from '../../../shared/file-viewer/MonacoFileEditor';
 import { NOT_COMMITTED_LABEL, blameRuns, mapBlameToBuffer, splitBufferLines } from './fileBlameModel';
 

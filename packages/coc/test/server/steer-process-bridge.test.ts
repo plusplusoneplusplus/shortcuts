@@ -1,4 +1,4 @@
-import { targetToken } from '@plusplusoneplusplus/coc-client';
+import { targetToken } from '@plusplusoneplusplus/coc-shared/coc';
 /**
  * CLITaskExecutor.steerProcess() unit tests
  *

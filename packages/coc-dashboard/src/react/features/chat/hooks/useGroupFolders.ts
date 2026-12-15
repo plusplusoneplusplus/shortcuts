@@ -18,7 +18,7 @@ import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { chatListApi } from '../../../api/chatList';
 import { buildGroupFolderMap, getGroupFolderKey } from '../group-folder-key';
-import type { ProcessGroupFolderType } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupFolderType } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface UseGroupFoldersOptions {
     /** Surfaces failures; the list itself never blanks on an error. */

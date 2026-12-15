@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { DashboardChatQuery, DashboardChatSearchResult, DashboardVisibleWorkspace } from '@plusplusoneplusplus/coc-client';
+import type { DashboardChatQuery, DashboardChatSearchResult, DashboardVisibleWorkspace } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface DashboardDiscoveryClient {
     id: string;

@@ -1,4 +1,5 @@
-import { CocClient, type WorkspacesResponse } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { ProjectService, createCocClient, createCocTransport, createWorkspacesFacade } from '@plusplusoneplusplus/coc-api';
 
 /** A CocClient that can also list the server's workspaces. */

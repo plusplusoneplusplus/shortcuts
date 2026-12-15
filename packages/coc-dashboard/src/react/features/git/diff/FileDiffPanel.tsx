@@ -7,7 +7,7 @@
  */
 
 import { useState, useEffect, useCallback, useContext, useRef, useMemo, type RefObject } from 'react';
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Spinner, Button } from '../../../ui';
 import { UnifiedDiffViewer, HunkNavButtons, computeDiffLines } from './UnifiedDiffViewer';
 import type { UnifiedDiffViewerHandle, DiffLine } from './UnifiedDiffViewer';

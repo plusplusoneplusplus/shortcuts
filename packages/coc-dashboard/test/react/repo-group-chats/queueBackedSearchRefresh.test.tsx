@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
-import type { RepoGroupChatFeedQuery, RepoGroupChatStatus } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatFeedQuery, RepoGroupChatStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildRepoGroupChatFeed, parseRepoGroupChatFeedQuery } from '../../../../coc/src/server/workspaces/repo-group-chat-feed';
 import { serializeTaskSummary } from '../../../../coc/src/server/routes/queue-shared';
 import { getCocClientFor } from '../../../src/react/api/cocClient';

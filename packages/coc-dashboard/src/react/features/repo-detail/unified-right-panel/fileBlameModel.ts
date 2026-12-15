@@ -9,7 +9,7 @@
  */
 
 import { diffArrays } from 'diff';
-import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 type GitFileBlameLine = GitFileBlameResponse['lines'][number];
 

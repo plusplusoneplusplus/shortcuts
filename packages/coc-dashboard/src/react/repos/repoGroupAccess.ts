@@ -1,4 +1,4 @@
-import type { RepoGroupAccessResponse, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupAccessResponse, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../api/cocClient';
 import { repoGroupsApi } from '../api/repoGroups';
 

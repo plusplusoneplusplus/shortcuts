@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, renderHook } from '@testing-library/react';
-import type { AdminConfigResponse } from '@plusplusoneplusplus/coc-client';
+import type { AdminConfigResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useServerRuntime } from '../../../src/react/admin/useServerRuntime';
 import { useAdminSaveShortcut } from '../../../src/react/admin/useAdminSaveShortcut';
 

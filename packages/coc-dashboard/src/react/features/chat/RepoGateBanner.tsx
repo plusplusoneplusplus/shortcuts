@@ -3,7 +3,7 @@
  */
 
 import { Button } from '../../ui';
-import type { QueueRepoGate } from '@plusplusoneplusplus/coc-client';
+import type { QueueRepoGate } from '@plusplusoneplusplus/coc-shared/coc';
 
 export function RepoGateBanner({
     gate,

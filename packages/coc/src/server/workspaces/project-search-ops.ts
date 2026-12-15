@@ -5,7 +5,7 @@
  * or rebound member is never searched under its old id.
  */
 
-import type { ExplorerRepoGroupSearchResponse } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerRepoGroupSearchResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { NativeRankedFileMatch } from '@plusplusoneplusplus/coc-native';
 import type { RepoTreeService } from '../repos/tree-service';

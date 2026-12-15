@@ -20,10 +20,7 @@
  * the overlay must never look like it silently searched the filesystem.
  */
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import type {
-    ExplorerContentMatch,
-    ExplorerRepoGroupContentSearchResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { ExplorerContentMatch, ExplorerRepoGroupContentSearchResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { explorerApi } from '../explorer/explorerApi';
 import { searchRepoGroupContent } from '../../../repos/repoGroupService';
 import type {

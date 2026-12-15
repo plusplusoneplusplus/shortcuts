@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { locateDefinitionInSnapshot, snapshotText } from '../../../../../src/react/features/git/diff/diffDefinitionLocate';
 
 const CURRENT = 'import x\n\nexport function parse() {\n  return x;\n}\n';

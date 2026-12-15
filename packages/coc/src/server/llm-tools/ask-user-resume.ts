@@ -15,7 +15,7 @@ import type {
     PendingAskUserAnswerEntry,
     PendingAskUserQuestion,
 } from '@plusplusoneplusplus/forge';
-import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-client';
+import { textareaAnswerError, isDraftEdited } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AskUserAnswerInput } from './ask-user-tool';
 import { buildSensitiveInputReceipt, parseSensitiveInputReceipt, SENSITIVE_INPUT_SINKS } from './ask-user-tool';
 

@@ -1,4 +1,5 @@
-import type { CocClient, EnqueueTaskRequest } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import type { AttachmentPayload } from '../types/attachments';
 import { queueApi } from '../api/queue';
 

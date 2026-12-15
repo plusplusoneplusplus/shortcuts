@@ -1,18 +1,8 @@
 import { useUnifiedPanelHost } from '../repo-detail/unified-right-panel/unifiedPanelHost';
 import { buildWorkResourceHash } from '../../layout/workResourceRoute';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type {
-    ConvertDreamCardRequest,
-    DreamCard,
-    DreamCardCategory,
-    DreamCardStatus,
-    DreamConversionArtifactType,
-    DreamRunResponse,
-    PerRepoPreferences,
-    WorkItemPriority,
-    WorkItemType,
-} from '@plusplusoneplusplus/coc-client';
-import { DREAM_CONVERSION_ARTIFACT_TYPES } from '@plusplusoneplusplus/coc-client';
+import type { ConvertDreamCardRequest, DreamCard, DreamCardCategory, DreamCardStatus, DreamConversionArtifactType, DreamRunResponse, PerRepoPreferences, WorkItemPriority, WorkItemType } from '@plusplusoneplusplus/coc-shared/coc';
+import { DREAM_CONVERSION_ARTIFACT_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button, Card, Spinner, cn } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';

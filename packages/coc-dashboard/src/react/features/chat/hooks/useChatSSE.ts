@@ -7,7 +7,7 @@ import { openChatStream, type ChatStream } from '../../../api/chatStream';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import type { QueuedMessage } from '../../../utils/chatUtils';
 import { readBotControl } from '../../../utils/botControl';
-import type { ChatPadUpdatedEvent, ConversationSnapshotPayload, ProviderSessionPayload } from '@plusplusoneplusplus/coc-client';
+import type { ChatPadUpdatedEvent, ConversationSnapshotPayload, ProviderSessionPayload } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatHistoryPage } from './useChatHistoryPaging';
 import { finishBrowserControlActivity } from '../../../shared/file-path/browser-control-activity';
 import { applyAcceptedSteering, reconcileSteering } from '../conversation/reconcileSteering';

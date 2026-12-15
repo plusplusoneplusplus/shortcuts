@@ -5,7 +5,7 @@
  * `useChatAutomation`, so the tab label and the page agree.
  */
 import React, { useState } from 'react';
-import { zonedTriggerTime } from '@plusplusoneplusplus/coc-client';
+import { zonedTriggerTime } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../../ui/Button';
 import { cn } from '../../../ui/cn';
 import { formatRelativeTime } from '../../../utils/format';

@@ -10,28 +10,11 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import {
-    ADMIN_SETTING_DEFINITIONS,
-    ADMIN_SETTING_KEYS,
-    FEATURE_CARD_GROUPS,
-    NAMESPACED_ADMIN_SETTING_KEYS,
-    getConfigValueAtPath,
-    setConfigValueAtPath,
-    getAdminSettingDefinition,
-    getFeatureCardSettings,
-    getFeatureSettingTab,
-    FEATURE_SETTING_TABS,
-    type FeatureSettingTab,
-    readAdminSettingValue,
-    buildRuntimeFeatureFlags,
-    validateAdminSettingValue,
-    applyAdminSettingValue,
-    type AdminSettingDefinition,
-} from '@plusplusoneplusplus/coc-client';
+import { ADMIN_SETTING_DEFINITIONS, ADMIN_SETTING_KEYS, FEATURE_CARD_GROUPS, NAMESPACED_ADMIN_SETTING_KEYS, getConfigValueAtPath, setConfigValueAtPath, getAdminSettingDefinition, getFeatureCardSettings, getFeatureSettingTab, FEATURE_SETTING_TABS, type FeatureSettingTab, readAdminSettingValue, buildRuntimeFeatureFlags, validateAdminSettingValue, applyAdminSettingValue, type AdminSettingDefinition } from '@plusplusoneplusplus/coc-shared/coc';
 import { ADMIN_EDITABLE_KEYS } from '../../src/server/admin/admin-config-fields';
 import { CLIConfigSchema } from '../../src/config/schema';
 import { CONFIG_SOURCE_KEYS, DEFAULT_CONFIG, mergeConfig } from '../../src/config';
-import { type CLIConfig } from '@plusplusoneplusplus/coc-client';
+import { type CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { getNamespaceFieldSource } from '../../src/config/namespace-registry';
 import { buildRuntimeFeatures } from '../../src/server/config/runtime-config-handler';
 

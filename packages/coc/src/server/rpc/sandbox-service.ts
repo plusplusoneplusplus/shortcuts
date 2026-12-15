@@ -3,7 +3,7 @@ import {
     applyModeJson, applyResultMessage, capacityMessage, closeCheckMessage, createSandboxRequestJson, pullRequestResultMessage,
     sandboxMessage, sandboxOverviewMessage, sandboxThreadMessage, SandboxService,
 } from '@plusplusoneplusplus/coc-api';
-import type { CreateSandboxRequest, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import type { CreateSandboxRequest, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { SandboxError, type SandboxService as SandboxHost } from '../sandboxes/sandbox-service';
 import type { RemoteProjectChats } from '../sandboxes/remote-project-chats';
 

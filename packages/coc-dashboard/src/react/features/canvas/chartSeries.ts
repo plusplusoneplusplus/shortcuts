@@ -7,11 +7,7 @@
  * (and tests) can keep importing from either module.
  */
 
-import type {
-    KustoCellValue,
-    KustoChartConfig,
-    KustoColumn,
-} from '@plusplusoneplusplus/coc-client';
+import type { KustoCellValue, KustoChartConfig, KustoColumn } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Kusto scalar types that count as numeric (case-insensitive). */
 const NUMERIC_KUSTO_TYPES = new Set([

@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor, cleanup } from '@testing-library/react';
-import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-client';
+import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { useMcpServerInspectorController } from '../../../../src/react/features/skills/useMcpServerInspectorController';
 import { McpOAuthFlowController } from '../../../../src/react/features/skills/mcpOAuthFlowController';
 

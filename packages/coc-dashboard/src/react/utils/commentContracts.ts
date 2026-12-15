@@ -1,4 +1,4 @@
-import type { CreateTaskCommentRequest, UpdateTaskCommentRequest } from '@plusplusoneplusplus/coc-client';
+import type { CreateTaskCommentRequest, UpdateTaskCommentRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import type { CommentAnchor, CommentSelection, TaskComment } from '../../comments/task-comments-types';
 import type { DiffComment, DiffCommentContext, DiffCommentSelection } from '../../comments/diff-comment-types';
 import type { CommentCategory } from '../../comments/comment-constants';

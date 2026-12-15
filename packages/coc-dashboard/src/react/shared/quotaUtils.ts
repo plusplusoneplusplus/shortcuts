@@ -1,12 +1,5 @@
-export {
-    getFiniteQuotaTypes,
-    getMostConstrainedProviderQuota,
-    getQuotaPercent,
-    getQuotaUsedPercent,
-    getTightestFiniteQuotaType,
-    getUnlimitedQuotaTypes,
-} from '@plusplusoneplusplus/coc-client';
-export type { MostConstrainedQuota } from '@plusplusoneplusplus/coc-client';
+export { getFiniteQuotaTypes, getMostConstrainedProviderQuota, getQuotaPercent, getQuotaUsedPercent, getTightestFiniteQuotaType, getUnlimitedQuotaTypes } from '@plusplusoneplusplus/coc-shared/coc';
+export type { MostConstrainedQuota } from '@plusplusoneplusplus/coc-shared/coc';
 
 const QUOTA_TYPE_LABELS: Record<string, string> = {
     five_hour: '5h',

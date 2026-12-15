@@ -38,17 +38,8 @@ import {
     type ReviewProgress,
     type ReviewThread,
 } from '@plusplusoneplusplus/coc-api';
-import {
-    CocApiError,
-    type CocClient,
-    type GitFileDiffContentResponse,
-    type PullRequestChatBindingListResponse,
-    type PullRequestCheck,
-    type PullRequestCheckStatus,
-    type PullRequestReviewProgressRecord,
-    type RecentOpenedPullRequestEntry,
-    type RecentOpenedPullRequestsResponse,
-} from '@plusplusoneplusplus/coc-client';
+import { CocApiError, type CocClient } from '@plusplusoneplusplus/coc-client';
+import { type GitFileDiffContentResponse, type PullRequestChatBindingListResponse, type PullRequestCheck, type PullRequestCheckStatus, type PullRequestReviewProgressRecord, type RecentOpenedPullRequestEntry, type RecentOpenedPullRequestsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient } from './rpc';
 
 export interface PrReadOptions {

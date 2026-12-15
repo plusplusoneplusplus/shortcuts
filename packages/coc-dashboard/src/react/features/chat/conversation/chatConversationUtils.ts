@@ -1,5 +1,5 @@
 import type { ClientConversationTurn } from '../../../types/dashboard';
-import type { ChatProviderId } from '@plusplusoneplusplus/coc-client';
+import type { ChatProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 
 /**
  * Extract conversation turns from a process/queue API response.

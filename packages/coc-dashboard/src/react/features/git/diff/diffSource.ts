@@ -1,6 +1,6 @@
 import type { DiffCommentContext } from '../../../../comments/diff-comment-types';
 import { getCocClientForWorkspace, resolveCloneRoute, lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
-import type { GitFileDiffContentResponse, GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse, GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DiffSelectionRef } from '../../chat/sessionContextDrag';
 import { prReads } from '../../../api/pullRequests';
 import { gitApi } from '../../../api/git';

@@ -33,7 +33,8 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { CocClient, UpdateWorkspaceMcpConfigRequest } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { UpdateWorkspaceMcpConfigRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { mcpApi } from '../../api/mcp';
 import { normalizeEnabledMcpTools, type EnabledMcpToolsMap } from './mcpToolsAllowList';

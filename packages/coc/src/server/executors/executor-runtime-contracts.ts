@@ -30,7 +30,7 @@
  */
 
 import type { CanvasExtensionRuntime } from '../llm-tools/canvas-extension-tools';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-client';
+import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ISDKService } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ChatProvider } from '../tasks/task-types';
 import type { CronEventEmit, CronExecutor } from '../cron/cron-executor';
@@ -47,10 +47,10 @@ import type { TriggerManager } from '../triggers/trigger-manager';
 import type { TurnPerformanceRecorder } from './turn-performance-tracker';
 import type { KustoToolsRuntime } from '../kusto/kusto-client-runtime';
 import type { OwnerScriptRunner } from './owner-script-runner';
-import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-client';
+import type { BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 import type { BrowserToolStateStore } from '../llm-tools/browser-tools';
 import type { ConversationToolInventoryStore } from '../storage/conversation-tool-inventory-store';
-import type { SteeringBoundary } from '@plusplusoneplusplus/coc-client';
+import type { SteeringBoundary } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Feature dependency bundles

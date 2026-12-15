@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { WorkspaceSkillsPathResponse } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceSkillsPathResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type { RepoData } from '../../repos/repoGrouping';
 import type { SkillRepoSummary } from './skills-ui-model';

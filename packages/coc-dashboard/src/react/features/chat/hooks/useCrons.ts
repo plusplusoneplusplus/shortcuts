@@ -7,7 +7,7 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { isCronEnabled } from '../../../utils/config';
-import type { CronEntry } from '@plusplusoneplusplus/coc-client';
+import type { CronEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { cronsApi } from '../../../api/chatAutomations';
 
 export interface UseCronsResult {

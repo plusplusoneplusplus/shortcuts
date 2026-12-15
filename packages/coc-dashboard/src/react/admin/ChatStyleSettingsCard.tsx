@@ -11,14 +11,10 @@
  * Pure presentation; state and the save payload live in
  * `useAdminChatStyleSettings`.
  */
-import { CHAT_STYLES, CHAT_STYLE_LABELS, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLES, CHAT_STYLE_LABELS, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { SettingsCard } from './SettingsCard';
 import { AdminRow, SourceBadge } from './adminControls';
-import {
-    CHAT_STYLE_PROMPT_MAX_LENGTH,
-    EDITABLE_CHAT_STYLES,
-    type EditableChatStyle,
-} from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLE_PROMPT_MAX_LENGTH, EDITABLE_CHAT_STYLES, type EditableChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ChatStylePromptDraft } from './useAdminChatStyleSettings';
 
 export interface ChatStyleSettingsCardProps {

@@ -19,7 +19,7 @@ import { routingRefForPanelOwner } from '../repo-detail/unified-right-panel/unif
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CocApiError } from '@plusplusoneplusplus/coc-client';
-import type { RecentOpenedPullRequestEntry } from '@plusplusoneplusplus/coc-client';
+import type { RecentOpenedPullRequestEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
 import { resolveCanonicalOriginId } from '../../repos/originScope';
@@ -46,7 +46,7 @@ import {
     type PullRequest,
     type PrStatus,
 } from './pr-utils';
-import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-client';
+import { sortPullRequestsByCreatedDesc } from '@plusplusoneplusplus/coc-shared/coc';
 import { matchWorkspaceForPrUrl, parsePrInput, type WorkspaceLike } from './pr-open-utils';
 import { prReads } from '../../api/pullRequests';
 

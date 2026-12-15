@@ -18,7 +18,7 @@
  *   completed grilling-phase process).
  */
 import { useState, useEffect, useRef } from 'react';
-import type { RalphSessionRecord } from '@plusplusoneplusplus/coc-client';
+import type { RalphSessionRecord } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../repos/cloneRouting';
 import { cn } from '../../ui/cn';
 import type { ClientConversationTurn } from '../../types/dashboard';

@@ -7,7 +7,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import { createMockProcessStore } from '../../helpers/mock-process-store';
 
 // ── Logger spy ────────────────────────────────────────────────────────────────

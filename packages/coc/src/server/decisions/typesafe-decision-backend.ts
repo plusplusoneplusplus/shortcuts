@@ -1,4 +1,4 @@
-import type { DecisionResponse } from '@plusplusoneplusplus/coc-client';
+import type { DecisionResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { DecisionBackendError, type DecisionBackend } from './decision-backend';
 
 /**

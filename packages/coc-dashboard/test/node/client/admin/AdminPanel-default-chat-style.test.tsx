@@ -90,10 +90,7 @@ beforeEach(() => {
 });
 
 import { AdminPanel } from '../../../../src/react/admin/AdminPanel';
-import {
-    CHAT_STYLE_FOCUS_LINES,
-    EDITABLE_CHAT_STYLES,
-} from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLE_FOCUS_LINES, EDITABLE_CHAT_STYLES } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ── Helpers ────────────────────────────────────────────────────────────────
 

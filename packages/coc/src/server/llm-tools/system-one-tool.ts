@@ -14,7 +14,7 @@
 
 import { defineTool } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { Tool } from '@plusplusoneplusplus/coc-agent-sdk';
-import type { DecisionQuestion } from '@plusplusoneplusplus/coc-client';
+import type { DecisionQuestion } from '@plusplusoneplusplus/coc-shared/coc';
 import { getServerLogger } from '../logging/server-logger';
 import { DecisionBackendError } from '../decisions/decision-backend';
 import type { DecisionService } from '../decisions/decision-service';

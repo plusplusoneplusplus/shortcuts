@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { openChatStream } from '../../../api/chatStream';
-import type { ChatProviderId } from '@plusplusoneplusplus/coc-client';
+import type { ChatProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCocClient } from '../../../repos/cloneRouting';
 import { useWorkspaceOwner } from '../../../repos/workspaceOwnerContext';
 

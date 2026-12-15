@@ -8,7 +8,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileBlameResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getGitReviewClient } from '../../git/diff/diffSource';
 import { gitApi } from '../../../api/git';
 

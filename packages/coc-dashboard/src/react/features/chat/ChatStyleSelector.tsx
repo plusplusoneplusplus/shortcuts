@@ -24,7 +24,7 @@ import { useState, useRef, useEffect } from 'react';
 import { openConfiguration } from '../../admin/openConfiguration';
 import { cn } from '../../ui/cn';
 import { HoverTip, useHoverTip } from '../../ui/HoverTip';
-import { CHAT_STYLES, CHAT_STYLE_LABELS, type ChatStyle } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLES, CHAT_STYLE_LABELS, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** One-line behavior description shown on each dropdown row. */
 export const CHAT_STYLE_DESCRIPTIONS: Record<ChatStyle, string> = {

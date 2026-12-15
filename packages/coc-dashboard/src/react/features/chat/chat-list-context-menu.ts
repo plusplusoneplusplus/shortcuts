@@ -4,7 +4,7 @@
  */
 
 import type React from 'react';
-import type { ProcessGroupPinType } from '@plusplusoneplusplus/coc-client';
+import type { ProcessGroupPinType } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Preset hold durations offered for a timed freeze. */
 export type QueueFreezeDurationHours = 1 | 2 | 4 | 8 | 24;

@@ -18,11 +18,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type {
-    LanguageServerConfigUpdate,
-    LanguageServerDefinition,
-    LanguageServerRuntimeState,
-} from '@plusplusoneplusplus/coc-client';
+import type { LanguageServerConfigUpdate, LanguageServerDefinition, LanguageServerRuntimeState } from '@plusplusoneplusplus/coc-shared/coc';
 import { languageServersApi, languageServersFor, parseLanguageServerRejection } from './languageServersApi';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 

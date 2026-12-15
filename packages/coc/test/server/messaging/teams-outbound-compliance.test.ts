@@ -14,7 +14,7 @@ import { TeamsOutboundComplianceRejected, type TeamsOutboundCompliance }
 import { RELAY_ANSWER_TEXT } from '../../../src/server/messaging/relay-answer';
 import { DecisionBackendError } from '../../../src/server/decisions/decision-backend';
 import { getTeamsOutboundComplianceFailure, TeamsOutboundComplianceFailed } from '../../../src/server/messaging/teams-outbound-compliance';
-import type { DecisionErrorCode } from '@plusplusoneplusplus/coc-client';
+import type { DecisionErrorCode } from '@plusplusoneplusplus/coc-shared/coc';
 
 function output(block = 0, allow = 1) {
     return {

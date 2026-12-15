@@ -6,7 +6,7 @@
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-client';
+import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
 
 const serversList = vi.fn();
 const request = vi.fn();

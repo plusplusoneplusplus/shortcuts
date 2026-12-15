@@ -30,7 +30,7 @@ import {
 } from '../src/config';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ConfigSourceKey } from '../src/config';
-import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 describe('Config', () => {
     // ========================================================================

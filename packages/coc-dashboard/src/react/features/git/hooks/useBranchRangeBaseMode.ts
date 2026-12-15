@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useState } from 'react';
-import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-client';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
 
 const STORAGE_PREFIX = 'coc.branchRange.baseMode.';
 

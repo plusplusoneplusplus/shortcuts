@@ -3,7 +3,7 @@ import { Dialog } from '../../ui/Dialog';
 import { Button, Spinner } from '../../ui';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useCocClient } from '../../repos/cloneRouting';
-import type { WorkItem, WorkItemAiClarificationResponse } from '@plusplusoneplusplus/coc-client';
+import type { WorkItem, WorkItemAiClarificationResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { workItemsApi } from '../../api/workItems';
 
 type DraftPhase = 'idle' | 'generating' | 'clarifying' | 'failed';

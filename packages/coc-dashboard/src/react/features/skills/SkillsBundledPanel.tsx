@@ -5,7 +5,7 @@
 
 import { useState, useEffect, useCallback } from 'react';
 import { Button } from '../../ui';
-import type { DiscoveredSkill, ScanSkillsResponse } from '@plusplusoneplusplus/coc-client';
+import type { DiscoveredSkill, ScanSkillsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { useAdminServer } from '../../admin/adminTarget';
 import { skillsApi } from '../../api/skills';
 

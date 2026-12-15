@@ -1,4 +1,4 @@
-import type { WorkItemAzureBoardsMirrorMetadata, WorkItemGitHubMirrorMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemAzureBoardsMirrorMetadata, WorkItemGitHubMirrorMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn } from '../../ui';
 
 export interface WorkItemGitHubMirrorBadgeProps {

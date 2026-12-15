@@ -5,7 +5,7 @@ import {
     THREAD_RESULT_INSTRUCTIONS,
     THREAD_RESULT_PREFIX,
     threadResultSearchText,
-} from '../src/thread-result-report';
+} from '../../src/coc/thread-result-report';
 
 const content = (json: string) => `${THREAD_RESULT_INSTRUCTIONS}\n\n${THREAD_RESULT_PREFIX}\n${json}`;
 

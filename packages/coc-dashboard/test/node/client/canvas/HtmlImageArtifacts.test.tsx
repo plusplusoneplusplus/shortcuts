@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { Canvas } from '@plusplusoneplusplus/coc-client';
+import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 
 vi.mock('../../../../src/react/features/repo-detail/explorer/MonacoFileEditor', () => ({
     MonacoFileEditor: ({ language, value }: { language: string; value: string }) => (

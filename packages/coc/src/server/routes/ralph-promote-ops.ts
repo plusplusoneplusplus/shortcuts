@@ -24,7 +24,7 @@ import {
     getLogger,
     LogCategory,
 } from '@plusplusoneplusplus/coc-core';
-import { getRalphContext } from '@plusplusoneplusplus/coc-client';
+import { getRalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { RalphGrillingStore } from '../ralph/grilling-state';
 import { RalphSessionStore } from '../ralph/ralph-session-store';
 import {

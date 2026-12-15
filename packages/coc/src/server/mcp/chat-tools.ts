@@ -34,7 +34,7 @@ import {
     type Message,
     type QueueFacade,
 } from '@plusplusoneplusplus/coc-api';
-import type { CreateSandboxRequest, RemoteProjectChat, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-client';
+import type { CreateSandboxRequest, RemoteProjectChat, SandboxInfo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { QUEUE_PROCESS_PREFIX, toQueueProcessId } from '@plusplusoneplusplus/forge';
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { z } from 'zod';

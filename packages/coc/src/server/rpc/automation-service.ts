@@ -7,7 +7,7 @@ import {
     decodeAutomationId, encodeAutomationId,
     type Automation, type AutomationRun, type AutomationTrigger,
 } from '@plusplusoneplusplus/coc-api';
-import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-client';
+import type { RepoEventTrigger } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import { isRepoGroupWorkspaceId, resolveRepoGroupMembers } from '../workspaces/repo-group-workspace';
 import { describeCron, nextCronTime, type ScheduleEntry, type ScheduleManager, type ScheduleRunRecord } from '../schedule/schedule-manager';

@@ -4,12 +4,9 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { getRepoDataPath } from '../paths';
 import { getServerLogger } from '../logging/server-logger';
-import {
-    BROWSER_TOOL_DESCRIPTION, BROWSER_TOOL_PARAMETERS, parseBrowserCommand,
-    type BrowserCommand, type BrowserCommandResult, type BrowserControlElement, type BrowserControlFrame, type BrowserControlRuntime,
-} from '@plusplusoneplusplus/coc-client';
+import { BROWSER_TOOL_DESCRIPTION, BROWSER_TOOL_PARAMETERS, parseBrowserCommand, type BrowserCommand, type BrowserCommandResult, type BrowserControlElement, type BrowserControlFrame, type BrowserControlRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 
-export { BROWSER_TOOL_DESCRIPTION, BROWSER_SCHEMA_CHAR_BUDGET } from '@plusplusoneplusplus/coc-client';
+export { BROWSER_TOOL_DESCRIPTION, BROWSER_SCHEMA_CHAR_BUDGET } from '@plusplusoneplusplus/coc-shared/coc';
 export const BROWSER_SNAPSHOT_CAP = 6000;
 export const BROWSER_READ_CAP = 8000;
 export const BROWSER_EVAL_CAP = 4000;

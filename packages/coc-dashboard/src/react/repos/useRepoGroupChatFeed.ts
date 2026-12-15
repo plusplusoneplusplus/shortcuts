@@ -18,7 +18,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { errorMessage } from '../utils/errorMessage';
-import type { RepoGroupChatFeedQuery } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatFeedQuery } from '@plusplusoneplusplus/coc-shared/coc';
 import { useQueueOptional } from '../contexts/QueueContext';
 import { getRepoGroupChats } from './repoGroupService';
 import {

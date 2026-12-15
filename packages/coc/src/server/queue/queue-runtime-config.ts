@@ -24,7 +24,7 @@
 
 import { DEFAULT_AI_IDLE_TIMEOUT_MS, DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { DEFAULT_CONFIG } from '../../config';
-import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig, ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Types

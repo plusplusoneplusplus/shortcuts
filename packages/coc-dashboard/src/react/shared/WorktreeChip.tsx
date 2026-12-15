@@ -15,7 +15,7 @@
  * (`cleanupError`) — the chip stays presentational.
  */
 import { useState } from 'react';
-import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface WorktreeChipProps {
     worktree: WorktreeMetadata;

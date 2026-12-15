@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleEventsResponse } from '@plusplusoneplusplus/coc-client';
+import { describeRepoEventTrigger, type RepoEventTrigger, type ScheduleEventsResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui';
 import { copyToClipboard, formatRelativeTime } from '../../utils/format';
 import { getApiBase } from '../../utils/config';

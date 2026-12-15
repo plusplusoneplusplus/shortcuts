@@ -1,6 +1,6 @@
 /* @vitest-environment jsdom */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 import { parseDashboardChatReference, resolveDashboardChatReference } from '../../../src/react/shared/dashboard-discovery/chat-reference';
 import { publishDashboardTopology } from '../../../src/react/shared/dashboard-discovery/topology';
 import { tagRemoteWorkspaces } from '../../../src/react/repos/remoteWorkspaceAggregation';
@@ -16,7 +16,7 @@ import { createMockProcessStore } from '../../../../coc/test/server/helpers/mock
 import { getOrCreateServerIdentity } from '../../../../coc/src/server/servers/server-identity';
 import { createWorkspaceDirectory } from '../../../../coc/src/server/servers/workspace-directory';
 import { createSendToConversationTool } from '../../../../coc/src/server/llm-tools/send-to-conversation-tool';
-import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-client';
+import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { createFilePreviewOps } from '../../../../coc/src/server/tasks/file-preview-ops';
 
 const reference = { serverIdentity: 'destination', workspaceId: 'same', processId: 'chat' };

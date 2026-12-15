@@ -1,7 +1,7 @@
 /**
  * Canonical type definitions for all React code.
  */
-import type { BotControlPresentation, ChatProviderId } from '@plusplusoneplusplus/coc-client';
+import type { BotControlPresentation, ChatProviderId } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** Token usage data for a single conversation turn (client-side representation) */
 export interface ClientTokenUsage {

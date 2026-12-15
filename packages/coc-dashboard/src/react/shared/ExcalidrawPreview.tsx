@@ -9,7 +9,7 @@
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Excalidraw } from '@excalidraw/excalidraw';
-import type { Canvas } from '@plusplusoneplusplus/coc-client';
+import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 import { isCanvasEnabled } from '../utils/config';
 import { canvasesApi } from '../api/canvases';
 import { getSpaCocClient } from '../api/cocClient';

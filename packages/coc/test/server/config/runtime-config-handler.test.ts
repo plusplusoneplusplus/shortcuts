@@ -7,9 +7,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { buildRuntimeDashboardConfig } from '../../../src/server/config/runtime-config-handler';
 import type { RuntimeConfigService } from '../../../src/config/runtime-config-service';
 import { CLIConfigSchema } from '../../../src/config/schema';
-import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-client';
+import { buildRuntimeFeatureFlags } from '@plusplusoneplusplus/coc-shared/coc';
 import { DEFAULT_CONFIG } from '../../../src/config';
-import { type ResolvedCLIConfig } from '@plusplusoneplusplus/coc-client';
+import { type ResolvedCLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 
 function createMockRuntimeConfigService(overrides: Partial<ResolvedCLIConfig> = {}, revision = 0): RuntimeConfigService {
     const config: ResolvedCLIConfig = {

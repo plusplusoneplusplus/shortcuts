@@ -4,7 +4,7 @@
  * still-open comments.
  */
 
-import type { CanvasComment, UpdateCanvasCommentRequest } from '@plusplusoneplusplus/coc-client';
+import type { CanvasComment, UpdateCanvasCommentRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { CommentCard } from '../../../tasks/comments/CommentCard';
 
 export interface CanvasCommentsPanelProps {

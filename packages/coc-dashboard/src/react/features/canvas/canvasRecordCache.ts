@@ -8,7 +8,7 @@
  * record whose content is too large to be worth holding is not kept at all.
  */
 
-import type { Canvas } from '@plusplusoneplusplus/coc-client';
+import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 
 export const CANVAS_CACHE_MAX_ENTRIES = 30;
 /** Content length (characters) past which a record is not cached; base64 images reach this first. */

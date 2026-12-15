@@ -20,16 +20,7 @@ import type { DiffComment } from '../../../comments/diff-comment-types';
 import { computeStorageKey, listDiffCommentsForRange, patchDiffComment } from '../../utils/diffCommentApi';
 import { isWorkItemsAiAuthoringEnabled, isWorkItemsHierarchyEnabled, isWorkItemsWorkflowEnabled } from '../../utils/config';
 import { WorkItemParentPicker } from './WorkItemParentPicker';
-import {
-    WORK_ITEM_SYNC_CONFLICT_CODE,
-    type UpdateWorkItemRequest,
-    type WorkItemAzureBoardsMirrorMetadata,
-    type WorkItemGitHubMirrorMetadata,
-    type WorkItemSyncConflictDetails,
-    type WorkItemSyncConflictField,
-    type WorkItemSyncConflictResolution,
-    type WorktreeMetadata,
-} from '@plusplusoneplusplus/coc-client';
+import { WORK_ITEM_SYNC_CONFLICT_CODE, type UpdateWorkItemRequest, type WorkItemAzureBoardsMirrorMetadata, type WorkItemGitHubMirrorMetadata, type WorkItemSyncConflictDetails, type WorkItemSyncConflictField, type WorkItemSyncConflictResolution, type WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { WorktreeChip } from '../../shared/WorktreeChip';
 import type { WorkItemTypeLabel } from './WorkItemHierarchyNode';
 import { TYPE_LABELS } from './WorkItemHierarchyNode';

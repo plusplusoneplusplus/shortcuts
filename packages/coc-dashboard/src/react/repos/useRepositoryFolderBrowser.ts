@@ -3,7 +3,7 @@ import { browseWorkspaceFolders, getRepositoryApiErrorMessage } from './reposito
 import { describeServerFailure, type ServerSelection } from './useServerSelection';
 import { getCurrentAgentId, setCurrentAgentId } from '../utils/config';
 import { isRecord } from '../utils/typeGuards';
-import type { BrowseWorkspaceFoldersResponse } from '@plusplusoneplusplus/coc-client';
+import type { BrowseWorkspaceFoldersResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 export type BrowserResponse = BrowseWorkspaceFoldersResponse;
 export type BrowserEntry = NonNullable<BrowserResponse['entries']>[number];

@@ -7,12 +7,8 @@
  * in test/react/api/comments.test.ts.
  */
 
-import {
-    encodePathSegment, HttpTransport, type AddTaskCommentReplyRequest, type AskCommentAIResponse, type AskTaskCommentAIRequest, type CocClient,
-    type CocRequestOptions, type CommentKey, type CommentKind, type CommentKinds, type CommentOf, type CommentsApi, type GitDiffComment,
-    type GitDiffCommentCountsQuery, type GitDiffCommentListQuery, type GitDiffCommentTotalsQuery, type RequestAdapter,
-    type ResolveCommentsResponse, type TaskCommentReply,
-} from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type AskCommentAIResponse, type CocClient, type CocRequestOptions, type CommentKey, type CommentKind, type CommentKinds, type CommentOf, type CommentsApi, type GitDiffCommentCountsQuery, type GitDiffCommentListQuery, type GitDiffCommentTotalsQuery, type RequestAdapter, type ResolveCommentsResponse } from '@plusplusoneplusplus/coc-client';
+import { type AddTaskCommentReplyRequest, type AskTaskCommentAIRequest, type GitDiffComment, type TaskCommentReply } from '@plusplusoneplusplus/coc-shared/coc';
 
 function keyQuery(key: CommentKey | undefined): { key?: string; root?: string } {
   return typeof key === 'object' ? { key: key.key, root: key.root } : { key };

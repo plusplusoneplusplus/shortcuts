@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { CHAT_STYLES } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLES } from '@plusplusoneplusplus/coc-shared/coc';
 import { SqliteProcessStore, type AIProcess, type ConversationTurn } from '@plusplusoneplusplus/forge';
 
 import {
@@ -16,7 +16,7 @@ import {
 } from '../../../src/server/executors/chat-style-prompt';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import type { QueueExecutorBridge } from '../../../src/server/queue/queue-executor-bridge';
-import { CHAT_STYLE_FOCUS_LINES } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLE_FOCUS_LINES } from '@plusplusoneplusplus/coc-shared/coc';
 
 describe('buildChatStyleBlock', () => {
   it('builds the human block verbatim', () => {

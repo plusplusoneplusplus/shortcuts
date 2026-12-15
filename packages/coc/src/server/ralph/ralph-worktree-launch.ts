@@ -12,7 +12,7 @@
  */
 
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import type { WorktreeExecutionRequest, WorktreeMetadata } from '@plusplusoneplusplus/coc-client';
+import type { WorktreeExecutionRequest, WorktreeMetadata } from '@plusplusoneplusplus/coc-shared/coc';
 import { GitWorktreeService } from '../worktree/worktree-service';
 import { RalphSessionStore } from './ralph-session-store';
 

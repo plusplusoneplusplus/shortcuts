@@ -3,7 +3,7 @@ import * as path from 'path';
 import { getRepoDataPath } from '../../src/server/paths';
 import { clampIntegerLimit } from '../../src/server/core/limit-utils';
 import { isImageDataUrl as serverImageDataUrl } from '../../src/server/core/image-utils';
-import { isDisplayImageDataUrl } from '@plusplusoneplusplus/coc-client';
+import { isDisplayImageDataUrl } from '@plusplusoneplusplus/coc-shared/coc';
 import { isImageDataUrl as renderedImageDataUrl } from '../../../coc-dashboard/src/react/features/chat/conversation/tool-calls/toolCallRenderModel';
 import { getNotesRoot } from '../../src/server/notes/notes-paths';
 import { resolveNotesRoot } from '../../src/server/notes/notes-root-resolver';

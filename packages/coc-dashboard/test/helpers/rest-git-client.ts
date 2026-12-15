@@ -6,39 +6,7 @@
  * test hands in has no `client.git` fake for it.
  */
 
-import type {
-  GitAsyncJobResponse,
-  GitBranchesResponse,
-  GitBranchStatus,
-  GitBranchRangeFilesResponse,
-  GitBranchRangeResponse,
-  GitCommit,
-  GitCommitChatBinding,
-  GitCommitChatBindingListResponse,
-  GitCommitChatFreshResponse,
-  GitCommitChatRebindResponse,
-  GitCommitFilesResponse,
-  GitCommitListResponse,
-  GitDiffResponse,
-  GitGenerateCommitMessageRequest,
-  GitGenerateCommitMessageResponse,
-  GitFileContentResponse,
-  GitFileDiffContentResponse,
-  GitFileBlameResponse,
-  GitFileHistoryResponse,
-  GitPatchApplyRequest,
-  GitPatchApplyResponse,
-  GitPatchExportResponse,
-  GitOpJob,
-  GitRangeBaseMode,
-  GitRepoState,
-  GitWorkingTreeChangesResponse,
-  GitWorkingTreeContentStage,
-  GitWorkingTreeFileContentResponse,
-  GitAutoPullStatusResponse,
-  ListWorktreesResponse,
-  CleanupWorktreeResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { GitAsyncJobResponse, GitBranchesResponse, GitBranchStatus, GitBranchRangeFilesResponse, GitBranchRangeResponse, GitCommit, GitCommitChatBinding, GitCommitChatBindingListResponse, GitCommitChatFreshResponse, GitCommitChatRebindResponse, GitCommitFilesResponse, GitCommitListResponse, GitDiffResponse, GitGenerateCommitMessageRequest, GitGenerateCommitMessageResponse, GitFileContentResponse, GitFileDiffContentResponse, GitFileBlameResponse, GitFileHistoryResponse, GitPatchApplyRequest, GitPatchApplyResponse, GitPatchExportResponse, GitOpJob, GitRangeBaseMode, GitRepoState, GitWorkingTreeChangesResponse, GitWorkingTreeContentStage, GitWorkingTreeFileContentResponse, GitAutoPullStatusResponse, ListWorktreesResponse, CleanupWorktreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
 type QueryPrimitive = string | number | boolean | undefined | null;
 

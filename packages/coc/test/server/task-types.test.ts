@@ -20,12 +20,7 @@ import {
     normalizeChatModeOrDefault,
     resolveInstructionMode,
 } from '../../src/server/tasks/task-types';
-import {
-    TaskDefs,
-    getTaskDef,
-    VISIBLE_TASK_TYPE_LABELS,
-    VALID_ENQUEUE_TYPES,
-} from '@plusplusoneplusplus/coc-client';
+import { TaskDefs, getTaskDef, VISIBLE_TASK_TYPE_LABELS, VALID_ENQUEUE_TYPES } from '@plusplusoneplusplus/coc-shared/coc';
 import type { MCPServerConfig } from '@plusplusoneplusplus/coc-agent-sdk';
 
 // ============================================================================

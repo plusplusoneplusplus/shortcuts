@@ -1,4 +1,4 @@
-import type { AgentProviderId, QueueListResponse, QueueHistoryResponse, QueueTaskSummary } from '@plusplusoneplusplus/coc-client';
+import type { AgentProviderId, QueueListResponse, QueueHistoryResponse, QueueTaskSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import type { CocClient } from '@plusplusoneplusplus/coc-client';
 import { getSpaCocClient } from '../api/cocClient';
 import { queueApi } from '../api/queue';

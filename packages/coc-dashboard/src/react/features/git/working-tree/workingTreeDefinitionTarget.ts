@@ -10,7 +10,7 @@
  * staged). No located entry means the caller opens labeled current source.
  */
 
-import type { GitWorkingTreeFileContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitWorkingTreeFileContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { locateDefinitionInSnapshot, snapshotText, type SnapshotLocation } from '../diff/diffDefinitionLocate';
 import type { DiffRevealPosition } from '../diff/diffDefinitionRoute';
 

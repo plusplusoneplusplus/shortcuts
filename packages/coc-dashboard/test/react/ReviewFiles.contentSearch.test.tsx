@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
-import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-client';
+import type { GitFileDiffContentResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { ReviewFiles, type ReviewFileRenderContext } from '../../src/react/features/git/diff/ReviewFiles';
 import { ReviewContentSearchController } from '../../src/react/features/git/diff/reviewContentSearchController';
 import { applyRuntimeConfigPatch, isDiffContentSearchEnabled } from '../../src/react/utils/config';

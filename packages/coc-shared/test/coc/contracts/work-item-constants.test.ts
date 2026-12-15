@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { ALLOWED_PARENT_TYPES, ALLOWED_CHILD_TYPES } from '../../src/contracts/work-items';
+import { ALLOWED_PARENT_TYPES, ALLOWED_CHILD_TYPES } from '../../../src/coc/contracts/work-items';
 
 const ALL_TYPES = ['epic', 'feature', 'pbi', 'work-item', 'bug', 'goal'] as const;
 

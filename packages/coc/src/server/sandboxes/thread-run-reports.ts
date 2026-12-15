@@ -15,13 +15,7 @@
 
 import { createHash } from 'node:crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import {
-    buildDashboardChatReference,
-    THREAD_RESULT_INSTRUCTIONS,
-    THREAD_RESULT_PREFIX,
-    THREAD_RESULT_RECEIPT_PREFIX,
-    type ThreadResultReport,
-} from '@plusplusoneplusplus/coc-client';
+import { buildDashboardChatReference, THREAD_RESULT_INSTRUCTIONS, THREAD_RESULT_PREFIX, THREAD_RESULT_RECEIPT_PREFIX, type ThreadResultReport } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     emitDeliveryEvents,
     ReviewDeliveryRejectedError,

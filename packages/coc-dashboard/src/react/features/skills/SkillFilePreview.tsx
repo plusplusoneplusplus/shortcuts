@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import type { SkillFileResponse } from '@plusplusoneplusplus/coc-client';
+import type { SkillFileResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { getSkillFileEntries, SkillVersionBadge } from '../../shared/SkillMetadata';
 import { AgentSkillsIcons as I } from './agent-skills-icons';

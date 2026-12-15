@@ -6,7 +6,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import { ConversationMetadataPopover } from '../../../../src/react/features/chat/conversation/ConversationMetadataPopover';
 import { deriveSessionTurnPerformance } from '../../../../src/react/features/chat/hooks/useSessionTurnPerformance';
-import type { TurnPerformanceStatsResponse, TurnPerformanceGroup } from '@plusplusoneplusplus/coc-client';
+import type { TurnPerformanceStatsResponse, TurnPerformanceGroup } from '@plusplusoneplusplus/coc-shared/coc';
 
 const mockTurnPerformance = vi.fn();
 

@@ -9,7 +9,7 @@
 /* @vitest-environment jsdom */
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
-import { CHAT_STYLES, CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE } from '@plusplusoneplusplus/coc-client';
+import { CHAT_STYLES, CHAT_STYLE_LABELS, DEFAULT_CHAT_STYLE } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     ChatStyleSelector,
     CHAT_STYLE_DESCRIPTIONS,

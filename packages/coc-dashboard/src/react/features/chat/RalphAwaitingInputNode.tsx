@@ -10,7 +10,7 @@
 
 import type React from 'react';
 import { useEffect, useState } from 'react';
-import type { RalphInputQuestion, RalphPendingInput } from '@plusplusoneplusplus/coc-client';
+import type { RalphInputQuestion, RalphPendingInput } from '@plusplusoneplusplus/coc-shared/coc';
 import { AskUserMarkdown } from './AskUserMarkdown';
 
 export type RalphInputAnswer = string | string[];

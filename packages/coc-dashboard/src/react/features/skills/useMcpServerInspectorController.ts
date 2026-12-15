@@ -23,13 +23,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { mcpApi } from '../../api/mcp';
 import { getCocClientForWorkspace, cloneApiBase } from '../../repos/cloneRegistry';
-import type {
-    McpServerDetail as ClientMcpServerDetail,
-    McpConfigScope,
-    McpServerToolsResult,
-    McpServerCreateRequest,
-    McpServerUpdateRequest,
-} from '@plusplusoneplusplus/coc-client';
+import type { McpServerDetail as ClientMcpServerDetail, McpConfigScope, McpServerToolsResult, McpServerCreateRequest, McpServerUpdateRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     applyMcpToolToggle,
     enableAllMcpTools,

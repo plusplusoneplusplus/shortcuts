@@ -9,7 +9,7 @@
  * last reported state outlined, or "Checking…" / "Unknown" when there is none.
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import type { PullRequestCheck } from '@plusplusoneplusplus/coc-client';
+import type { PullRequestCheck } from '@plusplusoneplusplus/coc-shared/coc';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { prReads } from '../../api/pullRequests';

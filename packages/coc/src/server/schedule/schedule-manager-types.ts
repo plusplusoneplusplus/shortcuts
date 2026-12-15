@@ -4,7 +4,7 @@
  * them without depending on the manager itself.
  */
 
-import type { RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-client';
+import type { RepoEventTrigger, ScheduleChatPolicy } from '@plusplusoneplusplus/coc-shared/coc';
 import type { TargetType, ChatMode, ChatProvider } from '../tasks/task-types';
 
 export type ScheduleStatus = 'active' | 'paused' | 'stopped';

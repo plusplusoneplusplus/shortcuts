@@ -11,7 +11,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import type { ExplorerSearchResult } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerSearchResult } from '@plusplusoneplusplus/coc-shared/coc';
 import { explorerApi } from '../../repo-detail/explorer/explorerApi';
 
 /** Maximum results requested per repo, matching `QuickOpen`. */

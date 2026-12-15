@@ -9,7 +9,7 @@
  */
 
 import * as crypto from 'crypto';
-import type { RepoEvent, RepoEventKind } from '@plusplusoneplusplus/coc-client';
+import type { RepoEvent, RepoEventKind } from '@plusplusoneplusplus/coc-shared/coc';
 
 /** One list item, normalized across kinds. Free text is untrusted. */
 export interface RepoItem {

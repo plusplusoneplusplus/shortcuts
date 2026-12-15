@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { useRepoGroupChatFeed } from './useRepoGroupChatFeed';
 import { getWorkspaceSelectionId, parseRemoteCloneKey } from './cloneIdentity';
 import { isRemoteWorkspace } from './remoteWorkspaceAggregation';
-import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-client';
+import type { WorkspaceInfo } from '@plusplusoneplusplus/coc-shared/coc';
 
 export interface RepoGroupUnreadBadge {
     unread: number;

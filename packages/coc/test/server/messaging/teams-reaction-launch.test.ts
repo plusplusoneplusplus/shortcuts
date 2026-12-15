@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_AI_TIMEOUT_MS } from '@plusplusoneplusplus/coc-agent-sdk';
 import { RepoQueueRegistry, SqliteProcessStore, toQueueProcessId } from '@plusplusoneplusplus/forge';
-import type { CLIConfig } from '@plusplusoneplusplus/coc-client';
+import type { CLIConfig } from '@plusplusoneplusplus/coc-shared/coc';
 import * as configModule from '../../../src/config';
 import { createTeamsReactionLaunch, TeamsReactionLaunchError } from '../../../src/server/messaging/teams-reaction-launch';
 import { createTeamsReactionExecution } from '../../../src/server/messaging/teams-reaction-execution';

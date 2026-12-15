@@ -2,7 +2,7 @@ import type {
   CreateNoteChatRequest,
   CreateNoteChatResponse,
   UploadNoteImageResponse,
-} from '../contracts';
+} from '@plusplusoneplusplus/coc-shared/coc';
 import type { RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
 

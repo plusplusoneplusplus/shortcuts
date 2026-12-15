@@ -4,7 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
-import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-client';
+import type { McpServerToolsResult } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     getServerStatus,
     isAuthenticationError,

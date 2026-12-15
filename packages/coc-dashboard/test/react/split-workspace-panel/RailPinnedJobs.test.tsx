@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { CocClient, WorkspacePinnedEntry } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { WorkspacePinnedEntry } from '@plusplusoneplusplus/coc-shared/coc';
 import { SplitWorkspacePanel } from '../../../src/react/features/repo-detail/SplitWorkspacePanel';
 import { splitWorkspaceLeftCollapsedStorageKey } from '../../../src/react/features/repo-detail/WorkspaceLeftCollapse';
 import { RailPinnedJobs } from '../../../src/react/features/chat/RailPinnedJobs';

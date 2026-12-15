@@ -13,7 +13,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
-import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-client';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerRemoteProjectChatRoutes } from '../helpers/sandbox-rest-routes';
 import { SandboxService, matchesCopyPattern, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
@@ -22,7 +22,7 @@ import { createRepoGroup, readRepoGroup, updateRepoGroup } from '../../../src/se
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
 import { TaskQueueManager, type CreateTaskInput } from '@plusplusoneplusplus/forge';
-import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-client';
+import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import type { QueueExecutorBridge } from '../../../src/server/core/api-handler';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { createThreadRunReporter } from '../../../src/server/sandboxes/thread-run-reports';

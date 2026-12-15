@@ -34,7 +34,7 @@ import {
     type ExecutorRuntimeCapabilities,
 } from '../../../src/server/executors/executor-runtime-contracts';
 import type { SendToConversationRuntimeOptions } from '../../../src/server/llm-tools/send-to-conversation-tool';
-import type { DashboardDiscoveryRuntime } from '@plusplusoneplusplus/coc-client';
+import type { DashboardDiscoveryRuntime } from '@plusplusoneplusplus/coc-shared/coc';
 
 // ============================================================================
 // Sentinels — one distinguishable value per capability

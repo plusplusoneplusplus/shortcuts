@@ -2,7 +2,7 @@ import { useState, useCallback, useEffect, useMemo } from 'react';
 import { Dialog } from '../../ui/Dialog';
 import { Button, cn } from '../../ui';
 import { useCocClient } from '../../repos/cloneRouting';
-import type { WorkItemSyncProvider } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemSyncProvider } from '@plusplusoneplusplus/coc-shared/coc';
 import { workItemsApi } from '../../api/workItems';
 
 export interface ImportFromGitHubDialogProps {

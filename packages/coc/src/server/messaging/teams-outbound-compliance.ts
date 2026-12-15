@@ -1,6 +1,6 @@
 import { addAbortListener } from 'node:events';
-import type { DecisionErrorCode, DecisionRequest } from '@plusplusoneplusplus/coc-client';
-import type { TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-client';
+import type { DecisionErrorCode, DecisionRequest } from '@plusplusoneplusplus/coc-shared/coc';
+import type { TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-shared/coc';
 import { DecisionBackendError } from '../decisions/decision-backend';
 import { COPILOT_DECISION_TIMEOUT_MS } from '../decisions/copilot-decision-backend';
 import { DECISION_LIMITS } from '../decisions/decision-validation';

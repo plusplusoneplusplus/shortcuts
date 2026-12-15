@@ -1,19 +1,5 @@
-import type {
-    CocRequestOptions,
-    ExplorerBlobResponse,
-    ExplorerContentReplaceFile,
-    ExplorerContentReplaceOptions,
-    ExplorerContentReplaceResponse,
-    ExplorerContentSearchOptions,
-    ExplorerContentSearchResponse,
-    ExplorerFilesOptions,
-    ExplorerFilesResponse,
-    ExplorerSearchOptions,
-    ExplorerSearchResponse,
-    ExplorerTreeEntry,
-    ExplorerTreeOptions,
-    ExplorerTreeResponse,
-} from '@plusplusoneplusplus/coc-client';
+import type { CocRequestOptions } from '@plusplusoneplusplus/coc-client';
+import type { ExplorerBlobResponse, ExplorerContentReplaceFile, ExplorerContentReplaceOptions, ExplorerContentReplaceResponse, ExplorerContentSearchOptions, ExplorerContentSearchResponse, ExplorerFilesOptions, ExplorerFilesResponse, ExplorerSearchOptions, ExplorerSearchResponse, ExplorerTreeEntry, ExplorerTreeOptions, ExplorerTreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../../../api/cocClient';
 import { repoFiles, serverFiles } from '../../../api/files';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';

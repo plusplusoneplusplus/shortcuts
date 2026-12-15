@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import type { ArtifactSummary } from '@plusplusoneplusplus/coc-client';
+import type { ArtifactSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClient } from '../../api/cocClient';
 import { artifactsApi } from '../../api/canvases';
 

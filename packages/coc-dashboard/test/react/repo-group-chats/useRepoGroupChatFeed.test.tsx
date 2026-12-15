@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, waitFor, act } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupChatFeedResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 const { getRepoGroupChats } = vi.hoisted(() => ({ getRepoGroupChats: vi.fn() }));
 

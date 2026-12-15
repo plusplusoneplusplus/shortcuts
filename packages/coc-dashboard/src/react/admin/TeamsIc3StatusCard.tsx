@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-client';
+import type { TeamsIc3ConnectivityStatus, TeamsIc3FailureStage, TeamsOutboundComplianceFailure } from '@plusplusoneplusplus/coc-shared/coc';
 import { SettingsCard } from './SettingsCard';
 import { useAdminServer } from './adminTarget';
 import { messagingFetch } from '../api/messagingConnections';

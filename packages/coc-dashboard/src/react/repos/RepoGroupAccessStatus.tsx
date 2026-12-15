@@ -1,4 +1,4 @@
-import type { RepoGroupMemberAccess, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-client';
+import type { RepoGroupMemberAccess, RepoGroupWriterConflict } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildRemoteCloneKey } from './cloneIdentity';
 import { useAppOptional } from '../contexts/AppContext';
 import { useQueueOptional } from '../contexts/QueueContext';

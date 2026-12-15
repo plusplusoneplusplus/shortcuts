@@ -2,7 +2,7 @@ import * as crypto from 'crypto';
 import * as os from 'os';
 import * as path from 'path';
 import { AccountNotSignedInError, githubCredentialFor, type GitHubCredential } from '../accounts/accounts-service';
-import type { WorkItemSyncProviderStatus } from '@plusplusoneplusplus/coc-client';
+import type { WorkItemSyncProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     buildGitHubWorkItemIssueUpdate,
     buildGitHubWorkItemLabels,

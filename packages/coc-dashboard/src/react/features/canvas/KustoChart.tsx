@@ -14,12 +14,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type {
-    KustoCellValue,
-    KustoChartConfig,
-    KustoChartType,
-    KustoColumn,
-} from '@plusplusoneplusplus/coc-client';
+import type { KustoCellValue, KustoChartConfig, KustoChartType, KustoColumn } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     buildChartSeries,
     seriesColor,
