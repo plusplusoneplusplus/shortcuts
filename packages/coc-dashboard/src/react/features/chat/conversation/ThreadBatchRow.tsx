@@ -5,20 +5,23 @@
  *   ●●● Results from [💬 3 threads ▾] ›
  *
  * The violet "N threads" chip opens a list of the threads (status dot, title,
- * first pull request); each row opens its thread. The chevron opens every
- * result on the accent rail, as a folded RelayRow does.
+ * first pull request); each row opens its thread, including results that
+ * steered into the reply later. The chevron opens this message's results on
+ * the accent rail, as a folded RelayRow does.
  */
 
 import { useState } from 'react';
 import { useDismissableMenu } from '../../repo-detail/unified-right-panel/useDismissableMenu';
 import { RelayRow } from './RelayRow';
-import { relayTargetText, type RelayItem } from './relayMessages';
+import { relayTargetText, WAITING_LABEL, type RelayItem } from './relayMessages';
 
 function StatusDot({ item, stacked }: { item: RelayItem; stacked?: boolean }) {
-    const failed = !!item.error;
+    const mark = item.waiting ? 'waiting' : item.error ? 'failed' : 'done';
+    const color = mark === 'waiting' ? 'bg-[#d97706] dark:bg-[#f0a43a]'
+        : mark === 'failed' ? 'bg-[#c4314b] dark:bg-[#f48771]' : 'bg-[#2f9e5b] dark:bg-[#4cc27e]';
     return (
-        <span className={`h-[7px] w-[7px] flex-shrink-0 rounded-full ${failed ? 'bg-[#c4314b] dark:bg-[#f48771]' : 'bg-[#2f9e5b] dark:bg-[#4cc27e]'} ${stacked ? '-ml-[2px] first:ml-0 ring-[1.5px] ring-white dark:ring-[#1e1e1e]' : ''}`}
-            data-mark={failed ? 'failed' : 'done'} aria-hidden="true" />
+        <span className={`h-[7px] w-[7px] flex-shrink-0 rounded-full ${color} ${stacked ? '-ml-[2px] first:ml-0 ring-[1.5px] ring-white dark:ring-[#1e1e1e]' : ''}`}
+            data-mark={mark} aria-hidden="true" />
     );
 }
 
@@ -50,12 +53,13 @@ export function ThreadsChip({ items }: { items: RelayItem[] }) {
                     data-testid="threads-chip-menu">
                     {items.map(item => {
                         const title = relayTargetText(item.target);
-                        const detail = item.error ?? item.pullRequest;
+                        const detail = item.error ?? (item.waiting ? WAITING_LABEL : item.pullRequest);
                         const body = (
                             <>
                                 <StatusDot item={item} />
                                 <span className="min-w-0 flex-1 truncate" title={title}>{title}</span>
-                                {detail && <span className={`flex-shrink-0 text-[12px] ${item.error ? 'text-[#c4314b] dark:text-[#f48771]' : 'text-[#8a8a8a] dark:text-[#7d7d7d]'}`}>{detail}</span>}
+                                {detail && <span className={`flex-shrink-0 text-[12px] ${item.error ? 'text-[#c4314b] dark:text-[#f48771]'
+                                    : item.waiting ? 'text-[#b45309] dark:text-[#f0a43a]' : 'text-[#8a8a8a] dark:text-[#7d7d7d]'}`}>{detail}</span>}
                             </>
                         );
                         const rowClass = 'flex min-w-0 items-center gap-2 rounded-md px-2 py-1.5 text-[13px] text-[#1e1e1e] dark:text-[#e0e0e0]';
@@ -74,16 +78,22 @@ export function ThreadsChip({ items }: { items: RelayItem[] }) {
     );
 }
 
-export function ThreadBatchRow({ items, wsId }: { items: RelayItem[]; wsId?: string }) {
+export function ThreadBatchRow({ items, chipItems = items, wsId }: {
+    /** The results this message carried (opened on the rail). */
+    items: RelayItem[];
+    /** Every thread the reply covers, including results steered into it later. */
+    chipItems?: RelayItem[];
+    wsId?: string;
+}) {
     const [open, setOpen] = useState(false);
     return (
         <div className={`relay-row py-1 text-[13px] ${open ? 'mb-2' : ''} text-[#616161] dark:text-[#9a9a9a]`} data-testid="thread-batch-row">
             <div className="flex max-w-full items-center gap-1.5">
                 <span className="inline-flex flex-shrink-0 items-center" aria-hidden="true">
-                    {items.slice(0, 5).map(item => <StatusDot key={item.key} item={item} stacked />)}
+                    {chipItems.slice(0, 5).map(item => <StatusDot key={item.key} item={item} stacked />)}
                 </span>
                 <span className="flex-shrink-0">Results from</span>
-                <ThreadsChip items={items} />
+                <ThreadsChip items={chipItems} />
                 <button type="button" aria-expanded={open} aria-label={open ? 'Hide results' : 'Show results'}
                     className="inline-flex bg-transparent p-0.5 text-inherit hover:text-[#1e1e1e] dark:hover:text-[#e0e0e0]"
                     onClick={() => setOpen(value => !value)} data-testid="thread-batch-toggle">

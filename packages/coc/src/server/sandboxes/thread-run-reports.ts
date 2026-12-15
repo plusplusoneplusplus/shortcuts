@@ -9,7 +9,8 @@
  *   parent's running turn when that turn is itself about thread results.
  *   Otherwise it is held in memory (the report pass retries it) and posted
  *   with the other held results as ONE message, so the chat writes one reply:
- *   at once for a failed run or when no other thread of that chat is running,
+ *   at once for a failed run or a thread waiting on the user's answer, or when
+ *   no other thread of that chat is running,
  *   else after a quiet window, never later than the max wait, and never while
  *   the chat answers the user or the user wrote in the last minute.
  * - A cancelled run, or a parent the user stopped, gets a display-only notice
@@ -87,6 +88,7 @@ const OUTCOME_WORDS: Record<ThreadResultReport['outcome'], string> = {
     completed: 'finished',
     failed: 'failed',
     cancelled: 'was cancelled',
+    waiting: 'is waiting for your answer',
 };
 
 /** Display-only text for a cancelled run or a stopped parent. */
@@ -226,7 +228,8 @@ export function createThreadRunReporter(deps: ThreadRunReporterDeps): ThreadRunR
 
     const ready = async (batch: HeldBatch, othersRunning: boolean, settings: ThreadResultBatching): Promise<boolean> => {
         const at = now();
-        if ([...batch.items.values()].some(item => item.result.outcome === 'failed')) return true;
+        // Needs the user: never held behind other threads.
+        if ([...batch.items.values()].some(item => item.result.outcome === 'failed' || item.result.outcome === 'waiting')) return true;
         if (at - batch.firstAt >= settings.maxWaitMs) return true;
         const parent = await deps.store.getProcess(batch.parentProcessId, batch.projectId);
         if (!parent) return true; // Delivery reports the problem.

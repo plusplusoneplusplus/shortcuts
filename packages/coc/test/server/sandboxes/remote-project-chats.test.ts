@@ -709,6 +709,24 @@ describe('remote project chats', () => {
             expect((await reporting.list(groupId)).find(link => link.id === created.id)?.report).toEqual({ state: 'watching' });
         });
 
+        it('reports a thread waiting on the user\'s answer once, without holding back other results', async () => {
+            const endReportPass = vi.fn(async (_running: ReadonlySet<string>) => {});
+            reporting = new RemoteProjectChats({
+                dataDir: localData, store: localStore, directory: { startRemoteChat }, serverIdentity: 'local-identity', reportRun, endReportPass, fetchImpl: remoteFetch,
+                remoteServers: { list: () => [{ id: 'devbox', label: 'Devbox', kind: 'url', url: remote.url, effectiveUrl: remote.url, addedAt: 0, updatedAt: 0, serverIdentity: 'remote-identity' } as any] },
+            });
+            const { sandbox } = await startThread();
+            await hostStore.addProcess({ id: 'queue_task-1', type: 'chat', status: 'running', startTime: new Date(), promptPreview: 'Fix',
+                workingDirectory: tmp, metadata: { workspaceId: sandbox.workspaceId, type: 'chat' },
+                pendingAskUser: [{ id: 'q1', question: 'Which branch?' }] } as any);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+            expect(reportRun.mock.calls[0][0]).toMatchObject({ outcome: 'waiting', reason: expect.stringContaining('a question') });
+            expect([...endReportPass.mock.calls[0][0]]).toEqual([]);
+            await reporting.report();
+            expect(reportRun).toHaveBeenCalledTimes(1);
+        });
+
         it('names the reporting thread for follow-ups from its parent chat only', async () => {
             const { created, sandbox } = await startThread();
             const target = { serverId: 'devbox', workspaceId: sandbox.workspaceId, processId: 'queue_task-1', parentProcessId: ORCHESTRATOR };
