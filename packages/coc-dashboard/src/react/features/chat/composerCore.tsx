@@ -4,10 +4,17 @@ import type { SkillItem } from './SlashCommandMenu';
 import { SlashCommandMenu } from './SlashCommandMenu';
 import { RepoMentionMenu, repoMentionText } from './RepoMentionMenu';
 import { FileMentionMenu } from './FileMentionMenu';
+import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
+import { useFileMentionRepos } from './hooks/useFileMentionRepos';
+import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
+import { useRepoGroupMembers } from '../../repos/useRepoGroupMembers';
 import type { UseSlashCommandsResult } from './hooks/useSlashCommands';
 import type { UseModelCommandResult } from './hooks/useModelCommand';
-import type { UseRepoMentionsResult } from './hooks/useRepoMentions';
-import type { UseFileMentionsResult } from './hooks/useFileMentions';
+import { useRepoMentions, type UseRepoMentionsResult } from './hooks/useRepoMentions';
+import { useFileMentions, type UseFileMentionsResult } from './hooks/useFileMentions';
+import { usePromptAutocomplete, type UsePromptAutocompleteOptions } from '../../hooks/usePromptAutocomplete';
+import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteEnabled';
+import { mergeGhostSources, useWordHint, type UseWordHintResult } from '../../hooks/useWordHint';
 
 export type ComposerSlashCommands = Omit<UseSlashCommandsResult, 'parseAndExtract' | 'activeCommandHint'>
     & { activeCommandHint?: string | null };
@@ -26,8 +33,36 @@ export interface ComposerMenuState {
     modelCommand?: UseModelCommandResult;
     repoMentions: UseRepoMentionsResult;
     fileMentions: UseFileMentionsResult;
-    /** Runs right before a menu pick rewrites the composer text. */
+    /** Inline ghost completion; Tab accepts it, Escape dismisses it. */
+    ghost: UseWordHintResult;
+    setCursorPos: (pos: number) => void;
+    /** Runs right before a menu pick or ghost accept rewrites the composer text. */
     beforeInsert?: () => void;
+}
+
+/**
+ * Server prompt completion merged with the client word hint. Pass
+ * `enabled: false` while the composer is busy or a popup is open.
+ */
+export function useComposerGhost(opts: UsePromptAutocompleteOptions): UseWordHintResult {
+    const serverEnabled = usePromptAutocompleteEnabled();
+    const autocomplete = usePromptAutocomplete({ ...opts, enabled: serverEnabled && opts.enabled });
+    // The server completion wins when present.
+    const wordHint = useWordHint({ text: opts.text, cursorPos: opts.cursorPos, enabled: opts.enabled });
+    return mergeGhostSources(opts.text, autocomplete, wordHint);
+}
+
+/**
+ * `#repo` mentions (repo-group chats only, once membership resolves; remote
+ * servers' repos insert as `#repo@server`) and file-path mentions across every
+ * repo the chat can see.
+ */
+export function useComposerMentions(workspaceId: string | undefined, baseUrl: string | undefined, enabled: boolean) {
+    const repoMentionsEnabled = isRepoGroupWorkspaceId(workspaceId);
+    const repoGroupMembers = useRepoGroupMembers(workspaceId ?? '', baseUrl, repoMentionsEnabled);
+    const repoMentions = useRepoMentions(useRepoMentionEntries(repoGroupMembers, workspaceId), repoMentionsEnabled);
+    const fileMentions = useFileMentions(useFileMentionRepos(workspaceId, repoGroupMembers), enabled);
+    return { repoGroupMembers, repoMentions, fileMentions };
 }
 
 /** Feed an editor change to the open `/model` filter, or else to the `/`, `#repo` and file menus. */
@@ -69,10 +104,11 @@ function selectComposerFile(s: ComposerMenuState, result: UseFileMentionsResult[
 
 /**
  * Give the key to whichever popup is open, in priority order: `/model`
- * picker, `/` menu, `#repo` menu, file menu. Enter/Tab picks the highlighted
- * row. Returns true when a popup consumed the key.
+ * picker, `/` menu, `#repo` menu, file menu (Enter/Tab picks the highlighted
+ * row); then Tab accepts and Escape dismisses the ghost completion. Returns
+ * true when the key was consumed.
  */
-export function handleComposerMenuKeys(s: ComposerMenuState, e: React.KeyboardEvent<HTMLElement>): boolean {
+export function handleComposerKeys(s: ComposerMenuState, e: React.KeyboardEvent<HTMLElement>): boolean {
     const pick = e.key === 'Enter' || e.key === 'Tab';
     const { modelCommand, slashCommands, repoMentions, fileMentions } = s;
     if (modelCommand?.handleModelKeyDown(e)) {
@@ -101,6 +137,22 @@ export function handleComposerMenuKeys(s: ComposerMenuState, e: React.KeyboardEv
         if (result) {
             selectComposerFile(s, result);
         }
+        return true;
+    }
+    const { ghost } = s;
+    if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && ghost.completion) {
+        e.preventDefault();
+        const next = ghost.accept();
+        s.beforeInsert?.();
+        s.setValue(next);
+        s.richTextRef.current?.setValue(next, next.length);
+        s.setCursorPos(next.length);
+        ghost.dismiss();
+        return true;
+    }
+    if (e.key === 'Escape' && ghost.completion) {
+        e.preventDefault();
+        ghost.dismiss();
         return true;
     }
     return false;

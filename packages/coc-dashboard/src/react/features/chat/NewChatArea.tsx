@@ -35,20 +35,11 @@ import { getMetaSkillItems, mergeSkillsWithMeta, type SkillItem } from './SlashC
 import { useBrowserToolEnabled } from './hooks/useBrowserMode';
 import { BrowserModePill } from './BrowserModePill';
 import { ModelCommandMenu } from './ModelCommandMenu';
-import { ComposerMenus, handleComposerMenuKeys, routeComposerInput, type ComposerMenuState } from './composerMenus';
-import { useRepoMentions } from './hooks/useRepoMentions';
-import { useRepoMentionEntries } from './hooks/useRepoMentionEntries';
-import { useFileMentions } from './hooks/useFileMentions';
-import { useFileMentionRepos } from './hooks/useFileMentionRepos';
-import { isRepoGroupWorkspaceId } from '../../repos/virtualWorkspaceIds';
-import { useRepoGroupMembers } from '../../repos/useRepoGroupMembers';
+import { ComposerMenus, handleComposerKeys, routeComposerInput, useComposerGhost, useComposerMentions, type ComposerMenuState } from './composerCore';
 import { ModePillSelector, getVisibleModePillOptions } from './ModePillSelector';
 import { EffortPillSelector, buildEffortOptionsForModel } from './EffortPillSelector';
 import type { EffortLevel } from './EffortPillSelector';
 import { useOnboardingPreferences } from '../../hooks/useOnboardingPreferences';
-import { usePromptAutocomplete } from '../../hooks/usePromptAutocomplete';
-import { usePromptAutocompleteEnabled } from '../../hooks/usePromptAutocompleteEnabled';
-import { mergeGhostSources, useWordHint } from '../../hooks/useWordHint';
 import { VoiceDictationButton } from './voice/VoiceDictationButton';
 import { useDictationDraft, LISTENING_PLACEHOLDER } from './voice/useDictationDraft';
 import { useChatPromptHistory } from '../../hooks/useChatPromptHistory';
@@ -528,20 +519,7 @@ export function InitialChatComposer({
     );
     const slashCommands = useSlashCommands(augmentedSkills, slashCommandFeatures);
     const modelCommand = useModelCommand(pickableModels);
-    // `#repo_name` mentions: only in a repo-group chat, and only once the
-    // group's membership has resolved. Elsewhere `#` is ordinary text.
-    const repoMentionsEnabled = isRepoGroupWorkspaceId(workspaceId);
-    const repoGroupMembers = useRepoGroupMembers(workspaceId ?? '', cloneBaseUrl, repoMentionsEnabled);
-    // Remote servers' repos follow the members, inserted as `#repo@server`.
-    const repoMentionEntries = useRepoMentionEntries(repoGroupMembers, workspaceId);
-    const repoMentions = useRepoMentions(repoMentionEntries, repoMentionsEnabled);
-    // File-path mentions search every repo the chat can see — the group's live
-    // members, or the single repo of a plain chat.
-    const fileMentionRepos = useFileMentionRepos(workspaceId, repoGroupMembers);
-    const fileMentions = useFileMentions(fileMentionRepos, !sending);
-    const menuState: ComposerMenuState = {
-        value: input, setValue: setInput, richTextRef, slashCommands, modelCommand, repoMentions, fileMentions,
-    };
+    const { repoMentions, fileMentions } = useComposerMentions(workspaceId, cloneBaseUrl, !sending);
     const { effectiveModel: defaultModelId, effectiveModelName: defaultModelLabel } = useDefaultModelForMode(workspaceId, selectedMode, availableModels, selectedProviderForClientHooks, cloneBaseUrl);
     const validModelOverride = useMemo(() => {
         const override = modelCommand.modelOverride;
@@ -972,30 +950,18 @@ export function InitialChatComposer({
         return activeCustomModelEffort ? { customModelEffort: true } : undefined;
     }
 
-    // Inline ghost-text autocomplete (matches FollowUpInputArea + EnqueueDialog).
-    const promptAutocompleteEnabled = usePromptAutocompleteEnabled();
-    const autocomplete = usePromptAutocomplete({
+    const ghost = useComposerGhost({
         text: input,
         cursorPos,
-        enabled:
-            promptAutocompleteEnabled
-            && !sending
-            && !slashCommands.menuVisible
-            && !modelCommand.modelMenuVisible,
+        enabled: !sending && !slashCommands.menuVisible && !modelCommand.modelMenuVisible,
         workspaceId,
         surface: 'queue',
         baseUrl: cloneBaseUrl,
     });
-    // Client-side English word hint; the server completion wins when present.
-    const wordHint = useWordHint({
-        text: input,
-        cursorPos,
-        enabled:
-            !sending
-            && !slashCommands.menuVisible
-            && !modelCommand.modelMenuVisible,
-    });
-    const ghost = mergeGhostSources(input, autocomplete, wordHint);
+    const menuState: ComposerMenuState = {
+        value: input, setValue: setInput, richTextRef, slashCommands, modelCommand, repoMentions, fileMentions,
+        ghost, setCursorPos,
+    };
 
     // Bash-style up/down history navigation through past initial prompts.
     const promptHistory = useChatPromptHistory({
@@ -1862,28 +1828,8 @@ export function InitialChatComposer({
                             routeComposerInput(menuState, val, pos);
                         }}
                         onKeyDown={(e) => {
-                            // Priority 1-2c: model, `/`, `#repo` and file popups.
-                            if (handleComposerMenuKeys(menuState, e)) {
-                                return;
-                            }
-                            // Priority 3: inline ghost-text accept (Tab, no modifiers).
-                            if (
-                                e.key === 'Tab'
-                                && !e.shiftKey
-                                && !e.ctrlKey && !e.metaKey && !e.altKey
-                                && ghost.completion
-                            ) {
-                                e.preventDefault();
-                                const next = ghost.accept();
-                                setInput(next);
-                                richTextRef.current?.setValue(next, next.length);
-                                setCursorPos(next.length);
-                                ghost.dismiss();
-                                return;
-                            }
-                            if (e.key === 'Escape' && ghost.completion) {
-                                e.preventDefault();
-                                ghost.dismiss();
+                            // Priority 1-3: model, `/`, `#repo` and file popups, then ghost text.
+                            if (handleComposerKeys(menuState, e)) {
                                 return;
                             }
                             // Priority 4: modified-arrow composer shortcuts.

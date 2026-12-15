@@ -1,11 +1,11 @@
 import { describe, it, expect, vi } from 'vitest';
 import type React from 'react';
 import {
-    handleComposerMenuKeys,
+    handleComposerKeys,
     routeComposerInput,
     selectComposerSlash,
     type ComposerMenuState,
-} from '../../../../src/react/features/chat/composerMenus';
+} from '../../../../src/react/features/chat/composerCore';
 
 function makeState(overrides: Partial<ComposerMenuState> = {}) {
     const editor = { setValue: vi.fn(), focus: vi.fn() };
@@ -30,15 +30,18 @@ function makeState(overrides: Partial<ComposerMenuState> = {}) {
             menuVisible: false, results: [{ path: 'a.ts' }], highlightIndex: 0,
             handleInputChange: vi.fn(), handleKeyDown: vi.fn(() => false), selectResult: vi.fn(), dismissMenu: vi.fn(),
         },
+        ghost: { completion: '', accept: vi.fn(() => ''), dismiss: vi.fn() },
+        setCursorPos: vi.fn(),
         beforeInsert: vi.fn(),
         ...overrides,
     } as unknown as ComposerMenuState;
     return { state, editor };
 }
 
-const key = (k: string) => ({ key: k }) as React.KeyboardEvent<HTMLElement>;
+const key = (k: string, mods: Partial<React.KeyboardEvent> = {}) =>
+    ({ key: k, preventDefault: vi.fn(), ...mods }) as unknown as React.KeyboardEvent<HTMLElement>;
 
-describe('composerMenus', () => {
+describe('composerCore', () => {
     it('routes typing to the model filter while the model picker is open, else to every menu', () => {
         const { state } = makeState();
         routeComposerInput(state, 'abc', 3);
@@ -54,13 +57,13 @@ describe('composerMenus', () => {
 
     it('returns false when no popup takes the key', () => {
         const { state } = makeState();
-        expect(handleComposerMenuKeys(state, key('Enter'))).toBe(false);
+        expect(handleComposerKeys(state, key('Enter'))).toBe(false);
     });
 
     it('picks the highlighted skill on Enter and runs beforeInsert first', () => {
         const { state, editor } = makeState();
         vi.mocked(state.slashCommands.handleKeyDown).mockReturnValue(true);
-        expect(handleComposerMenuKeys(state, key('Enter'))).toBe(true);
+        expect(handleComposerKeys(state, key('Enter'))).toBe(true);
         expect(state.beforeInsert).toHaveBeenCalled();
         expect(state.slashCommands.selectSkill).toHaveBeenCalledWith('review', 'hi /re', state.setValue, state.richTextRef);
         expect(editor.focus).toHaveBeenCalled();
@@ -69,7 +72,7 @@ describe('composerMenus', () => {
     it('does not pick on navigation keys', () => {
         const { state } = makeState();
         vi.mocked(state.repoMentions.handleKeyDown).mockReturnValue(true);
-        expect(handleComposerMenuKeys(state, key('ArrowDown'))).toBe(true);
+        expect(handleComposerKeys(state, key('ArrowDown'))).toBe(true);
         expect(state.repoMentions.selectMember).not.toHaveBeenCalled();
     });
 
@@ -77,7 +80,7 @@ describe('composerMenus', () => {
         const { state } = makeState();
         vi.mocked(state.modelCommand!.handleModelKeyDown).mockReturnValue(true);
         vi.mocked(state.slashCommands.handleKeyDown).mockReturnValue(true);
-        handleComposerMenuKeys(state, key('Tab'));
+        handleComposerKeys(state, key('Tab'));
         expect(state.modelCommand!.handleModelSelect).toHaveBeenCalledWith('m1');
         expect(state.slashCommands.handleKeyDown).not.toHaveBeenCalled();
     });
@@ -85,12 +88,12 @@ describe('composerMenus', () => {
     it('picks repo and file rows', () => {
         const { state } = makeState();
         vi.mocked(state.repoMentions.handleKeyDown).mockReturnValue(true);
-        handleComposerMenuKeys(state, key('Enter'));
+        handleComposerKeys(state, key('Enter'));
         expect(state.repoMentions.selectMember).toHaveBeenCalledWith('app', 'hi /re', state.setValue, state.richTextRef);
 
         const file = makeState().state;
         vi.mocked(file.fileMentions.handleKeyDown).mockReturnValue(true);
-        handleComposerMenuKeys(file, key('Tab'));
+        handleComposerKeys(file, key('Tab'));
         expect(file.fileMentions.selectResult).toHaveBeenCalledWith({ path: 'a.ts' }, 'hi /re', file.setValue, file.richTextRef);
     });
 
@@ -108,5 +111,33 @@ describe('composerMenus', () => {
         const { state } = makeState({ modelCommand: undefined });
         selectComposerSlash(state, 'model');
         expect(state.slashCommands.selectSkill).toHaveBeenCalledWith('model', 'hi /re', state.setValue, state.richTextRef);
+    });
+
+    it('Tab accepts the ghost completion when no popup is open', () => {
+        const ghost = { completion: 'llo', accept: vi.fn(() => 'hello'), dismiss: vi.fn() };
+        const { state, editor } = makeState({ ghost });
+        expect(handleComposerKeys(state, key('Tab'))).toBe(true);
+        expect(state.beforeInsert).toHaveBeenCalled();
+        expect(state.setValue).toHaveBeenCalledWith('hello');
+        expect(editor.setValue).toHaveBeenCalledWith('hello', 5);
+        expect(state.setCursorPos).toHaveBeenCalledWith(5);
+        expect(ghost.dismiss).toHaveBeenCalled();
+    });
+
+    it('leaves Shift+Tab alone and Escape dismisses the ghost', () => {
+        const ghost = { completion: 'llo', accept: vi.fn(() => 'hello'), dismiss: vi.fn() };
+        const { state } = makeState({ ghost });
+        expect(handleComposerKeys(state, key('Tab', { shiftKey: true }))).toBe(false);
+        expect(ghost.accept).not.toHaveBeenCalled();
+        expect(handleComposerKeys(state, key('Escape'))).toBe(true);
+        expect(ghost.dismiss).toHaveBeenCalled();
+    });
+
+    it('an open popup takes Tab before the ghost does', () => {
+        const ghost = { completion: 'llo', accept: vi.fn(() => 'hello'), dismiss: vi.fn() };
+        const { state } = makeState({ ghost });
+        vi.mocked(state.fileMentions.handleKeyDown).mockReturnValue(true);
+        handleComposerKeys(state, key('Tab'));
+        expect(ghost.accept).not.toHaveBeenCalled();
     });
 });
