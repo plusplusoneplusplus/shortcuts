@@ -1,7 +1,5 @@
 import { ic3Reader, type Ic3ReadFixture } from '../helpers/mock-ic3-reader';
 import path from 'node:path';
-import { IncomingMessage, ServerResponse } from 'node:http';
-import { Socket } from 'node:net';
 import { getLogger } from '@plusplusoneplusplus/coc-core';
 import type { TeamsIc3Session } from '@plusplusoneplusplus/coc-native';
 import type { Ic3DirectMessageOptions, TrouterClient, TrouterMessageUpdate } from '@plusplusoneplusplus/coc-connector/teams';
@@ -14,7 +12,6 @@ import { createMockProcessStore } from '../helpers/mock-process-store';
 import { createMockSDKService } from '../../helpers/mock-sdk-service';
 import { createDecisionService } from '../../../src/server/decisions/decision-service';
 import { sendTeamsReactionResult } from '../../../src/server/messaging/teams-reaction-reply';
-import type { Route } from '../../../src/server/types';
 
 const account = {
     tenantId: 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
@@ -46,7 +43,6 @@ describe('Teams reaction notification lifecycle', () => {
         dispose: ReturnType<typeof vi.fn> }[];
     let resolveDispatcher: ReturnType<typeof vi.spyOn<typeof dispatcher, 'resolveTeamsReactionDispatcher'>>;
     let decisionService: ReturnType<typeof createDecisionService> | undefined;
-    let routes: Route[];
     const store = createMockProcessStore();
     const unsubscribe = vi.fn();
     const unsubscribeRegion = vi.fn();
@@ -97,7 +93,7 @@ describe('Teams reaction notification lifecycle', () => {
                 return unsubscribeRegion;
             } },
             store, dataDir: path.resolve('data'), execution: { run }, onResult,
-            createSession, createTrouter, createReactions, decisionService, routes,
+            createSession, createTrouter, createReactions, decisionService,
         });
     }
     async function flush() { await vi.advanceTimersByTimeAsync(0); }
@@ -124,7 +120,6 @@ describe('Teams reaction notification lifecycle', () => {
         readers = [];
         notifications = [];
         decisionService = undefined;
-        routes = [];
         writers = [];
         createSession.mockReset().mockImplementation(() => {
             const reader = makeReader();
@@ -314,15 +309,7 @@ describe('Teams reaction notification lifecycle', () => {
                 expect(publicOutput).not.toContain(privateText);
             }
             expect(getLogger().warn).toHaveBeenCalledWith(expect.anything(), expect.stringContaining('Outbound compliance'));
-            expect(routes).toContainEqual(expect.objectContaining({
-                method: 'GET', pattern: '/api/messaging/teams/reactions/status',
-            }));
-            const req = new IncomingMessage(new Socket());
-            const res = new ServerResponse(req);
-            const end = vi.spyOn(res, 'end').mockReturnValue(res);
-            await routes.find(route => route.pattern === '/api/messaging/teams/reactions/status')!.handler(req, res);
-            expect(res.getHeader('Cache-Control')).toBe('no-store');
-            expect(JSON.parse(String(end.mock.calls[0][0]))).toEqual(runtime.getStatus());
+            expect(JSON.parse(JSON.stringify(runtime.getStatus()))).toEqual(runtime.getStatus());
         },
     );
 

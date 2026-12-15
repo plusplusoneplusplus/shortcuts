@@ -2,6 +2,7 @@ import { create, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { ChatKind, ChatMode, ChatSchema, ChatState, CompactionPhase, CompactionSource, MessageSchema, Role, ToolCallStatus, ChecklistItemStatus, type Chat, type Message } from '../gen/coc/v1/chat_pb';
 import { sandboxRunLocation, serverRunLocation } from '../run-location';
+import { recordDocumentId } from '../document-ids';
 import { ModelChoiceSchema } from '../gen/coc/v1/common_pb';
 import { ChecksState, PullRequestState } from '../gen/coc/v1/pull_request_pb';
 import { DocumentKind, DocumentSchema, type Document } from '../gen/coc/v1/document_pb';
@@ -30,6 +31,8 @@ const MINUTE = 60_000;
 /** A small, fixed data set: two projects, a few chats in each state, and global chats. */
 /** The mock server's machine name in run locations. */
 export const MOCK_MACHINE = 'mock-server';
+/** The workspace global chats (and their artifacts) live in. */
+export const MOCK_GLOBAL_WORKSPACE = 'global-workspace-00';
 
 export function defaultMockData(now: Date = new Date()): MockData {
     const at = (minutesAgo: number) => timestampFromDate(new Date(now.getTime() - minutesAgo * MINUTE));
@@ -151,8 +154,8 @@ export function defaultMockData(now: Date = new Date()): MockData {
         create(MessageSchema, { id: 'msg-4', chatId: 'chat-global-1', role: Role.USER, createdAt: at(31),
             parts: [{ id: 'p1', kind: { case: 'text', value: 'Plan 4 days in Kyoto.' } }] }),
         create(MessageSchema, { id: 'msg-5', chatId: 'chat-global-1', role: Role.ASSISTANT, createdAt: at(30), parts: [
-            { id: 'p1', kind: { case: 'text', value: 'Here is a 4-day plan.\n\n**Day 1:** Higashiyama.' } },
-            { id: 'p2', kind: { case: 'artifact', value: { id: 'art-kyoto', title: 'Kyoto plan', mimeType: 'text/markdown' } } },
+            { id: 'p1', kind: { case: 'text', value: 'Here is a 4-day plan.\n\n**Day 1:** Higashiyama.\n\nThe whole plan: [Kyoto plan](artifact://art-kyoto)' } },
+            { id: 'p2', kind: { case: 'artifact', value: { id: 'art-kyoto', title: 'Kyoto plan', mimeType: 'text/html' } } },
         ] }),
     ];
 
@@ -178,6 +181,9 @@ export function defaultMockData(now: Date = new Date()): MockData {
         doc({ id: 'note-launch', kind: DocumentKind.NOTE, title: 'Launch', path: 'Plans/Launch.md', repoId: 'repo-shortcuts' },
             '# Launch\n\nShip it on Friday.\n', 300),
         doc({ id: 'doc-kyoto', title: 'Kyoto itinerary', chatId: 'chat-global-1' }, '# Kyoto\n\nDay 1: Fushimi Inari.\n', 30),
+        // The HTML artifact msg-5 links as `artifact://art-kyoto`; GetDocument takes the bare record id.
+        doc({ id: recordDocumentId(MOCK_GLOBAL_WORKSPACE, 'art-kyoto'), title: 'Kyoto plan', chatId: 'chat-global-1', format: 'html' },
+            '<!DOCTYPE html>\n<html><body><h1>Kyoto in 4 days</h1><ol><li>Higashiyama</li><li>Arashiyama</li><li>Fushimi Inari</li><li>Nara</li></ol></body></html>\n', 29),
         doc({ id: 'doc-page', title: 'Status page', projectId: 'proj-coc', format: 'html' },
             '<!DOCTYPE html>\n<html><body><h1>CoC status</h1><p>All systems normal.</p></body></html>\n', 40),
         doc({ id: 'doc-logo', title: 'Logo', projectId: 'proj-coc', format: 'svg' },

@@ -115,7 +115,6 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
             project: { type: 'string' },
             thread: { type: 'string' },
             content: { type: 'string' },
-            delivery: { type: 'string', enum: ['queue', 'steer'] },
             repos: { type: 'array', items: { type: 'object' } },
             server: { type: 'string' },
             workspaceId: { type: 'string' },

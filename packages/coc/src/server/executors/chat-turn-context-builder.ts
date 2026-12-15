@@ -13,6 +13,7 @@
 
 import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
 import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
+import { createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
 import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
@@ -261,6 +262,10 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
                 return { ...(orchestratorProcessId ? { orchestratorProcessId } : {}), readMarks: () => readRepoGroup(input.dataDir!, projectId) };
             } } : {}),
         }));
+    }
+
+    if (orchestrator && input.workspaceId && input.dataDir) {
+        toolBundle.tools.push(createSetThreadReminderTool({ dataDir: input.dataDir, projectId: input.workspaceId }));
     }
 
     if (orchestrator && input.workspaceId && input.sendToConversationRuntime?.projectInstructions) {

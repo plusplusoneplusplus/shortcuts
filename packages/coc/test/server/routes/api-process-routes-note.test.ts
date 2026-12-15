@@ -20,6 +20,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { createRouter } from '../../../src/server/shared/router';
 import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
+import { registerChatMessageTestRoutes } from '../helpers/chat-message-routes';
 import { readNoteContent } from '../../../src/server/executors/note-chat-executor';
 import type { Route } from '../../../src/server/types';
 import { createMockProcessStore } from '../helpers/mock-process-store';
@@ -109,14 +110,15 @@ describe('POST /api/processes/:id/note', () => {
 
         store = createMockProcessStore();
         const routes: Route[] = [];
-        registerApiProcessRoutes({
+        const apiCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
             routes,
-            chatMessageRoutes: routes,
             store,
             dataDir,
             gitOpsStore: {} as any,
             getWsServer: (() => undefined) as any,
-        });
+        };
+        registerApiProcessRoutes(apiCtx);
+        registerChatMessageTestRoutes(routes, apiCtx);
         server = http.createServer(createRouter({ routes }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', () => resolve()));
         const addr = server.address() as { port: number };

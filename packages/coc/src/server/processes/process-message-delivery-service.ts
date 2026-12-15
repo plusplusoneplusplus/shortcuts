@@ -464,7 +464,8 @@ export class ProcessMessageDeliveryService {
                 provider: binding.provider as ChatProvider,
                 ...(proc.status === 'cancelled' ? { resumeSessionId: binding.sessionId } : {}),
                 relayRequestId: receiptId, requestReceiptId: receiptId,
-                deliveryMode: 'enqueue', pasteExternalized: false,
+                // A cross-chat follow-up steers into the running turn, like a local one.
+                deliveryMode: 'immediate', pasteExternalized: false,
             }, receiptId, { respectQueueBarriers: true }, validate);
         });
     }

@@ -18,7 +18,7 @@ import { releaseOrchestratorWarmClients } from './executors/orchestrator-profile
 import { listCanvasMcpServers } from './canvas-extensions/mcp-server-list';
 import { createCanvasExtensionOps } from './canvas-extensions/canvas-extension-ops';
 import { getServerLogger } from './logging/server-logger';
-import { createRequestHandler } from './router';
+import { builtinRoutes, createRequestHandler } from './router';
 import { getOrCreateServerIdentity } from './servers/server-identity';
 import { registerAllRoutes } from './routes/index';
 import { ProcessWebSocketServer, toProcessSummary } from './streaming/websocket';
@@ -990,7 +990,6 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         dataDir,
         changes: changeFeed,
         store,
-        getLocalBaseUrl: () => localBaseUrl,
         server: {
             getName: () => runtimeConfigService.config.serve?.serverName || shortenHostname(rawHostname),
             version: readCocVersion(),
@@ -1182,6 +1181,7 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
 
     return {
         server, store, wsServer, port: actualPort, host, url,
+        routes: [...builtinRoutes({ store, serverIdentity }), ...routes].map(({ method, pattern }) => ({ method, pattern })),
         close: buildCloseHandler({
             recordRestartIntent: () => { recordRestartIntent(dataDir, queueFacade, 'shutdown'); },
             kustoDispose: () => { unsubscribeKustoConfig(); kustoRuntime.dispose(); },

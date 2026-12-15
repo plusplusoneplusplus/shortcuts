@@ -54,7 +54,7 @@ describe('Connect RPC: FileService', () => {
             return (notesOps[name] as (...a: unknown[]) => Promise<unknown>)(...args);
         }])) as unknown as NotesFileOps;
         const handleRpc = createRpcHandler(router => registerFileService(router, {
-            getLocalBaseUrl: () => restUrl, notes,
+            notes,
             repos: { tree: {} as RepoTreeService, isDeleteEnabled: () => true },
             projectFiles: {} as ProjectFileOps,
         }));

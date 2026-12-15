@@ -1,10 +1,7 @@
 /**
- * Registers the Teams messaging connection handlers into a PRIVATE route
- * table that MessagingService runs in process (rpc/messaging-connections.ts);
- * none of them is on the HTTP router. Paths (wire shapes for the RPCs):
- *   GET  /api/messaging/teams/status   — current connection status
- *   POST /api/messaging/teams/config   — update config (botName, teamName, channelName, enabled, ic3Region)
- *   POST /api/messaging/teams/reconnect — (re)connect the bot
+ * Builds the Teams messaging manager and the typed connection operations
+ * MessagingService calls (rpc/messaging-connections.ts): status, config,
+ * reconnect, sign-in, connection attempts and the fixed-channel binding.
  *
  * Also wires the {@link TeamsCommandRouter} as the inbound message handler,
  * enabling Teams users to send commands (list agents, select repo, chat, etc.).
@@ -12,9 +9,7 @@
  * They back the CoC Teams connection card.
  */
 
-import { sendJSON, sendError } from '../core/api-handler';
-import { parseBodyOrReject } from '../shared/handler-utils';
-import type { Route } from '../types';
+import { APIError } from '../errors';
 import { isQueueProcessId, toTaskId, toQueueProcessId, type ProcessStore, type AIProcess, type ProcessOwnerProjection } from '@plusplusoneplusplus/forge';
 import type { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
 import { TeamsMessagingManager } from './teams-messaging-manager';
@@ -53,16 +48,13 @@ function attemptSummary(attempt: TeamsAttempt) {
     };
 }
 
-function parsePageNumber(value: string | null, fallback: number, maximum: number): number | null {
-    if (value === null) return fallback;
-    if (!/^(0|[1-9][0-9]*)$/.test(value)) return null;
-    const number = Number(value);
-    return Number.isSafeInteger(number) && number <= maximum ? number : null;
+function isPageNumber(value: number, maximum: number): boolean {
+    return Number.isSafeInteger(value) && value >= 0 && value <= maximum;
 }
 
 class TeamsChannelBindingConflict extends Error {}
 
-export interface TeamsMessagingRoutesOptions {
+export interface TeamsMessagingOptions {
     /** The selected project's orchestrator chat, used when no chat is chosen. */
     projectOrchestrator?: ProjectOrchestratorLookup;
     dataDir: string;
@@ -98,10 +90,26 @@ export interface TeamsMessagingRoutesOptions {
     isOwnMirrorMessage?: (message: InboundTeamsMessage, teamId: string, accountKey: string | undefined, isSelf: boolean | undefined) => boolean | Promise<boolean>;
 }
 
-export function registerTeamsMessagingRoutes(
-    routes: Route[],
-    opts: TeamsMessagingRoutesOptions,
-): TeamsMessagingManager {
+/** The Teams connection as MessagingService reads and edits it; failures are {@link APIError}s. */
+export interface TeamsMessagingOps {
+    getStatus(): Record<string, unknown>;
+    getChannelBinding(): Promise<{ binding: { workspaceId: string; processId: string; title: string } | null; unavailable: boolean }>;
+    setChannelBinding(body: { workspaceId?: unknown; processId?: unknown; expectedBinding?: unknown }): Promise<{ workspaceId: string; processId: string }>;
+    listSentinels(query: { workspaceId: string; offset: number }): Promise<{ sentinels: Array<{ id: string; title: string }>; nextOffset: number | null }>;
+    listAttempts(query?: { offset?: number; limit?: number }): { attempts: unknown[]; total: number; nextOffset: number | null };
+    getAttempt(id: string): { attempt: unknown };
+    /** Present only when the Teams OAuth flow is configured. */
+    startSignIn?(): Promise<unknown>;
+    updateConfig(body: Record<string, unknown>): Promise<unknown>;
+    reconnect(): Promise<{ ok: true; status: unknown }>;
+}
+
+export interface TeamsMessaging {
+    manager: TeamsMessagingManager;
+    ops: TeamsMessagingOps;
+}
+
+export function createTeamsMessaging(opts: TeamsMessagingOptions): TeamsMessaging {
     const manager = opts.manager ?? new TeamsMessagingManager(opts.dataDir, {
         getObservabilityEnabled: opts.getObservabilityEnabled,
         getDatabase: opts.store && (() => opts.store!.getDatabase()),
@@ -447,15 +455,40 @@ export function registerTeamsMessagingRoutes(
         });
     }
 
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/messaging\/teams\/channel-binding$/,
-        handler: async (_req, res) => {
-            if (!channelBindings) { sendError(res, 404, 'Teams channel binding is unavailable'); return; }
+    const unavailableBinding = () => new APIError(404, 'Teams channel binding is unavailable');
+    const notConnected = () => new APIError(409, 'Connect Teams before configuring the channel binding');
+    const historyEnabled = () => {
+        if (opts.getObservabilityEnabled?.() !== true) throw new APIError(404, 'Teams connection history is unavailable');
+    };
+    const readHistory = () => {
+        const history = manager.getAttemptHistory();
+        if (!history) throw new APIError(503, 'Teams connection history is unavailable');
+        return history;
+    };
+    const historyFailure = (err: unknown): never => {
+        if (err instanceof APIError) throw err;
+        console.error('[teams-history] Failed to read attempt history:', err);
+        throw new APIError(500, 'Teams connection history is unavailable');
+    };
+    const managerFailure = (err: unknown): never => {
+        throw new APIError(err instanceof RangeError ? 400 : 500, err instanceof Error ? err.message : String(err));
+    };
+
+    const ops: TeamsMessagingOps = {
+        getStatus() {
+            return {
+                ...manager.getStatus(), oauthAvailable: opts.oauthAvailable ?? false,
+                teamsOAuthAvailable: !!oauthFlow,
+                teamsBridgeObservabilityEnabled: opts.getObservabilityEnabled?.() === true,
+            };
+        },
+
+        async getChannelBinding() {
+            if (!channelBindings) throw unavailableBinding();
             const current = identity();
-            if (!current) { sendError(res, 409, 'Connect Teams before configuring the channel binding'); return; }
+            if (!current) throw notConnected();
             try {
-                const result = await channelBindings.exclusive(async () => {
+                return await channelBindings.exclusive(async () => {
                     if (!identityMatches(current)) throw new Error('Teams connection changed.');
                     const binding = channelBindings.lookup(current);
                     if (!binding) return { binding: null, unavailable: false };
@@ -471,32 +504,25 @@ export function registerTeamsMessagingRoutes(
                             title: binding.processId }, unavailable: true };
                     }
                 });
-                sendJSON(res, 200, result);
             } catch {
-                sendError(res, 409, 'The channel binding is unavailable. Select an existing Sentinel.');
+                throw new APIError(409, 'The channel binding is unavailable. Select an existing Sentinel.');
             }
         },
-    });
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/messaging\/teams\/channel-binding$/,
-        handler: async (req, res) => {
-            if (!channelBindings) { sendError(res, 404, 'Teams channel binding is unavailable'); return; }
-            const body = await parseBodyOrReject(req, res);
-            if (!body) return;
+        async setChannelBinding(body) {
+            if (!channelBindings) throw unavailableBinding();
             const { workspaceId, processId } = body;
             if (typeof workspaceId !== 'string' || typeof processId !== 'string') {
-                sendError(res, 400, 'Provide a workspace and Sentinel'); return;
+                throw new APIError(400, 'Provide a workspace and Sentinel');
             }
-            const expected = body.expectedBinding;
+            const expected = body.expectedBinding as { workspaceId?: unknown; processId?: unknown } | null | undefined;
             if (expected !== undefined && expected !== null
                 && (typeof expected !== 'object' || Array.isArray(expected)
                     || typeof expected.workspaceId !== 'string' || typeof expected.processId !== 'string')) {
-                sendError(res, 400, 'Invalid expected channel binding'); return;
+                throw new APIError(400, 'Invalid expected channel binding');
             }
             const current = identity();
-            if (!current) { sendError(res, 409, 'Connect Teams before configuring the channel binding'); return; }
+            if (!current) throw notConnected();
             try {
                 await channelBindings.exclusive(async () => {
                     const latest = identity();
@@ -511,32 +537,23 @@ export function registerTeamsMessagingRoutes(
                     }
                     await channelBindings.bind(current, workspaceId, processId, () => identityMatches(current));
                 });
-                sendJSON(res, 200, { workspaceId, processId });
+                return { workspaceId, processId };
             } catch (error) {
                 if (error instanceof TeamsChannelBindingConflict) {
-                    sendError(res, 409, 'The channel binding changed. Reload the page before saving.');
-                } else {
-                    sendError(res, 400, 'Unable to bind this channel. Select an available Sentinel in the chosen workspace.');
+                    throw new APIError(409, 'The channel binding changed. Reload the page before saving.');
                 }
+                throw new APIError(400, 'Unable to bind this channel. Select an available Sentinel in the chosen workspace.');
             }
         },
-    });
 
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/messaging\/teams\/channel-binding\/sentinels$/,
-        handler: async (req, res) => {
-            if (!opts.store) { sendError(res, 404, 'Teams channel binding is unavailable'); return; }
-            const params = new URL(req.url ?? '', 'http://localhost').searchParams;
-            const workspaceId = params.get('workspaceId');
-            const offset = parsePageNumber(params.get('offset'), 0, Number.MAX_SAFE_INTEGER);
-            if (!workspaceId || offset === null || params.getAll('workspaceId').length !== 1 || params.getAll('offset').length > 1
-                || [...params.keys()].some(key => key !== 'workspaceId' && key !== 'offset')) {
-                sendError(res, 400, 'Invalid Sentinel pagination'); return;
+        async listSentinels({ workspaceId, offset }) {
+            if (!opts.store) throw unavailableBinding();
+            if (!workspaceId || !isPageNumber(offset, Number.MAX_SAFE_INTEGER)) {
+                throw new APIError(400, 'Invalid Sentinel pagination');
             }
             try {
                 if (!(await opts.store.getWorkspaces()).some(ws => ws.id === workspaceId)) {
-                    sendError(res, 400, 'Select an available workspace'); return;
+                    throw new APIError(400, 'Select an available workspace');
                 }
                 const store = opts.store;
                 if (!store.getProcessSummaries || !store.getProcessOwnerProjection) throw new Error('Sentinel summaries unavailable.');
@@ -558,91 +575,41 @@ export function registerTeamsMessagingRoutes(
                         }
                     }
                 }
-                sendJSON(res, 200, { sentinels,
-                nextOffset: offset + entries.length < total && entries.length ? offset + entries.length : null });
-            } catch {
-                sendError(res, 500, 'Unable to list Sentinel chats.');
+                return { sentinels,
+                    nextOffset: offset + entries.length < total && entries.length ? offset + entries.length : null };
+            } catch (error) {
+                if (error instanceof APIError) throw error;
+                throw new APIError(500, 'Unable to list Sentinel chats.');
             }
         },
-    });
 
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/messaging\/teams\/status$/,
-        handler: (_req, res) => {
-            sendJSON(res, 200, {
-                ...manager.getStatus(), oauthAvailable: opts.oauthAvailable ?? false,
-                teamsOAuthAvailable: !!oauthFlow,
-                teamsBridgeObservabilityEnabled: opts.getObservabilityEnabled?.() === true,
-            });
-        },
-    });
-
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/messaging\/teams\/attempts$/,
-        handler: (req, res) => {
-            if (opts.getObservabilityEnabled?.() !== true) {
-                sendError(res, 404, 'Teams connection history is unavailable');
-                return;
-            }
-            const query = new URL(req.url ?? '', 'http://localhost').searchParams;
-            const offset = parsePageNumber(query.get('offset'), 0, Number.MAX_SAFE_INTEGER);
-            const limit = parsePageNumber(query.get('limit'), 20, 100);
-            if (offset === null || limit === null || limit === 0
-                || query.getAll('offset').length > 1 || query.getAll('limit').length > 1
-                || [...query.keys()].some(key => key !== 'offset' && key !== 'limit')) {
-                sendError(res, 400, 'Invalid Teams history pagination');
-                return;
+        listAttempts({ offset = 0, limit = 20 } = {}) {
+            historyEnabled();
+            if (!isPageNumber(offset, Number.MAX_SAFE_INTEGER) || !isPageNumber(limit, 100) || limit === 0) {
+                throw new APIError(400, 'Invalid Teams history pagination');
             }
             try {
-                const attempts = manager.getAttemptHistory();
-                if (!attempts) {
-                    sendError(res, 503, 'Teams connection history is unavailable');
-                    return;
-                }
+                const attempts = readHistory();
                 const page = attempts.slice(offset, offset + limit);
-                sendJSON(res, 200, {
+                return {
                     attempts: page.map(attemptSummary),
                     total: attempts.length,
                     nextOffset: offset + limit < attempts.length ? offset + limit : null,
-                });
+                };
             } catch (err) {
-                console.error('[teams-history] Failed to read attempt history:', err);
-                sendError(res, 500, 'Teams connection history is unavailable');
+                return historyFailure(err);
             }
         },
-    });
 
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/messaging\/teams\/attempts\/([^/]+)$/,
-        handler: (_req, res, match) => {
-            if (opts.getObservabilityEnabled?.() !== true) {
-                sendError(res, 404, 'Teams connection history is unavailable');
-                return;
-            }
-            if (!match) {
-                sendError(res, 400, 'Invalid Teams attempt ID');
-                return;
-            }
-            const id = match[1];
+        getAttempt(id) {
+            historyEnabled();
             if (!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)) {
-                sendError(res, 400, 'Invalid Teams attempt ID');
-                return;
+                throw new APIError(400, 'Invalid Teams attempt ID');
             }
             try {
-                const history = manager.getAttemptHistory();
-                if (!history) {
-                    sendError(res, 503, 'Teams connection history is unavailable');
-                    return;
-                }
-                const attempt = history.find(item => item.id === id);
-                if (!attempt) {
-                    sendError(res, 404, 'Teams attempt not found');
-                    return;
-                }
-                sendJSON(res, 200, {
+                const attempt = readHistory().find(item => item.id === id);
+                if (!attempt) throw new APIError(404, 'Teams attempt not found');
+                return {
                     attempt: {
                         ...attemptSummary(attempt),
                         phases: attempt.phases.map(phase => ({ stage: phase.stage, at: phase.at })),
@@ -657,35 +624,23 @@ export function registerTeamsMessagingRoutes(
                         pollDegraded: attempt.pollDegraded,
                         sendDegraded: attempt.sendDegraded,
                     },
-                });
+                };
             } catch (err) {
-                console.error('[teams-history] Failed to read attempt history:', err);
-                sendError(res, 500, 'Teams connection history is unavailable');
+                return historyFailure(err);
             }
         },
-    });
 
-    if (oauthFlow) {
-        routes.push({
-            method: 'POST',
-            pattern: /^\/api\/messaging\/teams\/auth\/start$/,
-            handler: async (_req, res) => {
+        ...(oauthFlow ? {
+            async startSignIn() {
                 try {
-                    sendJSON(res, 200, await manager.startMessagingOAuth());
+                    return await manager.startMessagingOAuth();
                 } catch (err) {
-                    sendError(res, err instanceof RangeError ? 400 : 500, err instanceof Error ? err.message : String(err));
+                    return managerFailure(err);
                 }
             },
-        });
-    }
+        } : {}),
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/messaging\/teams\/config$/,
-        handler: async (req, res) => {
-            const body = await parseBodyOrReject(req, res);
-            if (!body) return;
-
+        async updateConfig(body) {
             const patch: Record<string, unknown> = {};
             if ('tenantId' in body) patch.tenantId = body.tenantId;
             if ('clientId' in body) patch.clientId = body.clientId;
@@ -696,32 +651,24 @@ export function registerTeamsMessagingRoutes(
             if ('ic3Region' in body) patch.ic3Region = body.ic3Region;
             if ('enableTrouter' in body) patch.enableTrouter = body.enableTrouter;
             if ('outboundBackend' in body) patch.outboundBackend = body.outboundBackend;
-
+            if (Object.keys(patch).length === 0) throw new APIError(400, 'Provide a Teams configuration field');
             try {
-                if (Object.keys(patch).length === 0) {
-                    sendError(res, 400, 'Provide a Teams configuration field');
-                    return;
-                }
                 await manager.updateConfig(patch);
-                sendJSON(res, 200, manager.getStatus());
+                return manager.getStatus();
             } catch (err) {
-                sendError(res, err instanceof RangeError ? 400 : 500, err instanceof Error ? err.message : String(err));
+                return managerFailure(err);
             }
         },
-    });
 
-    routes.push({
-        method: 'POST',
-        pattern: /^\/api\/messaging\/teams\/reconnect$/,
-        handler: async (_req, res) => {
+        async reconnect() {
             try {
                 await manager.connect();
-                sendJSON(res, 200, { ok: true, status: manager.getStatus() });
-            } catch (err: any) {
-                sendError(res, 500, err.message ?? 'Failed to connect');
+                return { ok: true, status: manager.getStatus() };
+            } catch (err) {
+                throw new APIError(500, (err as { message?: string })?.message ?? 'Failed to connect');
             }
         },
-    });
+    };
 
-    return manager;
+    return { manager, ops };
 }

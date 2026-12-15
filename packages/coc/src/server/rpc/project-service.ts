@@ -1,7 +1,7 @@
 import { notifyOnWrites, WatchReads, WATCH_RESYNC_MS, type ChangeFeed } from './change-feed';
 import * as fs from 'fs';
 import * as path from 'path';
-import { timestampFromDate } from '@bufbuild/protobuf/wkt';
+import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
 import { create, equals } from '@bufbuild/protobuf';
 import {
@@ -223,7 +223,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             sortOrder: sortOrder ?? orderEntries(workspaces.keys()).findIndex(e => e.id === id),
             adoptedAt: toTimestamp(file.adoptedAt),
             threadMarks: Object.fromEntries(Object.entries(file.threadMarks ?? {}).map(([threadId, mark]) =>
-                [threadId, create(ThreadMarkSchema, { resolved: mark.resolved, markedAt: toTimestamp(mark.at) })])),
+                [threadId, create(ThreadMarkSchema, { resolved: mark.resolved, markedAt: toTimestamp(mark.at), remindAt: toTimestamp(mark.remindAt) })])),
             sandboxSetup: Object.fromEntries(Object.entries(file.sandboxSetup ?? {}).map(([repoId, setup]) =>
                 [repoId, create(RepoSandboxSetupSchema, { command: setup.command ?? '', copy: setup.copy ?? [] })])),
             memberChatsInRepos: file.memberChatsInRepos === true,
@@ -349,7 +349,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     // One stamp per call: a mark carries the server's time, and the first adopt or mark adopts the project.
                     if (markEntries.length === 0) {await updateRepoGroupThreads(dataDir, input.id, { adopt: true });}
                     for (const [threadId, mark] of markEntries) {
-                        await updateRepoGroupThreads(dataDir, input.id, { adopt: has('adopted_at'), mark: { threadId, resolved: mark.resolved } });
+                        await updateRepoGroupThreads(dataDir, input.id, { adopt: has('adopted_at'), mark: { threadId, resolved: mark.resolved, ...(mark.remindAt ? { remindAt: timestampDate(mark.remindAt).toISOString() } : {}) } });
                     }
                 }
             } catch (err) {

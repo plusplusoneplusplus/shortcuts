@@ -31,7 +31,8 @@ export function createSendMessageCapability(store: ProcessStore, bridge: QueueEx
         if (!proc) {
             throw new Error(`Process '${processId}' not found.`);
         }
-        const resolvedDeliveryMode: 'immediate' | 'enqueue' = deliveryMode === 'immediate' || deliveryMode === 'steer' ? 'immediate' : 'enqueue';
+        // Cross-chat messages steer unless the caller explicitly queues.
+        const resolvedDeliveryMode: 'immediate' | 'enqueue' = deliveryMode === 'enqueue' ? 'enqueue' : 'immediate';
         const previousMode = normalizeChatModeOrDefault(proc.metadata?.mode);
         // An omitted mode keeps the conversation's current mode.
         const followUpMode = await resolveFollowUpMode(store, proc.id, mode);

@@ -1,88 +1,28 @@
 /**
- * Uses in-memory stubs to exercise route logic without HTTP I/O.
+ * MCP sign-in ops, called by their former REST paths.
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { McpOauthManager } from '@plusplusoneplusplus/coc-mcp-oauth';
-import { registerMcpOauthRoutes } from '../../../src/server/mcp-oauth/mcp-oauth-routes';
-import type { Route } from '../../../src/server/types';
+import { createMcpOauthOps, type McpOauthOps } from '../../../src/server/mcp-oauth/mcp-oauth-ops';
+import { callMcpOauthOp } from '../helpers/mcp-oauth-ops-request';
 
-interface FakeRes {
-    statusCode: number;
-    body: any;
-    headers: Record<string, string>;
-    writeHead: (status: number, headers?: Record<string, string>) => void;
-    end: (data?: string) => void;
-    setHeader: (name: string, value: string) => void;
-}
+const dispatch = (ops: McpOauthOps, method: string, url: string, body?: Record<string, unknown>) =>
+    callMcpOauthOp(ops, method, url, body);
 
-function createFakeRes(): FakeRes {
-    const res: any = {
-        statusCode: 200,
-        body: null,
-        headers: {},
-        writeHead(status: number, headers?: Record<string, string>) {
-            res.statusCode = status;
-            if (headers) Object.assign(res.headers, headers);
-        },
-        end(data?: string) {
-            if (data) {
-                try { res.body = JSON.parse(data); } catch { res.body = data; }
-            }
-        },
-        setHeader(name: string, value: string) {
-            res.headers[name.toLowerCase()] = value;
-        },
-    };
-    return res;
-}
-
-function createFakeReq(method: string, url: string, body?: Record<string, unknown>) {
-    const chunks: Buffer[] = [];
-    if (body) chunks.push(Buffer.from(JSON.stringify(body)));
-    return {
-        method,
-        url,
-        headers: { 'content-type': 'application/json' },
-        on(event: string, cb: (data?: Buffer) => void) {
-            if (event === 'data') for (const c of chunks) cb(c);
-            if (event === 'end') cb();
-            return this;
-        },
-    } as any;
-}
-
-async function dispatch(
-    routes: Route[],
-    method: string,
-    fullUrl: string,
-    body?: Record<string, unknown>,
-): Promise<FakeRes> {
-    const path = fullUrl.split('?')[0];
-    const route = routes.find(r => r.method === method && (r.pattern as RegExp).test(path));
-    if (!route) throw new Error(`No route matched ${method} ${path}`);
-    const match = path.match(route.pattern as RegExp) as RegExpMatchArray;
-    const res = createFakeRes();
-    const req = createFakeReq(method, fullUrl, body);
-    await (route.handler as any)(req, res, match);
-    return res;
-}
-
-describe('MCP OAuth REST routes', () => {
-    let routes: Route[];
+describe('MCP OAuth ops', () => {
+    let routes: McpOauthOps;
     let manager: McpOauthManager;
 
     beforeEach(() => {
         manager = new McpOauthManager();
-        routes = [];
-        registerMcpOauthRoutes(routes, { manager });
+        routes = createMcpOauthOps({ manager });
     });
 
     it.each(['GET', 'DELETE', 'POST'])('rejects %s for another owner before cancellation or retry', async method => {
         const cancelTeamsOAuth = vi.fn();
         const executeFollowUp = vi.fn();
-        routes = [];
-        registerMcpOauthRoutes(routes, { manager, cancelTeamsOAuth, executeFollowUp });
+        routes = createMcpOauthOps({ manager, cancelTeamsOAuth, executeFollowUp });
         manager.addPending({ requestId: 'owned', serverName: 'Microsoft Teams', serverUrl: 'https://mcp.example',
             workspaceId: 'ws-a', processId: 'chat-a', originalMessage: 'hello' });
         const path = '/api/mcp-oauth/pending/owned' + (method === 'POST' ? '/complete-and-retry' : '');
@@ -98,8 +38,7 @@ describe('MCP OAuth REST routes', () => {
     it('deletes only shown IDs through the cancellation lifecycle and rejects late retries', async () => {
         const cancelTeamsOAuth = vi.fn();
         const executeFollowUp = vi.fn();
-        routes = [];
-        registerMcpOauthRoutes(routes, { manager, cancelTeamsOAuth, executeFollowUp });
+        routes = createMcpOauthOps({ manager, cancelTeamsOAuth, executeFollowUp });
         for (const [requestId, workspaceId, processId] of [
             ['one', 'ws-a', 'chat-a'], ['two', 'ws-a', 'chat-a'], ['future', 'ws-a', 'chat-a'],
             ['other-chat', 'ws-a', 'chat-b'], ['other-workspace', 'ws-b', 'chat-a'],
@@ -196,8 +135,7 @@ describe('MCP OAuth REST routes', () => {
         it('calls executeFollowUp and returns retryEnqueued=true', async () => {
             let followUpCalled = false;
             let followUpArgs: [string, string] | undefined;
-            const routesWithRetry: Route[] = [];
-            registerMcpOauthRoutes(routesWithRetry, {
+            const routesWithRetry = createMcpOauthOps({
                 manager,
                 executeFollowUp: async (processId, message) => {
                     followUpCalled = true;
@@ -217,8 +155,7 @@ describe('MCP OAuth REST routes', () => {
             const fakeStore = {
                 emitProcessEvent: (processId: string, event: any) => { events.push({ processId, event }); },
             };
-            const routesWithStore: Route[] = [];
-            registerMcpOauthRoutes(routesWithStore, {
+            const routesWithStore = createMcpOauthOps({
                 manager,
                 store: fakeStore as any,
             });
@@ -233,8 +170,7 @@ describe('MCP OAuth REST routes', () => {
 
         it('retryEnqueued is false when no originalMessage is stored', async () => {
             let followUpCalled = false;
-            const routesWithRetry: Route[] = [];
-            registerMcpOauthRoutes(routesWithRetry, {
+            const routesWithRetry = createMcpOauthOps({
                 manager,
                 executeFollowUp: async () => { followUpCalled = true; },
             });
@@ -247,28 +183,22 @@ describe('MCP OAuth REST routes', () => {
 
     describe('POST /api/mcp-oauth/start', () => {
         it('is not registered when aiService is omitted', async () => {
-            // Default `routes` in beforeEach has no aiService → endpoint absent.
-            const path = '/api/mcp-oauth/start';
-            const found = routes.find(r => r.method === 'POST' && (r.pattern as RegExp).test(path));
-            expect(found).toBeUndefined();
+            // Default `routes` in beforeEach has no aiService → no start op.
+            expect(routes.start).toBeUndefined();
         });
 
         it('is not registered when aiService cannot create SDK clients', async () => {
-            const r: Route[] = [];
-            registerMcpOauthRoutes(r, {
+            const r = createMcpOauthOps({
                 manager,
                 aiService: { isAvailable: async () => ({ available: true }) } as any,
                 resolveWorkspaceRoot: async () => undefined,
             });
 
-            const path = '/api/mcp-oauth/start';
-            const found = r.find(route => route.method === 'POST' && (route.pattern as RegExp).test(path));
-            expect(found).toBeUndefined();
+            expect(r.start).toBeUndefined();
         });
 
         it('returns 400 when serverName is missing', async () => {
-            const r: Route[] = [];
-            registerMcpOauthRoutes(r, {
+            const r = createMcpOauthOps({
                 manager,
                 aiService: { createClient: async () => ({ createSession: async () => ({}) }) } as any,
                 resolveWorkspaceRoot: async () => undefined,
@@ -285,8 +215,7 @@ describe('MCP OAuth REST routes', () => {
             //
             // What we *can* assert: the route exists when aiService is wired and
             // it surfaces a 404 for a server the user never configured.
-            const r: Route[] = [];
-            registerMcpOauthRoutes(r, {
+            const r = createMcpOauthOps({
                 manager,
                 aiService: { createClient: async () => ({ createSession: async () => ({}) }) } as any,
                 resolveWorkspaceRoot: async () => undefined,
@@ -299,8 +228,7 @@ describe('MCP OAuth REST routes', () => {
 
         it('resolves the server through the workspace effective resolution (repo-group members)', async () => {
             const calls: Array<[string, string]> = [];
-            const r: Route[] = [];
-            registerMcpOauthRoutes(r, {
+            const r = createMcpOauthOps({
                 manager,
                 aiService: { createClient: async () => ({ createSession: async () => ({}) }) } as any,
                 resolveWorkspaceRoot: async () => '/data/repos/group-demo',

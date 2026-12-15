@@ -4,8 +4,8 @@
 export * from '@plusplusoneplusplus/coc-mcp-oauth';
 export { createMcpOauthInfrastructure } from './mcp-oauth-infrastructure';
 export type { McpOauthInfrastructure } from './mcp-oauth-infrastructure';
-export { registerMcpOauthRoutes } from './mcp-oauth-routes';
-export type { McpOauthRouteContext } from './mcp-oauth-routes';
+export { createMcpOauthOps, type McpOauthOps } from './mcp-oauth-ops';
+export type { McpOauthOpsContext } from './mcp-oauth-ops';
 export { initiateMcpOAuth } from './mcp-oauth-initiator';
 export type {
     InitiateMcpOAuthOptions,

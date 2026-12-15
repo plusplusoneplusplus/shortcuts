@@ -44,6 +44,8 @@ export interface ThreadItem {
     resolution?: ThreadResolution;
     /** Shown under Resolved (see {@link isThreadResolved}). */
     resolved?: boolean;
+    /** Set aside until this time: the row sits under "Reminder set" (see {@link activeReminder}). */
+    remindAt?: string;
     /** A finished local chat whose last result has not been read; undefined when read state does not apply. */
     unread?: boolean;
     /** Where the thread runs: an icon beside the time, the machine in its tip. */
@@ -136,7 +138,10 @@ function useLivePullRequestStates(items: ThreadItem[]): ThreadItem[] {
     });
 }
 
-/** The overview's stages, top to bottom. Resolved starts collapsed. */
+/** The group a set-aside thread sits in until its reminder is due. */
+export const REMINDER_GROUP = 'Reminder set';
+
+/** The overview's stages, top to bottom. Reminder set and Resolved start collapsed. */
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
     { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
     { label: 'Failed', matches: i => !i.resolved && i.state === 'failed' },
@@ -144,6 +149,7 @@ export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches:
     { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
     { label: 'Offline', matches: isStalledByOfflineHost },
     { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
+    { label: REMINDER_GROUP, collapsed: true, matches: i => !!i.remindAt },
     { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
 ];
 
@@ -181,7 +187,16 @@ export function groupThreads(items: readonly ThreadItem[], query: string, view: 
     let groups: ThreadGroup[];
     if (view.groupBy === 'none') groups = [{ label: '', collapsed: false, items: sorted }];
     else if (view.groupBy === 'date') groups = DATE_GROUPS.map(label => ({ label, collapsed: false, items: sorted.filter(i => dateGroup(at(i), now) === label) }));
-    else groups = THREAD_GROUPS.map(g => ({ label: g.label, collapsed: g.collapsed === true, items: sorted.filter(g.matches) }));
+    else {
+        // A set-aside thread shows only under Reminder set, soonest first.
+        const due = (i: ThreadItem) => Date.parse(i.remindAt ?? '') || 0;
+        groups = THREAD_GROUPS.map(g => ({
+            label: g.label, collapsed: g.collapsed === true,
+            items: g.label === REMINDER_GROUP
+                ? sorted.filter(g.matches).sort((a, b) => due(a) - due(b))
+                : sorted.filter(i => !i.remindAt && g.matches(i)),
+        }));
+    }
     return groups.filter(g => g.items.length > 0);
 }
 
@@ -202,6 +217,25 @@ export interface ThreadActions {
     onMarkRead?: (id: string, read: boolean) => void;
     /** Open an artifact shown on a row. */
     onOpenArtifact?: (artifact: ThreadArtifact) => void;
+    /** Set the thread aside for `days` (0 cancels its reminder). */
+    onRemind?: (id: string, days: number) => void;
+}
+
+/** The "Remind me" choices on a row's ⋯ menu, in days. */
+export const REMINDER_CHOICES: ReadonlyArray<{ id: string; label: string; days: number }> = [
+    { id: 'remind-1', label: 'Remind me tomorrow', days: 1 },
+    { id: 'remind-3', label: 'Remind me in 3 days', days: 3 },
+    { id: 'remind-7', label: 'Remind me next week', days: 7 },
+];
+
+/** "Fri", or "Dec 22" when it is more than a week out: when a reminder comes due. */
+export function reminderLabel(iso: string, now = Date.now()): string {
+    const t = Date.parse(iso);
+    if (!Number.isFinite(t)) return '';
+    const d = new Date(t);
+    return t - now < 6 * 86_400_000
+        ? d.toLocaleDateString(undefined, { weekday: 'short' })
+        : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
 /** Sandbox threads live on another server: only Resolve / Reopen applies to them. */
@@ -223,6 +257,10 @@ export function threadMenuItems(item: ThreadItem, actions: Omit<ThreadActions, '
     if (local && actions.onMarkRead && item.unread !== undefined) items.push({ id: 'read', label: item.unread ? 'Mark as read' : 'Mark as unread', key: 'u' });
     if (local && pinned !== null) items.push({ id: 'pin', label: pinned ? 'Unpin' : 'Pin', key: 'p' });
     if (actions.onMark && canResolve(item)) items.push({ id: 'resolve', label: item.resolved ? 'Reopen' : 'Resolve', key: 'e' });
+    if (actions.onRemind && !item.resolved) {
+        if (item.remindAt) items.push({ id: 'remind-0', label: 'Cancel reminder', separatorBefore: true });
+        else REMINDER_CHOICES.forEach((c, i) => items.push({ id: c.id, label: c.label, ...(i === 0 ? { separatorBefore: true } : {}) }));
+    }
     if (local && actions.onArchive) items.push({ id: 'archive', label: 'Archive', key: 'a', separatorBefore: true });
     return items;
 }
@@ -327,6 +365,7 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
         else if (id === 'pin') pins?.togglePin(pinKey({ kind: 'chat', taskId: item.id }));
         else if (id === 'resolve') actions.onMark?.(item.id, !item.resolved);
         else if (id === 'archive') actions.onArchive?.([item.id]);
+        else if (id.startsWith('remind-')) actions.onRemind?.(item.id, Number(id.slice('remind-'.length)));
     };
 
     return (
@@ -371,7 +410,9 @@ export function ThreadList({ items: storedItems, taskId, actions, moreResolved =
                                                 <span className={cn('flex flex-none items-center gap-1.5 text-[11px] text-[#8a8a8a]', menuItems.length > 0 && 'group-hover/thread:invisible')}>
                                                     {item.unread && <span role="img" aria-label="Unread" data-testid="projects-thread-unread" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
                                                     {item.location && <RunLocationIcon location={item.location} testId="projects-thread-location" />}
-                                                    {timeAgo(item.activityAt)}
+                                                    {item.remindAt
+                                                        ? <span data-testid="projects-thread-reminder">Reminder {reminderLabel(item.remindAt)}</span>
+                                                        : timeAgo(item.activityAt)}
                                                 </span>
                                             </button>
                                             <ThreadRowOutputs item={item} onOpenArtifact={actions.onOpenArtifact} />

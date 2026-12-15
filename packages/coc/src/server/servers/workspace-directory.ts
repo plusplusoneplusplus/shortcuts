@@ -856,7 +856,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                         ...(model ? { model } : {}),
                         ...(reasoningEffort ? { reasoningEffort } : {}),
                         ...(request.attachments?.length ? { attachments: request.attachments } : {}),
-                        deliveryMode: request.deliveryMode === 'steer' ? 'immediate' : request.deliveryMode ?? 'enqueue',
+                        deliveryMode: request.deliveryMode === 'enqueue' ? 'enqueue' : 'immediate',
                     },
                 });
             } catch (err) {

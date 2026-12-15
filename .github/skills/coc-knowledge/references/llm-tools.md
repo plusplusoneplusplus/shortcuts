@@ -281,14 +281,16 @@ create/post/cancel engine in `send-to-conversation-tool.ts` (internal names keep
   then `report.state` is `failed` with a reason (also on `project_threads` rows); a removed
   sandbox or resolved thread stops watching. Chats a thread starts inside its sandbox and
   in-place threads are not reported.
-- `send_message` with `thread` posts a follow-up (engine post mode); `delivery: "steer"`
-  maps to `deliveryMode: "steer"` (immediate), `"queue"` to `enqueue`. Omitted, it steers
-  unless the follow-up sets `mode`, `model` or `effortTier` (those need a fresh turn, so it
-  queues): `processes/follow-up-delivery.ts`, shared with the /mcp `send_message`. A steer
-  into a provider that cannot steer (OpenCode, ACP) is buffered as a pending message;
-  an idle target starts a turn either way. Results carry `delivery: steered | queued`, and
-  the capability emits the same SSE delivery events as `POST /message`. `delivery` without
-  `thread`, and `repos`/`server` with `thread`, are errors.
+- `send_message` with `thread` posts a follow-up (engine post mode), always as a steer
+  (`deliveryMode: "steer"`, immediate); the tool has no queue option, and the /mcp
+  `send_message` does the same. A `mode`, `model` or `effortTier` change rides along for the
+  target's next turn. Remote follow-ups (plain and receipt-tracked) steer on the destination
+  too. A steer into a provider that cannot steer (OpenCode, ACP) is buffered as a pending
+  message; an idle target starts a turn. Results carry `delivery: steered | queued`, and
+  the capability emits the same SSE delivery events as `POST /message`. `repos`/`server`
+  with `thread` are errors. Orchestrator guidance (`ORCHESTRATOR_GUIDANCE`) tells it to reuse
+  the open thread that owns a topic, and to send a quick related second message to the
+  thread the first one started, instead of starting a duplicate.
 - `attachments: ["img_…"]` sends images the user attached to the invoking chat with a new
   thread or a follow-up, local or remote, as real image attachments (ids, resolution and
   delivery: [server-architecture.md](server-architecture.md#temporary-chat-image-lifetime)).

@@ -8,7 +8,7 @@ import { CompareBase,
     EventService, type SubscriptionSchema, type WatchResponse,
 } from '../src';
 import type { MessageInitShape } from '@bufbuild/protobuf';
-import { ChecksState, DeviceService, DocumentKind, DocumentService, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
+import { ChecksState, DeviceService, DocumentKind, DocumentService, recordDocumentId, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewThreadKind, ReviewVote } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
@@ -175,12 +175,25 @@ describe('mock CoC server', () => {
         expect((await devices.listDevices({})).devices.map(d => d.name)).toEqual(['Tablet']);
     });
 
+    it('reads the HTML artifact a chat links as artifact://art-kyoto by its bare record id', async () => {
+        const docs = client(DocumentService);
+        const { messages } = await client(ChatService).listMessages({ chatId: 'chat-global-1' });
+        const text = messages.flatMap(m => m.parts).map(p => p.kind.case === 'text' ? p.kind.value : '').join('\n');
+        expect(text).toContain('(artifact://art-kyoto)');
+        const byChat = await docs.getDocument({ id: 'art-kyoto', chatId: 'chat-global-1' });
+        expect(byChat.document).toMatchObject({ id: recordDocumentId('global-workspace-00', 'art-kyoto'), format: 'html', title: 'Kyoto plan', chatId: 'chat-global-1' });
+        expect(byChat.content).toContain('<h1>Kyoto in 4 days</h1>');
+        expect((await docs.getDocument({ id: 'art-kyoto' })).document?.id).toBe(byChat.document?.id);
+        expect((await docs.listDocuments({ versionsOf: 'art-kyoto' })).documents.map(d => d.revision)).toEqual(['1']);
+        await expect(docs.getDocument({ id: 'art-nope', chatId: 'chat-global-1' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
     it('lists, reads, edits with a revision check, and creates documents', async () => {
         const docs = client(DocumentService);
         const listed = await docs.listDocuments({ projectId: 'proj-coc' });
         expect(listed.documents.map(d => d.id)).toEqual(['doc-plan', 'doc-snippet', 'doc-page', 'doc-logo', 'doc-photo', 'doc-diagram']);
         expect((await docs.listDocuments({ chatId: 'chat-coc-api', kind: DocumentKind.ARTIFACT })).documents).toHaveLength(2);
-        expect((await docs.listDocuments({})).documents.map(d => d.id)).toEqual(['doc-kyoto']);
+        expect((await docs.listDocuments({})).documents.map(d => d.id)).toEqual([recordDocumentId('global-workspace-00', 'art-kyoto'), 'doc-kyoto']);
         const { document, content } = await docs.getDocument({ id: 'doc-plan' });
         expect(content).toContain('# iOS app plan');
         const updated = await docs.updateDocument({ id: 'doc-plan', content: '# New', baseRevision: document!.revision });

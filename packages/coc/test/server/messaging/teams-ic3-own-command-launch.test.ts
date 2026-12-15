@@ -241,7 +241,7 @@ describe('IC3 Ask queue admission', () => {
                     teamsRouting: { workspaceId: commandWorkspaceId } }),
                 onChange: () => () => {},
             },
-            store, queue: bridge.createAggregateQueueFacade(), launch, routes: [],
+            store, queue: bridge.createAggregateQueueFacade(), launch,
             createTrouter: options => {
                 wake = () => options.onWake({ cause: 'message', conversationId: chatId });
                 return { start: () => {}, stop: async () => {}, getStatus: () => ({ state: 'registered', error: null }) };
