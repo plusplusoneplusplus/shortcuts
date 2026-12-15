@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { create } from '@bufbuild/protobuf';
+import { GetSandboxCapacityResponseSchema, SandboxCapacityState } from '@plusplusoneplusplus/coc-api';
 import { render, screen, fireEvent, cleanup, waitFor, act, within } from '@testing-library/react';
 import { ServersView } from '../../../../src/react/features/servers/ServersView';
 import type { RemoteServer } from '../../../../src/react/utils/serverRegistry';
@@ -35,28 +37,32 @@ vi.mock('../../../../src/react/utils/serverRegistry', async (importOriginal) => 
 // Sandbox status per server, keyed by the REST base the page asks. Unknown bases reject.
 const sandboxMocks = vi.hoisted(() => ({ byApiBase: new Map<string, unknown>(), asked: [] as string[] }));
 
-vi.mock('../../../../src/react/api/sandboxes', () => ({
-    sandboxesApi: (target: { apiBase: string }) => ({
-        status: async () => {
-            sandboxMocks.asked.push(target.apiBase);
-            const status = sandboxMocks.byApiBase.get(target.apiBase);
-            if (!status) { throw new Error('unavailable'); }
-            return status;
-        },
-    }),
-}));
-
-function sandboxStatus(over: { active: number; max: number; parked?: number; preparing?: number; state?: string; usage?: Array<{ repo: string; active: number; limit: number }> }) {
+vi.mock('../../../../src/react/api/rpc', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../../src/react/api/rpc')>();
+    const { SandboxService } = await import('@plusplusoneplusplus/coc-api');
     return {
-        version: 1,
-        state: over.state ?? 'ok',
-        enabled: true,
-        capacity: { max: over.max, active: over.active, preparing: over.preparing ?? 0, parked: over.parked ?? 0 },
-        perRepo: { default: 5, usage: over.usage ?? [] },
-        disk: { location: '/data/sandboxes', freeBytes: 20 * 1024 ** 3, minFreeBytes: 5 * 1024 ** 3, cacheBytes: 0 },
-        cachedRepos: [],
-        auth: [],
+        ...actual,
+        createRpcClient: ((service: { typeName: string }, target: { apiBase: string }) => service.typeName !== SandboxService.typeName
+            ? actual.createRpcClient(service as never, target)
+            : {
+                getSandboxCapacity: async () => {
+                    sandboxMocks.asked.push(target.apiBase);
+                    const status = sandboxMocks.byApiBase.get(target.apiBase);
+                    if (!status) { throw new Error('unavailable'); }
+                    return status;
+                },
+            }) as typeof actual.createRpcClient,
     };
+});
+
+function sandboxStatus(over: { active: number; max: number; parked?: number; preparing?: number; state?: SandboxCapacityState; usage?: Array<{ repo: string; active: number; limit: number }> }) {
+    return create(GetSandboxCapacityResponseSchema, {
+        state: over.state ?? SandboxCapacityState.OK,
+        enabled: true,
+        max: over.max, active: over.active, preparing: over.preparing ?? 0, parked: over.parked ?? 0,
+        maxPerRepo: 5, repoUsage: over.usage ?? [],
+        location: '/data/sandboxes', freeBytes: BigInt(20 * 1024 ** 3), minFreeBytes: BigInt(5 * 1024 ** 3),
+    });
 }
 
 vi.mock('react-dom', async (importOriginal) => {
