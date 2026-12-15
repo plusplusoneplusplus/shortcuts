@@ -432,6 +432,13 @@ export interface ProcessStore {
      */
     getProcessInfo?(id: string, workspaceId?: string): Promise<AIProcess | undefined>;
     /**
+     * The index the next appended turn would get at least: one past the
+     * highest stored turn index (and never below the turn count). Lets a caller
+     * that read {@link getProcessInfo} predict a turn index without loading
+     * every turn. Optional.
+     */
+    getNextTurnIndex?(id: string): Promise<number>;
+    /**
      * A few columns of every process in one workspace (optionally only some
      * statuses), for lists that sort, count and filter many chats but show a
      * page of them. No JSON is parsed per row. Optional.

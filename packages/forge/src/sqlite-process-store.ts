@@ -80,6 +80,10 @@ const PROCESS_INFO_SQL = `SELECT id, workspace_id, type, prompt_preview, NULL AS
     cumulative_token_usage, stale, data_file_path, archived, pinned_at, seen_at, last_event_at
     FROM processes WHERE id = ?`;
 
+/** Uses the (process_id, turn_index) index: no turn rows are read. */
+const NEXT_TURN_INDEX_SQL = `SELECT COALESCE(MAX(turn_index), -1) + 1 AS next_idx, COUNT(*) AS turn_count
+    FROM conversation_turns WHERE process_id = ?`;
+
 export interface SqliteProcessStoreOptions {
     /** Absolute path to the .db file (e.g. ~/.coc/coc.db) */
     dbPath: string;
@@ -916,6 +920,11 @@ export class SqliteProcessStore implements ProcessStore {
 
     async getProcessInfo(id: string, _workspaceId?: string): Promise<AIProcess | undefined> {
         return this.readProcessInfo(id);
+    }
+
+    async getNextTurnIndex(id: string): Promise<number> {
+        const row = this.db.prepare(NEXT_TURN_INDEX_SQL).get<{ next_idx: number; turn_count: number }>(id);
+        return Math.max(row?.next_idx ?? 0, row?.turn_count ?? 0);
     }
 
     private readProcessInfo(id: string): AIProcess | undefined {
