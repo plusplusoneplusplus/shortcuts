@@ -491,8 +491,14 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     const { dataDir, store } = deps;
     const pollMs = deps.pollMs ?? 1000;
     const heartbeatMs = deps.heartbeatMs ?? 15_000;
-    /** Recent SendMessage results by chat and idempotency key, so a retry doesn't send twice. */
-    const recentSends = new Map<string, { message?: Message; chat?: Chat; delivery?: JsonObject }>();
+    /** A send the server accepted; its answer is built apart from it. */
+    interface AcceptedSend { delivery: JsonObject; turnIndex?: number; before: Set<string> }
+    /**
+     * Recent SendMessage results by chat and idempotency key, so a retry doesn't send twice. The entry
+     * exists while the delivery runs (an overlapping retry waits for it) and after the answer failed
+     * (a retry only builds the answer again). A failed delivery removes it, so a retry really sends.
+     */
+    const recentSends = new Map<string, { accepted: Promise<AcceptedSend>; response?: { message?: Message; chat?: Chat; delivery: JsonObject } }>();
     const sideNotes = sideNoteMessages(deps.sideNotes);
 
     /**
@@ -779,11 +785,11 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         }
     }
 
-    /** Sends a follow-up and answers with the user message as stored (or as queued), the chat and how it was delivered. */
-    async function send(chatId: string, text: string, options: {
+    /** Hands a follow-up to the chat. The delivery is plain JSON: dates as strings, no undefined members (a Struct takes neither). */
+    async function deliver(chatId: string, text: string, options: {
         model?: ModelChoice; mode?: ChatMode; delivery?: DeliveryMode; attachments?: ReturnType<typeof attachmentsPayload>; images?: string[]; skills?: string[];
         extra?: Record<string, unknown>; workspaceId?: string; deliveryOnly?: boolean;
-    }): Promise<{ message?: Message; chat?: Chat; delivery: JsonObject }> {
+    }): Promise<AcceptedSend> {
         const before = options.deliveryOnly ? new Set<string>() : new Set(((await load(chatId)).process.pendingMessages ?? []).map(m => m.id));
         const extra = options.extra ?? {};
         const delivery = options.delivery === DeliveryMode.STEER ? 'immediate'
@@ -800,19 +806,32 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             ...(options.images?.length ? { images: options.images } : {}),
             ...(options.skills?.length ? { skillNames: options.skills } : {}),
         }, options.workspaceId));
-        const deliveryInfo = result as unknown as JsonObject;
-        if (options.deliveryOnly) {return { delivery: deliveryInfo };}
+        return {
+            delivery: JSON.parse(JSON.stringify(result)) as JsonObject,
+            turnIndex: typeof result.turnIndex === 'number' ? result.turnIndex : undefined,
+            before,
+        };
+    }
+
+    /** Builds the answer to an accepted send: the user message as stored (or as queued), the chat and how it was delivered. */
+    async function answerSend(chatId: string, text: string, accepted: AcceptedSend, deliveryOnly?: boolean): Promise<{ message?: Message; chat?: Chat; delivery: JsonObject }> {
+        const { delivery: deliveryInfo, turnIndex, before } = accepted;
+        if (deliveryOnly) {return { delivery: deliveryInfo };}
         const { chat, process } = await load(chatId);
         const queued = chat.queued.find(q => !before.has(q.id));
         if (queued) {
             return { chat, delivery: deliveryInfo, message: create(MessageSchema, { id: queued.id, chatId, role: Role.USER, createdAt: queued.createdAt, parts: textParts(text) }) };
         }
-        const turnIndex = typeof result.turnIndex === 'number' ? result.turnIndex : undefined;
         const { messages } = await messagesPage(process, 4);
         const mine = (turnIndex !== undefined ? messages.find(m => m.id === `t${turnIndex}`) : undefined)
             ?? [...messages].reverse().find(m => m.role === Role.USER)
             ?? create(MessageSchema, { chatId, role: Role.USER, parts: textParts(text) });
         return { message: mine, chat, delivery: deliveryInfo };
+    }
+
+    /** Sends a follow-up and answers with the user message as stored (or as queued), the chat and how it was delivered. */
+    async function send(chatId: string, text: string, options: Parameters<typeof deliver>[2]): Promise<{ message?: Message; chat?: Chat; delivery: JsonObject }> {
+        return answerSend(chatId, text, await deliver(chatId, text, options), options.deliveryOnly);
     }
 
     const actions = (): ChatActions => {
@@ -941,7 +960,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                     if (detail) {chat.queue = queueTaskFromRow(detail.task, chat.queue?.position ?? -1);}
                 }
                 if (chat.queue && req.includeQueueImages) {chat.queue.images = (await queueCall(() => queueOps().images(taskId))).images;}
-                if (chat.queue && req.includeResolvedPrompt) {chat.queue.resolvedPrompt = await queueCall(() => queueOps().resolvedPrompt(taskId)) as JsonObject;}
+                if (chat.queue && req.includeResolvedPrompt) {chat.queue.resolvedPrompt = JSON.parse(JSON.stringify(await queueCall(() => queueOps().resolvedPrompt(taskId)))) as JsonObject;}
                 if (chat.queue && req.includeQueueProviders) {chat.queue.providerChoices = await queueCall(() => queueOps().providerChoices(taskId));}
             }
             return res;
@@ -1160,20 +1179,31 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (req.sideNote) {return { message: await sideNotes.send(req) };}
             const key = req.idempotencyKey ? `${req.chatId}\u0000${req.idempotencyKey}` : '';
             const previous = key ? recentSends.get(key) : undefined;
-            if (previous) {return previous;}
+            if (previous?.response) {return previous.response;}
             const extra = (req.options ?? {}) as Record<string, unknown>;
             const hasImages = Array.isArray(extra.images) && extra.images.length > 0;
             if (!req.text.trim() && req.attachments.length === 0 && !hasImages) {throw new ConnectError('text or an attachment is required', Code.InvalidArgument);}
-            if (!req.deliveryOnly) {await load(req.chatId);}
-            const result = await send(req.chatId, req.text, {
-                model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments), skills: req.skills,
-                extra, workspaceId: req.workspaceId, deliveryOnly: req.deliveryOnly,
-            });
-            if (key) {
-                recentSends.set(key, result);
-                if (recentSends.size > 500) {recentSends.delete(recentSends.keys().next().value as string);}
+            let entry = previous;
+            if (!entry) {
+                // No await before the entry is stored: an overlapping request with the same key must find it.
+                const accepted = (async () => {
+                    if (!req.deliveryOnly) {await load(req.chatId);}
+                    return deliver(req.chatId, req.text, {
+                        model: req.model, mode: req.mode, delivery: req.delivery, attachments: attachmentsPayload(req.attachments), skills: req.skills,
+                        extra, workspaceId: req.workspaceId, deliveryOnly: req.deliveryOnly,
+                    });
+                })();
+                entry = { accepted };
+                if (key) {
+                    const own = entry;
+                    recentSends.set(key, own);
+                    accepted.catch(() => { if (recentSends.get(key) === own) {recentSends.delete(key);} });
+                    if (recentSends.size > 500) {recentSends.delete(recentSends.keys().next().value as string);}
+                }
             }
-            return result;
+            const answered = entry;
+            answered.response = await answerSend(req.chatId, req.text, await answered.accepted, req.deliveryOnly);
+            return answered.response;
         },
 
         async answerQuestion(req) {

@@ -178,6 +178,44 @@ describe('ClaudeSDKService steering', () => {
         expect(endTree).toHaveBeenCalledTimes(1);
     });
 
+    it('Stop during a background-only wait reports no running tasks', async () => {
+        const fake = makeFake([assistantText('started'), taskStarted('bg1'), resultMsg()], []);
+        mockDynamicImport.mockResolvedValue({ query: fake.queryFn });
+        vi.spyOn(svc as unknown as { endCliProcessTree(pid: number): Promise<void> }, 'endCliProcessTree').mockResolvedValue(undefined);
+        const snapshots: Array<{ agentIdle?: boolean; backgroundTotalActive: number }> = [];
+
+        const sendP = svc.sendMessage({ prompt: 'start', onBackgroundTasksChanged: (info) => snapshots.push(info) });
+        await fake.whenPaused();
+        await flush();
+        expect(snapshots.at(-1)).toMatchObject({ agentIdle: true, backgroundTotalActive: 1 });
+
+        await svc.abortSession(SESSION);
+        fake.release();
+        await sendP;
+        expect(snapshots.at(-1)).toMatchObject({ backgroundTotalActive: 0, agentIdle: false });
+    });
+
+    it('counts one background task once when its tool call and its task id both name it', async () => {
+        const toolUse = { type: 'assistant', session_id: SESSION, message: { content: [
+            { type: 'tool_use', id: 'toolu_01', name: 'Bash', input: { command: 'sleep 90', run_in_background: true } },
+        ] } };
+        const started = { type: 'system', subtype: 'task_started', task_id: 'bsh_7', tool_use_id: 'toolu_01', task_type: 'local_bash', description: 'Wait 90 seconds' };
+        const done = { type: 'system', subtype: 'task_updated', task_id: 'bsh_7', patch: { status: 'completed' } };
+        const fake = makeFake([toolUse, started, resultMsg()], [done, { type: 'system', subtype: 'session_state_changed', state: 'idle' }]);
+        mockDynamicImport.mockResolvedValue({ query: fake.queryFn });
+        const snapshots: Array<{ backgroundTotalActive: number; backgroundShells: Array<{ id: string; description?: string }> }> = [];
+
+        const sendP = svc.sendMessage({ prompt: 'start', onBackgroundTasksChanged: (info) => snapshots.push(info as never) });
+        await fake.whenPaused();
+        await flush();
+        expect(snapshots.at(-1)).toMatchObject({ backgroundTotalActive: 1, backgroundShells: [{ id: 'bsh_7', description: 'Wait 90 seconds' }] });
+        expect(Math.max(...snapshots.map(s => s.backgroundTotalActive))).toBe(1);
+
+        fake.release();
+        await sendP;
+        expect(snapshots.at(-1)).toMatchObject({ backgroundTotalActive: 0 });
+    });
+
     it('a turn that ends normally leaves the CLI tree alone', async () => {
         const fake = makeFake([assistantText('hi'), resultMsg()], []);
         const queryFn = vi.fn((callOptions: { prompt: AsyncIterable<unknown>; options?: { onProcessSpawned?: (pid: number) => void } }) => {
