@@ -177,7 +177,7 @@ export function createProgram(): Command {
     admin
         .command('compact-db')
         .description('Store tool output once per chat turn and optionally VACUUM processes.db (stop the server first)')
-        .option('--vacuum', 'Rebuild the database file without free pages afterwards', false)
+        .option('--vacuum', 'Then swap in a compacted copy without free pages (keeps processes.db.pre-vacuum.bak)', false)
         .option('--batch-size <n>', 'Rows per write transaction', (v: string) => parseInt(v, 10))
         .option('-d, --data-dir <path>', 'Data directory for process storage')
         .option('--no-color', 'Disable colored output')

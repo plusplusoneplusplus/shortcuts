@@ -47,6 +47,8 @@ import { checkpointWal, initializeDatabase, type WalCheckpointResult } from './s
 
 /** How often the store checks that the WAL is being checkpointed. */
 const WAL_WATCH_MS = 5 * 60 * 1000;
+/** compactStoredToolOutput truncates the WAL after this many batches. */
+const CHECKPOINT_EVERY_BATCHES = 20;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview, computeReplyPreview } from './utils/message-preview';
 import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
@@ -1376,6 +1378,7 @@ export class SqliteProcessStore implements ProcessStore {
             'SELECT id, tool_calls, timeline FROM conversation_turns WHERE id > ? AND streaming = 0 ORDER BY id LIMIT ?',
         );
         const updateTurn = this.db.prepare('UPDATE conversation_turns SET tool_calls = ?, timeline = ? WHERE id = ?');
+        let batches = 0;
         let lastId = 0;
         for (;;) {
             const rows = turnBatch.all<{ id: number; tool_calls: string | null; timeline: string | null }>(lastId, batchSize);
@@ -1393,6 +1396,8 @@ export class SqliteProcessStore implements ProcessStore {
                 }
             })();
             options.onProgress?.({ ...totals });
+            // Keep the WAL from growing to the size of everything rewritten.
+            if (++batches % CHECKPOINT_EVERY_BATCHES === 0) checkpointWal(this.db);
         }
 
         const resultBatch = this.db.prepare(
@@ -1415,7 +1420,9 @@ export class SqliteProcessStore implements ProcessStore {
                 }
             })();
             options.onProgress?.({ ...totals });
+            if (++batches % CHECKPOINT_EVERY_BATCHES === 0) checkpointWal(this.db);
         }
+        checkpointWal(this.db);
         return totals;
     }
 
@@ -1427,6 +1434,16 @@ export class SqliteProcessStore implements ProcessStore {
     vacuum(): void {
         this.db.exec('VACUUM');
         checkpointWal(this.db);
+    }
+
+    /**
+     * Write a compacted copy of the database to `target` (`VACUUM INTO`).
+     * Needs free disk about the size of the live data, not of the file, and
+     * leaves this database untouched. Offline maintenance only.
+     */
+    vacuumInto(target: string): void {
+        checkpointWal(this.db);
+        this.db.exec(`VACUUM INTO '${target.replace(/'/g, "''")}'`);
     }
 
     async upsertStreamingTurn(
