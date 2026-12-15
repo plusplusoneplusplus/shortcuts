@@ -6,13 +6,16 @@
 
 import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
+import { create } from '@bufbuild/protobuf';
+import { ProjectSchema, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 import type { ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
 
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getRepoGroup: vi.fn().mockResolvedValue({ id: 'group-p', name: 'Platform', members: [], adoptedAt: '2026-12-01T00:00:00Z' }),
+    getRepoGroup: vi.fn().mockResolvedValue(create(ProjectSchema, {
+        id: 'group-p', name: 'Platform', adoptedAt: ts('2026-12-01T00:00:00Z'),
+    })),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 const sandboxChats = vi.hoisted(() => ({ current: null as SandboxThread[] | null }));
