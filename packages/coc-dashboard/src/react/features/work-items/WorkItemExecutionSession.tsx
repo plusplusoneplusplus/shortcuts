@@ -23,7 +23,7 @@ import { MetaRow, FilePathValue } from '../../queue/PendingTaskPayload';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import type { ChatProvider } from '../chat/ProviderBadge';
 import { chatReads } from '../../api/chatReads';
-import { queueApi } from '../../api/queue';
+import { readQueue, readQueueTask, readResolvedPrompt } from '../../queue/queueRpc';
 
 export interface WorkItemExecutionSessionProps {
     taskId: string;
@@ -94,7 +94,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
 
         (async () => {
             try {
-                const queueData = await queueApi(cloneClient).getTask(taskId);
+                const queueData = await readQueueTask(cloneClient, taskId);
                 if (cancelled) return;
                 const loadedTask = queueData?.task ?? null;
                 setTask(loadedTask);
@@ -140,7 +140,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
     // Fetch resolved prompt while task is queued
     useEffect(() => {
         if (!isPending || !taskId) return;
-        queueApi(cloneClient).resolvedPrompt(taskId)
+        readResolvedPrompt(cloneClient, taskId)
             .then((data: any) => { if (data) setResolvedPrompt(data); })
             .catch(() => { /* non-fatal */ });
     }, [taskId, isPending, cloneClient]);
@@ -148,7 +148,7 @@ export function WorkItemExecutionSession({ taskId, workspaceId, onBack }: WorkIt
     // Derive queue position while task is queued
     useEffect(() => {
         if (!isPending) { setQueuePosition(null); return; }
-        queueApi(cloneClient).list()
+        readQueue(cloneClient)
             .then((data: any) => {
                 const queued: any[] = data?.queued ?? [];
                 const idx = queued.findIndex((t: any) => t.id === taskId);

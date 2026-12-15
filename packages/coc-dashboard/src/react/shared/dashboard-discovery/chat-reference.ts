@@ -1,11 +1,11 @@
 import { isDashboardArtifactPath, parseDashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
 import type { DashboardChatReference } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../../api/cocClient';
-import { getServerInfo } from '../../api/server';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { encodeSegment, repoHashBase } from '../../layout/routePath';
 import { getDashboardTopology } from './topology';
 import { chatReads } from '../../api/chatReads';
-import { FileView, PreviewKind } from '@plusplusoneplusplus/coc-api';
+import { FileView, PreviewKind, ServerService } from '@plusplusoneplusplus/coc-api';
 import { fetchFilePreview } from '../file-viewer/fetchFilePreview';
 
 export { parseDashboardChatReference };
@@ -43,9 +43,9 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
     const client = getCocClientFor(route.baseUrl);
     const verify = async () => {
         current();
-        const health = await getServerInfo(client, { signal, fields: 'identity' });
+        const { server } = await createRpcClient(ServerService, rpcTargetOf(client)).getServer({}, { signal });
         current();
-        if (health.serverIdentity !== serverIdentity) throw unavailable();
+        if (server?.identity !== serverIdentity) throw unavailable();
     };
     try {
         await verify();

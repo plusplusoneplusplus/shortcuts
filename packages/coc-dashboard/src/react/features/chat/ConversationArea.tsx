@@ -4,6 +4,7 @@ import { latestChecklist } from './conversation/checklist';
 import { ChecklistCard } from './conversation/ChecklistCard';
 import { Spinner } from '../../ui';
 import { ConversationTurnBubble } from './conversation/ConversationTurnBubble';
+import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import { projectSteeringSections } from './conversation/steeringSections';
 import { steeredThreadResults } from './conversation/relayMessages';
 import { CompactionBubble, CompactionErrorNote } from './CompactionBubble';
@@ -44,6 +45,18 @@ export function buildInterruptedTurnFollowUpMessage(reason?: string | null): str
         return INTERRUPTED_TURN_RETRY_MESSAGE;
     }
     return INTERRUPTED_TURN_CONTINUE_MESSAGE;
+}
+
+/**
+ * The user message a "not delivered" turn answers: the nearest earlier user
+ * turn. Retry sends it again as it was, since the agent never received it.
+ */
+export function undeliveredUserMessage(turns: ClientConversationTurn[], turn: ClientConversationTurn): string | undefined {
+    if (turn.interruptionReason !== PROMPT_NOT_DELIVERED_REASON || turn.turnIndex === undefined) return undefined;
+    const user = [...turns].reverse().find(candidate => candidate.role === 'user' && !candidate.deletedAt
+        && candidate.turnIndex !== undefined && candidate.turnIndex < turn.turnIndex!);
+    const content = user?.content?.trim();
+    return content || undefined;
 }
 
 export function hasProviderSegmentBoundary(
@@ -393,9 +406,10 @@ export function ConversationArea({
     }, [isSelecting, onCancelSelection]);
 
     const selectedCount = selectedTurns?.size ?? 0;
-    const continueInterruptedTurn = (reason?: string) => {
+    const continueInterruptedTurn = (turn: ClientConversationTurn) => {
         if (onSendInterruptedTurnFollowUp) {
-            onSendInterruptedTurnFollowUp(buildInterruptedTurnFollowUpMessage(reason));
+            onSendInterruptedTurnFollowUp(undeliveredUserMessage(turns, turn)
+                ?? buildInterruptedTurnFollowUpMessage(turn.interruptionReason));
             return;
         }
         inputRef?.current?.focus();
@@ -499,7 +513,7 @@ export function ConversationArea({
                                                 onEditTurn={turns.some(t => t.turnIndex === turn.turnIndex) ? onEditTurn : undefined}
                                                 editTurnDisabledReason={editTurnDisabledReason}
                                                 inlineEditor={turn.turnIndex != null ? renderInlineTurnEditor?.(turn.turnIndex) : undefined}
-                                                onContinueInterrupted={() => continueInterruptedTurn(turn.interruptionReason)}
+                                                onContinueInterrupted={() => continueInterruptedTurn(turn)}
                                                 interruptedAction={restartAction}
                                                                                                 processId={processId}
                                                 openNotePath={openNotePath}
@@ -670,7 +684,7 @@ export function ConversationArea({
                                                     onEditTurn={onEditTurn}
                                                     editTurnDisabledReason={editTurnDisabledReason}
                                                     inlineEditor={renderInlineTurnEditor?.(idx)}
-                                                    onContinueInterrupted={() => continueInterruptedTurn(turn.interruptionReason)}
+                                                    onContinueInterrupted={() => continueInterruptedTurn(turn)}
                                                 interruptedAction={restartAction}
                                                                                                         processId={processId}
                                                     openNotePath={openNotePath}

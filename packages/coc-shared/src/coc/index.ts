@@ -30,3 +30,4 @@ export * from './browser-approval-site';
 export { serializeBrowserAnnotations, type BrowserAnnotationComment, type BrowserAnnotationPayloadSelection } from './browser-annotation-payload';
 export * from './realtime/events';
 export * from './domains';
+export * from './prompt-delivery';

@@ -32,7 +32,7 @@ import {
 } from './remoteWorkspaceCache';
 import { buildRemoteCloneKey } from './cloneIdentity';
 import { isRepoGroupWorkspaceId } from './virtualWorkspaceIds';
-import { queueApi } from '../api/queue';
+import { readQueueRepos } from '../queue/queueRpc';
 import { listRepoGit, type RepoGit } from './repoGitRead';
 import { listWorkspaceRows } from './projectRepos';
 
@@ -46,7 +46,7 @@ export type RemoteConnectionStatus = RemoteServerRuntimeStatus;
 
 /**
  * Remote queue state for a single remote workspace, derived from the remote
- * server's `/api/queue/repos`. Same vocabulary as the local clone-status map so
+ * server's GetQueue include_repos. Same vocabulary as the local clone-status map so
  * the dot renders identically once a server is online.
  */
 export type RemoteQueueStatus = 'idle' | 'running' | 'queued' | 'paused';
@@ -244,7 +244,7 @@ export function tagRemoteWorkspaces(
 }
 
 /**
- * Derive a remote workspace's queue status from a `/api/queue/repos` entry.
+ * Derive a remote workspace's queue status from a GetQueue include_repos entry.
  * Mirrors the local clone-status precedence: paused > running > queued > idle.
  * Pure; tolerant of partial/legacy entries.
  */
@@ -361,7 +361,7 @@ async function loadOnlineSource(
         // fetch failure must never drop the server — fall back to an idle map.
         let queueByWorkspace: Record<string, RemoteQueueStatus> = {};
         try {
-            queueByWorkspace = queueMapFromReposResponse(await queueApi(remoteClient).repos());
+            queueByWorkspace = queueMapFromReposResponse(await readQueueRepos(remoteClient));
         } catch {
             queueByWorkspace = {};
         }

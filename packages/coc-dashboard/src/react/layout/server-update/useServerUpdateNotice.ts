@@ -12,14 +12,15 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getSpaCocClient } from '../../api/cocClient';
-import { getServerInfo } from '../../api/server';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { getPageBuildId } from '../../utils/config';
 import { createServerUpdateMonitor, type ServerUpdateMonitor, type ServerUpdateState } from './serverUpdateMonitor';
 
 export const VISIBLE_CHECK_MIN_MS = 60_000;
 
 async function readServerBuildId(): Promise<string | undefined> {
-    return (await getServerInfo(getSpaCocClient())).dashboardBuild;
+    return (await createRpcClient(ServerService, rpcTargetOf(getSpaCocClient())).getServer({})).server?.dashboardBuild || undefined;
 }
 
 export interface ServerUpdateNotice {

@@ -1,8 +1,9 @@
 import { stat } from 'node:fs/promises';
 import { Code, ConnectError } from '@connectrpc/connect';
+import type { JsonObject } from '@bufbuild/protobuf';
 import { randomUUID } from 'node:crypto';
 import {
-    ChatMessageError, ChatService, createChatMessagesFacade, createChatReadsFacade, createCocClient, createCocTransport, ServerService,
+    ChatService, httpStatusOf, createChatReadsFacade, createCocClient, createCocTransport, ServerService,
 } from '@plusplusoneplusplus/coc-api';
 import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
@@ -467,9 +468,9 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         return createChatReadsFacade(createCocClient(ChatService, remoteTransport(baseUrl, timeoutMs)));
     }
 
-    /** Follow-ups on a remote's ChatService.SendMessage; refusals throw as ChatMessageError with the REST status. */
-    function remoteChatMessages(baseUrl: string, timeoutMs: number) {
-        return createChatMessagesFacade(createCocClient(ChatService, remoteTransport(baseUrl, timeoutMs)));
+    /** A remote's ChatService, for follow-ups; read a refusal's REST status with httpStatusOf. */
+    function remoteChatService(baseUrl: string, timeoutMs: number) {
+        return createCocClient(ChatService, remoteTransport(baseUrl, timeoutMs));
     }
 
     /** A remote RPC's refusal as the {@link RemoteRejectedError} the REST callers expect; transport failures pass through. */
@@ -889,16 +890,23 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 // message handler's fields, and the answer is its acknowledgment.
                 // The idempotency key makes a transport-level resend of this one
                 // request land once; this code never resends on its own.
-                body = await remoteChatMessages(target.effectiveUrl, startTimeoutMs).sendMessage(request.processId, {
-                    content: request.content,
+                const sent = await remoteChatService(target.effectiveUrl, startTimeoutMs).sendMessage({
+                    chatId: request.processId,
+                    text: request.content,
+                    workspaceId: request.workspaceId ?? '',
+                    deliveryOnly: true,
+                    idempotencyKey: randomUUID(),
+                    options: JSON.parse(JSON.stringify({
                     ...(request.mode ? { mode: request.mode } : {}),
                     ...(model ? { model } : {}),
                     ...(reasoningEffort ? { reasoningEffort } : {}),
                     ...(request.attachments?.length ? { attachments: request.attachments } : {}),
                     deliveryMode: request.deliveryMode === 'enqueue' ? 'enqueue' : 'immediate',
-                }, { workspace: request.workspaceId, idempotencyKey: randomUUID() });
+                    })) as JsonObject,
+                });
+                body = (sent.delivery ?? {}) as typeof body;
             } catch (err) {
-                const status = err instanceof ChatMessageError ? err.status : undefined;
+                const status = httpStatusOf(err);
                 throw new RemoteChatAdmissionError(status !== undefined && isFollowUpRejection(status)
                     ? `Remote server rejected the follow-up (HTTP ${status}). No follow-up was admitted.`
                     : 'Remote follow-up admission is uncertain. Inspect the remote chat before retrying. Do not send a duplicate follow-up.',

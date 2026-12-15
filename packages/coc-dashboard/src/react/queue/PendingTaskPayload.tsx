@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { getSpaCocClient } from '../api/cocClient';
 import { ImageGallery, FilePathLink } from '../ui';
-import { queueApi } from '../api/queue';
+import { readQueueImages } from '../queue/queueRpc';
 
 export function MetaRow({ label, value, breakAll }: { label: string; value: string; breakAll?: boolean }) {
     return (
@@ -32,7 +32,7 @@ export function PendingTaskPayload({ task }: { task: any }) {
         setPayloadImagesLoading(false);
         if (!task?.id || !payload.hasImages || (payload.images && payload.images.length > 0)) return;
         setPayloadImagesLoading(true);
-        queueApi(getSpaCocClient()).images(task.id)
+        readQueueImages(getSpaCocClient(), task.id)
             .then((data: any) => { setPayloadImages(data?.images || []); })
             .catch(() => { /* non-fatal */ })
             .finally(() => { setPayloadImagesLoading(false); });

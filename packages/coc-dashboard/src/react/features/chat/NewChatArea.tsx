@@ -118,7 +118,7 @@ import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { useWorkspaceOwner } from '../../repos/workspaceOwnerContext';
 import { inheritDraftPanelTabs } from '../repo-detail/unified-right-panel/unifiedPanelOpen';
 import { skillsApi } from '../../api/skills';
-import { queueApi } from '../../api/queue';
+import { enqueueTask } from '../../queue/queueRpc';
 
 export interface NewChatAreaProps {
     workspaceId?: string;
@@ -303,7 +303,7 @@ export function NewChatArea({ workspaceId, sourceSelectionId, onBack, orchestrat
         if (resolveCloneRoute(routeId).kind === 'unresolved-remote') {
             throw new Error('The chat workspace is unavailable.');
         }
-        const result = await queueApi(cloneClient).enqueue({
+        const result = await enqueueTask(cloneClient, {
             type: 'chat',
             priority: 'normal',
             payload: {

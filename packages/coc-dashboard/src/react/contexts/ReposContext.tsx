@@ -52,7 +52,8 @@ import {
 import { registerLocalWorkspaceIds, setActiveCloneForRouting } from '../repos/cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { tasksFiles } from '../tasks/tasksRpc';
-import { getServerInfo } from '../api/server';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { workspaceReadSource } from '../api/workspaceReads';
 import { useRepoGroupAggregatedChatsEnabled } from '../hooks/feature-flags/useRepoGroupAggregatedChatsEnabled';
 import { RepoGroupBadgeFeed, type RepoGroupUnreadBadge } from '../repos/RepoGroupBadgeFeed';
@@ -154,12 +155,12 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             controller.abort();
             console.warn('Could not observe dashboard page-origin identity: timed out');
         }, 5000);
-        void getServerInfo(getCocClientFor(), { signal: controller.signal }).then(health => {
+        void createRpcClient(ServerService, rpcTargetOf(getCocClientFor())).getServer({}, { signal: controller.signal }).then(({ server }) => {
             if (controller.signal.aborted) return;
-            const identity = health?.serverIdentity;
-            if (typeof identity === 'string' && identity.trim().length > 0 && identity.length <= 512) {
+            const identity = server?.identity ?? '';
+            if (identity.trim().length > 0 && identity.length <= 512) {
                 setPageOriginIdentity(identity);
-            } else if (identity !== undefined) {
+            } else if (identity) {
                 console.warn('Could not observe dashboard page-origin identity: invalid identity');
             }
         }).catch(() => {
@@ -224,7 +225,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         void refreshRalphAttention(targets);
     }, [refreshRalphAttention]);
 
-    // Seed repoQueueMap from /api/queue/repos (single call for all repos)
+    // Seed repoQueueMap from GetQueue include_repos (single call for all repos)
     const seedRepoQueueStats = useCallback(async (enriched: RepoData[]) => {
         try {
             const queueReposRes = await listQueueRepos();

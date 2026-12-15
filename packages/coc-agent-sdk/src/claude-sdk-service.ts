@@ -27,6 +27,8 @@
 
 import { prepareWslImageOptions } from './wsl-image-attachments';
 import { createAnswerFallback } from './answer-fallback';
+import { ClaudePromptDelivery } from './claude-prompt-delivery';
+import { PROMPT_NOT_DELIVERED_REASON } from '@plusplusoneplusplus/coc-shared/coc';
 import type {
     SendMessageOptions,
     MCPServerConfig,
@@ -220,6 +222,8 @@ interface ClaudeStreamingUserMessage {
     };
     parent_tool_use_id: null;
     session_id?: string;
+    /** Client id the CLI echoes on the frames of the turn that takes it. */
+    uuid?: string;
     /**
      * Delivery priority for a message streamed while a turn runs. `'next'`
      * joins the running turn at its next step without interrupting it.
@@ -587,6 +591,8 @@ interface ClaudeSDKModule {
  */
 /** Results of a turn whose reused live session had already ended; {@link ClaudeSDKService.sendMessage} retries them once. */
 const LIVE_SESSION_LOST = new WeakSet<IInvocationResult>();
+/** Results of turns whose stream ended before the CLI took the prompt. */
+const PROMPT_NOT_TAKEN = new WeakSet<IInvocationResult>();
 
 interface ClaudeLiveSession {
     readonly warmKey: string;
@@ -1130,11 +1136,21 @@ export class ClaudeSDKService implements ISDKService {
     // ── Message dispatch ──────────────────────────────────────────────────────
 
     public async sendMessage(options: SendMessageOptions): Promise<IInvocationResult> {
-        const result = await this.sendTurn(options);
+        let result = await this.sendTurn(options);
         // The live `claude` process for a pinned chat ended between turns (it
         // exited or crashed): run the turn again on a freshly opened session,
         // which resumes the conversation. Happens before any output streamed.
-        return LIVE_SESSION_LOST.has(result) ? this.sendTurn(options) : result;
+        if (LIVE_SESSION_LOST.has(result)) result = await this.sendTurn(options);
+        // The CLI never took the prompt, so nothing ran and sending it again
+        // cannot deliver it twice. Once only: a second miss stays an error.
+        if (PROMPT_NOT_TAKEN.has(result) && !options.signal?.aborted) {
+            getSDKLogger().warn(
+                { provider: CLAUDE_PROVIDER, event: 'claude_prompt_not_taken_retry', sessionId: result.sessionId },
+                'Claude ended the turn without taking the prompt; sending it once more',
+            );
+            result = await this.sendTurn(options);
+        }
+        return result;
     }
 
     private async sendTurn(options: SendMessageOptions): Promise<IInvocationResult> {
@@ -1436,12 +1452,13 @@ export class ClaudeSDKService implements ISDKService {
                     return current(toolName, input, callbackOptions);
                 }
                 : canUseTool;
+            const promptDelivery = new ClaudePromptDelivery(crypto.randomUUID());
             if (live) {
                 inputGate = live.inputGate;
                 live.canUseTool = canUseTool;
-                for (const message of this.buildClaudeInitialMessages(options)) inputGate.push(message);
+                for (const message of this.buildClaudeInitialMessages(options, promptDelivery.uuid)) inputGate.push(message);
             } else {
-                inputGate = new ClaudeInputGate(this.buildClaudeInitialMessages(options));
+                inputGate = new ClaudeInputGate(this.buildClaudeInitialMessages(options, promptDelivery.uuid));
             }
             // In a packaged desktop build the SDK's own `require.resolve` of the
             // native binary yields an unspawnable `app.asar` path; pass the
@@ -1671,6 +1688,7 @@ export class ClaudeSDKService implements ISDKService {
             for await (const msg of frames) {
                 // Every provider frame counts as activity, whatever its type.
                 watchdog.reset();
+                promptDelivery.onFrame(msg);
                 if (abortController.signal.aborted) break;
                 // The stream is not quiet — a re-invocation (or anything else)
                 // is still arriving, so restart the post-drain window.
@@ -1887,6 +1905,24 @@ export class ClaudeSDKService implements ISDKService {
                 };
             }
 
+            // The stream ended before the CLI took the prompt (a resumed
+            // session that exited, or a result from earlier work): nothing
+            // answered it, so this is not a finished turn.
+            if (!promptDelivery.accepted && !abortController.signal.aborted && !backgroundTasksStopped) {
+                getSDKLogger().warn(
+                    { provider: CLAUDE_PROVIDER, event: 'claude_prompt_not_taken', sessionId: currentSessionId, resumed: !!options.sessionId },
+                    'Claude turn ended without taking the prompt',
+                );
+                const notTaken: IInvocationResult = {
+                    success: false,
+                    error: PROMPT_NOT_DELIVERED_REASON,
+                    sessionId: currentSessionId,
+                    effectiveModel: model,
+                };
+                PROMPT_NOT_TAKEN.add(notTaken);
+                return notTaken;
+            }
+
             return completedResult();
         } catch (err) {
             // Ending the background tasks may end the CLI hard (it is part of
@@ -1962,7 +1998,7 @@ export class ClaudeSDKService implements ISDKService {
      * SDK session open for background-work resume until the turn settles. The
      * text-only case keeps a plain string content value; images use block content.
      */
-    private buildClaudeInitialMessages(options: SendMessageOptions): ClaudeStreamingUserMessage[] {
+    private buildClaudeInitialMessages(options: SendMessageOptions, uuid?: string): ClaudeStreamingUserMessage[] {
         const text = options.prompt ?? '';
         const images: ClaudeImageSource[] = [];
         for (const attachment of options.attachments ?? []) {
@@ -1999,6 +2035,7 @@ export class ClaudeSDKService implements ISDKService {
             type: 'user',
             message: { role: 'user', content },
             parent_tool_use_id: null,
+            ...(uuid ? { uuid } : {}),
         }];
     }
 
