@@ -66,7 +66,7 @@ export function createMockFileService(
         isDefault: !name,
     });
     const notesOnly = (kind: RootKind, id: string) => {
-        if (kind !== RootKind.NOTES) {throw new ConnectError('only notes roots are named', Code.Unimplemented);}
+        if (kind !== RootKind.NOTES) {throw new ConnectError('only notes roots are named', Code.InvalidArgument);}
         if (!id) {throw new ConnectError('id is required', Code.InvalidArgument);}
         if (!repos[id]) {throw new ConnectError(`repo ${id} not found`, Code.NotFound);}
         return addedNotesRoots.get(id) ?? [];
