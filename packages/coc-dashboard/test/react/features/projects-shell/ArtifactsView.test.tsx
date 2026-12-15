@@ -123,7 +123,7 @@ describe('ArtifactsView', () => {
         for (const [chip, title] of [['documents', 'T doc'], ['images', 'T img'], ['drawings', 'T draw'], ['code', 'T code']]) {
             fireEvent.click(screen.getByTestId(`projects-artifacts-type-${chip}`));
             expect(screen.getByTestId(`projects-artifacts-type-${chip}`).getAttribute('aria-pressed')).toBe('true');
-            expect(screen.getAllByTestId('projects-artifacts-card').map(c => c.querySelector('span')?.textContent)).toEqual([title]);
+            expect(screen.getAllByTestId('projects-artifacts-card').map(c => c.querySelector('.line-clamp-2')?.textContent)).toEqual([title]);
         }
         list.mockResolvedValue([]);
     });

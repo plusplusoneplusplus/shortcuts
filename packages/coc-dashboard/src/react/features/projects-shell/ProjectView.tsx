@@ -748,7 +748,9 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
         <>
         {threadView}
         <div className="flex min-h-0 flex-1 flex-col overflow-hidden bg-[#fafafa] dark:bg-[#1b1b1b]" style={open ? { display: 'none' } : undefined}>
-            <ArtifactStrip artifacts={stripArtifacts} onOpen={a => {
+            <ArtifactStrip artifacts={stripArtifacts}
+                sourceOf={a => threadFiles.find(t => t.file === a)?.source ?? (artifactWorkspace ? { workspaceId: artifactWorkspace } : undefined)}
+                onOpen={a => {
                 const stored = threadFiles.find(t => t.file === a);
                 setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), ...(stored ? { source: stored.source } : {}) });
             }} />
