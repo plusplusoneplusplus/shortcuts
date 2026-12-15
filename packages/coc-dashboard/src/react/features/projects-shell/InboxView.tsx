@@ -12,7 +12,7 @@
  */
 
 import { chatReads } from '../../api/chatReads';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
@@ -151,8 +151,20 @@ export function inboxProjects(projects: readonly ShellProject[]): ShellProject[]
  * turns on (the Inbox is opened). A project whose listing fails keeps its last
  * good one, so its rows don't flip to bare sandbox rows on a slow read.
  */
-export function useInbox(projects: readonly ShellProject[] = [], active = false): InboxItem[] {
+export interface InboxReadState {
+    /** `loading` until the first read ends; `failed` while the recent-threads read fails and nothing was read yet. */
+    status: 'loading' | 'ready' | 'failed';
+    retry: () => void;
+}
+
+export function useInbox(projects: readonly ShellProject[] = [], active = false, onState?: (state: InboxReadState) => void): InboxItem[] {
     const [items, setItems] = useState<InboxItem[]>([]);
+    const [status, setStatus] = useState<InboxReadState['status']>('loading');
+    const reloadRef = useRef<() => void>(() => {});
+    const retry = useCallback(() => reloadRef.current(), []);
+    const onStateRef = useRef(onState);
+    onStateRef.current = onState;
+    useEffect(() => { onStateRef.current?.({ status, retry }); }, [status, retry]);
     const owners = useMemo(() => inboxProjects(projects), [projects]);
     const ownersKey = owners.map(p => `${p.selectionId}\u0000${p.name}`).join('\u0001');
     const ownersRef = useRef(owners);
@@ -182,12 +194,15 @@ export function useInbox(projects: readonly ShellProject[] = [], active = false)
                 if (!live) return;
                 const summaries = [...(working?.summaries ?? []), ...recent.summaries] as unknown as ProcessSummaryLike[];
                 setItems(buildInbox(summaries, Date.now(), sandboxes.filter((s): s is ProjectSandboxThreads => s !== null)));
+                setStatus('ready');
             } catch {
-                /* keep the last good list */
+                // Keep the last good list; with none, say the read failed.
+                if (live) setStatus(prev => (prev === 'ready' ? prev : 'failed'));
             } finally {
                 pending = false;
             }
         };
+        reloadRef.current = () => { void load(); };
         void load();
         const client = getSpaCocClient();
         let trailing: number | undefined;
@@ -248,7 +263,13 @@ function resolveItem(item: InboxItem): Promise<unknown> {
     return setChatResolved(item.summary!.id, true);
 }
 
-export function InboxView({ items, projects }: { items: InboxItem[]; projects: ShellProject[] }) {
+export function InboxView({ items, projects, read, unreachable = [] }: {
+    items: InboxItem[];
+    projects: ShellProject[];
+    read?: InboxReadState;
+    /** Servers whose threads could not be read. */
+    unreachable?: readonly string[];
+}) {
     const names = useMemo(() => new Map(projects.filter(p => !p.baseUrl).map(p => [p.workspaceId, p.name])), [projects]);
     // Rows resolved here leave at once; the next refresh drops them for good.
     const [resolved, setResolved] = useState<ReadonlySet<string>>(() => new Set());
@@ -268,7 +289,19 @@ export function InboxView({ items, projects }: { items: InboxItem[]; projects: S
                     <h1 className="m-0 max-md:sr-only text-[22px] font-bold">Inbox</h1>
                     <p className="m-0 text-[13px] text-[#616161] dark:text-[#a0a0a0]">Threads that need you, failed today, or are working now, across every project on this computer, wherever its sandboxes run.</p>
                 </div>
-                {visible.length === 0 && <div className="text-[13px] text-[#616161]">Nothing needs you right now.</div>}
+                {unreachable.map(label => (
+                    <div key={label} role="status" data-testid="projects-inbox-unreachable" className="text-[12px] text-[#8a8a8a]">
+                        Can't reach {label}, so its threads are not shown.
+                    </div>
+                ))}
+                {visible.length === 0 && read?.status === 'failed' && (
+                    <div role="alert" data-testid="projects-inbox-error" className="flex items-center gap-2 text-[13px] text-[#616161]">
+                        <span>Could not load your threads.</span>
+                        <button type="button" onClick={read.retry} className="rounded border border-[#c8c8c8] px-2 py-0.5 text-[12px] hover:bg-[#f0f0f0] dark:border-[#3c3c3c] dark:hover:bg-[#2a2a2a]">Try again</button>
+                    </div>
+                )}
+                {visible.length === 0 && read?.status === 'loading' && <div role="status" className="text-[13px] text-[#616161]">Loading…</div>}
+                {visible.length === 0 && (!read || read.status === 'ready') && <div className="text-[13px] text-[#616161]">Nothing needs you right now.</div>}
                 {visible.map(item => {
                     const { summary, sandbox: thread, state } = item;
                     const workspaceId = summary?.workspaceId ?? '';

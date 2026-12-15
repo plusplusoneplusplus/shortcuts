@@ -36,7 +36,7 @@ import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-cal
 import { deleteProject, moveProject, renameProject, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
-import { InboxView, resolveSandboxInboxHref, useInbox } from './InboxView';
+import { InboxView, resolveSandboxInboxHref, useInbox, type InboxReadState } from './InboxView';
 import { MessagesView, useMessagesUnread } from '../messages/MessagesView';
 import { ScheduledView, type ScheduleTarget } from './ScheduledView';
 import { SearchView } from './SearchView';
@@ -288,7 +288,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     // Chats someone resolved leave Recents; they stay in Search and their lists.
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
     // Local projects' sandbox threads join the Inbox, wherever they run; opening the Inbox reads again at once.
-    const inbox = useInbox(allProjects, route.kind === 'inbox');
+    const [inboxRead, setInboxRead] = useState<InboxReadState | undefined>(undefined);
+    const inbox = useInbox(allProjects, route.kind === 'inbox', setInboxRead);
     const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox), [feedStatuses, inbox]);
     // Projects with chats running or queued, on a server that answers.
     const running = useMemo(() => new Set(allProjects.filter(p => {
@@ -306,7 +307,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
 
     let main: JSX.Element;
     if (route.kind === 'inbox') {
-        main = <InboxView items={inbox} projects={allProjects} />;
+        main = <InboxView items={inbox} projects={allProjects} read={inboxRead} unreachable={unreachable} />;
     } else if (route.kind === 'messages') {
         main = <MessagesView chatId={route.chatId} isMobile={isMobile} />;
     } else if (route.kind === 'artifacts') {

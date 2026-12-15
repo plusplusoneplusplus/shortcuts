@@ -61,10 +61,22 @@ vi.mock('../../../src/react/repos/repositoryService', () => ({
 // deterministically (no live remote servers). The real isRemoteWorkspace /
 // tagRemoteWorkspaces are preserved — ReposContext's AC-08 write/restore logic
 // relies on the genuine remote marker shape.
+const firstReads = vi.hoisted(() => ({
+    probeHealth: vi.fn(),
+    configLoaded: true,
+    retryRuntimeConfig: vi.fn(async () => { firstReads.configLoaded = true; }),
+}));
+vi.mock('../../../src/react/repos/serverProbe', () => ({ probeHealth: firstReads.probeHealth }));
+vi.mock('../../../src/react/utils/config', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../src/react/utils/config')>()),
+    runtimeConfigLoaded: () => firstReads.configLoaded,
+    retryRuntimeConfig: firstReads.retryRuntimeConfig,
+}));
 const aggregateRemoteWorkspacesMock = vi.hoisted(() => vi.fn());
+const probeRemoteServerMock = vi.hoisted(() => vi.fn());
 vi.mock('../../../src/react/repos/remoteWorkspaceAggregation', async (importOriginal) => {
     const actual = await importOriginal<typeof import('../../../src/react/repos/remoteWorkspaceAggregation')>();
-    return { ...actual, aggregateRemoteWorkspaces: aggregateRemoteWorkspacesMock };
+    return { ...actual, aggregateRemoteWorkspaces: aggregateRemoteWorkspacesMock, probeRemoteServer: probeRemoteServerMock };
 });
 
 import { ReposProvider, useRepos } from '../../../src/react/contexts/ReposContext';
@@ -810,6 +822,123 @@ describe('ReposContext', () => {
         aggregateRemoteWorkspacesMock.mockResolvedValueOnce({ ...emptyAggregate(), groupWorkspaces: [], failures: [] });
         await act(async () => { await fetchRepos!(); });
         expect(screen.getByTestId('remote-failures').textContent).toBe('');
+    });
+
+    describe('a failed first load', () => {
+        const settle = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+        const failedFirstLoad = () => {
+            repositoryServiceMocks.listWorkspaces
+                .mockRejectedValueOnce(new Error('Failed to fetch'))
+                .mockResolvedValue([makeWorkspace('ws-1', 'Repo One')]);
+            firstReads.configLoaded = false;
+            firstReads.retryRuntimeConfig.mockClear();
+            firstReads.probeHealth.mockReset();
+        };
+        beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+        afterEach(() => { vi.useRealTimers(); firstReads.configLoaded = true; });
+
+        it('reloads the projects and the runtime config once on the first connect', async () => {
+            failedFirstLoad();
+            firstReads.probeHealth.mockResolvedValue(false);
+            render(<Wrapper><ReposProvider><ReposConsumer /></ReposProvider></Wrapper>);
+            await settle(0);
+            expect(screen.queryByTestId('repo-ws-1')).toBeNull();
+            const reads = repositoryServiceMocks.listWorkspaces.mock.calls.length;
+
+            await act(async () => { webSocketMock.options?.onConnect?.(); await vi.advanceTimersByTimeAsync(0); });
+            expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+            expect(firstReads.retryRuntimeConfig).toHaveBeenCalledTimes(1);
+            await settle(10 * 60_000);
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+            expect(firstReads.probeHealth).not.toHaveBeenCalled();
+        });
+
+        it('asks with one small health check, backing off, and reloads once it answers', async () => {
+            failedFirstLoad();
+            firstReads.probeHealth.mockResolvedValue(false);
+            render(<Wrapper><ReposProvider><ReposConsumer /></ReposProvider></Wrapper>);
+            await settle(0);
+            const reads = repositoryServiceMocks.listWorkspaces.mock.calls.length;
+
+            await settle(5_000);
+            await settle(10_000);
+            await settle(20_000);
+            expect(firstReads.probeHealth).toHaveBeenCalledTimes(3);
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads);
+
+            firstReads.probeHealth.mockResolvedValue(true);
+            await settle(40_000);
+            expect(screen.getByTestId('repo-ws-1')).toBeTruthy();
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+            await settle(10 * 60_000);
+            expect(firstReads.probeHealth).toHaveBeenCalledTimes(4);
+            expect(repositoryServiceMocks.listWorkspaces).toHaveBeenCalledTimes(reads + 1);
+        });
+    });
+
+    describe('waiting for a remote server that does not answer', () => {
+        const silent = { serverId: 'arm', serverLabel: 'ubuntu-arm', baseUrl: 'http://arm', message: "Can't reach ubuntu-arm", outdated: false, unreachable: true };
+        const settle = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+        beforeEach(() => {
+            vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+            probeRemoteServerMock.mockReset();
+        });
+        afterEach(() => { vi.useRealTimers(); });
+
+        it('does not poll a server the registry already calls offline', async () => {
+            const offline = { serverId: 'arm', serverLabel: 'ubuntu-arm', serverIdentity: 'id', baseUrl: 'http://arm', online: false, workspaces: [], gitInfo: {} };
+            aggregateRemoteWorkspacesMock.mockResolvedValue({ ...emptyAggregate(), sources: [offline], failures: [] });
+            render(<Wrapper><ReposProvider><div /></ReposProvider></Wrapper>);
+            await settle(0);
+            const reads = aggregateRemoteWorkspacesMock.mock.calls.length;
+            await settle(10 * 60_000);
+            expect(probeRemoteServerMock).not.toHaveBeenCalled();
+            expect(aggregateRemoteWorkspacesMock).toHaveBeenCalledTimes(reads);
+        });
+
+        it('asks an unanswered online server with one small request, backing off to 60 s, then reloads once', async () => {
+            aggregateRemoteWorkspacesMock.mockResolvedValue({ ...emptyAggregate(), failures: [silent] });
+            probeRemoteServerMock.mockResolvedValue(false);
+            render(<Wrapper><ReposProvider><div /></ReposProvider></Wrapper>);
+            await settle(0);
+            const reads = aggregateRemoteWorkspacesMock.mock.calls.length;
+
+            await settle(5_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(1);
+            await settle(10_000);
+            await settle(20_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(3);
+            await settle(40_000);
+            await settle(60_000);
+            await settle(60_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(6);
+            expect(probeRemoteServerMock).toHaveBeenCalledWith('http://arm');
+            expect(aggregateRemoteWorkspacesMock).toHaveBeenCalledTimes(reads);
+
+            probeRemoteServerMock.mockResolvedValue(true);
+            aggregateRemoteWorkspacesMock.mockResolvedValue(emptyAggregate());
+            await settle(60_000);
+            expect(aggregateRemoteWorkspacesMock).toHaveBeenCalledTimes(reads + 1);
+            await settle(10 * 60_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(7);
+            expect(aggregateRemoteWorkspacesMock).toHaveBeenCalledTimes(reads + 1);
+        });
+
+        it('does not ask while the page is hidden', async () => {
+            aggregateRemoteWorkspacesMock.mockResolvedValue({ ...emptyAggregate(), failures: [silent] });
+            probeRemoteServerMock.mockResolvedValue(false);
+            const visibility = vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+            render(<Wrapper><ReposProvider><div /></ReposProvider></Wrapper>);
+            await settle(0);
+            await settle(5 * 60_000);
+            expect(probeRemoteServerMock).not.toHaveBeenCalled();
+            visibility.mockReturnValue('visible');
+            await settle(5_000);
+            expect(probeRemoteServerMock).toHaveBeenCalledTimes(1);
+            visibility.mockRestore();
+        });
     });
 
     it('retains non-fatal remote aggregation warnings in context', async () => {

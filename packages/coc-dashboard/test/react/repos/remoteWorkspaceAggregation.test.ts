@@ -94,6 +94,7 @@ import {
     remoteQueueStatusFromRepo,
     tagRemoteWorkspaces,
 } from '../../../src/react/repos/remoteWorkspaceAggregation';
+import { getRemoteReachability, markRemoteAnswered, resetRemoteConnectionStoreForTests, setRemoteSocketState } from '../../../src/react/features/remote-shell/remoteConnectionStatus';
 import type { RemoteServerRuntimeStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import {
     _resetRemoteWorkspaceCache,
@@ -729,11 +730,85 @@ describe('aggregateRemoteWorkspaces — online server read failures', () => {
         failWith(new ConnectError('database is locked', Code.Internal));
         expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ outdated: false, message: 'database is locked' });
 
-        failWith(new Error('ECONNREFUSED'));
-        expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ outdated: false, message: 'ECONNREFUSED' });
-
         failWith(Object.assign(new Error('Internal Server Error'), { status: 500 }));
         expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ outdated: false, message: 'Internal Server Error' });
+    });
+
+    it('says "Can\'t reach" instead of the raw browser error when the server does not answer', async () => {
+        resetRemoteConnectionStoreForTests();
+        for (const error of [
+            new TypeError('Failed to fetch'),
+            new TypeError('NetworkError when attempting to fetch resource.'),
+            new TypeError('Load failed'),
+            new Error('ECONNREFUSED'),
+            Object.assign(new Error('timeout'), { name: 'AbortError' }),
+            new ConnectError('Failed to fetch', Code.Unavailable),
+            Object.assign(new Error('Bad Gateway'), { status: 502 }),
+        ]) {
+            failWith(error);
+            expect((await aggregateRemoteWorkspaces()).failures[0], String(error)).toMatchObject({
+                outdated: false, unreachable: true, message: "Can't reach ubuntu-arm",
+            });
+        }
+    });
+
+    describe('a timeout from a server that is alive', () => {
+        const timeout = () => Object.assign(new Error('timed out'), { name: 'TimeoutError' });
+
+        it('is offline when there is no live stream and no recent answer', async () => {
+            resetRemoteConnectionStoreForTests();
+            failWith(timeout());
+            expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ unreachable: true, message: "Can't reach ubuntu-arm" });
+            expect(getRemoteReachability('srv-1')).toBe(false);
+        });
+
+        it('is slow, not offline, while the live stream is open', async () => {
+            resetRemoteConnectionStoreForTests();
+            saveRemoteWorkspaceCacheEntry('srv-1', { baseUrl: url, workspaces: [ws('w-cached')] });
+            setRemoteSocketState(url, 'open');
+            failWith(timeout());
+            const result = await aggregateRemoteWorkspaces();
+            expect(result.failures[0]).toMatchObject({ slow: true, message: 'ubuntu-arm is slow to answer' });
+            expect(result.failures[0].unreachable).toBeFalsy();
+            expect(getRemoteReachability('srv-1')).toBe(true);
+            expect(result.workspaces[0].remote).toMatchObject({ offline: false, connection: 'online' });
+        });
+
+        it('is slow when another read was answered a moment ago, and a refused connection is still offline', async () => {
+            resetRemoteConnectionStoreForTests();
+            markRemoteAnswered('srv-1');
+            failWith(new ConnectError('slow', Code.DeadlineExceeded));
+            expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ slow: true });
+            failWith(new TypeError('Failed to fetch'));
+            expect((await aggregateRemoteWorkspaces()).failures[0]).toMatchObject({ unreachable: true });
+        });
+    });
+
+    it('does not call a server unreachable when it answered with an error', async () => {
+        failWith(new ConnectError('database is locked', Code.Internal));
+        expect((await aggregateRemoteWorkspaces()).failures[0].unreachable).toBeFalsy();
+    });
+
+    it('keeps the last known projects, marked offline, when the server stops answering', async () => {
+        saveRemoteWorkspaceCacheEntry('srv-1', { baseUrl: url, workspaces: [ws('group-cached', 'Cached', { virtual: true }), ws('w-cached')] });
+        failWith(new TypeError('Failed to fetch'));
+        const result = await aggregateRemoteWorkspaces();
+        const rows = [...result.workspaces, ...result.groupWorkspaces];
+        expect(rows.map(w => w.id).sort()).toEqual(['group-cached', 'w-cached']);
+        for (const row of rows) { expect(row.remote).toMatchObject({ offline: true, connection: 'offline' }); }
+    });
+
+    it('records whether the server answered, for the status dot', async () => {
+        resetRemoteConnectionStoreForTests();
+        failWith(new TypeError('Failed to fetch'));
+        await aggregateRemoteWorkspaces();
+        expect(getRemoteReachability('srv-1')).toBe(false);
+        remoteResponses.set(url, { workspaces: [ws('w1')] });
+        await aggregateRemoteWorkspaces();
+        expect(getRemoteReachability('srv-1')).toBe(true);
+        failWith(new ConnectError('database is locked', Code.Internal));
+        await aggregateRemoteWorkspaces();
+        expect(getRemoteReachability('srv-1')).toBe(true);
     });
 
     it('keeps cached rows next to the failure when the server has a cache', async () => {

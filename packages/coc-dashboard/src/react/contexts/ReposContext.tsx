@@ -29,7 +29,9 @@ import {
     listQueueRepos,
     listWorkspacesWithPlanCounts,
 } from '../repos/repositoryService';
-import { aggregateRemoteWorkspaces, isRemoteWorkspace } from '../repos/remoteWorkspaceAggregation';
+import { probeHealth } from '../repos/serverProbe';
+import { getApiBase, retryRuntimeConfig, runtimeConfigLoaded } from '../utils/config';
+import { aggregateRemoteWorkspaces, isRemoteWorkspace, probeRemoteServer } from '../repos/remoteWorkspaceAggregation';
 import {
     clearPersistedRemoteSelection,
     loadPersistedRemoteSelection,
@@ -60,6 +62,7 @@ import { RepoGroupBadgeFeed, type RepoGroupUnreadBadge } from '../repos/RepoGrou
 import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 
 import type { RepoData } from '../repos/repoGrouping';
+import { backgroundRefreshPaused } from '../shared/backgroundRefresh';
 import type { AggregatedRemoteWorkspaces, RemoteSourceFailure, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
 import { ralphSessions } from '../api/ralphSessions';
 import { getRepoGit } from '../repos/repoGitRead';
@@ -67,6 +70,9 @@ import { getRepoGit } from '../repos/repoGitRead';
 type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconnect' | 'manual-refresh';
 
 // ── Context shape ──────────────────────────────────────────────────────
+
+const REMOTE_RETRY_FIRST_MS = 5_000;
+const REMOTE_RETRY_MAX_MS = 60_000;
 
 export interface ReposContextValue {
     repos: RepoData[];
@@ -133,6 +139,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     const [remoteWarnings, setRemoteWarnings] = useState<string[]>([]);
     const [remoteGroupWorkspaces, setRemoteGroupWorkspaces] = useState<RemoteWorkspaceInfo[]>([]);
     const [remoteFailures, setRemoteFailures] = useState<RemoteSourceFailure[]>([]);
+    // Servers the registry calls online that did not answer the project list read. A server the registry
+    // already calls offline is not here: its status change starts the reload.
+    const [silentServers, setSilentServers] = useState<Array<{ serverId: string; baseUrl: string }>>([]);
     const [targetServerSources, setTargetServerSources] = useState<AggregatedRemoteWorkspaces['sources']>([]);
     const [pageOriginIdentity, setPageOriginIdentity] = useState<string>();
     const [pageOriginObservation, setPageOriginObservation] = useState(0);
@@ -190,6 +199,9 @@ export function ReposProvider({ children }: { children: ReactNode }) {
     selectedRepoIdRef.current = appState.selectedRepoId;
 
     const hasConnectedOnceRef = useRef(false);
+    // The first reads (project list, runtime config) failed, for example because the server was restarting.
+    const loadedOnceRef = useRef(false);
+    const [waitingForServer, setWaitingForServer] = useState(false);
     const gitInfoAbortRef = useRef<AbortController | null>(null);
 
     // Per-repo unseen counts, fetched from the server.
@@ -351,6 +363,10 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             setTargetServerSources(remoteAggregate.sources);
             setRemoteGroupWorkspaces(remoteAggregate.groupWorkspaces ?? []);
             setRemoteFailures(remoteAggregate.failures ?? []);
+            setSilentServers(previous => {
+                const next = (remoteAggregate.failures ?? []).filter(failure => failure.unreachable).map(({ serverId, baseUrl }) => ({ serverId, baseUrl }));
+                return previous.length === next.length && previous.every((entry, i) => entry.serverId === next[i].serverId && entry.baseUrl === next[i].baseUrl) ? previous : next;
+            });
             const workspaces = workspaceRows?.workspaces;
             const planCounts = workspaceRows?.planCounts ?? {};
             if (!Array.isArray(workspaces)) {
@@ -368,6 +384,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
             // Update global workspace list
             setLoadError(false);
+            loadedOnceRef.current = true;
             dispatch({ type: 'WORKSPACES_LOADED', workspaces });
             // A bare id this server owns routes local even when a remote server
             // has a workspace with the same id (project ids are name slugs).
@@ -592,6 +609,13 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         return () => { for (const stop of stops) stop(); };
     }, [dispatch]);
 
+    // Read again what the first load missed: the project list and the runtime config. Keeps waiting if one still fails.
+    const readFirstAgain = useCallback(async () => {
+        await retryRuntimeConfig();
+        if (!loadedOnceRef.current) {await fetchRepos('reconnect');}
+        setWaitingForServer(!loadedOnceRef.current || !runtimeConfigLoaded());
+    }, [fetchRepos]);
+
     // /ws carries the browser-control and dashboard-discovery relays; its
     // reconnect (a restarted server) re-reads repositories and chats.
     const { connect, disconnect } = useWebSocket({
@@ -605,11 +629,65 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 return;
             }
             hasConnectedOnceRef.current = true;
-        }, [fetchRepos]),
+            // The first connect after a failed first load: read what failed, once.
+            if (!loadedOnceRef.current || !runtimeConfigLoaded()) {void readFirstAgain();}
+        }, [fetchRepos, readFirstAgain]),
     });
 
+    // Waiting for the server to answer after a failed first load: one small health check, waiting 5 s up
+    // to 60 s between asks and not while the page is hidden. The server's first connect also ends the wait.
     useEffect(() => {
-        fetchRepos('initial-topology-load');
+        if (!waitingForServer) {return undefined;}
+        let cancelled = false;
+        let wait = REMOTE_RETRY_FIRST_MS;
+        let timer: ReturnType<typeof setTimeout>;
+        const schedule = () => {
+            timer = setTimeout(async () => {
+                if (cancelled) {return;}
+                if (!backgroundRefreshPaused() && await probeHealth(`${getApiBase()}/health`)) {
+                    if (cancelled) {return;}
+                    await readFirstAgain();
+                    return;
+                }
+                if (cancelled) {return;}
+                wait = Math.min(wait * 2, REMOTE_RETRY_MAX_MS);
+                schedule();
+            }, wait);
+        };
+        schedule();
+        return () => { cancelled = true; clearTimeout(timer); };
+    }, [waitingForServer, readFirstAgain]);
+
+    // A server the registry calls online but that did not answer: ask it with one small request, waiting
+    // 5 s up to 60 s between asks and not while the page is hidden. Reload everything once it answers.
+    const silentKey = silentServers.map(entry => `${entry.serverId}@${entry.baseUrl}`).join('|');
+    useEffect(() => {
+        if (!silentKey) {return undefined;}
+        const targets = silentServers;
+        let cancelled = false;
+        let wait = REMOTE_RETRY_FIRST_MS;
+        let timer: ReturnType<typeof setTimeout>;
+        const schedule = () => {
+            timer = setTimeout(async () => {
+                if (cancelled) {return;}
+                if (backgroundRefreshPaused()) {schedule(); return;}
+                const answers = await Promise.all(targets.map(target => probeRemoteServer(target.baseUrl)));
+                if (cancelled) {return;}
+                if (answers.some(Boolean)) {
+                    await fetchRepos('reconnect');
+                    if (cancelled) {return;}
+                }
+                wait = Math.min(wait * 2, REMOTE_RETRY_MAX_MS);
+                schedule();
+            }, wait);
+        };
+        schedule();
+        return () => { cancelled = true; clearTimeout(timer); };
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [silentKey, fetchRepos]);
+
+    useEffect(() => {
+        void fetchRepos('initial-topology-load').then(() => setWaitingForServer(!loadedOnceRef.current || !runtimeConfigLoaded()));
         connect();
         return () => {
             disconnect();

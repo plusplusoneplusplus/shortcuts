@@ -14,6 +14,8 @@
  */
 
 import { useProjectListStatus } from './ProjectListStatus';
+import { plainNetworkMessage } from '../remote-shell/networkError';
+import { ProjectServerOfflineBanner, useServerOffline } from './RemoteSectionStatus';
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
@@ -211,7 +213,7 @@ function useGroupMembers(project: ShellProject | null, refreshKey: unknown = nul
                         .catch(() => { /* an older server: every chat stays open */ });
                 }
             })
-            .catch(err => { if (live) setError(getSpaCocClientErrorMessage(err, 'Could not load attached repos.')); });
+            .catch(err => { if (live) setError(plainNetworkMessage(getSpaCocClientErrorMessage(err, 'Could not load attached repos.'), project?.serverLabel)); });
         return () => { live = false; };
     }, [groupId, baseUrl, tick, refreshKey]);
     /** Resolve or reopen one thread. */
@@ -600,6 +602,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     // opened inside a thread leaves openId alone, so its Back still returns to that thread.
     useEffect(() => { setOpenArtifact(null); }, [openId, openRequest]);
     const project = scope.kind === 'project' ? scope.project : null;
+    const serverOffline = useServerOffline(project?.baseUrl ? project : {});
     const group = scopeHasThreads(scope);
     const { orchestratorId, threadsState, paused, markThread, remindThread, members } = useGroupMembers(group ? project : null, chats.length);
     const sandbox = useRemoteProjectChats(group && project ? project.workspaceId : null, project?.baseUrl);
@@ -754,9 +757,13 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
                 const stored = threadFiles.find(t => t.file === a);
                 setOpenArtifact({ id: artifactIdOf(a), title: a.name, kind: artifactKindOf(a), ...(stored ? { source: stored.source } : {}) });
             }} />
-            {items.length === 0 && chatsLoad && !chatsLoad.loaded && chatsLoad.error
+            {items.length === 0 && chatsLoad && !chatsLoad.loaded && serverOffline
+                ? <div className="px-3 py-3 text-[12.5px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-panel-threads-offline">
+                    {project?.serverLabel ?? 'The server'} is offline. Its threads show here when it is back.
+                  </div>
+                : items.length === 0 && chatsLoad && !chatsLoad.loaded && chatsLoad.error
                 ? <div className="flex flex-col items-start gap-2 px-3 py-3" data-testid="projects-panel-threads-error">
-                    <div role="alert" className="text-[12.5px] text-[#dc2626]">{chatsLoad.error}</div>
+                    <div role="alert" className="text-[12.5px] text-[#dc2626]">{plainNetworkMessage(chatsLoad.error, project?.serverLabel)}</div>
                     <button type="button" onClick={chatsLoad.retry} data-testid="projects-panel-threads-retry"
                         className="rounded-md border border-[#e0e0e0] px-3 py-1 text-[12.5px] text-[#333] hover:bg-[#f3f3f3] dark:border-[#3c3c3c] dark:text-[#d0d0d0] dark:hover:bg-[#2a2a2a]">
                         Retry
@@ -1324,6 +1331,7 @@ export function centerSandboxPanelChat(link: Pick<SandboxThread, 'chatId' | 'ser
 
 export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: linkedTaskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu, status }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
+    const listStatus = useProjectListStatus();
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
     const baseUrl = scope.kind === 'project' ? scope.project.baseUrl : undefined;
@@ -1486,6 +1494,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             <RelayThreadProvider value={relayThreadHost}>
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
                 <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
+                    {scope.kind === 'project' && scope.project.baseUrl && <ProjectServerOfflineBanner project={scope.project} onRetry={listStatus.retry} />}
                     {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} />}
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} />
