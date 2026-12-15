@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-// Server info and admin data go over ServerService / AdminService
+// Server info and admin data go over ServerService
 // (api/server). Component tests fake them the REST-era way: as
 // `client.health.get` / `client.admin.getVersion|getDataStats|getStorageStatus|wipeData|restart`
 // on the client they hand in, or as fetches to `/api/health` and

@@ -8,9 +8,10 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useWorkspaceSettingsClient } from './workspaceSettingsClient';
 import { getRepoPreferences, patchRepoPreferences } from '../../api/repoPreferences';
-import { notesMirrorApi } from '../../api/notesMirror';
+import { timestampDate } from '@bufbuild/protobuf/wkt';
+import { GitService, type NotesMirror, type NotesMirrorReconcile, type NotesMirrorResolution } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../api/rpc';
 import { useGlobalToast } from '../../contexts/ToastContext';
-import type { ReconcileReport, ResolutionStrategy, SyncResolutionReport, SyncStatus } from '../../api/coc-client';
 
 const labelClass = 'text-xs w-28 shrink-0 text-[#616161] dark:text-[#999]';
 const inputClass =
@@ -30,15 +31,15 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
     const [intervalMinutes, setIntervalMinutes] = useState('5');
     const [saving, setSaving] = useState(false);
     const [triggering, setTriggering] = useState(false);
-    const [status, setStatus] = useState<SyncStatus | null>(null);
+    const [status, setStatus] = useState<NotesMirror | null>(null);
     const [snapshot, setSnapshot] = useState({ gitRemote: '', intervalMinutes: '5' });
     const mountedRef = useRef(true);
     const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
     const fetchStatus = useCallback(async () => {
         try {
-            const data = await notesMirrorApi(client).getStatus(workspaceId);
-            if (mountedRef.current) setStatus(data);
+            const { notesMirror } = await createRpcClient(GitService, rpcTargetOf(client)).getStatus({ repoId: workspaceId, notesMirror: true });
+            if (mountedRef.current) setStatus(notesMirror ?? null);
         } catch {
             // Sync may not be configured yet
         }
@@ -101,9 +102,9 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
     const handleTriggerSync = useCallback(async () => {
         setTriggering(true);
         try {
-            const result = await notesMirrorApi(client).trigger(workspaceId);
-            setStatus(result);
-            if (result.lastError) {
+            const result = (await createRpcClient(GitService, rpcTargetOf(client)).run({ repoId: workspaceId, op: { case: 'syncNotesMirror', value: {} } })).notesMirror;
+            setStatus(result ?? null);
+            if (result?.lastError) {
                 addToast(`Sync error: ${result.lastError}`, 'error');
             } else {
                 addToast('Sync completed', 'success');
@@ -198,7 +199,7 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
                 <div className="flex items-start gap-2">
                     <span className={labelClass}>Last Sync</span>
                     <span className="text-xs text-[#656d76] dark:text-[#999]">
-                        {new Date(status.lastSyncTime).toLocaleString()}
+                        {timestampDate(status.lastSyncTime).toLocaleString()}
                     </span>
                 </div>
             )}
@@ -247,18 +248,18 @@ export function SyncSettingsSection({ workspaceId }: SyncSettingsSectionProps) {
  * a number the panel forgot. The combined notes are named inline rather than
  * counted, because "1 combined by AI" is only reviewable if it says which one.
  */
-export function reconcileSummaryText(report: ReconcileReport): string {
-    const { counts } = report;
+export function reconcileSummaryText(report: NotesMirrorReconcile): string {
+    const count = (outcome: string) => report.counts[outcome] ?? 0;
     const combinedNames = report.combined.length > 0 ? ` (${report.combined.join(', ')})` : '';
     const sentence =
         `Merged ${report.total} ${report.total === 1 ? 'note' : 'notes'} — ` +
-        `${counts.identical} identical, ${counts.addedFromLocal} added from this device, ` +
-        `${counts.keptFromRemote} kept from remote, ${counts.combined} combined by AI${combinedNames}.`;
+        `${count('identical')} identical, ${count('addedFromLocal')} added from this device, ` +
+        `${count('keptFromRemote')} kept from remote, ${count('combined')} combined by AI${combinedNames}.`;
     const needsReview = report.combined.length > 0 || report.flagged.length > 0;
     return needsReview ? `${sentence} Review recommended.` : sentence;
 }
 
-function ReconcileReportRow({ report }: { report: ReconcileReport }) {
+function ReconcileReportRow({ report }: { report: NotesMirrorReconcile }) {
     return (
         <div className="flex items-start gap-2" data-testid="sync-reconcile-report">
             <span className={labelClass}>First Merge</span>
@@ -287,11 +288,12 @@ function ReconcileReportRow({ report }: { report: ReconcileReport }) {
 }
 
 /** How a resolution strategy reads on the panel; the fallback is lossy, so it stands out. */
-function resolutionStrategyText(strategy: ResolutionStrategy): string {
+function resolutionStrategyText(strategy: string): string {
     switch (strategy) {
         case 'ai': return 'combined (AI)';
         case 'simple': return 'combined (textual)';
         case 'keptRemoteFallback': return "kept remote copy, this device's edit dropped";
+        default: return strategy;
     }
 }
 
@@ -300,7 +302,7 @@ function resolutionStrategyText(strategy: ResolutionStrategy): string {
  * tick resolved. The `keptRemoteFallback` case is shown red because it discarded
  * this device's edit — the one outcome the user needs to notice.
  */
-function ResolutionReportRow({ report }: { report: SyncResolutionReport }) {
+function ResolutionReportRow({ report }: { report: NotesMirrorResolution }) {
     return (
         <div className="flex items-start gap-2" data-testid="sync-resolution-report">
             <span className={labelClass}>Last Merge</span>
@@ -323,7 +325,7 @@ function ResolutionReportRow({ report }: { report: SyncResolutionReport }) {
     );
 }
 
-function StatusPill({ status }: { status: SyncStatus }) {
+function StatusPill({ status }: { status: NotesMirror }) {
     // Checked before inProgress: both are true during the merge, and the merge is
     // the one that runs long enough for a plain "Syncing…" to look stuck.
     if (status.reconcileInProgress) {

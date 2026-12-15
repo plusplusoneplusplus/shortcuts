@@ -17,7 +17,7 @@ Ordering mistakes delete remote notes or record a baseline for a push that never
 - `sync-conflict.ts` — AI, then simple, then keep-remote, plus the audit marker.
 - `sync-transaction.ts` — steady-state tick and one-time reconcile. `backupTagStamp` lives here.
 - `sync-scheduler.ts`, `sync-lock.ts` (PID file, reclaim dead PIDs), `sync-reconcile.ts`, `sync-constants.ts`.
-- `notes-mirror-ops.ts` — status and sync-now for GitService `GetNotesMirror` / `SyncNotesMirror` (my_work only; no REST route).
+- `notes-mirror-ops.ts` — status and sync-now for GitService `GetStatus{notes_mirror}` / `Run{sync_notes_mirror}` (my_work only; no REST route).
 
 ## Order
 

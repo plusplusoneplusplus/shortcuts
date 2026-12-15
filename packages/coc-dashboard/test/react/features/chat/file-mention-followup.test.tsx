@@ -59,7 +59,6 @@ const {
         },
         mockConfig: {
             effortLevelsEnabled: false,
-            composerWordHintEnabled: true,
             ralphEnabled: false,
             cronEnabled: false,
             sessionContextAttachmentsEnabled: false,
@@ -185,7 +184,6 @@ vi.mock('../../../../src/react/utils/config', () => ({
     isAutoAgentProviderRoutingEnabled: () => false,
     isEffortLevelsEnabled: () => mockConfig.effortLevelsEnabled,
     isChatStyleSelectorEnabled: () => false,
-    isComposerWordHintEnabled: () => mockConfig.composerWordHintEnabled !== false,
     getDefaultChatStyle: () => 'default',
     DASHBOARD_CONFIG_UPDATED_EVENT: 'dashboard-config-updated',
     isSessionContextAttachmentsEnabled: () => mockConfig.sessionContextAttachmentsEnabled,
@@ -367,7 +365,6 @@ beforeEach(() => {
     mockClient.preferences.getRepo.mockResolvedValue({});
     mockClient.preferences.patchRepo.mockResolvedValue({});
     mockConfig.effortLevelsEnabled = false;
-    mockConfig.composerWordHintEnabled = true;
     mockConfig.defaultProvider = 'copilot';
     mockAgentProviders.loading = false;
     mockModels.loading = false;
@@ -654,11 +651,4 @@ describe('FollowUpInputArea English word hint', () => {
         expect(richTextProps['activity-chat-input'].ghostText).toBe(' <args>');
     });
 
-    it('shows nothing when the feature flag is off', async () => {
-        mockConfig.composerWordHintEnabled = false;
-        renderFollowUp();
-        type('see you tomo');
-        await settle();
-        expect(richTextProps['activity-chat-input'].ghostText).toBe('');
-    });
 });

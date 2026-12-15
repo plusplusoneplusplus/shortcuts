@@ -8,7 +8,7 @@ import { CompareBase,
     EventService, type SubscriptionSchema, type WatchResponse,
 } from '../src';
 import type { MessageInitShape } from '@bufbuild/protobuf';
-import { ChecksState, DeviceService, DocumentKind, DocumentService, recordDocumentId, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
+import { ChecksState, DocumentKind, DocumentService, recordDocumentId, PairingMode, PullRequestState, AutomationRunStatus, AutomationService, AutomationState, decodePairingQr } from '../src';
 import { ChangeStage, FileStatus, GitService } from '../src';
 import { AutoMergeState, CheckState, PullRequestFilter, PullRequestService, ReviewEvent, ReviewThreadKind, ReviewVote } from '../src';
 import { RunState, WorkItemService, WorkItemStatus, WorkItemType } from '../src';
@@ -16,8 +16,8 @@ import { CommandKind, ExtensionKind, ExtensionService, ExtensionSetting } from '
 import { InstallAction, SkillOrigin } from '../src';
 import { ChatMode, CompactionPhase, CompactionSource, DeliveryMode, Role, RunLocationKind } from '../src';
 import { SandboxCapacityState, SandboxPullRequestOutcome, SandboxService, SandboxState } from '../src';
-import { RemoteServerKind, RemoteServerService, RemoteServerStatus } from '../src';
-import { AdminService, SettingScopeKind, SettingService, SettingSource } from '../src';
+import { RemoteServerAction, RemoteServerKind, RemoteServerStatus } from '../src';
+import { SettingScopeKind, SettingService, SettingSource } from '../src';
 import { CheckoutState, ContextKind } from '../src';
 import { CommentService, decodeCommentId } from '../src';
 import { fromJson, toJson } from '@bufbuild/protobuf';
@@ -151,27 +151,27 @@ describe('mock CoC server', () => {
     });
 
     it('pairs a phone over SSH and over a Dev Tunnel by QR code, then lists and removes it', async () => {
-        const devices = client(DeviceService);
-        const ssh = await devices.startPairing({ mode: PairingMode.SSH, sshHost: 'box.example.com' });
+        const devices = client(ServerService);
+        const ssh = await devices.createPairing({ mode: PairingMode.SSH, sshHost: 'box.example.com' });
         const payload = decodePairingQr(ssh.qrText);
         expect(payload.connection.case).toBe('ssh');
         expect(payload.connection.value).toMatchObject({ host: 'box.example.com', port: 22, remotePort: 4100 });
-        await expect(devices.registerDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'nope' }))
+        await expect(devices.createDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'nope' }))
             .rejects.toMatchObject({ code: Code.InvalidArgument });
-        const { device } = await devices.registerDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'ecdsa-sha2-nistp256 AAAA phone' });
-        await expect(devices.registerDevice({ pairingSecret: payload.pairingSecret, name: 'Again', publicKey: 'ecdsa-sha2-nistp256 AAAA' }))
+        const { device } = await devices.createDevice({ pairingSecret: payload.pairingSecret, name: 'Phone', publicKey: 'ecdsa-sha2-nistp256 AAAA phone' });
+        await expect(devices.createDevice({ pairingSecret: payload.pairingSecret, name: 'Again', publicKey: 'ecdsa-sha2-nistp256 AAAA' }))
             .rejects.toMatchObject({ code: Code.PermissionDenied });
 
-        const tunnel = decodePairingQr((await devices.startPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
+        const tunnel = decodePairingQr((await devices.createPairing({ mode: PairingMode.DEV_TUNNEL })).qrText);
         expect(tunnel.connection.case).toBe('tunnel');
-        const registered = await devices.registerDevice({ pairingSecret: tunnel.pairingSecret, name: 'Tablet' });
+        const registered = await devices.createDevice({ pairingSecret: tunnel.pairingSecret, name: 'Tablet' });
         expect(registered.tunnelToken).not.toBe('');
         const renewed = await devices.renewTunnelAccess({ deviceId: registered.device!.id, deviceSecret: registered.deviceSecret });
         expect(renewed.token).not.toBe(registered.tunnelToken);
         await expect(devices.renewTunnelAccess({ deviceId: registered.device!.id, deviceSecret: 'wrong' })).rejects.toMatchObject({ code: Code.PermissionDenied });
 
         expect((await devices.listDevices({})).devices.map(d => [d.name, d.mode])).toEqual([['Phone', PairingMode.SSH], ['Tablet', PairingMode.DEV_TUNNEL]]);
-        await devices.removeDevice({ id: device!.id });
+        await devices.deleteDevice({ id: device!.id });
         expect((await devices.listDevices({})).devices.map(d => d.name)).toEqual(['Tablet']);
     });
 
@@ -497,7 +497,7 @@ describe('mock CoC server', () => {
             const fileLog = await git.listCommits({ ...at, path: 'Journal/today.md' });
             expect(fileLog.commits.map(c => [c.subject, c.checkpoint])).toEqual([['Add the journal', false], ['[v] First draft', true]]);
             const draft = fileLog.commits[1]!.sha;
-            expect((await git.readRevision({ ...at, sha: draft, path: 'Journal/today.md' })).content).toBe('# Draft\n');
+            expect((await git.diff({ ...at, sides: true, path: 'Journal/today.md', source: { case: 'commitSha', value: draft } })).head?.content).toBe('# Draft\n');
             const checkpoint = await git.run({ ...at, op: { case: 'commit', value: { message: '[v] Today', paths: ['Journal/today.md'] } } });
             expect(checkpoint).toMatchObject({ success: true, committed: true, message: '[v] Today' });
             await expect(git.run({ ...at, op: { case: 'commit', value: { message: '[v] Again', paths: ['Journal/today.md'] } } })).rejects.toMatchObject({ code: Code.InvalidArgument });
@@ -786,23 +786,24 @@ describe('mock CoC server', () => {
         expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-2']);
     });
     it('adds, tests, reconnects, updates and removes remote servers', async () => {
-        const rs = client(RemoteServerService);
+        const rs = client(ServerService);
         expect((await rs.listRemoteServers({})).servers.map(s => s.label)).toEqual(['Mac', 'Cloud VM']);
-        expect(await rs.testRemoteServer({ kind: RemoteServerKind.URL, address: 'http://offline:4000' })).toMatchObject({ online: false });
-        await expect(rs.addRemoteServer({ kind: RemoteServerKind.SSH, address: 'box' })).rejects.toMatchObject({ code: Code.InvalidArgument });
-        const added = (await rs.addRemoteServer({ kind: RemoteServerKind.SSH, label: 'Box', address: 'box', localPort: 4100 })).server!;
-        const on = (await rs.reconnectRemoteServer({ id: added.id })).server!;
+        expect((await rs.createRemoteServer({ kind: RemoteServerKind.URL, address: 'http://offline:4000', validateOnly: true })).health).toMatchObject({ online: false });
+        expect((await rs.listRemoteServers({})).servers).toHaveLength(2);
+        await expect(rs.createRemoteServer({ kind: RemoteServerKind.SSH, address: 'box' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const added = (await rs.createRemoteServer({ kind: RemoteServerKind.SSH, label: 'Box', address: 'box', localPort: 4100 })).server!;
+        const on = (await rs.runRemoteServer({ id: added.id, action: RemoteServerAction.RECONNECT })).server!;
         expect(on).toMatchObject({ status: RemoteServerStatus.ONLINE, effectiveUrl: 'http://127.0.0.1:4100' });
-        expect((await rs.restartRemoteServer({ id: added.id })).message).not.toBe('');
-        expect((await rs.reconnectRemoteServer({ id: added.id })).server?.status).toBe(RemoteServerStatus.ONLINE);
-        const health = (await rs.getRemoteServerHealth({ id: added.id })).health!;
+        expect((await rs.runRemoteServer({ id: added.id, action: RemoteServerAction.RESTART })).message).not.toBe('');
+        expect((await rs.runRemoteServer({ id: added.id, action: RemoteServerAction.RECONNECT })).server?.status).toBe(RemoteServerStatus.ONLINE);
+        const health = (await rs.getRemoteServer({ id: added.id })).health!;
         expect(health).toMatchObject({ serverId: added.id, online: true, version: '1.2.0' });
         expect(health.uptimeSeconds).toBeGreaterThan(0n);
         expect(added.addedAt).toBeDefined();
         const renamed = await rs.updateRemoteServer({ server: { id: added.id, label: 'Big box' }, updateMask: { paths: ['label'] } });
         expect(renamed.server).toMatchObject({ label: 'Big box', address: 'box' });
-        await rs.removeRemoteServer({ id: added.id });
-        await expect(rs.reconnectRemoteServer({ id: added.id })).rejects.toMatchObject({ code: Code.NotFound });
+        await rs.deleteRemoteServer({ id: added.id });
+        await expect(rs.runRemoteServer({ id: added.id, action: RemoteServerAction.RECONNECT })).rejects.toMatchObject({ code: Code.NotFound });
     });
     it('reads and writes settings at every scope', async () => {
         const settings = client(SettingService);
@@ -835,8 +836,11 @@ describe('mock CoC server', () => {
         await expect(settings.getSettings({ scope: { kind: SettingScopeKind.CHAT, id: 'c' } })).rejects.toMatchObject({ code: Code.Unimplemented });
     });
     it('restarts', async () => {
-        const admin = client(AdminService);
+        const admin = client(ServerService);
         await admin.restartServer({});
+        const { server: info } = await admin.getServer({ readMask: { paths: ['data_stats'] } });
+        expect(info?.dataStats).toMatchObject({ backend: 'sqlite' });
+        expect((await admin.getServer({})).server?.dataStats).toBeUndefined();
     });
 });
 
@@ -1141,7 +1145,7 @@ describe('mock CoC server: project context', () => {
         })).items.find(i => i.id === site.id)!;
         expect(pinned).toMatchObject({ branch: '', pinnedFiles: ['docs/plan.md'] });
 
-        const cloned = (await api.cloneContextItem({ projectId: 'proj-coc', itemId: site.id })).items.find(i => i.id === site.id)!;
+        const cloned = (await api.updateContextItem({ projectId: 'proj-coc', item: { id: site.id, checkout: CheckoutState.CLONING }, updateMask: { paths: ['checkout'] } })).items.find(i => i.id === site.id)!;
         expect(cloned.checkout).toBe(CheckoutState.MANAGED);
 
         expect((await api.deleteContextItem({ projectId: 'proj-coc', itemId: site.id })).items).toHaveLength(3);

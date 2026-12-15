@@ -1,7 +1,7 @@
 /**
  * useBrowserTabShortcuts — the unified right panel's browser-style keys:
  * Ctrl/Cmd+T opens a web tab, Ctrl/Cmd+1–9 picks one (with hints while the
- * modifier is held, `features.browserTabShortcuts`), and Ctrl/Cmd+Shift+T
+ * modifier is held), and Ctrl/Cmd+Shift+T
  * reopens the newest closed web tab. Native browser views forward the same
  * keys through the desktop bridge.
  */
@@ -19,8 +19,6 @@ import { routingRefForPanelOwner } from './unifiedPanelOwnerRouting';
 import { unifiedTabId, type OpenUnifiedTabInput, type UnifiedPanelTab } from './unifiedPanelTabsModel';
 
 export interface BrowserTabShortcutsOptions {
-    /** `features.browserTabShortcuts`: Ctrl/Cmd+1–9 and their hints. */
-    enabled: boolean;
     isOpen: boolean;
     active: UnifiedPanelTab | null;
     panelRootRef: RefObject<HTMLElement | null>;
@@ -39,7 +37,7 @@ export interface BrowserTabShortcutsOptions {
 }
 
 export function useBrowserTabShortcuts({
-    enabled, isOpen, active, panelRootRef, menuRef, workspaceId, routingRef, chatId, closedTabScopeKey,
+    isOpen, active, panelRootRef, menuRef, workspaceId, routingRef, chatId, closedTabScopeKey,
     targetOptions, open, openBrowserFromShortcut, activateWithNavigation, setMenuOpen, setFocusTabId,
 }: BrowserTabShortcutsOptions): { tabHintsVisible: boolean } {
     // Whether SPA focus hands browser-style tab shortcuts (Ctrl/Cmd+T, Ctrl/Cmd+1–9) to this panel.
@@ -80,7 +78,7 @@ export function useBrowserTabShortcuts({
         return () => document.removeEventListener('keydown', onKeyDown);
     }, [ownsBrowserTabShortcut, openBrowserFromShortcut]);
 
-    // Ctrl/Cmd+1–9 (`features.browserTabShortcuts`): the digit picks a web tab
+    // Ctrl/Cmd+1–9: the digit picks a web tab
     // by the number its strip hint shows (9 is the last), read from the
     // rendered strip so reorder, close and folded groups never disagree with it.
     // Holding the modifier alone reveals the hints; release, another chord,
@@ -102,7 +100,7 @@ export function useBrowserTabShortcuts({
     tabShortcutState.current = { active, owns: ownsBrowserTabShortcut, select: selectBrowserTabByDigit };
     // Re-subscribing on an owner change (workspace, clone or chat) hides the hints.
     useEffect(() => {
-        if (!enabled || !isOpen) return;
+        if (!isOpen) return;
         const mac = browserTabShortcutsMac();
         let timer: ReturnType<typeof setTimeout> | null = null;
         const hide = () => {
@@ -157,11 +155,11 @@ export function useBrowserTabShortcuts({
             document.removeEventListener('visibilitychange', onVisibility);
             hide();
         };
-    }, [enabled, isOpen, workspaceId, routingRef, chatId]);
+    }, [isOpen, workspaceId, routingRef, chatId]);
     // Native pages forward these keys only after this window opts in.
     useEffect(() => {
-        desktopBrowserBridge()?.setTabShortcuts?.(enabled);
-    }, [enabled]);
+        desktopBrowserBridge()?.setTabShortcuts?.(true);
+    }, []);
 
     // Native guests send this source-qualified event after returning host focus.
     useEffect(() => desktopBrowserBridge()?.onOpenMenuRequested?.(({ viewId }) => {

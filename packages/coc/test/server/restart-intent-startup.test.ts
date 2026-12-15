@@ -108,4 +108,36 @@ describe('restart intent at server startup and shutdown', () => {
         const again = await server.store.getProcess('queue_cut');
         expect(readPendingRestartResume(again?.metadata as Record<string, unknown>, again?.status)).toMatchObject({ attempt: 1, wakeupId: firstWakeup });
     }, 30_000);
+
+    it('resumes a running chat the intent left out, once, next to the listed one', async () => {
+        // Incident 2026-12-15: a chat continued after Stop was still running but
+        // missing from restart-intent.json; it must resume with the listed chat.
+        const shutdownAt = Date.now() - 2_000;
+        await seed([
+            failedChat('queue_listed', shutdownAt),
+            failedChat('queue_missed', shutdownAt, { status: 'running', endTime: undefined, error: undefined }),
+            failedChat('queue_stopped', shutdownAt, { status: 'cancelling', endTime: undefined, error: undefined }),
+        ]);
+        writeRestartIntent(dataDir, 'shutdown', [
+            { processId: 'queue_listed', taskId: 'listed', workspaceId: SANDBOX_WS, provider: 'claude', interruptedAt: new Date(shutdownAt).toISOString() },
+            { processId: 'queue_stopped', taskId: 'stopped', workspaceId: SANDBOX_WS, provider: 'claude', interruptedAt: new Date(shutdownAt).toISOString() },
+        ], shutdownAt);
+
+        server = await start();
+        const live = server.store;
+        await vi.waitFor(async () => {
+            for (const id of ['queue_listed', 'queue_missed']) {
+                const proc = await live.getProcess(id);
+                expect(readPendingRestartResume(proc?.metadata as Record<string, unknown>, proc?.status)).toMatchObject({ attempt: 1 });
+            }
+        }, { timeout: 5_000 });
+        await vi.waitFor(() => expect(fs.existsSync(path.join(dataDir, RESTART_INTENT_FILE))).toBe(false), { timeout: 5_000 });
+
+        const missed = await live.getProcess('queue_missed');
+        expect(missed?.status).toBe('failed');
+        expect(missed?.error).toMatch(new RegExp(`^${RESTART_INTERRUPTED_ERROR}`));
+        const stopped = await live.getProcess('queue_stopped');
+        expect(stopped?.status).toBe('cancelled');
+        expect(stopped?.metadata?.restartResume).toBeUndefined();
+    }, 30_000);
 });

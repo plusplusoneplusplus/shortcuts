@@ -31,6 +31,8 @@ export interface AdminRouteOptions {
     configPath?: string;
     /** Lazy getter for the queue manager (for import reset). */
     getQueueManager?: () => TaskQueueManager | undefined;
+    /** Chats with a provider turn running now; the restart record lists them too. */
+    getLiveTurns?: () => ReadonlyArray<{ processId: string; provider?: string }>;
     /** Lazy getter for queue persistence (for import restore). */
     getQueuePersistence?: () => QueuePersistence | undefined;
     /** Config file functions (injected from CLI layer). Falls back when runtimeConfigService is absent. */

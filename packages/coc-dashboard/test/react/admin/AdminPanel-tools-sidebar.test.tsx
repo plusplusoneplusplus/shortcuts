@@ -176,7 +176,7 @@ describe('AdminPanel — sidebar layout zones', () => {
         });
 
         const restartCall = mockFetch.mock.calls.find(
-            (call: any[]) => String(call[0]).endsWith('/rpc/coc.v1.AdminService/RestartServer')
+            (call: any[]) => String(call[0]).endsWith('/rpc/coc.v1.ServerService/RestartServer')
         );
         expect(restartCall).toBeTruthy();
     });

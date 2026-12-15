@@ -112,7 +112,6 @@ vi.mock('../../../src/react/utils/config', async (importOriginal) => ({
     getPrewarmDebounceMs: () => 500,
     getWarmClientTtlMs: () => 300000,
     isCanvasEnabled: () => true,
-    isQuickAskSidenotesEnabled: () => false,
     isChatProviderSwitchingEnabled: () => false,
     DASHBOARD_CONFIG_UPDATED_EVENT: 'coc-dashboard-config-updated',
 }));

@@ -4,7 +4,9 @@ import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import * as path from 'path';
 import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
-import { Code, ConnectError, type ConnectRouter } from '@connectrpc/connect';
+import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import type { AdminDataOps } from '../admin/admin-data-ops';
+import { readDataStats } from './admin-service';
 import {
     API_VERSION, GetServerResponseSchema, ServerSchema, ServerService, servedMethods, TerminalSchema, VoiceSchema, type Terminal, type Voice,
     type DistributionSchema, type GetTokenUsageResponseSchema, type GetTurnPerformanceResponseSchema, type TokenUsageSchema,
@@ -46,6 +48,8 @@ export interface ServerServiceDeps {
     runtime?: () => { features: Record<string, unknown>; revision: number };
     /** Address the HTTP server is bound to. */
     bindAddress?: string;
+    /** Server.data_stats (read_mask "data_stats"). */
+    admin?: Pick<AdminDataOps, 'stats'>;
 }
 
 /** The commit this build was made from ("dev" when build-info.ts was not generated). */
@@ -123,13 +127,17 @@ export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): Mess
 
 /**
  * Registers ServerService. `Server.methods` is read from the router when a
- * client asks, so it includes services registered after this one.
+ * client asks, so it includes services registered after this one. `more`
+ * carries the methods built elsewhere (log and data, remote servers, devices).
  */
-
-export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
+export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps, more: Partial<ServiceImpl<typeof ServerService>> = {}): void {
     router.service(ServerService, {
+        ...more,
         ...createDelegationMethods(deps.delegation),
-        async getServer() {
+        async getServer(req) {
+            const wantsStats = req.readMask?.paths.includes('data_stats') ?? false;
+            if (wantsStats && !deps.admin) {throw new ConnectError('data stats are not available on this server', Code.Unimplemented);}
+            const dataStats = wantsStats && deps.admin ? await readDataStats(deps.admin) : undefined;
             const chatCount = await deps.chatCount?.() ?? 0;
             const runtime = deps.runtime?.();
             return create(GetServerResponseSchema, {
@@ -149,6 +157,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     features: runtime ? JSON.parse(JSON.stringify(runtime.features)) as JsonObject : undefined,
                     configRevision: BigInt(runtime?.revision ?? 0),
                     bindAddress: deps.bindAddress ?? '',
+                    dataStats,
                 }),
             });
         },

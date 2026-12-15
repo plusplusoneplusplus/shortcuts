@@ -4,9 +4,9 @@ import * as os from 'os';
 import * as path from 'path';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
-import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
+import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    DeviceSchema, DeviceService, PairingMode, PairingPayloadSchema, SshPairingSchema, TunnelPairingSchema, encodePairingQr, type Device, type PairingPayload,
+    DeviceSchema, PairingMode, PairingPayloadSchema, SshPairingSchema, TunnelPairingSchema, encodePairingQr, type Device, type PairingPayload, type ServerService,
 } from '@plusplusoneplusplus/coc-api';
 import { defaultCliRunner, findDevtunnelCli, findHostedTunnel, type FindHostedTunnelDeps } from './hosted-tunnel';
 
@@ -166,12 +166,16 @@ export function cliTunnelAccess(dataDir: string, getPort: () => number, override
     };
 }
 
+type DeviceMethods = Pick<ServiceImpl<typeof ServerService>,
+    'createPairing' | 'deletePairing' | 'createDevice' | 'renewTunnelAccess' | 'listDevices' | 'deleteDevice'>;
+
 /**
- * DeviceService: pairs phones by QR code (see device.proto). SSH phones get a
- * one-time bootstrap key in authorized_keys, swapped for their own key on
- * RegisterDevice; Dev Tunnel phones get connect tokens minted here.
+ * ServerService's device methods: pair phones by QR code (see device.proto).
+ * SSH phones get a one-time bootstrap key in authorized_keys, swapped for
+ * their own key on CreateDevice; Dev Tunnel phones get connect tokens minted
+ * here. `dispose` ends open pairing windows.
  */
-export function registerDeviceService(router: ConnectRouter, deps: DeviceServiceDeps): { dispose(): void } {
+export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceMethods; dispose(): void } {
     const now = deps.now ?? (() => new Date());
     const windowMs = deps.pairingWindowMs ?? 10 * 60_000;
     const authorizedKeys = deps.authorizedKeysPath ?? path.join(os.homedir(), '.ssh', 'authorized_keys');
@@ -231,8 +235,8 @@ export function registerDeviceService(router: ConnectRouter, deps: DeviceService
         return pairing;
     }
 
-    const impl: ServiceImpl<typeof DeviceService> = {
-        async startPairing(req) {
+    const methods: DeviceMethods = {
+        async createPairing(req) {
             if (req.mode !== PairingMode.SSH && req.mode !== PairingMode.DEV_TUNNEL) {throw new ConnectError('mode is required', Code.InvalidArgument);}
             if (req.mode === PairingMode.SSH && !req.sshHost.trim()) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
             const id = randomId('pair-');
@@ -260,13 +264,13 @@ export function registerDeviceService(router: ConnectRouter, deps: DeviceService
             return { pairingId: id, qrText: encodePairingQr(payload), expiresAt: timestampFromDate(expiresAt) };
         },
 
-        cancelPairing(req) {
+        deletePairing(req) {
             const pairing = pairings.get(req.pairingId);
             if (pairing) {endPairing(pairing);}
             return {};
         },
 
-        async registerDevice(req) {
+        async createDevice(req) {
             const pairing = openPairing(req.pairingSecret);
             const ssh = pairing.mode === PairingMode.SSH;
             const phoneKey = ssh ? parsePhoneKey(req.publicKey) : undefined;
@@ -309,7 +313,7 @@ export function registerDeviceService(router: ConnectRouter, deps: DeviceService
             return { devices: readDevices().map(toDevice) };
         },
 
-        removeDevice(req) {
+        deleteDevice(req) {
             const devices = readDevices();
             const found = devices.find(d => d.id === req.id);
             if (!found) {throw new ConnectError(`device ${req.id} not found`, Code.NotFound);}
@@ -319,6 +323,5 @@ export function registerDeviceService(router: ConnectRouter, deps: DeviceService
         },
     };
     deps.scheduler?.register({ id: 'devices:pairing-sweep', when: { every: 60_000 }, enabled: () => pairings.size > 0, run: sweep });
-    router.service(DeviceService, impl);
-    return { dispose: () => { for (const p of [...pairings.values()]) {endPairing(p);} } };
+    return { methods, dispose: () => { for (const p of [...pairings.values()]) {endPairing(p);} } };
 }

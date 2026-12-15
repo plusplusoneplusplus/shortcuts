@@ -20,7 +20,6 @@ type SideNoteHandlers = Pick<ServiceImpl<typeof ChatService>,
     'createSideNote' | 'deleteSideNote' | 'listSideNotes' | 'quickAsk' | 'replySideNote'>;
 
 const CODES: Record<SideNoteErrorKind, Code> = {
-    disabled: Code.FailedPrecondition,
     invalid: Code.InvalidArgument,
     not_found: Code.NotFound,
     limit: Code.ResourceExhausted,

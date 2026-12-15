@@ -1,10 +1,10 @@
 /**
- * The server log over AdminService.WatchLogs, as a stream of plain entries in
+ * The server log over ServerService.WatchLogs, as a stream of plain entries in
  * the shape the in-process log capture writes (`ts`, `level`, `component`,
  * `sessionId`, `msg`, then the entry's other fields).
  */
 
-import { AdminService, LogLevel, type LogEntry } from '@plusplusoneplusplus/coc-api';
+import { LogLevel, ServerService, type LogEntry } from '@plusplusoneplusplus/coc-api';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { createRpcClient } from './rpc';
 
@@ -55,7 +55,7 @@ export function openLogStream(
     void (async () => {
         let first = true;
         try {
-            const stream = createRpcClient(AdminService, target).watchLogs({ sessionId: filter.sessionId ?? '' }, { signal: controller.signal });
+            const stream = createRpcClient(ServerService, target).watchLogs({ sessionId: filter.sessionId ?? '' }, { signal: controller.signal });
             for await (const message of stream) {
                 const lines = message.entries.map(toLogLine);
                 if (first) {handlers.onHistory(lines);} else if (lines.length > 0) {handlers.onEntries(lines);}

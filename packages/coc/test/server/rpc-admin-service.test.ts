@@ -1,18 +1,19 @@
 import * as http from 'http';
 import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { AdminService, LogLevel, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
+import { LogLevel, ServerService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import type { AdminDataOps } from '../../src/server/admin/admin-data-ops';
 import type { WipeResult } from '../../src/server/storage/data-wiper';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
-import { registerAdminService } from '../../src/server/rpc/admin-service';
+import { createAdminMethods } from '../../src/server/rpc/admin-service';
+import { registerServerService } from '../../src/server/rpc/server-service';
 import { captureEntry, clearLogBuffer, type LogEntry } from '../../src/server/logging/server-log-capture';
 
 function entry(overrides: Partial<LogEntry> = {}): LogEntry {
     return { ts: new Date().toISOString(), level: 'info', msg: 'test message', component: 'http', ...overrides };
 }
 
-describe('Connect RPC: AdminService', () => {
+describe('Connect RPC: ServerService log and data', () => {
     let rpcServer: http.Server;
     let baseUrl: string;
     let restarts: number;
@@ -32,7 +33,9 @@ describe('Connect RPC: AdminService', () => {
         clearLogBuffer();
         restarts = 0;
         wiped = false;
-        const handleRpc = createRpcHandler(router => registerAdminService(router, { admin, logHeartbeatMs: 50 }));
+        const handleRpc = createRpcHandler(router => registerServerService(router,
+            { getName: () => 'box', version: '1', identity: 'id', startedAt: new Date(), admin },
+            createAdminMethods({ admin, logHeartbeatMs: 50 })));
         rpcServer = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
         await new Promise<void>(resolve => rpcServer.listen(0, '127.0.0.1', resolve));
         baseUrl = `http://127.0.0.1:${(rpcServer.address() as AddressInfo).port}`;
@@ -44,7 +47,7 @@ describe('Connect RPC: AdminService', () => {
         await new Promise<void>(resolve => rpcServer.close(() => resolve()));
     });
 
-    const client = () => createCocClient(AdminService, createCocTransport({ baseUrl }));
+    const client = () => createCocClient(ServerService, createCocTransport({ baseUrl }));
 
     it('watches the log: recent entries oldest first, then live entries, filtered, with heartbeats', async () => {
         captureEntry(entry({ msg: 'match-1', sessionId: 'sid' }));
@@ -74,7 +77,7 @@ describe('Connect RPC: AdminService', () => {
     it('restarts, sizes and wipes runtime data', async () => {
         await client().restartServer({});
         expect(restarts).toBe(1);
-        const stats = await client().getDataStats({});
+        const stats = (await client().getServer({ readMask: { paths: ['data_stats'] } })).server!.dataStats!;
         expect(stats.backend).toBe('sqlite');
         expect(stats.dbPath).toBe('/data/processes.db');
         expect(stats.stats).toMatchObject({ processes: 4n, workspaces: 2n, queues: 1n, gitOps: 3n, preferences: true, preservedFiles: ['config.yaml'] });

@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent } from '@testing-library/react';
 import { ProjectSidebar } from '../../../../src/react/features/projects-shell/ProjectSidebar';
 import {
-    applyProjectOverrides, buildProjectSections, effectivePinned, pinKey, reorderIds, reorderedSortOrders, splitProjects,
+    applyProjectOverrides, buildProjectSections, effectivePinned, movedId, pinKey, reorderIds, reorderedSortOrders, splitProjects,
 } from '../../../../src/react/features/projects-shell/projectsModel';
 
 const group = (id: string, name: string, extra: Record<string, unknown> = {}) => ({ id, name, virtual: true, ...extra });
@@ -25,6 +25,12 @@ describe('project order', () => {
         expect(old.projects[0].pinned).toBeUndefined();
     });
 
+    it('movedId finds the one dragged id', () => {
+        expect(movedId(['a', 'b', 'c'], ['c', 'a', 'b'])).toBe('c');
+        expect(movedId(['a', 'b', 'c'], ['b', 'c', 'a'])).toBe('a');
+        expect(movedId(['a', 'b', 'c'], ['b', 'a', 'c'])).toBe('a');
+        expect(movedId(['a', 'b'], ['a', 'b'])).toBeNull();
+    });
     it('reorderIds moves one id above or below another', () => {
         expect(reorderIds(['a', 'b', 'c'], 'c', 'a', 'above')).toEqual(['c', 'a', 'b']);
         expect(reorderIds(['a', 'b', 'c'], 'a', 'c', 'below')).toEqual(['b', 'c', 'a']);

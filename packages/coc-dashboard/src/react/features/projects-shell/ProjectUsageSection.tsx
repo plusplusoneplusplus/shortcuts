@@ -92,12 +92,21 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                         <Stat label="Tokens" value={formatTokens(total.totalTokens)} />
                         <Stat label="Est. cost" value={formatUsd(total.displayedUsdCost) || '—'} />
                         <Stat label="Threads" value={String(usage.threadCount)} />
-                        <Stat label="PRs opened" value={String(usage.pullRequests)} />
+                        <Stat label="PRs opened" value={String(usage.pullRequests)}
+                            detail={usage.pullRequests > 0 ? `${usage.mergedPullRequests} merged` : undefined} />
                     </div>
                     <div className={MUTED} data-testid="project-usage-kinds">
                         Input {formatTokens(total.inputTokens)} · Output {formatTokens(total.outputTokens)} · Cache read {formatTokens(total.cacheReadTokens)} · Cache write {formatTokens(total.cacheWriteTokens)} · {total.turnCount} turns
                         {usage.fileCount > 0 && <> · {usage.fileCount} project files ({formatBytes(Number(usage.fileBytes))})</>}
                     </div>
+                    {(usage.linesAdded > 0 || usage.linesRemoved > 0 || usage.artifacts > 0) && (
+                        <div className={MUTED} data-testid="project-usage-output">
+                            {[
+                                usage.linesAdded > 0 || usage.linesRemoved > 0 ? `${formatLines(usage.linesAdded, usage.linesRemoved)} lines in PRs` : '',
+                                usage.artifacts > 0 ? `${usage.artifacts} artifact${usage.artifacts === 1 ? '' : 's'}` : '',
+                            ].filter(Boolean).join(' · ')}
+                        </div>
+                    )}
                     {usage.uncountedServers.length > 0 && (
                         <div className="text-[12px] text-[#b45309] dark:text-[#f59e0b]" data-testid="project-usage-uncounted">
                             {usage.uncountedServers.join(', ')} not counted: the server could not be reached.
@@ -133,6 +142,8 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                                         <th className="py-1 pr-2 text-right font-normal">Tokens</th>
                                         <th className="py-1 pr-2 text-right font-normal">Share</th>
                                         <th className="py-1 pr-2 text-right font-normal">PRs</th>
+                                        <th className="py-1 pr-2 text-right font-normal">Lines</th>
+                                        <th className="py-1 pr-2 text-right font-normal">Artifacts</th>
                                         <th className="py-1 text-right font-normal">Cost</th>
                                     </tr>
                                 </thead>
@@ -150,7 +161,11 @@ export function ProjectUsageSection({ project, onClose }: { project: ShellProjec
                                                 </td>
                                                 <td className="py-1 pr-2 text-right tabular-nums">{formatTokens(u.totalTokens)}</td>
                                                 <td className="py-1 pr-2 text-right tabular-nums">{pct(u.totalTokens, total.totalTokens)}</td>
-                                                <td className="py-1 pr-2 text-right tabular-nums">{t.pullRequests || ''}</td>
+                                                <td className="py-1 pr-2 text-right tabular-nums" title={t.pullRequests ? `${t.mergedPullRequests} of ${t.pullRequests} merged` : undefined}>
+                                                    {t.pullRequests ? <>{t.pullRequests}{t.mergedPullRequests > 0 && <span className={MUTED}> ({t.mergedPullRequests} merged)</span>}</> : ''}
+                                                </td>
+                                                <td className="whitespace-nowrap py-1 pr-2 text-right tabular-nums">{t.linesAdded || t.linesRemoved ? formatLines(t.linesAdded, t.linesRemoved) : ''}</td>
+                                                <td className="py-1 pr-2 text-right tabular-nums">{t.artifacts || ''}</td>
                                                 <td className="py-1 text-right tabular-nums">{formatUsd(u.displayedUsdCost)}</td>
                                             </tr>
                                         );
@@ -175,11 +190,19 @@ function pct(part: number, whole: number): string {
     return whole > 0 ? `${Math.round((part / whole) * 100)}%` : '';
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({ label, value, detail }: { label: string; value: string; detail?: string }) {
     return (
         <div className="rounded-lg border border-[#e5e5e5] px-3 py-2 dark:border-[#3c3c3c]">
             <div className={MUTED}>{label}</div>
-            <div className="text-[16px] font-semibold tabular-nums">{value}</div>
+            <div className="text-[16px] font-semibold tabular-nums">
+                {value}{detail && <span className={cn('ml-1 text-[12px] font-normal', MUTED)}>{detail}</span>}
+            </div>
         </div>
     );
+}
+
+/** "+1.2k −40" for lines added and removed. */
+export function formatLines(added: number, removed: number): string {
+    const n = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10_000 ? 0 : 1)}k` : String(v));
+    return `+${n(added)} \u2212${n(removed)}`;
 }
