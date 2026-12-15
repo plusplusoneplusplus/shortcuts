@@ -5,7 +5,7 @@
  * or a summaries-index entry with `chatDetailToProto`; clients rebuild the old
  * process / summary JSON with `processFromChat` / `summaryFromChat`, and
  * `createChatReadsFacade` keeps the old `ProcessesClient` read methods
- * (`get`, `listTurns`, `list`, `summaries`, `search`) over ChatService.
+ * (`get`, `listTurns`, `pinnedTurns`, `list`, `summaries`, `search`) over ChatService.
  */
 
 import { create, type JsonObject } from '@bufbuild/protobuf';
@@ -329,6 +329,12 @@ export function createChatReadsFacade(chats: Client<typeof ChatService>) {
                 turns: turnsOf(page.messages, []), oldestTurnIndex: page.oldestTurnIndex ?? null,
                 hasMore: page.hasMore, totalTurns: page.totalTurns, historyRevision: Number(page.historyRevision),
             };
+        },
+
+        /** `GET /api/processes/:id/turns/pinned`: the chat's pinned turns. */
+        async pinnedTurns(id: string, query: { workspace?: string } = {}, options: ChatReadsCallOptions = {}) {
+            const page = await chats.listMessages({ chatId: id, pinnedOnly: true, view: MessageView.FULL, workspaceId: query.workspace ?? '' }, { signal: options.signal });
+            return { turns: turnsOf(page.messages, []) };
         },
 
         /** `GET /api/processes/summaries`. */

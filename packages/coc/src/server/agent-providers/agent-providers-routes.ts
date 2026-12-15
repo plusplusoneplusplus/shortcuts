@@ -299,6 +299,15 @@ function getModelQueryError(error: string | undefined): string {
 }
 
 /** The models a provider offers right now, as the models route lists them (Copilot falls back to the static list). */
+/** How long a provider's SDK model list is reused before it is asked again. */
+export const PROVIDER_MODELS_TTL_MS = 5 * 60_000;
+const providerModelCache = new Map<string, { at: number; models: Promise<ModelInfo[]> }>();
+
+/** Forgets cached SDK model lists (tests; a provider install or sign-in). */
+export function clearProviderModelCache(): void {
+    providerModelCache.clear();
+}
+
 export async function listProviderModels(ctx: AgentProvidersRouteContext, provider: string): Promise<ModelInfo[]> {
     if (provider === 'copilot') {
         const storeModels = modelMetadataStore.getAll();
@@ -306,11 +315,23 @@ export async function listProviderModels(ctx: AgentProvidersRouteContext, provid
     }
     const sdkService = getProviderSdkService(ctx, provider);
     if (!sdkService) return [];
-    try {
-        return await sdkService.listModels() as unknown as ModelInfo[];
-    } catch {
-        return [];
-    }
+    // Asking the SDK starts the provider's CLI (0.3-0.7 s for Claude), and the
+    // Admin page and model pickers ask several times per load. Concurrent
+    // callers share one request; an empty or failed answer is not kept.
+    const cached = providerModelCache.get(provider);
+    if (cached && Date.now() - cached.at < PROVIDER_MODELS_TTL_MS) return cached.models;
+    const models = (async () => {
+        try {
+            return await sdkService.listModels() as unknown as ModelInfo[];
+        } catch {
+            return [];
+        }
+    })();
+    const entry = { at: Date.now(), models };
+    providerModelCache.set(provider, entry);
+    const list = await models;
+    if (list.length === 0 && providerModelCache.get(provider) === entry) providerModelCache.delete(provider);
+    return list;
 }
 
 /** Resolve the model catalog for a provider for write-time validation. Returns [] when unavailable — callers must skip validation when empty. */

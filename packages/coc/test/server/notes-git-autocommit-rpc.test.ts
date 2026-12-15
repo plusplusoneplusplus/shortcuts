@@ -13,6 +13,7 @@ import { ValueSchema } from '@bufbuild/protobuf/wkt';
 import { GitService, SettingScopeKind, SettingService, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createExecutionServer } from '../../src/server/index';
+import { workspaceRequest } from '../helpers/workspace-rpc-request';
 import type { ExecutionServer } from '../../src/server/types';
 import { getNotesRoot } from '../../src/server/notes/notes-paths';
 import { DEFAULT_AUTOCOMMIT_INTERVAL_MS } from '../../src/server/notes/git/notes-git-timer-manager';
@@ -40,9 +41,8 @@ describe('notes auto-commit over RPC', () => {
     async function start() {
         const store = new SqliteProcessStore({ dbPath: ':memory:' });
         server = await createExecutionServer({ port: 0, host: 'localhost', store, dataDir });
-        const res = await fetch(`${server.url}/api/workspaces`, {
+        const res = await workspaceRequest(`${server.url}/api/workspaces`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ id: wsId, name: 'Test Workspace', rootPath: workspaceDir }),
         });
         expect(res.status).toBe(201);

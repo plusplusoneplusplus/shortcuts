@@ -71,6 +71,19 @@ export function createMockFileService(
         if (!repos[id]) {throw new ConnectError(`repo ${id} not found`, Code.NotFound);}
         return addedNotesRoots.get(id) ?? [];
     };
+    /** Note and section chat bindings by notes root id, then path. */
+    const noteChats = new Map<string, Map<string, { chatId: string; createdAt: Date }>>();
+    const noteChatsOf = (root: Root | undefined) => {
+        if (root?.kind !== RootKind.NOTES) {throw new ConnectError('note chats are on notes roots', Code.InvalidArgument);}
+        if (!root.id) {throw new ConnectError('root.id is required', Code.InvalidArgument);}
+        let map = noteChats.get(root.id);
+        if (!map) { map = new Map(); noteChats.set(root.id, map); }
+        return map;
+    };
+    const noteChatFile = (path: string, bound?: { chatId: string; createdAt: Date }) => create(FileSchema, {
+        path, name: path.slice(path.lastIndexOf('/') + 1),
+        ...(bound ? { noteChat: { chatId: bound.chatId, createdAt: timestampFromDate(bound.createdAt) } } : {}),
+    });
     const fresh = (files: Record<string, string>): MockRoot => ({ files, dirs: new Set(), meta: new Map(), order: new Map() });
 
     const rootOf = (root: Root | undefined): MockRoot => {
@@ -130,6 +143,7 @@ export function createMockFileService(
 
     return {
         listFiles(req) {
+            if (req.noteChats) {return { files: [...noteChatsOf(req.root)].map(([path, bound]) => noteChatFile(path, bound)) };}
             const r = rootOf(req.root);
             const dir = clean(req.path);
             if (dir && !isDir(r, dir)) {throw new ConnectError(`folder ${dir} not found`, Code.NotFound);}
@@ -162,6 +176,20 @@ export function createMockFileService(
             return { file: fileOf(r, path) };
         },
         updateFile(req) {
+            if (req.updateMask?.paths.includes('note_chat')) {
+                if (req.updateMask.paths.length > 1) {throw new ConnectError('note_chat is updated on its own', Code.InvalidArgument);}
+                const map = noteChatsOf(req.root);
+                const segments = req.path.replace(/\\/g, '/').split('/').filter(Boolean);
+                if (req.path.startsWith('/') || segments.length === 0 || segments.some(s => s === '.' || s === '..')) {
+                    throw new ConnectError('path must be a relative note or folder path', Code.InvalidArgument);
+                }
+                const path = segments.join('/');
+                const chatId = req.file?.noteChat?.chatId.trim() ?? '';
+                if (!chatId) { map.delete(path); return { file: noteChatFile(path) }; }
+                const bound = { chatId, createdAt: new Date() };
+                map.set(path, bound);
+                return { file: noteChatFile(path, bound) };
+            }
             const r = rootOf(req.root);
             let path = clean(req.path);
             if (!exists(r, path)) {throw new ConnectError(`${path} not found`, Code.NotFound);}

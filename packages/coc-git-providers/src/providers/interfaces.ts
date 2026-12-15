@@ -7,7 +7,6 @@ import type {
     PullRequestCheck,
     PullRequestCommit,
     Reviewer,
-    ReviewedPullRequest,
     SearchCriteria,
     UpdatePullRequestInput,
     UpdateWorkItemInput,
@@ -69,12 +68,6 @@ export interface IPullRequestsService {
      * across retries). Optional — not all providers support this.
      */
     getChecks?(repositoryId: string, pullRequestId: number | string, headSha?: string, signal?: AbortSignal): Promise<PullRequestCheck[]>;
-    /**
-     * Returns pull requests previously reviewed by the authenticated user, most recent first.
-     * Used by the PR-suggestion feature to learn review patterns.
-     * Optional — not all providers support this.
-     */
-    getReviewedPullRequests?(repositoryId: string, top?: number): Promise<ReviewedPullRequest[]>;
     /**
      * Raw bytes of a file at a commit. Rejects when the file or commit does
      * not exist. Optional — not all providers support this.
