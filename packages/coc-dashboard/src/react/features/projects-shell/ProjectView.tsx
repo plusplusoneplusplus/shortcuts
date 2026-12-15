@@ -68,6 +68,7 @@ import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { ProjectFilesPanel } from './ProjectFilesPanel';
 import { ProjectContextPanel } from './ProjectContextPanel';
 import { historyStepsToLeave } from '../../hooks/ui/useHistoryStep';
+import { WORKSPACE_PREVIEW_PREFIX } from '../../shared/file-viewer/workspacePreview';
 import {
     GLOBAL_WORKSPACE_ID,
     chatHash,
@@ -275,9 +276,9 @@ export function MoveChat({ scope, taskId, choices, bare = false }: { scope: Chat
     );
 }
 
-export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[] }) {
+export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scope: ChatScope; taskId: string | null; choices: ProjectChoice[]; onOpenFileInPanel?: () => void }) {
     const project = scope.kind === 'project' ? scope.project : null;
-    const { members, runOn, sandboxSetup, instructions, error, reload } = useGroupMembers(project);
+    const { members, runOn, sandboxSetup, instructions, orchestratorId, error, reload } = useGroupMembers(project);
     const [attachOpen, setAttachOpen] = useState(false);
 
     if (!project) {
@@ -295,7 +296,8 @@ export function ContextTab({ scope, taskId, choices }: { scope: ChatScope; taskI
 
     return (
         <div className="flex flex-col gap-2 p-3" data-testid="projects-context">
-            {project.kind === 'group' && <ProjectFilesPanel project={project} instructions={instructions} canEdit={canEdit} />}
+            {project.kind === 'group' && <ProjectFilesPanel key={project.selectionId} project={project} instructions={instructions} canEdit={canEdit}
+                chatId={taskId ?? orchestratorId} onOpenInPanel={onOpenFileInPanel} />}
             {project.kind === 'group' && <ProjectContextPanel project={project} canEdit={canEdit} onChanged={reload} />}
             {project.kind === 'repo' && (
                 <div className="flex flex-col rounded-lg bg-[#f3f3f3] px-3 py-2 text-[12.5px] dark:bg-[#252526]">
@@ -798,8 +800,9 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
     // Tabs restored from before the project's own folder left the panel: keep
     // only its shared files (files/), which chats may link to.
     useEffect(() => {
-        if (project?.kind === 'group') {closeOwnerFileTabs(workspaceId, workspaceId, path => /^\/?files\//.test(path));}
-    }, [project?.kind, workspaceId]);
+        if (project?.kind === 'group') {closeOwnerFileTabs(workspaceId, project.selectionId,
+            path => /^\/?files\//.test(path) || path.startsWith(WORKSPACE_PREVIEW_PREFIX));}
+    }, [project?.kind, project?.selectionId, workspaceId]);
     // Wide enough for Threads, Context and a few resource tabs side by side.
     // Dragging it wider stops where the chat on the left would get narrower
     // than its minimum, measured against the real row, not the classic layout.
