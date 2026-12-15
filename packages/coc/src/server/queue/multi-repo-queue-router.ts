@@ -727,6 +727,11 @@ export class MultiRepoQueueRouter extends EventEmitter {
         return manager.updateTask(taskId, { displayName, ...(extras ?? {}) } as any);
     }
 
+    /** Chats with a provider turn running now, across every repo bridge. Synchronous. */
+    getLiveTurns(): Array<{ processId: string; provider: string }> {
+        return [...this.bridges.values()].flatMap(({ bridge }) => bridge.getLiveTurns?.() ?? []);
+    }
+
     /**
      * Drain all per-repo executors, waiting for running tasks to finish.
      * Returns the worst-case outcome ('timeout' if any timed out).

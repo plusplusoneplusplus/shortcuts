@@ -864,6 +864,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getWsServer,
         configPath,
         getQueueManager: () => queueFacade,
+        getLiveTurns: () => bridge.getLiveTurns(),
         getQueuePersistence: () => queuePersistence,
         restartExitCode: 75,
         configFunctions: { getConfigFilePath, getResolvedConfigWithSource, loadConfigFile, writeConfigFile },
