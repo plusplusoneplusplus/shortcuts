@@ -477,6 +477,15 @@ export interface ISDKService {
      */
     steerSession(sessionId: string, prompt: string): Promise<boolean>;
 
+    /**
+     * End the background tasks of a turn whose reply is already finished
+     * (only those tasks keep it open) and let the turn complete normally, as a
+     * success. Returns `false` when the turn is not in that state; the caller
+     * then stops it the usual way. Optional: providers without it never park
+     * a finished turn on background tasks.
+     */
+    stopBackgroundTasks?(sessionId: string): Promise<boolean>;
+
     /** Returns `true` when a session with the given ID is currently active. */
     hasActiveSession(sessionId: string): boolean;
 

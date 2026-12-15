@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
-import { SandboxState, SandboxThreadState, ThreadMarkSchema, type SandboxThread, type SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
+import { SandboxPullRequestState, SandboxState, SandboxThreadState, ThreadMarkSchema, type SandboxThread, type SandboxThreadSchema } from '@plusplusoneplusplus/coc-api';
 import { sandboxThread, ts } from '../../../helpers/sandbox-rpc';
 
 const mockSummaries = vi.fn();
@@ -188,9 +188,57 @@ describe('InboxView sandbox rows', () => {
     });
 
     it('labels a chat here by its local project, not a remote project with the same id', () => {
-        const chat: InboxItem = { key: 'queue_1', title: 'Chat', state: 'working', summary: { id: 'queue_1', workspaceId: 'group-coc', status: 'running' } };
+        const chat: InboxItem = { key: 'queue_1', title: 'Chat', state: 'working', preview: '', summary: { id: 'queue_1', workspaceId: 'group-coc', status: 'running' } };
         render(<InboxView items={[chat]} projects={[coc, remoteCoc]} />);
         expect(screen.getByTestId('projects-inbox-owner').textContent).toBe('CoC');
         expect(screen.getByTestId('projects-inbox-item').getAttribute('href')).toBe('#repos/group-coc/chats/queue_1');
+    });
+});
+
+describe('Inbox row details, as the Threads panel shows them', () => {
+    it('shows the latest message line: live status while running, the final answer once done', () => {
+        const rows = buildInbox([
+            { id: 'run', workspaceId: 'group-coc', status: 'running', liveStatus: 'Running tests', lastReplyPreview: "I'll first look around", activityAt: '2026-12-14T05:58:00Z' },
+            { id: 'fail', workspaceId: 'group-coc', status: 'failed', lastReplyPreview: '**Build broke** in step 3', activityAt: '2026-12-14T03:00:00Z' },
+        ], NOW, [{ project: coc, links: [link('ask', { chatStatus: 'running', pendingQuestions: 1, liveStatus: 'Waiting for your pick', activityAt: ts('2026-12-14T05:00:00Z') })] }]);
+        expect(rows.map(r => [r.key, r.state, r.preview])).toEqual([
+            ['group-coc|sandbox:ask', 'needs-you', 'Waiting for your pick'],
+            ['fail', 'failed', 'Build broke in step 3'],
+            ['run', 'working', 'Running tests'],
+        ]);
+    });
+
+    it('leaves the preview empty when the only line is the where note', () => {
+        const [row] = buildInbox([], NOW, [{ project: coc, links: [remoteLink('gone', { online: false })] }]);
+        expect(row.preview).toBe('');
+        expect(row.sandbox?.where).toMatch(/offline|devbox/i);
+    });
+
+    it('renders preview, time since last activity and the PR chips with their state', () => {
+        vi.useFakeTimers({ toFake: ['Date'] });
+        vi.setSystemTime(NOW);
+        try {
+            const rows = buildInbox([], NOW, [{ project: coc, links: [link('pr', {
+                chatStatus: 'failed', lastReplyPreview: 'Opened the PR; checks are running.', activityAt: ts('2026-12-14T04:00:00Z'),
+                pullRequests: [{ url: 'https://github.com/o/r/pull/42', repo: 'shortcuts', state: SandboxPullRequestState.OPEN }],
+            })] }]);
+            render(<InboxView items={rows} projects={[coc]} />);
+            expect(screen.getByTestId('projects-inbox-preview').textContent).toBe('Opened the PR; checks are running.');
+            expect(screen.getByTestId('projects-inbox-time').textContent).toBe('2h');
+            const prs = screen.getByTestId('projects-inbox-prs');
+            expect(prs.textContent).toContain('#42');
+            // The chips sit outside the row link, so they open their own cards.
+            expect(screen.getByTestId('projects-inbox-item').contains(prs)).toBe(false);
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('shows no preview or PR line when a thread has neither', () => {
+        const chat: InboxItem = { key: 'q', title: 'Chat', state: 'working', preview: '', summary: { id: 'q', workspaceId: 'group-coc', status: 'running' } };
+        render(<InboxView items={[chat]} projects={[coc]} />);
+        expect(screen.queryByTestId('projects-inbox-preview')).toBeNull();
+        expect(screen.queryByTestId('projects-inbox-prs')).toBeNull();
+        expect(screen.queryByTestId('projects-inbox-time')).toBeNull();
     });
 });

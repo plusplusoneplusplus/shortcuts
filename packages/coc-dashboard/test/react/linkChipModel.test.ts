@@ -108,7 +108,9 @@ describe('chatChipInfo', () => {
         expect(chatChipInfo({ status: 'failed' }).stage).toBe('failed');
         expect(chatChipInfo({ status: 'completed' }).stage).toBe('idle');
         expect(chatChipInfo({ status: 'completed' }, 1)).toMatchObject({ stage: 'review', label: 'Ready for review' });
-        expect(chatChipInfo({ status: 'cancelled' }).stage).toBe('resolved');
+        // Stop interrupts a chat; it does not resolve it.
+        expect(chatChipInfo({ status: 'cancelled' })).toMatchObject({ stage: 'stopped', label: 'Stopped' });
+        expect(chatChipInfo({ status: 'cancelled', metadata: { threadResolution: { resolved: true, at: '2026-01-02T00:00:00Z' } }, lastEventAt: '2026-01-01T00:00:00Z' }).stage).toBe('resolved');
     });
 
     it('is resolved when marked resolved with no later activity', () => {

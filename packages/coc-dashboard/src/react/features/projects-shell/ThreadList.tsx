@@ -147,10 +147,14 @@ export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches:
     { label: 'Failed', matches: i => !i.resolved && i.state === 'failed' },
     { label: 'Waiting on you', matches: i => !i.resolved && i.state === 'needs-you' },
     { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
+    // Reply finished, but processes it started still run: not active work.
+    { label: 'Finished · still running', matches: i => i.state === 'residual' && !isStalledByOfflineHost(i) },
     { label: 'Offline', matches: isStalledByOfflineHost },
     { label: 'Idle', matches: i => !i.resolved && i.state === 'done' && !hasPullRequestsToReview(i.pullRequests) },
+    // Stop interrupts a chat; it does not resolve it.
+    { label: 'Stopped', matches: i => !i.resolved && i.state === 'cancelled' },
     { label: REMINDER_GROUP, collapsed: true, matches: i => !!i.remindAt },
-    { label: 'Resolved', collapsed: true, matches: i => i.state === 'cancelled' || !!i.resolved },
+    { label: 'Resolved', collapsed: true, matches: i => !!i.resolved },
 ];
 
 export const DATE_GROUPS = ['Today', 'Yesterday', 'Previous 7 days', 'Previous 30 days', 'Older'] as const;

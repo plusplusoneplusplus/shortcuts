@@ -26,7 +26,12 @@ vi.mock('../../../../src/react/features/projects-shell/projectActions', async im
 const listSavedEnvironments = vi.fn();
 vi.mock('../../../../src/react/api/rpc', async importOriginal => ({
     ...(await importOriginal<object>()),
-    createRpcClient: () => ({ listSavedEnvironments: (...args: unknown[]) => listSavedEnvironments(...args) }),
+    createRpcClient: () => ({
+        listSavedEnvironments: (...args: unknown[]) => listSavedEnvironments(...args),
+        // The dialog's plugin rows read ExtensionService through the same client. Plugins
+        // are not under test here: a failed read hides them, as it does in the app.
+        listExtensions: () => Promise.reject(new Error('plugins are not part of these tests')),
+    }),
 }));
 vi.mock('../../../../src/react/shared/ModalJobAiControls', () => ({
     useModalJobAiSelection: () => aiSelection,

@@ -4,6 +4,7 @@
  */
 
 import { describe, it, expect } from 'vitest';
+import { sandboxThread } from '../../../helpers/sandbox-rpc';
 import {
     shellRouteSelectionId,
     GLOBAL_WORKSPACE_ID,
@@ -209,8 +210,8 @@ describe('routes', () => {
         expect(parseShellRoute('#inbox')).toEqual({ kind: 'inbox' });
         expect(parseShellRoute('#projects')).toEqual({ kind: 'projects' });
         expect(parseShellRoute('#artifacts')).toEqual({ kind: 'artifacts' });
-        expect(parseShellRoute('#artifacts/ws%2F1/a%201')).toEqual({ kind: 'artifacts', open: { workspaceId: 'ws/1', artifactId: 'a 1' } });
-        expect(parseShellRoute(artifactHash('ws/1', 'a 1'))).toEqual({ kind: 'artifacts', open: { workspaceId: 'ws/1', artifactId: 'a 1' } });
+        expect(parseShellRoute('#artifacts/ws%2F1/a%201')).toEqual({ kind: 'artifacts', open: { selectionId: 'ws/1', artifactId: 'a 1' } });
+        expect(parseShellRoute(artifactHash('ws/1', 'a 1'))).toEqual({ kind: 'artifacts', open: { selectionId: 'ws/1', artifactId: 'a 1' } });
         expect(parseShellRoute('#artifacts/ws-only')).toEqual({ kind: 'artifacts' });
         expect(parseShellRoute('#scheduled')).toEqual({ kind: 'scheduled' });
         expect(parseShellRoute('#search')).toEqual({ kind: 'search' });
@@ -374,7 +375,7 @@ describe('"View thread" links in a project', () => {
 
     it('opens a thread\'s full page the way the Inbox does (narrow screens)', () => {
         const links = [
-            { id: 'link1', processId: 'queue_linked', workspaceId: 'sandbox-sb1', sandboxId: 'sb1', sandboxChats: [{ processId: 'queue_child' }] },
+            { id: 'link1', chatId: 'queue_linked', workspaceId: 'sandbox-sb1', sandboxId: 'sb1', sandboxChats: [{ chatId: 'queue_child' }] },
             { id: 'link2', sandboxId: 'sb2' },
         ];
         const chats = buildChats([{ id: 'queue_local', status: 'completed', promptPreview: 'Local' } as ProcessSummaryLike]);
@@ -385,6 +386,14 @@ describe('"View thread" links in a project', () => {
         expect(projectThreadPageHash('group-p', 'queue_local', chats, links)).toBe('#repos/group-p/chats/queue_local');
         expect(projectThreadPageHash('group-p', 'queue_new', chats, links, '#chat-references/srv/sandbox-other/queue_new')).toBeNull();
         expect(projectThreadPageHash('group-p', 'queue_unknown', chats, links)).toBeNull();
+    });
+
+    it('reads the proto SandboxThread the project lists (chatId, sandboxChats[].chatId)', () => {
+        // Regression: the links are SandboxThread messages; matching an old `processId`
+        // field sent narrow screens to the wrong page (the project chat, or a child path).
+        const links = [sandboxThread({ id: 'link1', chatId: 'queue_linked', workspaceId: 'sandbox-sb1', sandboxId: 'sb1', sandboxChats: [{ chatId: 'queue_child', title: 'Child' }] })];
+        expect(projectThreadPageHash('group-p', 'queue_linked', [], links)).toBe('#repos/group-p/remote-chats/link1');
+        expect(projectThreadPageHash('group-p', 'queue_child', [], links)).toBe('#repos/group-p/remote-chats/link1/queue_child');
     });
 
     it('turns a Threads panel row id into its full page', () => {

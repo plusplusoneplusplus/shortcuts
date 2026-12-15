@@ -33,10 +33,49 @@ export function computeMessagePreview(content: string | undefined | null, maxLen
     return text.slice(0, maxLength).trimEnd();
 }
 
+/** Report section labels a reply leads with ("Outcome:", "**Summary**:"); the row shows what follows. */
+const REPLY_LABEL = /^(?:\*\*|__)?(?:outcome|summary|result|results|findings|finding|answer|status|tl;dr)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*/i;
+/** A line that is only a label: "Outcome:", "**Findings:**". */
+const LABEL_LINE = /^(?:\*\*|__)?[\p{L}][\p{L}\p{N} ()/&'-]{0,40}:(?:\*\*|__)?$/u;
+
+/**
+ * Drop what reads as layout rather than words in a reply: heading lines,
+ * label-only lines, a leading report label, list / quote / table marks,
+ * emphasis marks and bare URLs. Each line's words are kept.
+ */
+function replyWords(content: string): string {
+    const text = content
+        .replace(/```[\s\S]*?```/g, '\n')
+        .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+        .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1');
+    const lines: string[] = [];
+    for (const raw of text.split('\n')) {
+        let line = raw.trim();
+        if (!line || /^#{1,6}(\s|$)/.test(line) || LABEL_LINE.test(line)) continue;
+        if (/^([-*_]\s*){3,}$/.test(line) || /^\|?[\s:|-]+\|[\s:|-]*$/.test(line)) continue;
+        line = line
+            .replace(/^(?:>\s*)+/, '')
+            .replace(/^(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?/, '')
+            .replace(REPLY_LABEL, '')
+            .replace(/\|/g, ' ');
+        if (line) lines.push(line);
+    }
+    return lines.join('\n')
+        .replace(/<?\bhttps?:\/\/[^\s<>()]+>?/g, ' ')
+        .replace(/\(\s*\)/g, ' ')
+        .replace(/(\*\*|__|~~)/g, '')
+        .replace(/(^|[\s(])[*_]([^*_\n]+)[*_](?=[\s).,;:!?]|$)/g, '$1$2')
+        .replace(/\s+([.,;:!?])(?=\s|$)/g, '$1');
+}
+
 /**
  * A chat row's reply preview: inline code keeps its text (a reply often names
- * files and functions that way), then the usual 200-character preview.
+ * files and functions that way), markdown marks, headings, report labels and
+ * bare URLs drop, then the usual 200-character preview. When nothing but those
+ * is left, the plain preview stands.
  */
 export function computeReplyPreview(content: string | undefined | null): string | undefined {
-    return computeMessagePreview(content?.replace(/`([^`\n]+)`/g, '$1'), 200);
+    const code = content?.replace(/`([^`\n]+)`/g, '$1');
+    if (!code) return undefined;
+    return computeMessagePreview(replyWords(visiblePromptText(code)), 200) ?? computeMessagePreview(code, 200);
 }

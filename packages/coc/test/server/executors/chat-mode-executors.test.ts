@@ -2279,6 +2279,34 @@ describe('background-task snapshot teardown', () => {
 
         expect(backgroundTasksRegistry.get(toQueueProcessId('task-bg-throw'))).toBeUndefined();
     });
+
+    it('tells live viewers the tasks are gone when the turn ends (e.g. Stop), so no stale "waiting" row stays', async () => {
+        sdkMocks.mockSendMessage.mockImplementation(async (opts: any) => {
+            opts.onBackgroundTasksChanged?.({ ...activeTasks, agentIdle: true });
+            throw new Error('Request aborted');
+        });
+        const onAgentIdle = vi.fn();
+        const executor = new ChatExecutor(store, makeOptions(store, { onAgentIdle } as never));
+        await expect(executor.execute(makeChatTask('ask', 'task-bg-stop'), 'Hello')).rejects.toThrow();
+
+        const pid = toQueueProcessId('task-bg-stop');
+        expect(onAgentIdle).toHaveBeenCalledWith(pid);
+        const bgEvents = (store.emitProcessEvent as ReturnType<typeof vi.fn>).mock.calls
+            .filter(([id, e]: [string, { type: string }]) => id === pid && e.type === 'background-tasks')
+            .map(([, e]: [string, unknown]) => e);
+        expect(bgEvents[0]).toMatchObject({ backgroundTotalActive: 1, backgroundAgentIdle: true });
+        expect(bgEvents.at(-1)).toMatchObject({ backgroundTotalActive: 0, backgroundWaitingForDrain: false });
+        expect(backgroundTasksRegistry.get(pid)).toBeUndefined();
+    });
+
+    it('emits no empty task event for a turn that never had background tasks', async () => {
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: true, response: 'AI answer', sessionId: 'sess-1', toolCalls: [] });
+        const executor = new ChatExecutor(store, makeOptions(store));
+        await executor.execute(makeChatTask('ask', 'task-bg-none'), 'Hello');
+        const bgEvents = (store.emitProcessEvent as ReturnType<typeof vi.fn>).mock.calls
+            .filter(([, e]: [string, { type: string }]) => e.type === 'background-tasks');
+        expect(bgEvents).toEqual([]);
+    });
 });
 
 describe('ChatBaseExecutor user Stop before any output', () => {

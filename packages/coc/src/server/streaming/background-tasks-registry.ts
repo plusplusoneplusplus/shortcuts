@@ -54,3 +54,9 @@ export class BackgroundTasksRegistry {
 
 /** Process-wide singleton shared by the executors and the SSE stream handler. */
 export const backgroundTasksRegistry = new BackgroundTasksRegistry();
+
+/** True when the chat's running turn has finished its reply and only background tasks remain. */
+export function isAgentIdleOnBackgroundTasks(processId: string, registry: BackgroundTasksRegistry = backgroundTasksRegistry): boolean {
+    const snapshot = registry.get(processId);
+    return snapshot?.agentIdle === true && snapshot.backgroundTotalActive > 0;
+}
