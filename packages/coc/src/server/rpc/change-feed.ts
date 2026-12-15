@@ -54,9 +54,11 @@ export function signalsOfServerMessage(message: { type: string }): { topics: Cha
             return { topics: ['notes'], ids: Array.isArray(m.changedPaths) ? m.changedPaths.filter((p): p is string => typeof p === 'string') : undefined };
         case 'work-item-added':
         case 'work-item-updated':
+            return { topics: ['work_items'], ids: str((m.item as { id?: unknown } | undefined)?.id) };
         case 'work-item-removed':
+            return { topics: ['work_items'], ids: str(m.itemId) };
         case 'work-item-pr-created':
-            return { topics: ['work_items'] };
+            return { topics: ['work_items'], ids: str(m.workItemId) };
         case 'git-changed':
             return { topics: ['git'] };
         case 'comment-added':
@@ -93,7 +95,7 @@ export function workspaceOfServerMessage(message: { type: string }): string | un
 export function signalServerMessage(feed: ChangeFeed, message: { type: string }, workspaceId = workspaceOfServerMessage(message)): void {
     const { topics, ids } = signalsOfServerMessage(message);
     for (const topic of topics) {
-        if (ids && (topic === 'chats' || topic === 'notes' || topic === 'comments' || topic === 'canvases' || topic === 'ralph' || topic === 'crons')) {
+        if (ids && (topic === 'chats' || topic === 'notes' || topic === 'comments' || topic === 'canvases' || topic === 'ralph' || topic === 'crons' || topic === 'work_items')) {
             feed.notifyItems(topic, workspaceId, ids);
         } else {
             feed.notifyIn(workspaceId, topic);

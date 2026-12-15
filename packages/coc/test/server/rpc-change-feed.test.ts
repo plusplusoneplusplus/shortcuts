@@ -52,7 +52,7 @@ describe('signalsOfServerMessage', () => {
         expect(topics('queue-updated')).toEqual([]);
         expect(topics('tasks-changed')).toEqual(['tasks']);
         expect(topics('schedule-run-complete')).toEqual(['schedules']);
-        expect(topics('work-item-removed')).toEqual(['work_items']);
+        expect(signalsOfServerMessage({ type: 'work-item-removed', itemId: 'w1' } as never)).toEqual({ topics: ['work_items'], ids: ['w1'] });
         expect(topics('git-changed')).toEqual(['git']);
         expect(topics('diff-comment-updated')).toEqual(['comments']);
         expect(topics('tool-inventory-changed')).toEqual([]);

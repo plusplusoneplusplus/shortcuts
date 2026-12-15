@@ -161,7 +161,7 @@ export type ChangesRequest = Message<"coc.v1.ChangesRequest"> & {
    *   "tasks"      task files or workflows of a repo
    *   "notes"      notes files (ids: the changed note paths)
    *   "schedules"  schedules or their runs
-   *   "work_items" work items
+   *   "work_items" work items (ids: the work item ids)
    *   "ralph"      Ralph sessions (ids: the session ids)
    *   "crons"      a chat's crons, triggers or wakeups (ids: the chat ids)
    *   "git"        a Git operation ran in a repo (commit, stage, checkout...)
