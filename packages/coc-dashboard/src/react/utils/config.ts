@@ -630,7 +630,7 @@ export function isRailStatusActionsEnabled(): boolean {
 /**
  * Returns true when a repo group's Workspace chat list aggregates group-owned
  * and member chats (`features.repoGroupAggregatedChats`). Gates UI only — the
- * read-only `/api/repo-groups/:id/chats` feed ships regardless.
+ * read-only project chat feed (ChatService.ListChats) ships regardless.
  */
 export function isRepoGroupAggregatedChatsEnabled(): boolean {
     return getConfig().repoGroupAggregatedChatsEnabled === true;

@@ -41,6 +41,8 @@ import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import type { AskUserAnswerRequest, TurnActions } from '../processes/turn-actions-ops';
 
 import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
+import type { ProjectActivityOps } from '../workspaces/project-activity-ops';
+import { projectChatFeedAnswer } from './project-chat-feed';
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
     searchWarmupMs?: number;
@@ -80,6 +82,8 @@ export interface ChatServiceDeps {
     turnActions?: TurnActions;
     /** Live activity streams (WatchChat with `activity`); Unimplemented without it. */
     activity?: ChatActivityWatch;
+    /** Projects' aggregated chat feed (ListChats project_feed); Unimplemented without it. */
+    projectActivity?: Pick<ProjectActivityOps, 'chatFeed'>;
 }
 
 const UPDATE_ERROR_CODES: Record<ChatUpdateError['status'], Code> = { 400: Code.InvalidArgument, 404: Code.NotFound, 409: Code.FailedPrecondition };
@@ -751,6 +755,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     const impl: ServiceImpl<typeof ChatService> = {
         ...createRalphRpc({ ops: deps.ralphSessions, dataDir }),
         async listChats(req) {
+            if (req.projectFeed) {
+                const { nextPageToken, ...projectFeed } = await projectChatFeedAnswer(deps.projectActivity, req.projectId, req.projectFeed, req.pageSize, req.pageToken);
+                return { chats: [], nextPageToken, projectFeed };
+            }
             if (req.allWorkspaces) {return needFullReads().listIndex(req);}
             if (req.repoId) {return listRepoChats(req);}
             const chats = await listFiltered(req);

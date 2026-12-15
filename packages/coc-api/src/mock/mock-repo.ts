@@ -1,4 +1,6 @@
 import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { mockPullAll } from './mock-project-activity';
+import type { MockProjectMember } from './mock-project-search';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
@@ -202,7 +204,10 @@ function mockNotesRun(n: MockNotes, op: RunRequest['op'], shaFor: (i: number) =>
     }
 }
 
-export function createMockGitService(repos: Record<string, MockRepo>): ServiceImpl<typeof GitService> {
+export function createMockGitService(
+    repos: Record<string, MockRepo>,
+    projectMembers: (projectId: string) => MockProjectMember[] | undefined = () => undefined,
+): ServiceImpl<typeof GitService> {
     const repo = repoIn(repos);
     const notesByRepo = new Map<string, MockNotes>();
     const notes = (repoId: string): MockNotes => {
@@ -339,6 +344,7 @@ export function createMockGitService(repos: Record<string, MockRepo>): ServiceIm
                 throw new ConnectError(`${req.op.case} is only for notes`, Code.InvalidArgument);
             }
             if (req.op.case === 'clone') {return mockClone(req.op.value);}
+            if (req.op.case === 'pullAll') {return mockPullAll(req.repoId, projectMembers(req.repoId), id => Boolean(repos[id]));}
             const r = repo(req.repoId);
             const op = req.op;
             if (op.case === 'stage' || op.case === 'unstage' || op.case === 'discard' || op.case === 'deleteUntracked') {

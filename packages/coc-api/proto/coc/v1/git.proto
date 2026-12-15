@@ -442,6 +442,10 @@ message RunRequest {
     // Clone a URL into a folder on the server; repo_id is ignored. The
     // clone is not added as a repo (ProjectService.CreateRepo does that).
     CloneOp clone = 41;
+    // Projects: unattended pull --rebase of every live member repo, current
+    // branch only; repo_id is the project id. Waits for every pull; the
+    // answer carries member_pulls in member order.
+    Empty pull_all = 42;
   }
   bool notes = 40;
 }
@@ -687,4 +691,19 @@ message RunResponse {
   bool already_removed = 26;
   // clone: absolute path of the new checkout.
   string cloned_path = 27;
+  // pull_all: one result per member repo, in member order.
+  repeated MemberPull member_pulls = 28;
+}
+
+// One member repo's result of a project pull_all.
+message MemberPull {
+  string repo_id = 1;
+  string name = 2;
+  // success, failed, failed-conflict, skipped-dirty, skipped-precheck-error,
+  // skipped-in-flight, skipped-in-progress or skipped-stale.
+  string outcome = 3;
+  // Detail for skips and failures; the stale reason for skipped-stale.
+  string message = 4;
+  // On success: the pull moved HEAD (false = already up to date).
+  optional bool updated = 5;
 }

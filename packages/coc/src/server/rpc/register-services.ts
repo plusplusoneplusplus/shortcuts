@@ -87,6 +87,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         chatGroups: deps.chatGroups,
         chatSettings: deps.chatSettings,
         chatUpdates: deps.chatUpdates,
+        projectActivity: deps.projectActivity,
         promptSuggestions: deps.promptSuggestions,
         queue: deps.queue,
         ralphSessions: deps.ralphSessions,
@@ -138,6 +139,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         getWsServer: ctx.getWsServer,
         notesGitTimerManager: ctx.notesGitTimerManager,
         autoPullManager: ctx.autoPullManager,
+        projectActivity: deps.projectActivity,
         ...deps.gitWrites,
     });
 

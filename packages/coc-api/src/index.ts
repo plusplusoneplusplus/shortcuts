@@ -52,6 +52,7 @@ export * from './notes-compat';
 export * from './file-preview-compat';
 export * from './pairing';
 export * from './project-order';
+export * from './project-activity-compat';
 export * from './prompts-compat';
 export * from './provider-quota-compat';
 export * from './queue-compat';

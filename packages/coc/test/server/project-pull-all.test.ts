@@ -1,5 +1,5 @@
 /**
- * POST /api/repo-groups/:id/git/pull-all over real git repositories.
+ * A project's Pull all (GitService.Run `pull_all`) over real git repositories.
  *
  * Wires the production `createSafePullDepsFactory` to clones of one bare
  * remote, so the dirty pre-check, the runner job, and `git pull --rebase` are
@@ -8,45 +8,47 @@
 
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { execFileSync } from 'child_process';
-import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
+import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
+import { ChatService, GitService, createProjectActivityFacade } from '@plusplusoneplusplus/coc-api';
 import {
-    registerRepoGroupRoutes,
-    REPO_GROUP_PULL_ALL_CONCURRENCY,
-    type RepoGroupPullAllResult,
-} from '../../src/server/workspaces/repo-group-handler';
-import { createRequestHandler } from '../../src/server/router';
+    createProjectActivityOps,
+    PROJECT_PULL_ALL_CONCURRENCY,
+    type ProjectPullResult,
+} from '../../src/server/workspaces/project-activity-ops';
+import { registerGitService } from '../../src/server/rpc/git-service';
 import { createSafePullDepsFactory, type SafePullDepsFactory } from '../../src/server/git/safe-pull';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
-import type { Route } from '../../src/server/types';
 import { safeRmSync } from '../helpers/safe-rm';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', args, { cwd, encoding: 'utf-8' }).trim();
 }
 
-async function post(url: string): Promise<{ status: number; body: any }> {
-    const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
-    return { status: res.status, body: await res.json() };
+/** Pull all over an in-process GitService, answered in the old route's `{ status, body }` shape. */
+async function pullAll(store: SqliteProcessStore, dataDir: string, safePullDeps: SafePullDepsFactory, projectId: string): Promise<{ status: number; body: any }> {
+    const transport = createRouterTransport(router => registerGitService(router, {
+        store,
+        projectActivity: createProjectActivityOps({ store, dataDir, safePullDeps }),
+    }));
+    const facade = createProjectActivityFacade({ chats: createClient(ChatService, transport), git: createClient(GitService, transport) });
+    try {
+        return { status: 200, body: await facade.pullAll(projectId) };
+    } catch (err) {
+        if (err instanceof ConnectError && err.code === Code.NotFound) {return { status: 404, body: { error: err.rawMessage } };}
+        throw err;
+    }
 }
 
-async function startServer(routes: Route[]): Promise<{ server: http.Server; baseUrl: string }> {
-    const server = http.createServer(createRequestHandler({ routes, spaHtml: () => '<html></html>' }));
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    const { port } = server.address() as { port: number };
-    return { server, baseUrl: `http://127.0.0.1:${port}` };
-}
-
-describe('POST /api/repo-groups/:id/git/pull-all', { timeout: 120_000 }, () => {
+describe('project Pull all (GitService.Run pull_all)', { timeout: 120_000 }, () => {
     let tmpDir: string;
     let dataDir: string;
     let store: SqliteProcessStore;
-    let server: http.Server;
-    let baseUrl: string;
     let broadcasts: string[];
+    let factory: SafePullDepsFactory;
 
     function clone(remote: string, name: string): string {
         const root = path.join(tmpDir, name);
@@ -92,28 +94,23 @@ describe('POST /api/repo-groups/:id/git/pull-all', { timeout: 120_000 }, () => {
         fs.rmSync(gone, { recursive: true, force: true });
 
         broadcasts = [];
-        const routes: Route[] = [];
-        registerRepoGroupRoutes(routes, store, dataDir, {
-            safePullDeps: createSafePullDepsFactory({
-                dataDir,
-                getWsServer: () => ({ broadcastGitChanged: (workspaceId: string) => { broadcasts.push(workspaceId); } }),
-            }),
+        factory = createSafePullDepsFactory({
+            dataDir,
+            getWsServer: () => ({ broadcastGitChanged: (workspaceId: string) => { broadcasts.push(workspaceId); } }),
         });
-        ({ server, baseUrl } = await startServer(routes));
     });
 
     afterEach(async () => {
-        await new Promise<void>(resolve => server.close(() => resolve()));
         safeRmSync(tmpDir);
     });
 
     it('pulls clean members, skips dirty and stale ones, and reports in member order', async () => {
         const behindHeadBefore = git(path.join(tmpDir, 'behind'), 'rev-parse', 'HEAD');
 
-        const res = await post(`${baseUrl}/api/repo-groups/group-pulled/git/pull-all`);
+        const res = await pullAll(store, dataDir, factory, 'group-pulled');
 
         expect(res.status).toBe(200);
-        const results = res.body.results as RepoGroupPullAllResult[];
+        const results = res.body.results as ProjectPullResult[];
         expect(results.map(r => [r.workspaceId, r.outcome])).toEqual([
             ['gone', 'skipped-stale'],
             ['behind', 'success'],
@@ -133,22 +130,20 @@ describe('POST /api/repo-groups/:id/git/pull-all', { timeout: 120_000 }, () => {
         await expect.poll(() => [...broadcasts].sort()).toEqual(['behind', 'current']);
     });
 
-    it('returns 404 for an unknown group', async () => {
-        const res = await post(`${baseUrl}/api/repo-groups/group-nope/git/pull-all`);
+    it('answers NOT_FOUND for an unknown project', async () => {
+        const res = await pullAll(store, dataDir, factory, 'group-nope');
         expect(res.status).toBe(404);
     });
 });
 
-describe('pull-all concurrency', () => {
+describe('project Pull all concurrency', () => {
     let dataDir: string;
-    let server: http.Server;
 
     afterEach(async () => {
-        await new Promise<void>(resolve => server.close(() => resolve()));
         fs.rmSync(dataDir, { recursive: true, force: true });
     });
 
-    it(`pulls at most ${REPO_GROUP_PULL_ALL_CONCURRENCY} members at once`, async () => {
+    it(`pulls at most ${PROJECT_PULL_ALL_CONCURRENCY} members at once`, async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'repo-group-pull-all-limit-'));
         const store = new SqliteProcessStore({ dbPath: ':memory:' });
         const ids = ['m1', 'm2', 'm3', 'm4', 'm5', 'm6'];
@@ -177,16 +172,11 @@ describe('pull-all concurrency', () => {
             pull: async () => ({ success: true }),
             runner: undefined as never,
         });
-        const routes: Route[] = [];
-        registerRepoGroupRoutes(routes, store, dataDir, { safePullDeps: factory });
-        let baseUrl: string;
-        ({ server, baseUrl } = await startServer(routes));
-
-        const res = await post(`${baseUrl}/api/repo-groups/group-many/git/pull-all`);
+        const res = await pullAll(store, dataDir, factory, 'group-many');
 
         expect(res.status).toBe(200);
-        expect(res.body.results.map((r: RepoGroupPullAllResult) => r.outcome))
+        expect(res.body.results.map((r: ProjectPullResult) => r.outcome))
             .toEqual(ids.map(() => 'skipped-in-flight'));
-        expect(peak).toBe(REPO_GROUP_PULL_ALL_CONCURRENCY);
+        expect(peak).toBe(PROJECT_PULL_ALL_CONCURRENCY);
     });
 });

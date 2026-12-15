@@ -1,8 +1,9 @@
 /**
  * ProjectService projects (repo groups): CreateProject with per-repo notes,
  * UpdateProject's repos / sandbox_setup / thread_marks / adopted_at /
- * member_chats_in_repos semantics, ListRepoAccess, DeleteProject and
- * FileService search on a project root.
+ * member_chats_in_repos semantics, ListRepoAccess, DeleteProject,
+ * FileService search on a project root, the ChatService project feed and
+ * GitService Pull all.
  * Every check makes its own repos and project and deletes them again.
  */
 import * as fs from 'fs';
@@ -10,7 +11,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { FileService, ProjectService, RootKind } from '@plusplusoneplusplus/coc-api';
+import { ChatService, FileService, GitService, ProjectService, RootKind } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 import { expectCode, uniqueLabel } from './helpers';
 
@@ -111,6 +112,30 @@ describe.each(conformanceTargets())('ProjectService projects ($name)', (factory)
             const text = await files.searchFiles({ root: root(id), query: 'needle', content: true, limit: 10 });
             expect(text.project?.memberCount).toBe(2);
             expect(text.project?.limit).toBe(10);
+        });
+    });
+    it('lists a project feed of its own and its repos\' chats, checking filters and cursors', async () => {
+        const chats = t.client(ChatService);
+        const feed = (projectId: string, extra: Record<string, unknown> = {}) => chats.listChats({ projectId, projectFeed: {}, ...extra });
+        await expectCode(feed(''), Code.InvalidArgument);
+        await expectCode(feed(uniqueLabel('no-such-project')), Code.NotFound);
+        await withProject(async (id, [a, b]) => {
+            const res = await feed(id);
+            expect(res.projectFeed?.sources.map(src => src.repoId)).toEqual([id, a, b]);
+            expect(res.projectFeed?.counts?.partial).toBe(false);
+            await expectCode(feed(id, { projectFeed: { statuses: ['nope'] } }), Code.InvalidArgument);
+            await expectCode(feed(id, { projectFeed: { archived: 'nope' } }), Code.InvalidArgument);
+        });
+    });
+
+    it('pulls every member of a project and answers not_found for an unknown one', async () => {
+        const git = t.client(GitService);
+        await expectCode(git.run({ repoId: '', op: { case: 'pullAll', value: {} } }), Code.InvalidArgument);
+        await expectCode(git.run({ repoId: uniqueLabel('no-such-project'), op: { case: 'pullAll', value: {} } }), Code.NotFound);
+        await withProject(async (id, [a, b]) => {
+            const res = await git.run({ repoId: id, op: { case: 'pullAll', value: {} } });
+            expect(res.memberPulls.map(m => m.repoId)).toEqual([a, b]);
+            expect(res.memberPulls.every(m => m.outcome !== '')).toBe(true);
         });
     });
 });
