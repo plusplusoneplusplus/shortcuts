@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, vi } from 'vitest';
+import { sandboxThread } from '../../../helpers/sandbox-rpc';
 import { fireEvent, render, screen } from '@testing-library/react';
 import {
     panelThreads,
@@ -34,7 +35,7 @@ describe('panelThreads with a paused project', () => {
     it('marks a sandbox thread whose chat the pause stopped', () => {
         const items = panelThreads([], { kind: 'project', project }, null, {
             pausedChatIds: ['remote-proc'],
-            sandbox: [{ id: 'l1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Sandbox', state: 'started', processId: 'remote-proc', chatStatus: 'cancelled', createdAt: '', updatedAt: '' }],
+            sandbox: [sandboxThread({ id: 'l1', projectId: 'group-p', serverId: 'local', sandboxId: 's', workspaceId: 'sandbox-s', title: 'Sandbox', chatId: 'remote-proc', chatStatus: 'cancelled' })],
         });
         expect(items[0]).toMatchObject({ id: 'sandbox:l1', state: 'queued', subtitle: PAUSED_THREAD_SUBTITLE });
     });

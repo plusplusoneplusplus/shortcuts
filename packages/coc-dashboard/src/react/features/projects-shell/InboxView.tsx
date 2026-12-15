@@ -13,11 +13,11 @@
 
 import { chatReads } from '../../api/chatReads';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
+import type { SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClient } from '../../api/cocClient';
 import { setChatResolved } from '../../api/chatUpdates';
 import { ThreadStateBadge } from './ThreadStateDot';
-import { getRepoGroup, listRemoteProjectChats, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
+import { getRepoGroup, listSandboxThreads, updateProjectThreads, type ProjectThreadsState } from '../../repos/repoGroupService';
 import { panelThreads, sandboxChatState, sandboxThreadState } from './ProjectView';
 import { isLocalSandboxChat, remoteChatNote } from './RemoteProjectChats';
 import { chatHash, chatTitle, isThreadResolved, remoteChatHash, summaryStageInput, threadState, type ProcessSummaryLike, type ShellProject, type ThreadState } from './projectsModel';
@@ -60,7 +60,7 @@ export interface InboxSandboxThread {
 /** One local project's sandbox threads, and its Resolve marks when they matter. */
 export interface ProjectSandboxThreads {
     project: ShellProject;
-    links: readonly RemoteProjectChat[];
+    links: readonly SandboxThread[];
     threads?: ProjectThreadsState;
 }
 
@@ -72,8 +72,8 @@ function inInbox(item: InboxItem, now: number): boolean {
 }
 
 /** Where a sandbox thread runs, as its Inbox row's second line says it. */
-export function sandboxWhere(link: RemoteProjectChat): string {
-    return remoteChatNote(link) ?? `Sandbox on ${isLocalSandboxChat(link) ? 'this computer' : link.serverLabel ?? link.serverId}`;
+export function sandboxWhere(link: SandboxThread): string {
+    return remoteChatNote(link) ?? `Sandbox on ${isLocalSandboxChat(link) ? 'this computer' : link.serverLabel || link.serverId}`;
 }
 
 /**
@@ -112,14 +112,14 @@ export function buildInbox(summaries: readonly ProcessSummaryLike[], now = Date.
 }
 
 /** Whether any of a project's sandbox threads failed: only then do its Resolve marks change the Inbox. */
-function hasFailedThread(links: readonly RemoteProjectChat[]): boolean {
+function hasFailedThread(links: readonly SandboxThread[]): boolean {
     return links.some(link => sandboxThreadState(link) === 'failed'
-        || (link.sandboxChats ?? []).some(chat => sandboxChatState(chat.status, chat.pendingAskUserCount) === 'failed'));
+        || link.sandboxChats.some(chat => sandboxChatState(chat.status, chat.pendingQuestions) === 'failed'));
 }
 
 /** One local project's sandbox threads, from this server (which asks each sandbox's server). */
 export async function loadProjectSandboxThreads(project: ShellProject): Promise<ProjectSandboxThreads> {
-    const links = await listRemoteProjectChats(project.workspaceId);
+    const links = await listSandboxThreads(project.workspaceId);
     if (!hasFailedThread(links)) return { project, links };
     const threads = await getRepoGroup(project.workspaceId)
         .then(details => ({ adoptedAt: details.adoptedAt, threadMarks: details.threadMarks }))
@@ -215,9 +215,9 @@ export async function resolveSandboxInboxHref(summary: ProcessSummaryLike, proje
     const sandboxId = workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length);
     const found = await Promise.all(inboxProjects(projects).map(async project => {
         try {
-            const link = (await listRemoteProjectChats(project.workspaceId))
+            const link = (await listSandboxThreads(project.workspaceId))
                 .find(chat => chat.workspaceId === workspaceId || chat.sandboxId === sandboxId);
-            return link ? remoteChatHash(project.selectionId, link.id, link.processId === summary.id ? undefined : summary.id) : null;
+            return link ? remoteChatHash(project.selectionId, link.id, link.chatId === summary.id ? undefined : summary.id) : null;
         } catch {
             return null;
         }

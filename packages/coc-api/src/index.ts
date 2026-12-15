@@ -53,7 +53,6 @@ export * from './pull-request-reviews';
 export * from './queue-compat';
 export * from './repo-groups-compat';
 export * from './run-location';
-export * from './sandboxes-compat';
 export * from './search';
 export * from './skills-compat';
 export * from './task-generation';
