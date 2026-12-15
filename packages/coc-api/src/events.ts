@@ -8,7 +8,7 @@
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
 import type { ChatService } from './gen/coc/v1/chat_pb';
-import type { EventService, Subscription, WatchResponseSchema } from './gen/coc/v1/event_pb';
+import type { ChangesRequest, EventService, Subscription, WatchResponseSchema } from './gen/coc/v1/event_pb';
 import type { MessagingService } from './gen/coc/v1/messaging_pb';
 import type { ProjectService } from './gen/coc/v1/project_pb';
 
@@ -18,12 +18,17 @@ type MessagingImpl = ServiceImpl<typeof MessagingService>;
 type Out = MessageInitShape<typeof WatchResponseSchema>;
 type OutEvent = NonNullable<Out['event']>;
 
+/** One event of a per-resource watch, before it is tagged with its subscription. */
+export interface AnyEvent { event?: { case?: string; value?: unknown } }
+
 /** The per-resource watch handlers Watch draws from; a missing one ends its subscriptions as unimplemented. */
 export interface EventSources {
     watchChats?: ChatImpl['watchChats'];
     watchChat?: ChatImpl['watchChat'];
     watchProjects?: ProjectImpl['watchProjects'];
     watchMessages?: MessagingImpl['watchMessages'];
+    /** The `changes` target, usually `watchChanges` over the server's change feed. */
+    watchChanges?: (req: ChangesRequest, context: HandlerContext) => AsyncIterable<AnyEvent>;
     /** Stream heartbeat interval while nothing else is sent; default 15 s. */
     heartbeatMs?: number;
 }
@@ -35,8 +40,6 @@ export const MAX_SUBSCRIPTIONS = 32;
 function codeName(code: Code): string {
     return (Code[code] ?? 'unknown').replace(/([a-z])([A-Z])/g, '$1_$2').toLowerCase();
 }
-
-interface AnyEvent { event?: { case?: string; value?: unknown } }
 
 /** Runs one subscription's handler and maps its events; heartbeats are the stream's job. */
 function eventsOf(sub: Subscription, sources: EventSources, context: HandlerContext): AsyncIterable<AnyEvent> | OutEvent {
@@ -51,6 +54,8 @@ function eventsOf(sub: Subscription, sources: EventSources, context: HandlerCont
         case 'messages':
             if (!sources.watchMessages) {return unimplemented('messages');}
             return wrapMessaging(sources.watchMessages(target.value, context));
+        case 'changes':
+            return sources.watchChanges ? sources.watchChanges(target.value, context) : unimplemented('changes');
         default:
             return { case: 'ended', value: { code: codeName(Code.InvalidArgument), message: 'subscription has no target' } };
     }
@@ -66,7 +71,7 @@ async function* wrapMessaging(source: AsyncIterable<unknown>): AsyncIterable<Any
     }
 }
 
-const PASSED = new Set(['chat', 'removedChatId', 'message', 'part', 'removedMessageId', 'activity', 'project', 'removedProjectId', 'messaging', 'synced']);
+const PASSED = new Set(['chat', 'removedChatId', 'message', 'part', 'removedMessageId', 'activity', 'project', 'removedProjectId', 'messaging', 'synced', 'changed']);
 
 export function createEventService(sources: EventSources): ServiceImpl<typeof EventService> {
     const heartbeatMs = sources.heartbeatMs ?? 15_000;
