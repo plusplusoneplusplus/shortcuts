@@ -1,20 +1,25 @@
-import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
-import type { RepoInstructions, SettingService } from '../gen/coc/v1/setting_pb';
+import type { JsonValue } from '@bufbuild/protobuf';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { SettingScopeKind, type SettingScope } from '../gen/coc/v1/setting_pb';
 
-export type MockIntegrationRpcs = Pick<ServiceImpl<typeof SettingService>,
-    'getRepoInstructions' | 'updateRepoInstructions'
-    | 'getIntegrationCredentials' | 'updateIntegrationCredentials'
-    | 'listBrowserApprovedSites' | 'createBrowserApprovedSite' | 'deleteBrowserApprovedSite'>;
+/** SettingService typed keys kept outside the settings store (see setting.proto). */
+export interface MockSettingKeys {
+    has(scope: SettingScope | undefined, key: string): boolean;
+    /** undefined leaves the key out. */
+    read(scope: SettingScope, key: string): JsonValue | undefined;
+    /** undefined clears the key. */
+    write(scope: SettingScope, key: string, value: JsonValue | undefined): void;
+}
 
-const MODES = ['base', 'ask', 'autopilot'] as const;
-const CREDENTIAL_PATHS: Record<string, 'ado_org_url' | 'tavily_api_key'> = {
-    ado_org_url: 'ado_org_url', adoOrgUrl: 'ado_org_url', tavily_api_key: 'tavily_api_key', tavilyApiKey: 'tavily_api_key',
-};
+const INSTRUCTION_KEYS = ['instructions.base', 'instructions.ask', 'instructions.autopilot'];
+const DEFAULT_SITES = ['github.com'];
+const invalid = (message: string) => new ConnectError(message, Code.InvalidArgument);
 
-/** The browser tool's site for a URL: http(s) only, lower-case host (the server also folds subdomains into the registrable domain). */
-function siteOf(url: string): string | undefined {
+/** The browser tool's site for a URL or host: http(s) only, lower-case host (the server also folds subdomains into the registrable domain). */
+function siteOf(entry: string): string | undefined {
+    const text = entry.trim();
     try {
-        const parsed = new URL(url.trim());
+        const parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
         if (!/^https?:$/.test(parsed.protocol) || !parsed.hostname || parsed.username || parsed.password) {return undefined;}
         return parsed.hostname.replace(/\.$/, '').toLowerCase();
     } catch {
@@ -22,70 +27,61 @@ function siteOf(url: string): string | undefined {
     }
 }
 
+const nonEmpty = (key: string, value: JsonValue | undefined) => {
+    if (typeof value !== 'string' || !value.trim()) {throw invalid(`${key} must be a non-empty string`);}
+    return value.trim();
+};
+
 /**
  * Repo instructions, integration credentials and the browser's approved sites
- * in memory, answering like the server.
+ * in memory, answering like the server's typed setting keys.
  */
-export function createMockIntegrations(repoIds: () => string[] = () => []): MockIntegrationRpcs {
-    const instructions = new Map<string, Partial<Record<typeof MODES[number], string>>>();
+export function createMockIntegrations(repoIds: () => string[] = () => []): MockSettingKeys {
+    const instructions = new Map<string, Record<string, string>>();
     let adoOrgUrl = '';
     let tavilyApiKey = '';
-    let sites: string[] = [];
+    let sites: string[] = [...DEFAULT_SITES];
 
-    const known = (repoId: string) => {
-        if (!repoId) {throw new ConnectError('repo_id is required', Code.InvalidArgument);}
-        if (!repoIds().includes(repoId)) {throw new ConnectError(`Unknown repo: ${repoId}`, Code.NotFound);}
-        return instructions.get(repoId) ?? {};
+    const repo = (scope: SettingScope) => {
+        if (!repoIds().includes(scope.id)) {throw new ConnectError(`Unknown repo: ${scope.id}`, Code.NotFound);}
+        return instructions.get(scope.id) ?? {};
     };
-    const credentials = () => ({ credentials: { adoOrgUrl, hasTavilyApiKey: !!tavilyApiKey } });
+    const server = new Set(['integrations.adoOrgUrl', 'integrations.tavilyApiKey', 'integrations.hasTavilyApiKey', 'browser.approvedSites']);
 
     return {
-        getRepoInstructions: (req) => ({ instructions: { ...known(req.repoId) } }),
-        updateRepoInstructions: (req) => {
-            const current = { ...known(req.repoId) };
-            const mask = req.updateMask?.paths ?? [];
-            if (mask.length === 0 || mask.some(p => !(MODES as readonly string[]).includes(p))) {
-                throw new ConnectError('update_mask must name base, ask or autopilot', Code.InvalidArgument);
+        has: (scope, key) => (scope?.kind === SettingScopeKind.SERVER && server.has(key))
+            || (scope?.kind === SettingScopeKind.WORKSPACE && INSTRUCTION_KEYS.includes(key)),
+        read(scope, key) {
+            switch (key) {
+                case 'integrations.adoOrgUrl': return adoOrgUrl;
+                case 'integrations.hasTavilyApiKey': return !!tavilyApiKey;
+                case 'browser.approvedSites': return [...sites];
+                case 'integrations.tavilyApiKey': return undefined;
+                default: return repo(scope)[key];
             }
-            for (const mode of mask as (typeof MODES[number])[]) {
-                const content = (req.instructions as RepoInstructions | undefined)?.[mode];
-                if (content === undefined) {delete current[mode];} else {current[mode] = content;}
-            }
-            instructions.set(req.repoId, current);
-            return { instructions: { ...current } };
         },
-
-        getIntegrationCredentials: () => credentials(),
-        updateIntegrationCredentials: (req) => {
-            const paths = (req.updateMask?.paths ?? []).map(p => CREDENTIAL_PATHS[p]);
-            if (paths.length === 0 || paths.some(p => !p)) {
-                throw new ConnectError('update_mask must name ado_org_url or tavily_api_key', Code.InvalidArgument);
+        write(scope, key, value) {
+            switch (key) {
+                case 'integrations.adoOrgUrl': adoOrgUrl = value === undefined ? '' : nonEmpty(key, value); return;
+                case 'integrations.tavilyApiKey': tavilyApiKey = value === undefined ? '' : nonEmpty(key, value); return;
+                case 'integrations.hasTavilyApiKey': throw invalid(`read-only settings: ${key}`);
+                case 'browser.approvedSites': {
+                    if (value === undefined) {sites = [...DEFAULT_SITES]; return;}
+                    if (!Array.isArray(value)) {throw invalid('browser.approvedSites must be a list of strings');}
+                    const next = value.map(v => {
+                        const site = typeof v === 'string' ? siteOf(v) : undefined;
+                        if (!site) {throw invalid(`${String(v)}: Enter a valid http:// or https:// URL without credentials or wildcards.`);}
+                        return site;
+                    });
+                    sites = [...new Set(next)].sort();
+                    return;
+                }
+                default: {
+                    const current = { ...repo(scope) };
+                    if (value === undefined) {delete current[key];} else if (typeof value === 'string') {current[key] = value;} else {throw invalid(`${key} must be a string`);}
+                    instructions.set(scope.id, current);
+                }
             }
-            if (paths.includes('ado_org_url')) {
-                if (!req.adoOrgUrl.trim()) {throw new ConnectError('ado_org_url must be non-empty', Code.InvalidArgument);}
-                adoOrgUrl = req.adoOrgUrl.trim();
-            }
-            if (paths.includes('tavily_api_key')) {
-                if (!req.tavilyApiKey.trim()) {throw new ConnectError('tavily_api_key must be non-empty', Code.InvalidArgument);}
-                tavilyApiKey = req.tavilyApiKey.trim();
-            }
-            return credentials();
-        },
-
-        listBrowserApprovedSites: () => ({ sites: [...sites] }),
-        createBrowserApprovedSite: (req) => {
-            const site = siteOf(req.url);
-            if (!site) {throw new ConnectError('Enter a valid http:// or https:// URL without credentials or wildcards.', Code.InvalidArgument);}
-            const added = !sites.includes(site);
-            if (added) {sites = [...sites, site];}
-            return { site, added, sites: [...sites] };
-        },
-        deleteBrowserApprovedSite: (req) => {
-            const site = req.site.trim().toLowerCase();
-            if (!site) {throw new ConnectError('site is required', Code.InvalidArgument);}
-            if (!sites.includes(site)) {throw new ConnectError(`site '${req.site}' is not listed`, Code.NotFound);}
-            sites = sites.filter(s => s !== site);
-            return { sites: [...sites] };
         },
     };
 }

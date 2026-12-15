@@ -6,7 +6,9 @@
  */
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { Code } from '@connectrpc/connect';
-import { AccountBindingScope, ExtensionService, McpAuthStatus, SettingService } from '@plusplusoneplusplus/coc-api';
+import { fromJson } from '@bufbuild/protobuf';
+import { ValueSchema } from '@bufbuild/protobuf/wkt';
+import { ExtensionService, McpAuthStatus, SettingScopeKind, SettingService } from '@plusplusoneplusplus/coc-api';
 import { conformanceTargets, type ConformanceTarget } from './targets';
 import { expectCode } from './helpers';
 
@@ -26,14 +28,16 @@ describe.each(conformanceTargets())('Accounts and MCP sign-ins ($name)', (factor
         await expectCode(settings.createAccount({}), Code.InvalidArgument);
         await expectCode(settings.createAccount({ source: { case: 'githubToken', value: { token: ' ', host: '' } } }), Code.InvalidArgument);
         await expectCode(settings.createAccount({ source: { case: 'azureCli', value: { upn: '', tenant: '' } } }), Code.InvalidArgument);
-        await expectCode(settings.updateAccounts({}), Code.InvalidArgument);
-        await expectCode(settings.updateAccounts({ updateMask: { paths: ['binding'] }, binding: { scope: AccountBindingScope.REPO } }), Code.InvalidArgument);
+        await expectCode(settings.updateAccount({}), Code.InvalidArgument);
+        await expectCode(settings.updateAccount({ account: { id: 'github:github.com:nobody-here', isDefault: false }, updateMask: { paths: ['is_default'] } }), Code.InvalidArgument);
+        await expectCode(settings.updateSettings({ scope: { kind: SettingScopeKind.SERVER }, values: { 'accounts.rules': fromJson(ValueSchema, 'nope') } }), Code.InvalidArgument);
+        await expectCode(settings.updateSettings({ scope: { kind: SettingScopeKind.WORKSPACE }, values: { 'accounts.bindings.github.com': fromJson(ValueSchema, 'me') } }), Code.InvalidArgument);
     });
 
     it('answers not_found for unknown accounts and sign-ins', async () => {
         const settings = t.client(SettingService);
         await expectCode(settings.deleteAccount({ id: 'github:github.com:nobody-here' }), Code.NotFound);
-        await expectCode(settings.updateAccounts({ updateMask: { paths: ['default_account_id'] }, defaultAccountId: 'github:github.com:nobody-here' }), Code.NotFound);
+        await expectCode(settings.updateAccount({ account: { id: 'github:github.com:nobody-here', isDefault: true }, updateMask: { paths: ['is_default'] } }), Code.NotFound);
         await expectCode(settings.getAccountSignIn({ id: 'sign-in-unknown' }), Code.NotFound);
         await expectCode(settings.deleteAccountSignIn({ id: 'sign-in-unknown' }), Code.NotFound);
     });

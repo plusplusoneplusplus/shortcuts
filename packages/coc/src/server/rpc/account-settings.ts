@@ -1,6 +1,7 @@
 /**
  * SettingService account RPCs (ListAccounts ... DeleteAccount) over the
- * server's AccountsService. Tokens never leave the server.
+ * server's AccountsService. Tokens never leave the server. Rules and
+ * bindings are written as settings (`setting-keys.ts`).
  */
 
 import { create } from '@bufbuild/protobuf';
@@ -14,7 +15,7 @@ import { getAccountsService, type AccountsService, type SignInSession } from '..
 import { readProvidersConfig } from '../providers/providers-config';
 
 type AccountRpcs = Pick<ServiceImpl<typeof SettingService>,
-    'listAccounts' | 'createAccount' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccounts' | 'deleteAccount'>;
+    'listAccounts' | 'createAccount' | 'getAccountSignIn' | 'deleteAccountSignIn' | 'updateAccount' | 'deleteAccount'>;
 
 const PROVIDER: Record<string, AccountProvider> = { github: AccountProvider.GITHUB, ado: AccountProvider.ADO };
 const SOURCE: Record<string, AccountSource> = {
@@ -121,27 +122,17 @@ export function createAccountRpcs(dataDir: string, accounts?: AccountsService): 
             return {};
         },
 
-        updateAccounts: req => call(async () => {
+        updateAccount: req => call(async () => {
             const paths = req.updateMask?.paths ?? [];
-            if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
-            for (const p of paths) {
-                if (p === 'rules') {
-                    const { invalid } = await service().setRules(req.rules.map(r => ({ pattern: r.pattern, login: r.login })));
-                    if (invalid.length) {throw new ConnectError(`Invalid rule patterns: ${invalid.join(', ')}`, Code.InvalidArgument);}
-                } else if (p === 'binding') {
-                    const b = req.binding;
-                    const scope = b?.scope === AccountBindingScope.REPO ? 'repo' : b?.scope === AccountBindingScope.PROJECT ? 'project' : undefined;
-                    const key = trimmed(b?.key ?? '');
-                    const host = trimmed(b?.host ?? '');
-                    if (!scope || !key || !host) {throw new ConnectError('binding scope (repo|project), key and host are required', Code.InvalidArgument);}
-                    await service().setBinding(scope, key, host, trimmed(b?.login ?? '') ?? null);
-                } else if (p === 'default_account_id' || p === 'defaultAccountId') {
-                    if (!await service().setDefault(req.defaultAccountId)) {throw new ConnectError('Unknown account', Code.NotFound);}
-                } else {
-                    throw new ConnectError(`unknown update_mask path: ${p}`, Code.InvalidArgument);
-                }
-            }
-            return list();
+            const unknown = paths.filter(p => p !== 'is_default' && p !== 'isDefault');
+            if (paths.length === 0 || unknown.length) {throw new ConnectError('update_mask must be "is_default"', Code.InvalidArgument);}
+            const id = req.account?.id ?? '';
+            if (!id) {throw new ConnectError('account.id is required', Code.InvalidArgument);}
+            if (req.account?.isDefault !== true) {throw new ConnectError('is_default can only be set; make another account the default instead', Code.InvalidArgument);}
+            if (!await service().setDefault(id)) {throw new ConnectError('Unknown account', Code.NotFound);}
+            const account = (await list()).accounts.find(a => a.id === id);
+            if (!account) {throw new ConnectError('Unknown account', Code.NotFound);}
+            return { account };
         }),
 
         deleteAccount: req => call(async () => {

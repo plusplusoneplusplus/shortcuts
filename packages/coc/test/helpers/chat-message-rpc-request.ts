@@ -6,7 +6,7 @@
  * status and error code the route sent (coc-http-status / coc-error-code).
  */
 
-import { HTTP_STATUS_HEADER, TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
+import { ERROR_CODE_HEADER, HTTP_STATUS_HEADER } from '@plusplusoneplusplus/coc-api';
 
 export interface WireResponse { status: number; body: string; headers: Record<string, string> }
 
@@ -66,7 +66,7 @@ export async function chatMessageRequest(url: string, options: { method?: string
     const json = await res.json().catch(() => ({})) as Record<string, any>;
     if (!res.ok) {
         const status = Number(res.headers.get(HTTP_STATUS_HEADER)) || CONNECT_HTTP[json.code as string] || 500;
-        const code = res.headers.get(TURN_ACTION_ERROR_CODE_HEADER) ?? undefined;
+        const code = res.headers.get(ERROR_CODE_HEADER) ?? undefined;
         return { status, body: JSON.stringify({ error: json.message ?? `HTTP ${status}`, ...(code ? { code } : {}) }), headers: { 'content-type': 'application/json' } };
     }
     const answer = kind === 'message'

@@ -35,18 +35,15 @@ service ChatService {
   // SendMessage adds a user message; the reply arrives through WatchChat.
   rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
   rpc AnswerQuestion(AnswerQuestionRequest) returns (AnswerQuestionResponse);
-  // UpdateMessage pins or archives one message (masks "pinned", "archived").
+  // UpdateMessage changes one message. Masks: "pinned", "archived", and
+  // "text" on a user message: the chat rewinds to it and sends the new text in
+  // its place (the same text retries it). Files and git state are not reverted.
   rpc UpdateMessage(UpdateMessageRequest) returns (UpdateMessageResponse);
-  // DeleteMessage rewinds the chat to a user message: it and everything after
-  // it leave the chat and the provider session. Its text and images come back
-  // so a client can refill the composer. Files and git state are not reverted.
+  // DeleteMessage removes a message. A user message rewinds the chat: it and
+  // everything after it leave the chat and the provider session, and its text
+  // and images come back so a client can refill the composer. A queued
+  // message's id (QueuedMessage.id) drops it from the queue.
   rpc DeleteMessage(DeleteMessageRequest) returns (DeleteMessageResponse);
-  // DeleteQueuedMessage drops a message waiting for the current turn to end.
-  rpc DeleteQueuedMessage(DeleteQueuedMessageRequest) returns (DeleteQueuedMessageResponse);
-  // RetryLastTurn rewinds the last user message and sends it again.
-  rpc RetryLastTurn(RetryLastTurnRequest) returns (RetryLastTurnResponse);
-  // EditMessage rewinds the chat to a user message and sends new text in its place.
-  rpc EditMessage(EditMessageRequest) returns (EditMessageResponse);
   // ForkChat copies a chat into a new one.
   rpc ForkChat(ForkChatRequest) returns (ForkChatResponse);
   // RetryNow sends a chat that waits for a usage limit to reset, or to resume
@@ -93,12 +90,6 @@ service ChatService {
   // default provider's CLI (the desktop's Launch CLI button). Nothing is
   // tracked as a chat.
   rpc LaunchTerminal(LaunchTerminalRequest) returns (LaunchTerminalResponse);
-  // Quick Ask side-notes on a chat's assistant turns (side_note.proto).
-  rpc ListSideNotes(ListSideNotesRequest) returns (ListSideNotesResponse);
-  rpc CreateSideNote(CreateSideNoteRequest) returns (CreateSideNoteResponse);
-  rpc ReplySideNote(ReplySideNoteRequest) returns (ReplySideNoteResponse);
-  rpc DeleteSideNote(DeleteSideNoteRequest) returns (DeleteSideNoteResponse);
-  rpc QuickAsk(QuickAskRequest) returns (QuickAskResponse);
 }
 
 enum ChatKind {
@@ -459,6 +450,8 @@ enum Role {
   ROLE_UNSPECIFIED = 0;
   ROLE_USER = 1;
   ROLE_ASSISTANT = 2;
+  // A Quick Ask side note (Message.side_note); never part of the conversation.
+  ROLE_SIDE_NOTE = 3;
 }
 
 message Message {
@@ -486,6 +479,8 @@ message Message {
   bool archived = 11;
   // When it was pinned; unset when not pinned.
   google.protobuf.Timestamp pinned_at = 12;
+  // ROLE_SIDE_NOTE messages: the selection and the thread (side_note.proto).
+  SideNote side_note = 16;
 }
 
 // The chat a message came from.
@@ -942,6 +937,9 @@ message ListMessagesRequest {
   bool pinned_only = 11;
   // Workspace that owns the chat, when the id alone is ambiguous (as GetChat's).
   string workspace_id = 12;
+  // Only the chat's side notes (ROLE_SIDE_NOTE), oldest first, all in one
+  // page; needs workspace_id.
+  bool side_notes_only = 13;
 }
 
 message GetAttachmentRequest {
@@ -989,6 +987,9 @@ message SendMessageRequest {
   string workspace_id = 10;
   // Answer with delivery only: message and chat stay unset.
   bool delivery_only = 11;
+  // Ask a Quick Ask side note about a selection instead (side_note.proto):
+  // the answer comes back as a ROLE_SIDE_NOTE message and chat stays unset.
+  SideNoteRequest side_note = 12;
 }
 
 message SendMessageResponse {
@@ -1042,23 +1043,29 @@ message SensitiveInputReceipt {
 }
 
 message UpdateMessageRequest {
-  // id and chat_id pick the message; pinned and archived carry the new values.
+  // id and chat_id pick the message; pinned, archived and the text part carry
+  // the new values. For "text", the message's text parts are joined.
   Message message = 1;
   google.protobuf.FieldMask update_mask = 2;
 }
 
 message UpdateMessageResponse {
+  // The message as stored; for "text", the user message sent in its place.
   Message message = 1;
+  Chat chat = 2;
 }
 
 message DeleteMessageRequest {
   string chat_id = 1;
-  // A user message's id.
+  // A user message's id, a QueuedMessage.id, or a side note's id.
   string message_id = 2;
+  // The chat's workspace; needed to delete a side note (chat stays unset then).
+  string workspace_id = 3;
 }
 
 message DeleteMessageResponse {
-  // The deleted message's text and images, to refill the composer.
+  // The deleted message's text and images, to refill the composer (for a
+  // queued message, its text).
   string text = 1;
   repeated string images = 2;
   // How many messages left the chat.
@@ -1152,7 +1159,7 @@ message WatchChatResponse {
     PartUpdate part = 3;
     // Sent every 15 seconds while nothing else is sent.
     bool heartbeat = 4;
-    // A message removed by EditMessage or RetryLastTurn.
+    // A message removed by an edit or retry (UpdateMessage "text") or a rewind.
     string removed_message_id = 5;
     // With WatchChatRequest.activity: one live event.
     ChatActivity activity = 6;
@@ -1162,38 +1169,6 @@ message WatchChatResponse {
 message PartUpdate {
   string message_id = 1;
   Part part = 2;
-}
-
-message DeleteQueuedMessageRequest {
-  string chat_id = 1;
-  // QueuedMessage.id.
-  string id = 2;
-}
-
-message DeleteQueuedMessageResponse {
-  Chat chat = 1;
-}
-
-message RetryLastTurnRequest {
-  string chat_id = 1;
-}
-
-message RetryLastTurnResponse {
-  // The user message, sent again.
-  Message message = 1;
-  Chat chat = 2;
-}
-
-message EditMessageRequest {
-  string chat_id = 1;
-  // A user message; it and everything after it are replaced.
-  string message_id = 2;
-  string text = 3;
-}
-
-message EditMessageResponse {
-  Message message = 1;
-  Chat chat = 2;
 }
 
 message ForkChatRequest {

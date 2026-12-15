@@ -78,7 +78,7 @@ message WatchResponse {
     Message message = 4;
     // A streamed change to one part of a message this subscription already sent.
     PartUpdate part = 5;
-    // A message removed by EditMessage or RetryLastTurn.
+    // A message removed by an edit or retry (UpdateMessage "text") or a rewind.
     string removed_message_id = 6;
     // A project, whole. Replaces any earlier copy.
     Project project = 7;

@@ -10,8 +10,7 @@ import { readGlobalPreferences, readPreferences, readRepoPreferences, writePrefe
 import type { GlobalPreferences, PerRepoPreferences } from '../preferences/schema';
 import { tasksCall } from './task-files';
 import { createAccountRpcs } from './account-settings';
-import { createIntegrationSettingRpcs } from './integration-settings';
-import { createRepoInstructionRpcs } from './repo-instructions';
+import { createSettingKeys } from './setting-keys';
 import type { AccountsService } from '../accounts/accounts-service';
 import type { TasksFileOps } from '../tasks/tasks-file-ops';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
@@ -25,7 +24,7 @@ export interface SettingServiceDeps extends RepoPreferencesLiveEffectsOptions {
     tasks?: TasksFileOps;
     /** Connected accounts; defaults to the data dir's AccountsService. */
     accounts?: AccountsService;
-    /** Resolves repo ids for GetRepoInstructions / UpdateRepoInstructions. */
+    /** Resolves workspace ids for the WORKSPACE `instructions.*` keys. */
     store?: Pick<ProcessStore, 'getWorkspaces'>;
 }
 
@@ -62,6 +61,7 @@ function prefsScope(scope: SettingScope | undefined): PrefsScope {
 }
 
 export function createSettingService(deps: SettingServiceDeps): ServiceImpl<typeof SettingService> {
+    const typed = createSettingKeys(deps);
     const editable = new Set(ADMIN_SETTING_DEFINITIONS.map(d => d.key));
 
     const serverAnswer = (snapshot: RuntimeConfigSnapshot, keys: string[]) => {
@@ -99,79 +99,108 @@ export function createSettingService(deps: SettingServiceDeps): ServiceImpl<type
         return toValues(keys.map(k => [k, all[k]]));
     };
 
-    return {
+    const service: ServiceImpl<typeof SettingService> = {
         ...createAccountRpcs(deps.dataDir, deps.accounts),
-        ...createIntegrationSettingRpcs(deps.dataDir),
-        ...createRepoInstructionRpcs(deps.store),
 
         async getSettings(req) {
-            if (req.scope?.kind === SettingScopeKind.SERVER) {return serverAnswer(deps.runtimeConfig.getSnapshot(), req.keys);}
-            const scope = prefsScope(req.scope);
-            const taskKeys = req.keys.filter(isTaskKey);
-            const answer = prefsAnswer(readPrefs(scope), req.keys.filter(k => !isTaskKey(k)));
-            if (taskKeys.length === 0) {return answer;}
-            return { ...answer, values: { ...answer.values, ...await taskValues(scope, taskKeys) } };
+            const typedNames = req.keys.filter(k => typed.has(req.scope, k));
+            const keys = req.keys.filter(k => !typed.has(req.scope, k));
+            const answer = await readStored(req.scope, keys, typedNames.length > 0);
+            if (typedNames.length === 0) {return answer;}
+            return { ...answer, values: { ...answer.values, ...toValues(await typed.read(req.scope!, typedNames)) } };
         },
 
         async updateSettings(req) {
             const written = Object.entries(req.values).map(([k, v]) => [k, toJson(ValueSchema, v)] as [string, JsonValue]);
             if (written.length === 0 && req.removeKeys.length === 0) {throw new ConnectError('no settings given', Code.InvalidArgument);}
-
-            if (req.scope?.kind === SettingScopeKind.SERVER) {
-                const patch: Record<string, JsonValue> = Object.fromEntries([...written, ...req.removeKeys.map(k => [k, null] as [string, JsonValue])]);
-                const unknown = Object.keys(patch).filter(k => !editable.has(k));
-                if (unknown.length) {throw new ConnectError(`not editable settings: ${unknown.join(', ')}`, Code.InvalidArgument);}
-                let result;
-                try {
-                    result = await deps.runtimeConfig.updateConfig(patch);
-                } catch (err) {
-                    throw new ConnectError((err as Error).message, Code.InvalidArgument);
-                }
-                return { ...serverAnswer(result, []), restartRequired: result.effects.some(e => e.requiresRestart) };
-            }
-
-            const scope = prefsScope(req.scope);
-            const taskWrites = written.filter(([k]) => isTaskKey(k));
-            if (taskWrites.length > 0 || req.removeKeys.some(isTaskKey)) {
-                const readOnly = [...taskWrites.map(([k]) => k), ...req.removeKeys.filter(isTaskKey)].filter(k => k !== 'tasks.folderPaths');
-                if (readOnly.length) {throw new ConnectError(`read-only settings: ${readOnly.join(', ')}`, Code.InvalidArgument);}
-                const folderPaths = taskWrites.length ? taskWrites[0][1] : [];
-                if (!Array.isArray(folderPaths) || folderPaths.some(p => typeof p !== 'string')) {
-                    throw new ConnectError('tasks.folderPaths must be a list of strings', Code.InvalidArgument);
-                }
-                const ops = taskOps(scope);
-                await tasksCall(() => ops.setFolderPaths(scope.kind === 'repo' ? scope.id : '', folderPaths as string[]));
-                written.splice(0, written.length, ...written.filter(([k]) => !isTaskKey(k)));
-                const rest = req.removeKeys.filter(k => !isTaskKey(k));
-                if (written.length === 0 && rest.length === 0) {
-                    const answer = prefsAnswer(readPrefs(scope), []);
-                    return { ...answer, values: { ...answer.values, ...await taskValues(scope, [...TASK_SETTING_KEYS]) }, restartRequired: false };
-                }
-                req.removeKeys = rest;
-            }
-            const values = Object.fromEntries(written);
-            if (scope.kind === 'user') {
-                const file = readPreferences(deps.dataDir);
-                const current: Record<string, unknown> = { ...(file.global ?? {}) };
-                for (const k of req.removeKeys) {delete current[k];}
-                const { preferences } = applyGlobalPreferencesPatch(current as GlobalPreferences, values);
-                writePreferences(deps.dataDir, { ...file, global: preferences });
-                return { ...prefsAnswer(preferences, []), restartRequired: false };
-            }
-            const current: Record<string, unknown> = { ...readRepoPreferences(deps.dataDir, scope.id) };
-            for (const k of req.removeKeys) {delete current[k];}
-            const { preferences, patch } = applyRepoPreferencesPatch(current as PerRepoPreferences, values);
-            writeRepoPreferences(deps.dataDir, scope.id, preferences);
-            applyRepoPreferencesLiveEffects({
-                ...deps,
-                kind: req.removeKeys.length ? 'replace' : 'patch',
-                workspaceId: scope.id,
-                preferences,
-                patch,
-            });
-            return { ...prefsAnswer(preferences, []), restartRequired: false };
+            const typedWrites: [string, JsonValue | undefined][] = [
+                ...written.filter(([k]) => typed.has(req.scope, k)),
+                ...req.removeKeys.filter(k => typed.has(req.scope, k)).map(k => [k, undefined] as [string, undefined]),
+            ];
+            if (typedWrites.length === 0) {return updateStored(req.scope, written, req.removeKeys);}
+            await typed.write(req.scope!, typedWrites);
+            const stored = written.filter(([k]) => !typed.has(req.scope, k));
+            const removed = req.removeKeys.filter(k => !typed.has(req.scope, k));
+            const answer = stored.length || removed.length
+                ? await updateStored(req.scope, stored, removed)
+                : { ...await readStored(req.scope, [], false), restartRequired: false };
+            const values = toValues(await typed.read(req.scope!, [...new Set(typedWrites.map(([k]) => k))]));
+            return { ...answer, values: { ...answer.values, ...values } };
         },
     };
+    return service;
+
+    /** GetSettings over the config file (SERVER) or a preferences file; `typedOnly` skips the
+     *  "no keys means everything" read when only typed keys were named. */
+    async function readStored(scopeIn: SettingScope | undefined, keys: string[], typedOnly: boolean) {
+        if (scopeIn?.kind === SettingScopeKind.SERVER) {
+            const answer = serverAnswer(deps.runtimeConfig.getSnapshot(), keys);
+            return typedOnly && keys.length === 0 ? { ...answer, values: {} } : answer;
+        }
+        const scope = prefsScope(scopeIn);
+        const taskKeys = keys.filter(isTaskKey);
+        const answer = prefsAnswer(readPrefs(scope), keys.filter(k => !isTaskKey(k)));
+        if (typedOnly && keys.length === 0) {return { ...answer, values: {} };}
+        if (taskKeys.length === 0) {return answer;}
+        return { ...answer, values: { ...answer.values, ...await taskValues(scope, taskKeys) } };
+    }
+
+    async function updateStored(scopeIn: SettingScope | undefined, written: [string, JsonValue][], removeKeys: string[]) {
+        const req = { scope: scopeIn, removeKeys };
+        if (req.scope?.kind === SettingScopeKind.SERVER) {
+            const patch: Record<string, JsonValue> = Object.fromEntries([...written, ...req.removeKeys.map(k => [k, null] as [string, JsonValue])]);
+            const unknown = Object.keys(patch).filter(k => !editable.has(k));
+            if (unknown.length) {throw new ConnectError(`not editable settings: ${unknown.join(', ')}`, Code.InvalidArgument);}
+            let result;
+            try {
+                result = await deps.runtimeConfig.updateConfig(patch);
+            } catch (err) {
+                throw new ConnectError((err as Error).message, Code.InvalidArgument);
+            }
+            return { ...serverAnswer(result, []), restartRequired: result.effects.some(e => e.requiresRestart) };
+        }
+
+        const scope = prefsScope(req.scope);
+        const taskWrites = written.filter(([k]) => isTaskKey(k));
+        if (taskWrites.length > 0 || req.removeKeys.some(isTaskKey)) {
+            const readOnly = [...taskWrites.map(([k]) => k), ...req.removeKeys.filter(isTaskKey)].filter(k => k !== 'tasks.folderPaths');
+            if (readOnly.length) {throw new ConnectError(`read-only settings: ${readOnly.join(', ')}`, Code.InvalidArgument);}
+            const folderPaths = taskWrites.length ? taskWrites[0][1] : [];
+            if (!Array.isArray(folderPaths) || folderPaths.some(p => typeof p !== 'string')) {
+                throw new ConnectError('tasks.folderPaths must be a list of strings', Code.InvalidArgument);
+            }
+            const ops = taskOps(scope);
+            await tasksCall(() => ops.setFolderPaths(scope.kind === 'repo' ? scope.id : '', folderPaths as string[]));
+            written.splice(0, written.length, ...written.filter(([k]) => !isTaskKey(k)));
+            const rest = req.removeKeys.filter(k => !isTaskKey(k));
+            if (written.length === 0 && rest.length === 0) {
+                const answer = prefsAnswer(readPrefs(scope), []);
+                return { ...answer, values: { ...answer.values, ...await taskValues(scope, [...TASK_SETTING_KEYS]) }, restartRequired: false };
+            }
+            req.removeKeys = rest;
+        }
+        const values = Object.fromEntries(written);
+        if (scope.kind === 'user') {
+            const file = readPreferences(deps.dataDir);
+            const current: Record<string, unknown> = { ...(file.global ?? {}) };
+            for (const k of req.removeKeys) {delete current[k];}
+            const { preferences } = applyGlobalPreferencesPatch(current as GlobalPreferences, values);
+            writePreferences(deps.dataDir, { ...file, global: preferences });
+            return { ...prefsAnswer(preferences, []), restartRequired: false };
+        }
+        const current: Record<string, unknown> = { ...readRepoPreferences(deps.dataDir, scope.id) };
+        for (const k of req.removeKeys) {delete current[k];}
+        const { preferences, patch } = applyRepoPreferencesPatch(current as PerRepoPreferences, values);
+        writeRepoPreferences(deps.dataDir, scope.id, preferences);
+        applyRepoPreferencesLiveEffects({
+            ...deps,
+            kind: req.removeKeys.length ? 'replace' : 'patch',
+            workspaceId: scope.id,
+            preferences,
+            patch,
+        });
+        return { ...prefsAnswer(preferences, []), restartRequired: false };
+    }
 }
 
 export function registerSettingService(router: ConnectRouter, deps: SettingServiceDeps): void {

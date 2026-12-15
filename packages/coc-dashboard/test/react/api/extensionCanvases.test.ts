@@ -33,13 +33,13 @@ describe('extensionCanvasesApi over the RPCs', () => {
 
     it('opens an extension in the chat and answers with the record id', async () => {
         const fetchMock = vi.fn().mockResolvedValue(json({
-            document: { id: recordDocumentId('repo-a', 'cv-1'), title: 'Counter', kind: 'DOCUMENT_KIND_CANVAS' },
+            file: { path: recordDocumentId('repo-a', 'cv-1'), name: 'Counter', document: { kind: 'DOCUMENT_KIND_CANVAS' } },
             url: 'http://127.0.0.1:9/x', embed: 'canvas://cv-1', instanceId: 'inst-1', extensionKey: 'repo-a:counter',
         }));
         const opened = await extensionCanvasesApi(clientAt('', fetchMock))
             .openCopilotExtensionByKey('repo-a', { processId: 'chat-1', extensionKey: 'repo-a:counter' });
-        expect(String(fetchMock.mock.calls[0][0])).toBe('/rpc/coc.v1.DocumentService/OpenDocument');
-        expect(bodyOf(fetchMock)).toEqual({ chatId: 'chat-1', extensionKey: 'repo-a:counter' });
+        expect(String(fetchMock.mock.calls[0][0])).toBe('/rpc/coc.v1.FileService/RunCanvas');
+        expect(bodyOf(fetchMock)).toEqual({ root: { kind: 'ROOT_KIND_ARTIFACTS', name: 'chat-1' }, openExtension: { extensionKey: 'repo-a:counter' } });
         expect(opened).toEqual({
             canvasId: 'cv-1', instanceId: 'inst-1', title: 'Counter', url: 'http://127.0.0.1:9/x', embed: 'canvas://cv-1', extensionKey: 'repo-a:counter',
         });
