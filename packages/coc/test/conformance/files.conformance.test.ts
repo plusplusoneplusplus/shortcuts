@@ -19,7 +19,7 @@ describe.each(conformanceTargets())('FileService notes roots ($name)', (factory)
     });
 
     it('names only notes roots', async () => {
-        await expectCode(t.client(FileService).listRoots({ kind: RootKind.REPO, id: 'any' }), Code.Unimplemented);
+        await expectCode(t.client(FileService).listRoots({ kind: RootKind.REPO, id: 'any' }), Code.InvalidArgument);
     });
 
     it('refuses to delete the default root', async () => {

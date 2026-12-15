@@ -491,7 +491,7 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
     };
 
     const notesRootsFor = (kind: RootKind): NotesRootOps => {
-        if (kind !== RootKind.NOTES) {throw new ConnectError('only notes roots are named', Code.Unimplemented);}
+        if (kind !== RootKind.NOTES) {throw new ConnectError('only notes roots are named', Code.InvalidArgument);}
         if (!deps.notesRoots) {throw new ConnectError('notes roots are not served here', Code.Unimplemented);}
         return deps.notesRoots;
     };
