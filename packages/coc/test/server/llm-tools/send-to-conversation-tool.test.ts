@@ -1616,7 +1616,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         const [url, init] = h.posts()[0];
         expect(url).toBe('http://private-destination:4000/api/processes/queue_target/message?workspace=ws-1');
         expect(JSON.parse(init!.body as string)).toEqual({ content: 'Continue authorized work',
-            deliveryMode: deliveryMode === 'steer' ? 'immediate' : deliveryMode ?? 'enqueue' });
+            deliveryMode: deliveryMode === 'enqueue' ? 'enqueue' : 'immediate' });
         expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain(
             'http://private-destination:4000/api/processes/queue_target?workspace=ws-1&exclude=conversation%2CtoolCalls');
         expect(h.store.getProcess).not.toHaveBeenCalled();
@@ -1637,7 +1637,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         expect(JSON.parse(rpc![1]!.body as string)).toEqual({ provider: 'codex' });
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
         expect(JSON.parse(h.posts()[0][1]!.body as string)).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
-            model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'enqueue' });
+            model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
 
@@ -1653,7 +1653,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         expect(h.fetchImpl.mock.calls.map(([url]) => url)).toContain('http://private-destination:4000/rpc/coc.v1.ProviderService/GetEffortTiers');
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('/api/agent-providers'))).toBe(false);
         expect(JSON.parse(h.posts()[0][1]!.body as string)).toEqual({ content: 'Continue authorized work', mode: 'autopilot',
-            model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'enqueue' });
+            model: 'gpt-5.5', reasoningEffort: 'xhigh', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
 
@@ -1661,7 +1661,7 @@ describe('remote follow-up transport (real directory, isolated HTTP fixtures)', 
         const h = fixture();
         asSuccess(await h.call({ model: 'gpt-5.5', effortTier: 'high' }));
         expect(h.fetchImpl.mock.calls.map(([url]) => url).some(url => url.includes('effort-tiers'))).toBe(false);
-        expect(JSON.parse(h.posts()[0][1]!.body as string)).toEqual({ content: 'Continue authorized work', model: 'gpt-5.5', deliveryMode: 'enqueue' });
+        expect(JSON.parse(h.posts()[0][1]!.body as string)).toEqual({ content: 'Continue authorized work', model: 'gpt-5.5', deliveryMode: 'immediate' });
         h.assertNoLocal();
     });
 
