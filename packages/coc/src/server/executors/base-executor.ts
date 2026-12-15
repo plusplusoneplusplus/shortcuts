@@ -287,6 +287,11 @@ export abstract class BaseExecutor {
         })();
     }
 
+    private async readTurnsForChecklist(processId: string): Promise<ConversationTurn[]> {
+        if (typeof this.store.getConversationTurns === 'function') return this.store.getConversationTurns(processId);
+        return (await this.store.getProcess(processId))?.conversationTurns ?? [];
+    }
+
     /** Live-status writes per process run one after another, newest last. */
     private readonly liveStatusWrites = new Map<string, Promise<void>>();
 
@@ -305,10 +310,13 @@ export abstract class BaseExecutor {
         const previous = this.liveStatusWrites.get(processId) ?? Promise.resolve();
         const next = previous.then(async () => {
             try {
-                const proc = await this.store.getProcess(processId);
+                // Header only: a report_intent needs no turns, and a todo
+                // update reads just the turns (task-style checklists build up
+                // across the whole transcript).
+                const proc = await getProcessInfo(this.store, processId);
                 if (!proc) return;
                 const text = intent ?? currentChecklistStep([
-                    ...(proc.conversationTurns ?? []),
+                    ...(await this.readTurnsForChecklist(processId)),
                     { role: 'assistant', timeline: this.getTimelineBuffer(processId) ?? [] },
                 ] as Parameters<typeof currentChecklistStep>[0]);
                 const current = (proc.metadata as { liveStatus?: { text?: string } } | undefined)?.liveStatus?.text;

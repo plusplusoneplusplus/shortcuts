@@ -6,66 +6,14 @@
  * safety resync.
  *
  * The server feeds it from the same events it broadcasts on /ws (process
- * added/updated/removed, project and server topology), see {@link observeServerMessage}.
+ * added/updated/removed, project and server topology), see {@link topicsOfServerMessage}.
+ * The feed itself is coc-api's `ServerChangeFeed`, which also drives the
+ * EventService `changes` target.
  */
 
-export type ChangeTopic = 'chats' | 'projects';
+import type { ChangeFeed, ChangeTopic } from '@plusplusoneplusplus/coc-api';
 
-export interface ChangeFeed {
-    /** Signal a change of the topics. */
-    notify(...topics: ChangeTopic[]): void;
-    /** Bumped on every change of the topic. */
-    version(topic: ChangeTopic): number;
-    /**
-     * Resolves true once the topic's version passes `since` (at once if it
-     * already has), false after `timeoutMs` or on abort.
-     */
-    wait(topic: ChangeTopic, since: number, signal: AbortSignal, timeoutMs: number): Promise<boolean>;
-}
-
-export class ServerChangeFeed implements ChangeFeed {
-    private readonly versions = new Map<ChangeTopic, number>();
-    private readonly waiters = new Map<ChangeTopic, Set<() => void>>();
-
-    version(topic: ChangeTopic): number {
-        return this.versions.get(topic) ?? 0;
-    }
-
-    notify(...topics: ChangeTopic[]): void {
-        for (const topic of topics) {
-            this.versions.set(topic, this.version(topic) + 1);
-            const waiting = this.waiters.get(topic);
-            if (!waiting) continue;
-            this.waiters.delete(topic);
-            for (const wake of waiting) wake();
-        }
-    }
-
-    wait(topic: ChangeTopic, since: number, signal: AbortSignal, timeoutMs: number): Promise<boolean> {
-        if (this.version(topic) > since) return Promise.resolve(true);
-        if (signal.aborted) return Promise.resolve(false);
-        return new Promise(resolve => {
-            let set = this.waiters.get(topic);
-            if (!set) {
-                set = new Set();
-                this.waiters.set(topic, set);
-            }
-            const waiting = set;
-            const finish = (changed: boolean) => {
-                clearTimeout(timer);
-                signal.removeEventListener('abort', onAbort);
-                waiting.delete(wake);
-                resolve(changed);
-            };
-            const wake = () => finish(true);
-            const onAbort = () => finish(false);
-            const timer = setTimeout(() => finish(false), Math.max(0, timeoutMs));
-            timer.unref?.();
-            waiting.add(wake);
-            signal.addEventListener('abort', onAbort, { once: true });
-        });
-    }
-}
+export { ServerChangeFeed, type ChangeFeed, type ChangeTopic } from '@plusplusoneplusplus/coc-api';
 
 /** The topics a /ws server message changes, if any. */
 export function topicsOfServerMessage(message: { type: string }): ChangeTopic[] {
@@ -80,7 +28,7 @@ export function topicsOfServerMessage(message: { type: string }): ChangeTopic[] 
             return ['chats', 'projects'];
         case 'workspace-topology-changed':
         case 'server-topology-changed':
-            return ['chats', 'projects'];
+            return ['chats', 'projects', 'sandboxes'];
         case 'project-order-changed':
             return ['projects'];
         default:

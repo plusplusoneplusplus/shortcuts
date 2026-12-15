@@ -21,6 +21,7 @@ import { servedMethods } from '../methods';
 import { MessagingService } from '../gen/coc/v1/messaging_pb';
 import { EventService } from '../gen/coc/v1/event_pb';
 import { createEventService } from '../events';
+import { ServerChangeFeed, watchChanges } from '../change-feed';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { taskChatRequest, taskQueue } from './mock-queue';
 import { defaultMockData, type MockData } from './fixtures';
@@ -1209,8 +1210,17 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const extensions = createMockExtensionService(defaultMockExtensions(), skills);
     const environments = createMockEnvironmentService(defaultMockEnvironments());
     const comments = createMockCommentService();
+    // Change signals for the `changes` Watch target, from the store's own events.
+    const changes = new ServerChangeFeed();
+    store.subscribe(e => {
+        if (e.chat) {changes.notifyIn(e.chat.projectId || e.chat.repoId || undefined, 'chats', 'projects');}
+        else if (e.removedChatId) {changes.notify('chats', 'projects');}
+        else if (e.project) {changes.notifyIn(e.project.id, 'projects');}
+        else if (e.removedProjectId) {changes.notify('projects');}
+    });
     const events = createEventService({
         heartbeatMs,
+        watchChanges: (req, context) => watchChanges(changes, req, context.signal),
         watchChat: chat.watchChat,
         watchChats: chat.watchChats,
         watchMessages: messaging.watchMessages,

@@ -15,7 +15,8 @@ import { fetchRemoteServers } from '../../utils/serverRegistry';
 import type { ChatHeaderMetadata } from '../chat/conversation/ChatMetadataButton';
 import { useCallback, useEffect, useMemo, useState, type ComponentProps } from 'react';
 import { LOCAL_SANDBOX_SERVER_ID, type ProjectRunOn, type ProjectSandboxSetup, type RemoteProjectChat, type RemoteServer, type SandboxApplyResult, type SandboxCloseCheck, type SandboxPullRequestResult } from '@plusplusoneplusplus/coc-shared/coc';
-import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { serverChangesLive, subscribeServerChanges } from '../../api/serverChanges';
 import { sandboxesApi } from '../../api/sandboxes';
 import { buildRemoteCloneKey } from '../../repos/cloneIdentity';
 import {
@@ -39,6 +40,8 @@ import { createPortal } from 'react-dom';
 import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
+/** Safety re-read while the owning server signals sandbox changes. */
+export const REMOTE_CHATS_SIGNALLED_REFRESH_MS = 60_000;
 
 const REMOTE_CHATS_CHANGED_EVENT = 'coc:remote-project-chats-changed';
 
@@ -84,6 +87,8 @@ function openFeed(projectId: string, baseUrl?: string): RemoteChatsFeed {
         stop: () => {
             live = false;
             window.clearInterval(timer);
+            window.clearTimeout(trailing);
+            unsubscribe();
             window.removeEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
         },
     };
@@ -91,8 +96,10 @@ function openFeed(projectId: string, baseUrl?: string): RemoteChatsFeed {
         feed.state = state;
         for (const listener of [...feed.listeners]) listener(state);
     };
+    let loadedAt = 0;
     const load = () => {
         pending = true;
+        loadedAt = Date.now();
         listRemoteProjectChats(projectId, baseUrl)
             .then(list => { if (live) publish({ chats: list, error: null }); })
             .catch(err => { if (live) publish({ chats: feed.state.chats, error: getSpaCocClientErrorMessage(err, 'Could not load remote chats.') }); })
@@ -110,9 +117,22 @@ function openFeed(projectId: string, baseUrl?: string): RemoteChatsFeed {
         if ((event as CustomEvent<{ projectId?: string }>).detail?.projectId === projectId) feed.reload();
     };
     window.addEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
+    // The owning server signals sandbox changes (its own and its remotes'): read
+    // again then, at most once per refresh interval, and only rarely otherwise.
+    const client = getCocClientFor(baseUrl);
+    let trailing: number | undefined;
+    const unsubscribe = subscribeServerChanges(client, 'sandboxes', () => {
+        if (backgroundRefreshPaused() || trailing !== undefined) return;
+        trailing = window.setTimeout(() => {
+            trailing = undefined;
+            if (live) feed.reload();
+        }, Math.max(0, loadedAt + REMOTE_CHATS_REFRESH_MS - Date.now()));
+    });
     load();
     const timer = window.setInterval(() => {
-        if (!pending && !backgroundRefreshPaused()) load();
+        if (pending || backgroundRefreshPaused()) return;
+        if (serverChangesLive(client) && Date.now() - loadedAt < REMOTE_CHATS_SIGNALLED_REFRESH_MS) return;
+        load();
     }, REMOTE_CHATS_REFRESH_MS);
     return feed;
 }

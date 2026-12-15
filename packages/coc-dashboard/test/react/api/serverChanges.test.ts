@@ -1,0 +1,84 @@
+import { describe, it, expect, vi, afterEach } from 'vitest';
+vi.unmock('../../../src/react/api/rpc');
+vi.unmock('../../../src/react/api/serverChanges');
+import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import { subscribeServerChanges, serverChangesLive, resetServerChanges, CHANGES_RETRY_MS } from '../../../src/react/api/serverChanges';
+
+/** A Connect JSON server-stream body: one enveloped frame per message, then the end-of-stream frame. */
+function streamResponse(messages: unknown[], end: unknown = {}, hold?: Promise<void>): Response {
+    const frame = (flags: number, body: unknown) => {
+        const json = new TextEncoder().encode(JSON.stringify(body));
+        const out = new Uint8Array(5 + json.length);
+        out[0] = flags;
+        new DataView(out.buffer).setUint32(1, json.length);
+        out.set(json, 5);
+        return out;
+    };
+    const body = new ReadableStream<Uint8Array>({
+        async start(controller) {
+            for (const m of messages) {controller.enqueue(frame(0, m));}
+            if (hold) {await hold;}
+            controller.enqueue(frame(2, end));
+            controller.close();
+        },
+    });
+    return new Response(body, { status: 200, headers: { 'content-type': 'application/connect+json' } });
+}
+
+function clientAt(baseUrl: string, fetchMock: ReturnType<typeof vi.fn>): CocClient {
+    return { options: { baseUrl, apiBasePath: '/api', fetch: fetchMock } } as unknown as CocClient;
+}
+
+afterEach(() => { resetServerChanges(); vi.useRealTimers(); });
+
+describe('subscribeServerChanges', () => {
+    it('opens one changes stream per server and calls listeners of the changed topic', async () => {
+        let release!: () => void;
+        const hold = new Promise<void>(r => { release = r; });
+        const fetchMock = vi.fn().mockResolvedValue(streamResponse([
+            { heartbeat: true },
+            { subscriptionId: 'changes', synced: true },
+            { subscriptionId: 'changes', changed: { topic: 'chats' } },
+            { subscriptionId: 'changes', changed: { topic: 'projects' } },
+        ], {}, hold));
+        const client = clientAt('https://a.test', fetchMock);
+        const chats = vi.fn();
+        const projects = vi.fn();
+        const stopChats = subscribeServerChanges(client, 'chats', chats);
+        const stopProjects = subscribeServerChanges(client, 'projects', projects);
+        await vi.waitFor(() => expect(projects).toHaveBeenCalledTimes(1));
+        expect(chats).toHaveBeenCalledTimes(1);
+        expect(serverChangesLive(client)).toBe(true);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        const [url, init] = fetchMock.mock.calls[0];
+        expect(String(url)).toBe('https://a.test/rpc/coc.v1.EventService/Watch');
+        expect(new TextDecoder().decode((init.body as Uint8Array).subarray(5))).toContain('"changes"');
+        stopChats();
+        stopProjects();
+        expect(serverChangesLive(client)).toBe(false);
+        release();
+    });
+
+    it('stops for good on a server without the changes target', async () => {
+        vi.useFakeTimers();
+        const fetchMock = vi.fn().mockImplementation(async () => streamResponse([
+            { heartbeat: true },
+            { subscriptionId: 'changes', ended: { code: 'invalid_argument', message: 'subscription has no target' } },
+        ]));
+        const client = clientAt('https://old.test', fetchMock);
+        subscribeServerChanges(client, 'chats', () => {});
+        await vi.advanceTimersByTimeAsync(CHANGES_RETRY_MS * 10);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        expect(serverChangesLive(client)).toBe(false);
+    });
+
+    it('reconnects after the stream drops', async () => {
+        vi.useFakeTimers();
+        const fetchMock = vi.fn().mockImplementation(async () => streamResponse([{ heartbeat: true }, { subscriptionId: 'changes', synced: true }]));
+        subscribeServerChanges(clientAt('https://b.test', fetchMock), 'chats', () => {});
+        await vi.advanceTimersByTimeAsync(0);
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        await vi.advanceTimersByTimeAsync(CHANGES_RETRY_MS);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+});
