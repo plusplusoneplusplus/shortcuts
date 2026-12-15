@@ -40,6 +40,20 @@ describe('checklist model', () => {
         expect(latestChecklist(turns)?.steps.map(s => s.status)).toEqual(['done', 'in_progress']);
         expect(latestChecklist([user, reply([])])).toBeNull();
     });
+
+    it('drops a finished list once a later reply starts without one', () => {
+        const done = reply([call({ title: 'Fix', steps: steps('done', 'done') })]);
+        expect(latestChecklist([user, done])?.steps).toHaveLength(2);
+        expect(latestChecklist([user, done, user, reply([])])).toBeNull();
+        expect(latestChecklist([user, done, user, { ...reply([]), content: 'Newer answer.' }, user, { role: 'assistant', content: '', timeline: [] }])).toBeNull();
+        // A newer reply that keeps its own list owns it.
+        expect(latestChecklist([user, done, user, reply([call({ steps: steps('in_progress') })])])?.steps).toHaveLength(1);
+    });
+
+    it('keeps an unfinished list across later replies', () => {
+        const open = reply([call({ steps: steps('done', 'in_progress') })]);
+        expect(latestChecklist([user, open, user, reply([])])?.steps.map(s => s.status)).toEqual(['done', 'in_progress']);
+    });
 });
 
 describe('provider todo lists', () => {

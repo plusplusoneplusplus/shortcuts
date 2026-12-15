@@ -456,8 +456,9 @@ export function ConversationArea({
                             data-testid="history-jump-placeholder">Loading turn #{historyPaging.target}...</div>
                     )}
                     {historyPaging.pinsError && (
-                        <div role="status" aria-live="polite" className="text-xs text-[#848484] dark:text-[#999]">
+                        <div role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-[#848484] dark:text-[#999]">
                             Couldn't load pinned messages
+                            <button type="button" className="underline hover:text-[#0078d4]" onClick={historyPaging.refreshPins}>Retry</button>
                         </div>
                     )}
                 </>

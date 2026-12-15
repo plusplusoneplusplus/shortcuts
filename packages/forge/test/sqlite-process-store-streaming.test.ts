@@ -3,7 +3,7 @@
  * appendConversationTurn with filterStreaming, and updateTurnContent.
  */
 
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import * as fs from 'fs/promises';
 import * as path from 'path';
 import * as os from 'os';
@@ -691,5 +691,33 @@ describe('SqliteProcessStore — Turn field serialization', () => {
         expect(timeline[1].toolCall?.name).toBe('grep');
         expect(timeline[2].type).toBe('tool-complete');
         expect(timeline[2].toolCall?.result).toBe('3 matches');
+    });
+});
+
+// ============================================================================
+// Running-row preview
+// ============================================================================
+
+describe('SqliteProcessStore — running chat row preview', () => {
+    const text = (content: string) => ({ type: 'content' as const, timestamp: new Date(), content });
+    const tool = (id: string) => ({ type: 'tool-start' as const, timestamp: new Date(), toolCall: { id, toolName: 'bash', status: 'running' as const, startTime: new Date(), args: {} } });
+
+    it('shows the newest note after it lands, and reads an unchanged chat once', async () => {
+        await store.addProcess(makeProcess('rp-1'));
+        const first = 'I will look at the sandbox.';
+        await store.upsertStreamingTurn('rp-1', first, true, [text(first)]);
+
+        const history = vi.spyOn((store as any).native, 'getProcessHistory');
+        const preview = async () => (await store.getProcessSummaries()).entries.find(e => e.id === 'rp-1')?.lastReplyPreview;
+
+        expect(await preview()).toBe(first);
+        expect(await preview()).toBe(first);
+        expect(history).toHaveBeenCalledTimes(1);
+
+        const second = 'No install is running.';
+        await store.upsertStreamingTurn('rp-1', `${first}${second}`, true, [text(first), tool('t1'), text(second)]);
+        expect(await preview()).toBe(second);
+        expect(await preview()).toBe(second);
+        expect(history).toHaveBeenCalledTimes(2);
     });
 });
