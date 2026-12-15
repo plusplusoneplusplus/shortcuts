@@ -309,6 +309,69 @@ function mapAdoCheck(
     };
 }
 
+/** `PolicyTypes` id of the Build (build validation) policy. */
+const ADO_BUILD_POLICY_TYPE = '0609b952-1397-4640-95ec-e00a01b2c241';
+
+const POLICY_STATUS: Record<string, CheckStatus> = {
+    queued: 'pending', running: 'running', approved: 'success', rejected: 'failure', broken: 'failure',
+};
+const POLICY_STATUS_BY_NUMBER = ['queued', 'running', 'approved', 'rejected', 'notApplicable', 'broken'];
+
+interface AdoPolicyEvaluation {
+    evaluationId?: string;
+    status?: string | number;
+    startedDate?: string | Date;
+    completedDate?: string | Date;
+    configuration?: {
+        id?: number;
+        isEnabled?: boolean;
+        isBlocking?: boolean;
+        type?: { id?: string; displayName?: string };
+        settings?: { displayName?: string | null; buildDefinitionId?: number };
+    };
+    context?: { buildId?: number; isExpired?: boolean; buildDefinitionName?: string } | null;
+}
+
+/** `https://dev.azure.com/org/project` from the PR's repository web URL. */
+function adoProjectWebUrl(pr: GitPullRequest): string | undefined {
+    const web = pr.repository?.webUrl;
+    const at = web?.indexOf('/_git/') ?? -1;
+    return web && at > 0 ? web.slice(0, at) : undefined;
+}
+
+/**
+ * A build validation policy evaluation as a check, or null for other policy
+ * types (reviewers, work items, comments, status policies, which post their own
+ * PR statuses) and for disabled or not-applicable ones. Build validation runs
+ * show only here: Azure Pipelines does not post them as PR statuses.
+ */
+export function mapAdoPolicyCheck(evaluation: AdoPolicyEvaluation, projectWebUrl?: string): PullRequestCheck | null {
+    const config = evaluation.configuration;
+    const isBuild = config?.type?.id === ADO_BUILD_POLICY_TYPE || config?.settings?.buildDefinitionId !== undefined;
+    if (!config || !isBuild || config.isEnabled === false) return null;
+    const statusName = typeof evaluation.status === 'number' ? POLICY_STATUS_BY_NUMBER[evaluation.status] : evaluation.status;
+    if (!statusName || statusName === 'notApplicable') return null;
+    const expired = evaluation.context?.isExpired === true;
+    const status: CheckStatus = expired ? 'warning' : POLICY_STATUS[statusName] ?? 'unknown';
+    const startedAt = evaluation.startedDate ? new Date(evaluation.startedDate) : undefined;
+    const completedAt = evaluation.completedDate ? new Date(evaluation.completedDate) : undefined;
+    const buildId = evaluation.context?.buildId;
+    const notes = [expired ? 'Expired, queue it again' : '', config.isBlocking === false ? 'Optional' : ''].filter(Boolean);
+    return {
+        id: `policy-${evaluation.evaluationId ?? config.id ?? 0}`,
+        name: config.settings?.displayName || evaluation.context?.buildDefinitionName || config.type?.displayName || 'Build',
+        group: 'Build validation',
+        status,
+        source: 'check',
+        ...(notes.length ? { description: notes.join(' · ') } : {}),
+        ...(buildId && projectWebUrl ? { detailsUrl: `${projectWebUrl}/_build/results?buildId=${buildId}` } : {}),
+        startedAt,
+        completedAt,
+        durationMs: startedAt && completedAt ? Math.max(0, completedAt.getTime() - startedAt.getTime()) : undefined,
+        raw: evaluation,
+    };
+}
+
 function dedupeChecks(checks: PullRequestCheck[]): PullRequestCheck[] {
     // Keep the most recently updated entry per (source, name) — ADO can post
     // multiple status records per context across retries.
@@ -696,6 +759,19 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
         })();
         commitStatusesRead.catch(() => undefined);
 
+        // Build validation policies (best-effort, unpinned reads only: an
+        // evaluation is not tied to a head commit the monitor can verify).
+        const policyChecksRead = expectedHeadSha ? undefined : (async () => {
+            const pr = await this.readPullRequest(id);
+            const projectId = pr.repository?.project?.id;
+            if (!projectId) return [];
+            const evaluations = await this.service.getPolicyEvaluations(projectId, id, this.project, signal);
+            const projectWebUrl = adoProjectWebUrl(pr);
+            return evaluations
+                .map(e => mapAdoPolicyCheck(e as AdoPolicyEvaluation, projectWebUrl))
+                .filter((c): c is PullRequestCheck => c !== null);
+        })().catch(() => [] as PullRequestCheck[]);
+
         // Per-PR statuses (e.g. build/CI postings against the PR itself).
         for (const status of await prStatusesRead) {
             // Unqualified PR statuses can remain green across pushes. Only the
@@ -717,6 +793,8 @@ export class AdoPullRequestsAdapter implements IPullRequestsService {
                 `getChecks: commit-status fetch failed for PR #${pullRequestId}: ${err instanceof Error ? err.message : String(err)}`,
             );
         }
+
+        if (policyChecksRead) out.push(...await policyChecksRead);
 
         signal?.throwIfAborted();
         return dedupeChecks(out);
