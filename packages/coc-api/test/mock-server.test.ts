@@ -3,7 +3,7 @@ import * as path from 'path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createConnectRouter, ConnectError, Code } from '@connectrpc/connect';
 import type { DescService } from '@bufbuild/protobuf';
-import {
+import { CompareBase,
     API_VERSION, ChatKind, ChatService, ChatState, ProjectService, ProviderService, ServerService, createCocClient, createCocTransport,
     type WatchChatsResponse,
 } from '../src';
@@ -447,6 +447,9 @@ describe('mock CoC server', () => {
         expect(detail.files.length).toBeGreaterThan(0);
         const commitDiff = await git.diff({ repoId: 'repo-shortcuts', path: detail.files[0]!.path, source: { case: 'commitSha', value: sha } });
         expect(commitDiff.diff).toContain('API_VERSION');
+        const compared = await git.compare({ repoId: 'repo-shortcuts' });
+        const branchDiff = await git.diff({ repoId: 'repo-shortcuts', path: compared.files[0]!.path, source: { case: 'compare', value: CompareBase.DEFAULT_BRANCH } });
+        expect(branchDiff.diff).toContain('+export const API_VERSION');
         expect((await git.listBranches({ repoId: 'repo-shortcuts' })).branches.every(b => !b.remote)).toBe(true);
         const made = await git.run({ repoId: 'repo-shortcuts', op: { case: 'commit', value: { message: 'Update README' } } });
         expect(made).toMatchObject({ success: true, fileCount: 1, commitMode: 'staged' });
@@ -582,6 +585,14 @@ describe('mock CoC server', () => {
 
         // PR 1312 carries one file of each kind for Changes views.
         const whole = (await prs.getPullRequestDiff({ repoId, number: 1312 })).diff;
+        // Every hunk header counts the lines that follow it (up to the next file).
+        for (const hunk of whole.split(/^(?=@@ )/m).slice(1)) {
+            const [header, ...rest] = hunk.split('\n');
+            const [, oldCount, newCount] = /^@@ -\d+,(\d+) \+\d+,(\d+) @@/.exec(header)!;
+            const end = rest.findIndex(l => l.startsWith('diff --git '));
+            const body = (end < 0 ? rest : rest.slice(0, end)).filter(l => /^[-+ ]/.test(l));
+            expect([body.filter(l => !l.startsWith('+')).length, body.filter(l => !l.startsWith('-')).length]).toEqual([Number(oldCount), Number(newCount)]);
+        }
         for (const marker of ['new file mode', 'deleted file mode', 'rename from packages/coc-api/src/badges.ts', 'Binary files /dev/null and b/docs/images/schedules.png differ', '+        return { text: text.slice(0, SNIPPET_LENGTH), highlights: [] };']) {
             expect(whole).toContain(marker);
         }
