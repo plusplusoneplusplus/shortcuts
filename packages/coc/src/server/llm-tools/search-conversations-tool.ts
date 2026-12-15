@@ -28,6 +28,7 @@ export interface SearchConversationsArgs {
     limit?: number;
     offset?: number;
     summarize?: boolean;
+    include_archived?: boolean;
 }
 
 /**
@@ -205,6 +206,7 @@ export function createSearchConversationsTool(
             'If a title lookup is ambiguous, ask the user to choose a chat before attaching a reference. ' +
             'For periodic tasks, use no query + workspaceId + since/until to find processIds, then call get_conversation on the ones you want. ' +
             'Use proactively when the user says "remember when", "last time", "we did this before", or "as I mentioned", or references a past session. ' +
+            'Archived chats (including project threads archived after being resolved) are skipped unless include_archived is true. ' +
             'Better to search and confirm than to guess.',
         parameters: {
             type: 'object',
@@ -253,6 +255,10 @@ export function createSearchConversationsTool(
                     description:
                         'When true (keyword search only), return AI summaries per session instead of raw snippets. Default: false.',
                 },
+                include_archived: {
+                    type: 'boolean',
+                    description: 'Also return archived chats (recent, keyword and title modes). Default: false.',
+                },
             },
             required: [],
         },
@@ -268,7 +274,7 @@ export function createSearchConversationsTool(
                     || Object.keys(target).some(key => key !== 'serverIdentity' && key !== 'workspaceId')
                     || !isText(target.serverIdentity) || !isText(target.workspaceId) || !isText(args.title)
                     || args.workspaceId !== undefined || args.query !== undefined || args.since !== undefined
-                    || args.until !== undefined || args.summarize !== undefined
+                    || args.until !== undefined || args.summarize !== undefined || args.include_archived !== undefined
                     || (args.limit !== undefined && (!Number.isSafeInteger(args.limit) || args.limit < 1 || args.limit > MAX_RESULTS))
                     || (args.offset !== undefined && (!Number.isSafeInteger(args.offset) || args.offset < 0))) {
                     return { error: 'Dashboard title lookup requires title and an exact serverIdentity/workspaceId target, with optional limit (1–100) and offset only.', code: 'invalid' };
@@ -312,6 +318,7 @@ export function createSearchConversationsTool(
             const since = parseIsoDateArg(args.since, 'since');
             const until = parseIsoDateArg(args.until, 'until');
             const query = args.query?.trim() ?? '';
+            const includeArchived = args.include_archived === true;
 
             if (args.title !== undefined) {
                 const title = args.title.trim();
@@ -319,7 +326,7 @@ export function createSearchConversationsTool(
                     return { error: 'Title lookup requires a nonempty title and workspaceId, without query.', code: 'invalid' };
                 }
                 return handleTitleMode(store, effectiveWorkspaceId, title, since, until,
-                    effectiveLimit, effectiveOffset, currentProcessId, opts.directory);
+                    effectiveLimit, effectiveOffset, currentProcessId, opts.directory, includeArchived);
             }
 
             // ================================================================
@@ -334,6 +341,7 @@ export function createSearchConversationsTool(
                     effectiveLimit,
                     effectiveOffset,
                     currentProcessId,
+                    includeArchived,
                 );
             }
 
@@ -356,6 +364,7 @@ export function createSearchConversationsTool(
                 until,
                 limit: effectiveLimit,
                 offset: effectiveOffset,
+                ...(includeArchived ? { includeArchived } : {}),
             });
 
             const filtered = currentProcessId
@@ -418,6 +427,7 @@ function toRecentResult(e: ProcessIndexEntry) {
         preview: e.promptPreview.length > RAW_PREVIEW_LENGTH
             ? e.promptPreview.slice(0, RAW_PREVIEW_LENGTH) + '…'
             : e.promptPreview,
+        ...(e.archived ? { archived: true } : {}),
     };
 }
 
@@ -432,6 +442,7 @@ async function handleTitleMode(
     offset: number,
     currentProcessId: string | undefined,
     directory?: WorkspaceDirectory,
+    includeArchived = false,
 ) {
     const remote = parseRemoteCloneKey(workspaceId);
     if (workspaceId.startsWith('remote:') && (!remote || !directory?.getRemoteChatSummaries)) {
@@ -465,7 +476,7 @@ async function handleTitleMode(
             page = remote
                 ? await directory!.getRemoteChatSummaries!(remote.serverId, remote.workspaceId,
                     { since, until, limit: pageSize, offset: scanOffset, serverIdentity, target })
-                : await store.getProcessSummaries!({ workspaceId, type: 'chat', since, until, limit: pageSize, offset: scanOffset });
+                : await store.getProcessSummaries!({ workspaceId, type: 'chat', ...(includeArchived ? {} : { archived: false }), since, until, limit: pageSize, offset: scanOffset });
         } catch (error) {
             if (!remote) throw error;
             // Transport details may contain endpoints. Do not expose them or return partial matches.
@@ -477,7 +488,7 @@ async function handleTitleMode(
         }
         for (const entry of page.entries) {
             const displayedTitle = entry.customTitle || entry.title || entry.promptPreview || '';
-            if (entry.workspaceId !== (remote?.workspaceId ?? workspaceId) || (!remote && entry.id === currentProcessId) || entry.archived
+            if (entry.workspaceId !== (remote?.workspaceId ?? workspaceId) || (!remote && entry.id === currentProcessId) || (entry.archived && !includeArchived)
                 || entry.type !== 'chat' || !displayedTitle.toLowerCase().includes(needle)) continue;
             if (total >= offset && results.length < limit) results.push({ ...toRecentResult(entry), workspaceId, title: displayedTitle });
             total++;
@@ -505,11 +516,14 @@ async function handleRecentMode(
     limit: number,
     offset: number,
     currentProcessId: string | undefined,
+    includeArchived = false,
 ) {
+    const archived = includeArchived ? undefined : false;
     if (!store.listRecentProcesses) {
         if (store.getProcessSummaries) {
             const { entries, total } = await store.getProcessSummaries({
                 workspaceId,
+                archived,
                 since,
                 until,
                 limit: limit + 1, // fetch one extra to account for filtering
@@ -548,6 +562,7 @@ async function handleRecentMode(
         limit: limit + 1,
         offset,
         excludeProcessId: currentProcessId,
+        ...(includeArchived ? { includeArchived } : {}),
     });
     const pageEntries = entries.slice(0, limit);
     let total = offset + pageEntries.length;
@@ -556,6 +571,7 @@ async function handleRecentMode(
     if (store.getProcessSummaries) {
         const summary = await store.getProcessSummaries({
             workspaceId,
+            archived,
             since,
             until,
             limit: 1,

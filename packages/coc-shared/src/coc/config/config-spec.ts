@@ -258,6 +258,27 @@ export const CONFIG_SPEC = {
                 testId: 'toggle-restart-auto-resume',
             },
         }),
+        /** Archive a project's resolved threads once they have been resolved this long. */
+        resolvedThreadArchive: {
+            enabled: bool({
+                default: false, runtime: 'live',
+                ui: {
+                    tab: 'chat', group: 'aiModes', order: 49, label: 'Archive old resolved threads',
+                    hint: 'New feature, still in development: nothing is archived until you turn this on. Once a day, archives project threads resolved longer than the days below. History and search are kept. Open, running, queued, pinned and PR-linked threads stay.',
+                    testId: 'toggle-resolved-thread-archive',
+                },
+            }),
+            /** Days a thread stays resolved before it is archived. Default: 30. */
+            days: setting({
+                value: { kind: 'number', integer: true, min: 1 }, default: 30, runtime: 'live',
+                ui: {
+                    tab: 'chat', group: 'aiModes', order: 49.5, label: 'Archive resolved threads after (days)',
+                    hint: 'Counted from when the thread was resolved, or from its last activity if it has no resolve time.',
+                    dependsOn: 'chat.resolvedThreadArchive.enabled',
+                    control: { type: 'number', min: 1 }, testId: 'input-resolved-thread-archive-days',
+                },
+            }),
+        },
         /**
          * Admin-configured global system prompt injected into user-facing agent
          * sessions across all providers. Empty/unset means no global prompt.

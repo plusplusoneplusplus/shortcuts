@@ -23,6 +23,10 @@ pub struct ProcessFilter {
     pub limit: Option<i64>,
     pub offset: Option<i64>,
     pub exclude_conversation: bool,
+    /// `Some(false)`: unarchived rows only; `Some(true)`: archived only. Written
+    /// as a literal so `idx_processes_ws_unarchived_activity` (partial on
+    /// `archived = 0`) serves unarchived chat lists without visiting archived rows.
+    pub archived: Option<bool>,
 }
 
 pub struct ProcessWithTurns {
@@ -43,6 +47,7 @@ pub struct RecentFilter {
     pub exclude_process_id: Option<String>,
     pub limit: i64,
     pub offset: i64,
+    pub include_archived: bool,
 }
 
 pub(crate) fn where_clause(filter: &ProcessFilter, activity_time: bool) -> (String, Vec<Value>) {
@@ -64,6 +69,9 @@ pub(crate) fn where_clause(filter: &ProcessFilter, activity_time: bool) -> (Stri
     if let Some(process_type) = &filter.process_type {
         conditions.push("type = ?".to_owned());
         values.push(Value::Text(process_type.clone()));
+    }
+    if let Some(archived) = filter.archived {
+        conditions.push(if archived { "archived = 1" } else { "archived = 0" }.to_owned());
     }
     if let Some(ids) = &filter.ids {
         conditions.push(format!("id IN ({})", vec!["?"; ids.len()].join(", ")));
@@ -439,7 +447,8 @@ pub fn get_process_summaries_json(database: &Database, filter: &ProcessFilter) -
 }
 
 fn recent_query(filter: &RecentFilter) -> (String, Vec<Value>) {
-    let mut conditions = vec!["archived = 0".to_owned()];
+    let mut conditions =
+        if filter.include_archived { vec![] } else { vec!["archived = 0".to_owned()] };
     let mut values = Vec::new();
     if let Some(workspace_id) = &filter.workspace_id {
         conditions.push("workspace_id = ?".into());
@@ -462,8 +471,12 @@ fn recent_query(filter: &RecentFilter) -> (String, Vec<Value>) {
          prompt_preview, error, parent_process_id, title, custom_title, last_message_preview, \
          last_event_at, pinned_at, archived, \
          json_extract(metadata, '$.compaction') AS compaction_json \
-         FROM processes WHERE {} ORDER BY last_event_at DESC LIMIT ? OFFSET ?",
-        conditions.join(" AND ")
+         FROM processes {} ORDER BY last_event_at DESC LIMIT ? OFFSET ?",
+        if conditions.is_empty() {
+            String::new()
+        } else {
+            format!("WHERE {}", conditions.join(" AND "))
+        }
     );
     values.push(Value::Integer(filter.limit));
     values.push(Value::Integer(filter.offset));

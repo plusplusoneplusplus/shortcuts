@@ -111,7 +111,7 @@ export const LLM_TOOL_REGISTRY: readonly LlmToolMeta[] = [
     {
         name: 'cancel_thread',
         label: 'Cancel Thread',
-        description: 'Stops a local thread\'s queued or running work, keeping its history.',
+        description: 'Stops a thread\'s queued or running work, keeping its history; a project chat can stop its own threads on other servers.',
         enabledByDefault: true, scriptable: false,
     },
     {

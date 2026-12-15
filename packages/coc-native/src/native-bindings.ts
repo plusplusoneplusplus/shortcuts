@@ -1747,6 +1747,7 @@ export interface NativeConversationSearchFilter {
   until?: string
   limit?: number
   offset?: number
+  includeArchived?: boolean
 }
 
 export interface NativeConversationSearchHit {
@@ -1851,6 +1852,7 @@ export interface NativeProcessReadFilter {
   limit?: number
   offset?: number
   excludeConversation?: boolean
+  archived?: boolean
 }
 
 export interface NativeProcessRecord {
@@ -1933,6 +1935,7 @@ export interface NativeRecentProcessFilter {
   excludeProcessId?: string
   limit?: number
   offset?: number
+  includeArchived?: boolean
 }
 
 export interface NativeRelayFailure {

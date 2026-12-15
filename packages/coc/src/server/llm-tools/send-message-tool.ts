@@ -62,7 +62,7 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             + 'default: the project\'s "Run chats on"). With `thread`, posts a follow-up that steers into the thread\'s running turn (or starts a turn when it is idle). Returns `{ thread, openLink, turnIndex?, delivery? }` (`delivery`: steered or queued), or `{ threadId, state }` for a sandbox thread still preparing (`project_threads` reports its chat). '
             + 'Supply a short, task-specific `title` for new threads. `mode: "ralph"` starts a Ralph goal loop in place; `entryPoint: "grill"` interviews first. '
             + 'Prefer `provider: "auto"` unless a provider/model was requested. `resultDelivery.status: "tracked"` reports back later. '
-            + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread`. '
+            + 'Do not promise an automatic return or start a duplicate job. Stop a thread with `cancel_thread` (a message to a running thread may wait for its current turn and never stops it). '
             + 'With `project` (an id from `list_projects`), sends `content` to another project\'s project chat instead; a project on this server answers back here as a "Result from" message, a remote one keeps its answer (read it via openLink). '
             + 'Chats of other projects are reachable only this way. Failures return errors.',
         parameters: {
@@ -110,21 +110,26 @@ export function createSendMessageTools(options: SendToConversationToolOptions) {
             if (thread !== undefined && (rest.repos !== undefined || rest.server !== undefined)) {
                 return { error: 'repos and server only apply to a new thread; omit thread.' };
             }
-            return run({
+            const result = await run({
                 ...rest,
                 ...(thread !== undefined ? { processId: thread, deliveryMode: 'steer' as const } : {}),
             }, invocation);
+            if (thread !== undefined && 'delivery' in result && result.delivery === 'queued') {
+                return { ...result, note: 'The message waits for the thread\'s current turn to end; it does not interrupt or stop it. Use `cancel_thread` to stop the thread.' };
+            }
+            return result;
         },
     });
 
     const cancelThread = defineTool<CancelThreadArgs>(CANCEL_THREAD_TOOL_NAME, {
-        description: 'Stop a thread\'s queued or running work on this server, keeping its history. Returns `{ thread, cancelled, status }`; '
-            + '`cancelled: false` means it had already finished. Remote threads cannot be cancelled from here.',
+        description: 'Stop a thread\'s queued or running work, keeping its history. Works for local chats and, from a project chat, for threads of its own project on any server '
+            + '(the same call as the Stop button). Returns `{ thread, cancelled, status, outcome? }`: `cancelled: true` stopped; `cancelled: false` already finished; '
+            + 'an error with `outcome: "unreachable"` means the thread\'s server could not be reached and nothing was stopped. Threads of other projects are refused.',
         parameters: {
             type: 'object',
             properties: {
-                thread: { type: 'string', description: 'Exact local chat id.' },
-                workspaceId: { type: 'string', description: 'Optional local workspace id the thread must belong to.' },
+                thread: { type: 'string', description: 'Exact chat id (a project thread\'s chat id works wherever it runs).' },
+                workspaceId: { type: 'string', description: 'Optional workspace id the thread must belong to: local id, or remote:<serverId>:<workspaceId> for a thread on another server.' },
             },
             required: ['thread'],
         },
