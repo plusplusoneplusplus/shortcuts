@@ -4,6 +4,7 @@
  * sandbox chat's action row. The state is looked up through a registered
  * workspace whose remote is the PR's repo; with none, the chip shows a neutral icon.
  */
+import type { MouseEvent as ReactMouseEvent } from 'react';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { prChipCardInfo } from './LinkChips';
 import { HoverCard, PR_STATE_COLORS, PrStateIcon } from './PrHoverCard';
@@ -11,6 +12,8 @@ import { LivePrCardContent } from './LivePrCard';
 import { findWorkspaceForPr, loadPrChip, prChipKey, useLinkChip, type PrChipData } from './linkChipData';
 import { PR_CHIP_STATE_LABELS, parsePrLinkHref, prShortLabel } from './linkChipModel';
 import type { RepoData } from '../../repos/repoGrouping';
+import { useUnifiedPanelHost } from '../../features/repo-detail/unified-right-panel/unifiedPanelHost';
+import { panelBrowserLinkFromClick, requestPanelBrowserTab } from '../file-path/browser-bridge';
 import { PrAutoFixRow, prAutoFixLine, prAutoFixState, usePrAutoFix, type PrAutoFixOwner } from './PrAutoFix';
 
 const AUTO_FIX_ICON_TONE = {
@@ -45,11 +48,16 @@ export function PrLinkChip({ url, name, testId, autoFix }: {
     const fixState = prAutoFixState(fix.watch);
     const state = entry.status === 'ready' ? entry.value.state : null;
     const label = ref ? prShortLabel(ref) : `${name} PR`;
+    // Beside a right panel (desktop), the PR opens there as a browser tab, like a chat link.
+    const panelHost = useUnifiedPanelHost();
+    const openInPanel = (event: ReactMouseEvent<HTMLAnchorElement>) => {
+        if (panelHost && panelBrowserLinkFromClick(event.nativeEvent) && requestPanelBrowserTab(url)) event.preventDefault();
+    };
     const ariaLabel = entry.status === 'ready'
         ? `${entry.value.pr.title} · ${PR_CHIP_STATE_LABELS[entry.value.state]}`
         : `Open ${label}`;
     const link = (
-        <a href={url} target="_blank" rel="noreferrer" aria-label={ariaLabel} data-testid={testId} data-state={state ?? ''}
+        <a href={url} target="_blank" rel="noreferrer" onClick={openInPanel} aria-label={ariaLabel} data-testid={testId} data-state={state ?? ''}
             data-hover-card={ref ? '' : undefined}
             className="inline-flex max-w-[180px] flex-none items-center gap-1 rounded-full border border-[#e0e0e0] px-2 py-0.5 text-[12px] text-[#1e1e1e] no-underline hover:border-[#a0a0a0] hover:bg-[#f5f5f5] dark:border-[#3c3c3c] dark:text-[#cccccc] dark:hover:border-[#5a5a5a] dark:hover:bg-[#2a2a2a]">
             <span className={`flex-none ${state ? PR_STATE_COLORS[state] : 'text-[#6e7781] dark:text-[#8b949e]'}`}><PrStateIcon state={state} /></span>
