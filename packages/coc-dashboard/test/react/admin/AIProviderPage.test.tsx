@@ -4,6 +4,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, within } from '@testing-library/react';
 import React, { Suspense } from 'react';
+import { quotaList } from '../../helpers/provider-quota';
 import type { AIProviderPageProps } from '../../../src/react/admin/AIProviderPage';
 
 vi.mock('../../../src/react/features/models/ProviderModelsSection', () => ({
@@ -88,13 +89,13 @@ function quotaType(overrides: {
     usedRequests?: number;
     entitlementRequests?: number;
     resetDate?: string;
-    isUnlimitedEntitlement?: boolean;
+    unlimited?: boolean;
     usageAllowedWithExhaustedQuota?: boolean;
     overage?: number;
 }) {
     return {
         type: overrides.type,
-        isUnlimitedEntitlement: overrides.isUnlimitedEntitlement ?? false,
+        unlimited: overrides.unlimited ?? false,
         usedRequests: overrides.usedRequests ?? 0,
         entitlementRequests: overrides.entitlementRequests ?? 100,
         remainingPercentage: overrides.remainingPercentage ?? 1,
@@ -400,29 +401,26 @@ describe('AIProviderPage', () => {
             autoAgentProviderRoutingEnabled: true,
             claudeEnabled: true,
             providerAvailability: { codex: { available: true }, claude: { available: true } },
-            quotaData: {
-                lastUpdated: '2026-06-06T17:00:00Z',
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'claude',
-                        quotaTypes: [
+                        snapshots: [
                             quotaType({ type: 'five_hour', remainingPercentage: 0.8 }),
                             quotaType({ type: 'seven_day', remainingPercentage: 0.2 }),
                         ],
                     },
                     {
                         id: 'codex',
-                        quotaTypes: [
+                        snapshots: [
                             quotaType({ type: 'five_hour', remainingPercentage: 0.5 }),
                             quotaType({ type: 'seven_day', remainingPercentage: 0.5 }),
                         ],
                     },
                     {
                         id: 'copilot',
-                        quotaTypes: [quotaType({ type: 'five_hour', remainingPercentage: 0.9 })],
+                        snapshots: [quotaType({ type: 'five_hour', remainingPercentage: 0.9 })],
                     },
-                ],
-            },
+                ], '2026-06-06T17:00:00Z'),
         });
 
         const preview = screen.getByTestId('auto-provider-preview');
@@ -478,11 +476,10 @@ describe('AIProviderPage', () => {
 
     it('shows quota percentage for finite quota', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'codex',
-                        quotaTypes: [quotaType({
+                        snapshots: [quotaType({
                             type: 'requests',
                             remainingPercentage: 0.7,
                             usedRequests: 30,
@@ -490,8 +487,7 @@ describe('AIProviderPage', () => {
                             resetDate: '2026-06-01',
                         })],
                     },
-                ],
-            },
+                ]),
         });
         const allMatches = screen.getAllByText('70% remaining');
         expect(allMatches.length).toBeGreaterThanOrEqual(1);
@@ -499,11 +495,10 @@ describe('AIProviderPage', () => {
 
     it('renders every finite quota window as one compact row without per-window status badges', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'codex',
-                        quotaTypes: [
+                        snapshots: [
                             quotaType({
                                 type: 'five_hour',
                                 remainingPercentage: 0.42,
@@ -520,8 +515,7 @@ describe('AIProviderPage', () => {
                             }),
                         ],
                     },
-                ],
-            },
+                ]),
         });
 
         const codexRow = screen.getByTestId('provider-row-codex');
@@ -550,11 +544,10 @@ describe('AIProviderPage', () => {
 
     it('renders simultaneous Claude five-hour and weekly quota windows as separate rows', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'claude',
-                        quotaTypes: [
+                        snapshots: [
                             quotaType({
                                 type: 'five_hour',
                                 remainingPercentage: 0.24,
@@ -571,8 +564,7 @@ describe('AIProviderPage', () => {
                             }),
                         ],
                     },
-                ],
-            },
+                ]),
         });
 
         const claudeRow = screen.getByTestId('provider-row-claude');
@@ -594,11 +586,10 @@ describe('AIProviderPage', () => {
 
     it('keeps Copilot finite quota display on the tightest quota row', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'copilot',
-                        quotaTypes: [
+                        snapshots: [
                             quotaType({
                                 type: 'five_hour',
                                 remainingPercentage: 0.72,
@@ -615,8 +606,7 @@ describe('AIProviderPage', () => {
                             }),
                         ],
                     },
-                ],
-            },
+                ]),
         });
 
         const copilotRow = screen.getByTestId('provider-row-copilot');
@@ -631,11 +621,10 @@ describe('AIProviderPage', () => {
 
     it('shows overage-allowed status on the Copilot tightest quota row', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'copilot',
-                        quotaTypes: [
+                        snapshots: [
                             quotaType({
                                 type: 'premium_interactions',
                                 remainingPercentage: 0.037,
@@ -645,8 +634,7 @@ describe('AIProviderPage', () => {
                             }),
                         ],
                     },
-                ],
-            },
+                ]),
         });
 
         const copilotRow = screen.getByTestId('provider-row-copilot');
@@ -657,11 +645,10 @@ describe('AIProviderPage', () => {
 
     it('shows the overage count once usage exceeds the entitlement', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'copilot',
-                        quotaTypes: [
+                        snapshots: [
                             quotaType({
                                 type: 'premium_interactions',
                                 remainingPercentage: 0,
@@ -672,8 +659,7 @@ describe('AIProviderPage', () => {
                             }),
                         ],
                     },
-                ],
-            },
+                ]),
         });
 
         const copilotRow = screen.getByTestId('provider-row-copilot');
@@ -683,17 +669,15 @@ describe('AIProviderPage', () => {
 
     it('shows overage-allowed status only on the per-window rows that allow it', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'claude',
-                        quotaTypes: [
+                        snapshots: [
                             quotaType({ type: 'five_hour', remainingPercentage: 0.1, usageAllowedWithExhaustedQuota: true }),
                             quotaType({ type: 'seven_day', remainingPercentage: 0.6 }),
                         ],
                     },
-                ],
-            },
+                ]),
         });
 
         const claudeRow = screen.getByTestId('provider-row-claude');
@@ -703,14 +687,12 @@ describe('AIProviderPage', () => {
 
     it('hides overage status when the provider does not allow usage past the quota', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'copilot',
-                        quotaTypes: [quotaType({ type: 'premium_interactions', remainingPercentage: 0.5, overage: 10 })],
+                        snapshots: [quotaType({ type: 'premium_interactions', remainingPercentage: 0.5, overage: 10 })],
                     },
-                ],
-            },
+                ]),
         });
 
         const copilotRow = screen.getByTestId('provider-row-copilot');
@@ -719,17 +701,15 @@ describe('AIProviderPage', () => {
 
     it('falls back to a readable label for unknown quota types', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'claude',
-                        quotaTypes: [quotaType({
+                        snapshots: [quotaType({
                             type: 'monthly-window',
                             remainingPercentage: 0.53,
                         })],
                     },
-                ],
-            },
+                ]),
         });
 
         const claudeRow = screen.getByTestId('provider-row-claude');
@@ -740,31 +720,27 @@ describe('AIProviderPage', () => {
 
     it('shows unlimited for unlimited quota', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'copilot',
-                        quotaTypes: [quotaType({
+                        snapshots: [quotaType({
                             type: 'chat',
-                            isUnlimitedEntitlement: true,
+                            unlimited: true,
                             remainingPercentage: 1,
                             usedRequests: 0,
                             entitlementRequests: 0,
                         })],
                     },
-                ],
-            },
+                ]),
         });
         expect(screen.getByText('Unlimited')).toBeDefined();
     });
 
     it('shows not reported when a provider returns no quota snapshots', () => {
         renderPage({
-            quotaData: {
-                providers: [
-                    { id: 'codex', quotaTypes: [] },
-                ],
-            },
+            quotaData: quotaList([
+                    { id: 'codex', snapshots: [] },
+                ]),
         });
 
         const codexRow = screen.getByTestId('provider-row-codex');
@@ -774,11 +750,9 @@ describe('AIProviderPage', () => {
 
     it('shows provider quota errors without changing row controls', () => {
         renderPage({
-            quotaData: {
-                providers: [
-                    { id: 'claude', quotaTypes: [], error: 'quota unavailable' },
-                ],
-            },
+            quotaData: quotaList([
+                    { id: 'claude', snapshots: [], error: 'quota unavailable' },
+                ]),
         });
 
         const claudeRow = screen.getByTestId('provider-row-claude');
@@ -930,42 +904,38 @@ describe('AIProviderPage', () => {
     // ────────────── Quota risk summary ──────────────
     it('shows healthy quota risk when all quota is high', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'codex',
-                        quotaTypes: [{
+                        snapshots: [{
                             type: 'requests',
                             remainingPercentage: 0.9,
                             usedRequests: 10,
                             entitlementRequests: 100,
                             resetDate: '',
-                            isUnlimitedEntitlement: false,
+                            unlimited: false,
                         }],
                     },
-                ],
-            },
+                ]),
         });
         expect(screen.getByText('Healthy')).toBeDefined();
     });
 
     it('shows risk quota badge when quota is low', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'codex',
-                        quotaTypes: [{
+                        snapshots: [{
                             type: 'requests',
                             remainingPercentage: 0.15,
                             usedRequests: 85,
                             entitlementRequests: 100,
                             resetDate: '',
-                            isUnlimitedEntitlement: false,
+                            unlimited: false,
                         }],
                     },
-                ],
-            },
+                ]),
         });
         const allMatches = screen.getAllByText('Risk');
         expect(allMatches.length).toBeGreaterThanOrEqual(1);
@@ -973,21 +943,19 @@ describe('AIProviderPage', () => {
 
     it('shows watch quota badge when quota is medium', () => {
         renderPage({
-            quotaData: {
-                providers: [
+            quotaData: quotaList([
                     {
                         id: 'codex',
-                        quotaTypes: [{
+                        snapshots: [{
                             type: 'requests',
                             remainingPercentage: 0.35,
                             usedRequests: 65,
                             entitlementRequests: 100,
                             resetDate: '',
-                            isUnlimitedEntitlement: false,
+                            unlimited: false,
                         }],
                     },
-                ],
-            },
+                ]),
         });
         const allMatches = screen.getAllByText('Watch');
         expect(allMatches.length).toBeGreaterThanOrEqual(1);

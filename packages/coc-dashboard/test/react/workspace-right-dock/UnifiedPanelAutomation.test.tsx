@@ -15,7 +15,6 @@ const { client, events } = vi.hoisted(() => {
             },
             processes: { get: vi.fn() },
             chatRpc: { updateChat: vi.fn() },
-            canvases: { list: async () => [] },
             events: { connect: ({ onMessage }: { onMessage: (message: unknown) => void }) => {
                 events.add(onMessage);
                 return { close: () => events.delete(onMessage) };

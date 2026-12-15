@@ -2,8 +2,9 @@ import { describe, it, expect } from 'vitest';
 import {
     CANVAS_CACHE_MAX_CONTENT, CANVAS_CACHE_MAX_ENTRIES, forgetCanvas, readCachedCanvas, rememberCanvas,
 } from '../../../../src/react/features/canvas/canvasRecordCache';
+import { recordDoc } from '../../../helpers/canvas-rpc';
 
-const canvas = (id: string, content = 'body') => ({ id, content, revision: 1 }) as any;
+const canvas = (id: string, content = 'body') => recordDoc({ id, content, revision: 1 });
 
 describe('canvasRecordCache', () => {
     it('keys records by workspace and id', () => {

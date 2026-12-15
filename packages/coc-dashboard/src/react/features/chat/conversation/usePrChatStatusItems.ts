@@ -23,14 +23,13 @@
  * {@link ./prChatAssociation} module (unit-tested independently); this hook is the
  * thin async/React layer over it.
  */
-import { repoGroupsApi } from '../../../api/repoGroups';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ClientConversationTurn } from '../../../types/dashboard';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 import { getCocClientForWorkspace } from '../../../repos/cloneRegistry';
 import { prReads } from '../../../api/pullRequests';
 import { getWorkspaceIdFromSelectionId, parseRemoteCloneKey, buildRemoteCloneKey } from '../../../repos/cloneIdentity';
-import type { RepoGroupDetails } from '../../../repos/repoGroupService';
+import { getRepoGroup } from '../../../repos/repoGroupService';
 import { resolveCanonicalOriginId } from '../../../repos/originScope';
 import { runWhenIdle } from '../../../utils/runWhenIdle';
 import { buildCheckRowsFromChecks } from '../../pull-requests/pr-derived-data';
@@ -346,14 +345,14 @@ export function usePrChatStatusItems(options: UsePrChatStatusItemsOptions): UseP
         if (!isGroup || !workspaceId || !rawWorkspaceId) return;
         let cancelled = false;
         const client = getCocClientForWorkspace(workspaceId);
-        void (repoGroupsApi(client).get(rawWorkspaceId) as Promise<RepoGroupDetails>)
-            .then(async group => {
-                const scopes = await Promise.all(group.members.filter(member => !member.stale).map(async member => {
+        void getRepoGroup(rawWorkspaceId, undefined, client)
+            .then(async project => {
+                const scopes = await Promise.all(project.repos.filter(repo => !repo.missing).map(async repo => {
                     try {
-                        const info = await getRepoGit(client, member.workspaceId);
+                        const info = await getRepoGit(client, repo.id);
                         if (!info.remoteUrl) return undefined;
-                        return { workspaceId: member.workspaceId, remoteUrl: info.remoteUrl,
-                            originId: resolveCanonicalOriginId({ workspaceId: member.workspaceId, remoteUrl: info.remoteUrl }) };
+                        return { workspaceId: repo.id, remoteUrl: info.remoteUrl,
+                            originId: resolveCanonicalOriginId({ workspaceId: repo.id, remoteUrl: info.remoteUrl }) };
                     } catch { return undefined; }
                 }));
                 if (cancelled) return;

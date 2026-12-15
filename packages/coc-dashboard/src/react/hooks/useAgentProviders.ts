@@ -34,7 +34,7 @@ const COPILOT_FALLBACK: AgentProviderStatus = {
  *   omitted (local clone) the default origin client is used, byte-for-byte
  *   unchanged. AC-07: remote clones never fall through to the local client.
  */
-export function useAgentProviders(baseUrl?: string): UseAgentProvidersResult {
+export function useAgentProviders(baseUrl?: string, enabled = true): UseAgentProvidersResult {
     const [providers, setProviders] = useState<AgentProviderStatus[]>([COPILOT_FALLBACK]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -55,7 +55,7 @@ export function useAgentProviders(baseUrl?: string): UseAgentProvidersResult {
             .finally(() => setLoading(false));
     }, [baseUrl]);
 
-    useEffect(() => { load(); }, [load]);
+    useEffect(() => { if (enabled) load(); }, [load, enabled]);
 
     const copilot = providers.find(p => p.id === 'copilot');
     const codex = providers.find(p => p.id === 'codex');

@@ -2,13 +2,14 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CocClient } from '../../../src/react/api/coc-client';
+import { rpcRequestBody } from '../../helpers/rpc-fetch';
 import { useGroupRailGit, useRepoRailGit } from '../../../src/react/features/repo-detail/useRailGitSummary';
 
 const info = { isGitRepo: true, branch: 'feature', detached: false, dirty: true, ahead: 2, behind: 1, upstream: 'origin/feature', remoteUrl: '', error: false };
 const members = [
-    { workspaceId: 'ws-one', name: 'One', stale: false, readOnly: false },
-    { workspaceId: 'ws-two', name: 'Two', stale: false, readOnly: false },
-    { workspaceId: 'ws-removed', stale: true, readOnly: false },
+    { id: 'ws-one', name: 'One', missing: false, readOnly: false },
+    { id: 'ws-two', name: 'Two', missing: false, readOnly: false },
+    { id: 'ws-removed', missing: true, readOnly: false },
 ];
 
 function owner(baseUrl?: string) {
@@ -16,7 +17,7 @@ function owner(baseUrl?: string) {
         const path = String(input);
         const body = path.includes('/git-info/batch')
             ? { results: Object.fromEntries(JSON.parse(String(init?.body)).workspaceIds.map((id: string) => [id, info])) }
-            : path.includes('/git-info') ? info : { changes: [], repoState: { operation: 'none', conflictFiles: [] } };
+            : path.includes('/git-info') ? info : { changes: [] };
         return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
     });
     return { client: new CocClient({ baseUrl, fetch }), fetch };
@@ -55,8 +56,9 @@ describe.each([undefined, 'https://owner.example'])('manual Git status on owner 
         await act(async () => { await result.current.refresh(true); });
         expect(fetch.mock.calls.map(([url]) => String(url))).toEqual([
             `${baseUrl ?? ''}/api/workspaces/ws-one/git-info?refresh=true`,
-            `${baseUrl ?? ''}/api/workspaces/ws-one/git/changes?refresh=true`,
+            `${baseUrl ?? ''}/rpc/coc.v1.GitService/GetStatus`,
         ]);
+        expect(rpcRequestBody(fetch.mock.calls[1][1])).toMatchObject({ repoId: 'ws-one', refresh: true });
         expect(result.current.input.info.data).toMatchObject(info);
         expect(result.current.input.tree.data?.paths).toBe(0);
         expect(result.current.input.info.failed).toBe(false);
@@ -75,7 +77,7 @@ describe.each([undefined, 'https://owner.example'])('manual Git status on owner 
         expect(result.current.input.members?.slice(0, 2).map(row => row.info)).toEqual([info, info]);
     });
 
-    it.each(['git-info', '/git/changes'])('retains known status and settles the other read when %s fails', async failedPath => {
+    it.each(['git-info', 'GitService/GetStatus'])('retains known status and settles the other read when %s fails', async failedPath => {
         const { client, fetch } = owner(baseUrl);
         const { result } = renderHook(() => useRepoRailGit({ client, routingRef, workspaceId: 'ws-one', enabled: false }));
         await act(async () => { await result.current.refresh(true); });
@@ -87,7 +89,7 @@ describe.each([undefined, 'https://owner.example'])('manual Git status on owner 
         expect(result.current.input.info.data).toEqual(info);
         expect(result.current.input.tree.data?.paths).toBe(0);
         expect(result.current.input.info.failed).toBe(failedPath === 'git-info');
-        expect(result.current.input.tree.failed).toBe(failedPath === '/git/changes');
+        expect(result.current.input.tree.failed).toBe(failedPath === 'GitService/GetStatus');
         expect(result.current.input.info.loading || result.current.input.tree.loading).toBe(false);
     });
 

@@ -21,19 +21,30 @@ const mockGetRepoGroup = vi.fn();
 const mockUpdateRepoGroup = vi.fn();
 const mockListServers = vi.fn();
 const mockSharing = vi.hoisted(() => vi.fn());
-vi.mock('../../../src/react/repos/useRepoGroupAccess', () => ({
-    useRepoGroupAccess: (...args: unknown[]) => mockSharing(...args),
-}));
+// Sharing snapshots are written as { enabled, members } and answered as ListRepos does.
+vi.mock('../../../src/react/repos/useRepoGroupAccess', async () => {
+    const { accessSnapshot } = await import('../../helpers/project-rpc');
+    return {
+        useRepoGroupAccess: (...args: unknown[]) => {
+            const sharing = mockSharing(...args);
+            return sharing?.access ? { ...sharing, access: accessSnapshot(sharing.access) } : sharing;
+        },
+    };
+});
 
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    createRepoGroup: (...args: unknown[]) => mockCreateRepoGroup(...args),
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
-    updateRepoGroup: (...args: unknown[]) => mockUpdateRepoGroup(...args),
-    listRepoGroupServerOptions: (...args: unknown[]) => mockListServers(...args),
-    LOCAL_REPO_GROUP_SERVER_ID: 'local',
-    LOCAL_REPO_GROUP_SERVER: { id: 'local', label: 'Local' },
-    REPO_GROUP_DESCRIPTION_MAX_LENGTH: 280,
-}));
+// Saves are recorded as { name, members, descriptions, readOnly }; loads answer
+// group fixtures as proto Projects.
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('../../../src/react/repos/repoGroupService')>();
+    const { groupProject, sentMembers } = await import('../../helpers/project-rpc');
+    return {
+        ...actual,
+        createRepoGroup: (req: any, baseUrl?: string) => mockCreateRepoGroup({ name: req.name, ...sentMembers(req.repos) }, baseUrl),
+        getRepoGroup: (...args: unknown[]) => Promise.resolve().then(() => mockGetRepoGroup(...args)).then(groupProject),
+        updateProject: (id: string, fields: any, _paths: string[], baseUrl?: string) => mockUpdateRepoGroup(id, { name: fields.name, ...sentMembers(fields.repos) }, baseUrl),
+        listRepoGroupServerOptions: (...args: unknown[]) => mockListServers(...args),
+    };
+});
 vi.mock('../../../src/react/repos/repositoryService', () => ({
     getRepositoryApiErrorMessage: (err: unknown, fallback: string) =>
         err instanceof Error && err.message ? err.message : fallback,
@@ -41,6 +52,7 @@ vi.mock('../../../src/react/repos/repositoryService', () => ({
 
 import { RepoGroupDialog } from '../../../src/react/repos/RepoGroupDialog';
 import { getRepoGroupReadOnlyDefaults } from '../../../src/react/repos/repoGroupAccess';
+import { writerConflictError } from '../../helpers/project-rpc';
 
 const REMOTE_URL = 'http://127.0.0.1:4000';
 const SERVER_OPTIONS = [
@@ -166,7 +178,7 @@ describe('RepoGroupDialog create (repo-group AC-01)', () => {
             ] }, refresh: vi.fn(),
         });
 
-        mockCreateRepoGroup.mockRejectedValue(Object.assign(new Error('Another writer'), { status: 409, details: { conflicts: [writer] } }));
+        mockCreateRepoGroup.mockRejectedValue(writerConflictError('Another writer', [writer]));
         const { onSaved } = renderDialog();
         fireEvent.change(screen.getByTestId('repo-group-name-input'), { target: { value: 'Draft group' } });
         fireEvent.click(screen.getByTestId('repo-group-member-check-a'));
@@ -408,21 +420,6 @@ describe('RepoGroupDialog server scope (remote-server projects AC-01/AC-04)', ()
         fireEvent.click(screen.getByTestId('repo-group-save-btn'));
         await waitFor(() => expect(mockUpdateRepoGroup)
             .toHaveBeenCalledWith('group-remote', { name: 'Remote platform', members: ['r1'], descriptions: { r1: '' }, readOnly: { r1: false } }, REMOTE_URL));
-    });
-
-    it('explains when the chosen server has no project support (404)', async () => {
-        mockListServers.mockResolvedValue(SERVER_OPTIONS);
-        const notFound = Object.assign(new Error('Not Found'), { status: 404 });
-        mockCreateRepoGroup.mockRejectedValue(notFound);
-        renderDialog();
-
-        await waitFor(() => expect(screen.getByTestId('repo-group-server-select')).toBeTruthy());
-        fireEvent.change(screen.getByTestId('repo-group-server-select'), { target: { value: 'srv-1' } });
-        fireEvent.change(screen.getByTestId('repo-group-name-input'), { target: { value: 'Nope' } });
-        fireEvent.click(screen.getByTestId('repo-group-save-btn'));
-
-        await waitFor(() => expect(screen.getByTestId('repo-group-error').textContent)
-            .toContain("doesn't support projects"));
     });
 
     it('falls back to Local when the server registry is unavailable', async () => {

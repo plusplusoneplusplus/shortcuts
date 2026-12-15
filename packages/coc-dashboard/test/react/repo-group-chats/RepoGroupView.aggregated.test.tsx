@@ -41,8 +41,8 @@ vi.mock('../../../src/react/hooks/ui/useBreakpoint', () => ({
 vi.mock('../../../src/react/hooks/feature-flags/useRepoGroupAggregatedChatsEnabled', () => ({
     useRepoGroupAggregatedChatsEnabled: () => mockFlag,
 }));
-vi.mock('../../../src/react/repos/repoGroupService', () => ({
-    getRepoGroup: (...args: unknown[]) => mockGetRepoGroup(...args),
+vi.mock('../../../src/react/repos/repoGroupService', async (importOriginal) => ({
+    ...(await (await import('../../helpers/project-rpc')).repoGroupServiceWith(importOriginal, { get: (...a: unknown[]) => mockGetRepoGroup(...a) })),
     getRepoGroupChats: (...args: unknown[]) => mockGetRepoGroupChats(...args),
 }));
 vi.mock('../../../src/react/features/repo-detail/unified-right-panel/UnifiedRightPanel', () => ({

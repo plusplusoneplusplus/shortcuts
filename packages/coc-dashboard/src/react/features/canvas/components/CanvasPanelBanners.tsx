@@ -7,12 +7,12 @@
  * the same action twice.
  */
 
-import type { Canvas, CanvasVersion } from '@plusplusoneplusplus/coc-shared/coc';
+import { revisionOf, type CanvasDoc } from '../canvasRecords';
 import type { SaveState } from '../canvas-panel-model';
 
 export interface CanvasPanelBannersProps {
-    canvas: Canvas | null;
-    viewingVersion: CanvasVersion | null;
+    canvas: CanvasDoc | null;
+    viewingVersion: CanvasDoc | null;
     dirty: boolean;
     restoring: boolean;
     onRestore: () => void;
@@ -31,7 +31,7 @@ export function CanvasPanelBanners({
             {viewingVersion && canvas && (
                 <div className="flex items-center gap-2 px-3 py-2 text-[11px] bg-violet-50 dark:bg-violet-950 border-b border-violet-200 dark:border-violet-800" data-testid="canvas-panel-history-banner">
                     <span className="flex-1">
-                        Viewing rev {viewingVersion.revision} of {canvas.revision} ({viewingVersion.editor === 'ai' ? 'AI' : 'you'}, read-only)
+                        Viewing rev {revisionOf(viewingVersion)} of {revisionOf(canvas)} ({viewingVersion.document?.lastEditor === 'ai' ? 'AI' : 'you'}, read-only)
                     </span>
                     <button
                         type="button"

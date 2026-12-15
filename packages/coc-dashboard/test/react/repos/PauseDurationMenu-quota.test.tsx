@@ -14,12 +14,13 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { fireEvent, screen } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ListExtensionsResponse } from '@plusplusoneplusplus/coc-api';
+import { quotaList } from '../../helpers/provider-quota';
 import { renderWithProviders } from '../test-utils';
 import { ChatListPane } from '../../../src/react/features/chat/ChatListPane';
 
 // ── Mutable quota state controlled per test ──────────────────────────────────
-let mockQuotaData: AgentProvidersQuotaResponse | null = null;
+let mockQuotaData: ListExtensionsResponse | null = null;
 
 vi.mock('../../../src/react/shared/useAgentProvidersQuota', () => ({
     useAgentProvidersQuota: () => ({
@@ -195,44 +196,36 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
     });
 
     it('shows no quota strip when all providers have errors', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{ id: 'claude', quotaTypes: [], error: 'unreachable' }],
-        };
+        mockQuotaData = quotaList([{ id: 'claude', snapshots: [], error: 'unreachable' }]);
         renderPane();
         openAllMenu();
         expect(screen.queryByTestId('pause-duration-quota-strip-all')).toBeNull();
     });
 
     it('shows no quota strip when providers only have unlimited quotas', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{
+        mockQuotaData = quotaList([{
                 id: 'claude',
-                quotaTypes: [{
+                snapshots: [{
                     type: 'chat',
-                    isUnlimitedEntitlement: true,
+                    unlimited: true,
                     usedRequests: 0,
                     entitlementRequests: 0,
                     remainingPercentage: 1,
                     usageAllowedWithExhaustedQuota: false,
                     overage: 0,
                 }],
-            }],
-        };
+            }]);
         renderPane();
         openAllMenu();
         expect(screen.queryByTestId('pause-duration-quota-strip-all')).toBeNull();
     });
 
     it('shows quota strip row for provider with finite quota', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{
+        mockQuotaData = quotaList([{
                 id: 'claude',
-                quotaTypes: [{
+                snapshots: [{
                     type: 'five_hour',
-                    isUnlimitedEntitlement: false,
+                    unlimited: false,
                     usedRequests: 75,
                     entitlementRequests: 100,
                     remainingPercentage: 0.25,
@@ -240,8 +233,7 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                     overage: 0,
                     resetDate: RESET_DATE_FUTURE,
                 }],
-            }],
-        };
+            }]);
         renderPane();
         openAllMenu();
         expect(screen.getByTestId('pause-duration-quota-strip-all')).toBeTruthy();
@@ -249,13 +241,11 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
     });
 
     it('shows "until provider resets" smart row when most-constrained has a future resetDate', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{
+        mockQuotaData = quotaList([{
                 id: 'claude',
-                quotaTypes: [{
+                snapshots: [{
                     type: 'five_hour',
-                    isUnlimitedEntitlement: false,
+                    unlimited: false,
                     usedRequests: 80,
                     entitlementRequests: 100,
                     remainingPercentage: 0.20,
@@ -263,8 +253,7 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                     overage: 0,
                     resetDate: RESET_DATE_FUTURE,
                 }],
-            }],
-        };
+            }]);
         renderPane();
         openAllMenu();
         expect(screen.getByTestId('pause-duration-all-until-provider-resets')).toBeTruthy();
@@ -274,13 +263,11 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
 
     it('clicking "until provider resets" calls onPauseResume with { until: Date.parse(resetDate) }', () => {
         const onPauseResume = vi.fn();
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{
+        mockQuotaData = quotaList([{
                 id: 'claude',
-                quotaTypes: [{
+                snapshots: [{
                     type: 'five_hour',
-                    isUnlimitedEntitlement: false,
+                    unlimited: false,
                     usedRequests: 80,
                     entitlementRequests: 100,
                     remainingPercentage: 0.20,
@@ -288,8 +275,7 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                     overage: 0,
                     resetDate: RESET_DATE_FUTURE,
                 }],
-            }],
-        };
+            }]);
         renderPane({ onPauseResume });
         openAllMenu();
 
@@ -299,14 +285,12 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
 
     it('shows "until all quotas recover" when multiple constrained providers have future resetDates', () => {
         const onPauseResume = vi.fn();
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [
+        mockQuotaData = quotaList([
                 {
                     id: 'claude',
-                    quotaTypes: [{
+                    snapshots: [{
                         type: 'five_hour',
-                        isUnlimitedEntitlement: false,
+                        unlimited: false,
                         usedRequests: 85,
                         entitlementRequests: 100,
                         remainingPercentage: 0.15,
@@ -317,9 +301,9 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                 },
                 {
                     id: 'copilot',
-                    quotaTypes: [{
+                    snapshots: [{
                         type: 'seven_day',
-                        isUnlimitedEntitlement: false,
+                        unlimited: false,
                         usedRequests: 60,
                         entitlementRequests: 100,
                         remainingPercentage: 0.40,
@@ -328,8 +312,7 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                         resetDate: RESET_DATE_FUTURE_LATER,
                     }],
                 },
-            ],
-        };
+            ]);
         renderPane({ onPauseResume });
         openAllMenu();
 
@@ -343,13 +326,11 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
     });
 
     it('hides "until all quotas recover" when only one constrained provider (same as single-provider row)', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{
+        mockQuotaData = quotaList([{
                 id: 'claude',
-                quotaTypes: [{
+                snapshots: [{
                     type: 'five_hour',
-                    isUnlimitedEntitlement: false,
+                    unlimited: false,
                     usedRequests: 80,
                     entitlementRequests: 100,
                     remainingPercentage: 0.20,
@@ -357,8 +338,7 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                     overage: 0,
                     resetDate: RESET_DATE_FUTURE,
                 }],
-            }],
-        };
+            }]);
         renderPane();
         openAllMenu();
         // Single provider → only show per-provider row, not the "all" row (they'd be identical)
@@ -367,13 +347,11 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
     });
 
     it('hides smart rows when resetDate is in the past', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{
+        mockQuotaData = quotaList([{
                 id: 'claude',
-                quotaTypes: [{
+                snapshots: [{
                     type: 'five_hour',
-                    isUnlimitedEntitlement: false,
+                    unlimited: false,
                     usedRequests: 90,
                     entitlementRequests: 100,
                     remainingPercentage: 0.10,
@@ -381,8 +359,7 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                     overage: 0,
                     resetDate: RESET_DATE_PAST,
                 }],
-            }],
-        };
+            }]);
         renderPane();
         openAllMenu();
         // Past resetDate → no smart rows
@@ -391,21 +368,18 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
     });
 
     it('hides smart rows when resetDate is absent', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{
+        mockQuotaData = quotaList([{
                 id: 'claude',
-                quotaTypes: [{
+                snapshots: [{
                     type: 'five_hour',
-                    isUnlimitedEntitlement: false,
+                    unlimited: false,
                     usedRequests: 90,
                     entitlementRequests: 100,
                     remainingPercentage: 0.10,
                     usageAllowedWithExhaustedQuota: false,
                     overage: 0,
                 }],
-            }],
-        };
+            }]);
         renderPane();
         openAllMenu();
         expect(screen.queryByTestId('pause-duration-all-until-provider-resets')).toBeNull();
@@ -413,15 +387,13 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
     });
 
     it('skips providers with errors when computing smart rows', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [
-                { id: 'claude', quotaTypes: [], error: 'unreachable' },
+        mockQuotaData = quotaList([
+                { id: 'claude', snapshots: [], error: 'unreachable' },
                 {
                     id: 'codex',
-                    quotaTypes: [{
+                    snapshots: [{
                         type: 'five_hour',
-                        isUnlimitedEntitlement: false,
+                        unlimited: false,
                         usedRequests: 80,
                         entitlementRequests: 100,
                         remainingPercentage: 0.20,
@@ -430,8 +402,7 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                         resetDate: RESET_DATE_FUTURE,
                     }],
                 },
-            ],
-        };
+            ]);
         renderPane();
         openAllMenu();
         // Strip shows only the non-errored codex row
@@ -442,13 +413,11 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
     });
 
     it('gives primary label buttons a theme-aware text color (legible in dark mode, not pure white)', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{
+        mockQuotaData = quotaList([{
                 id: 'claude',
-                quotaTypes: [{
+                snapshots: [{
                     type: 'five_hour',
-                    isUnlimitedEntitlement: false,
+                    unlimited: false,
                     usedRequests: 80,
                     entitlementRequests: 100,
                     remainingPercentage: 0.20,
@@ -456,8 +425,7 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                     overage: 0,
                     resetDate: RESET_DATE_FUTURE,
                 }],
-            }],
-        };
+            }]);
         renderPane();
         openAllMenu();
 
@@ -478,13 +446,11 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
     });
 
     it('preserves existing duration presets alongside quota rows', () => {
-        mockQuotaData = {
-            lastUpdated: null,
-            providers: [{
+        mockQuotaData = quotaList([{
                 id: 'claude',
-                quotaTypes: [{
+                snapshots: [{
                     type: 'five_hour',
-                    isUnlimitedEntitlement: false,
+                    unlimited: false,
                     usedRequests: 80,
                     entitlementRequests: 100,
                     remainingPercentage: 0.20,
@@ -492,8 +458,7 @@ describe('PauseDurationMenu — quota strip and smart rows', () => {
                     overage: 0,
                     resetDate: RESET_DATE_FUTURE,
                 }],
-            }],
-        };
+            }]);
         renderPane();
         openAllMenu();
         // Original presets still present

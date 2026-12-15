@@ -12,12 +12,13 @@
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen } from '@testing-library/react';
-import type { AgentProvidersQuotaResponse } from '@plusplusoneplusplus/coc-shared/coc';
+import type { ListExtensionsResponse } from '@plusplusoneplusplus/coc-api';
+import { quotaList } from '../../helpers/provider-quota';
 import { renderWithProviders } from '../test-utils';
 import { ChatListPane } from '../../../src/react/features/chat/ChatListPane';
 
 // ── Mutable quota state controlled per test ──────────────────────────────────
-let mockQuotaData: AgentProvidersQuotaResponse | null = null;
+let mockQuotaData: ListExtensionsResponse | null = null;
 const mockUseAgentProvidersQuota = vi.hoisted(() => vi.fn());
 
 vi.mock('../../../src/react/shared/useAgentProvidersQuota', () => ({
@@ -162,22 +163,19 @@ function renderPane(overrides: Partial<any> = {}) {
 }
 
 /** Build a provider quota data object with a given remainingPercentage (0–1). */
-function makeQuotaData(remainingPercentage: number): AgentProvidersQuotaResponse {
-    return {
-        lastUpdated: null,
-        providers: [{
+function makeQuotaData(remainingPercentage: number): ListExtensionsResponse {
+    return quotaList([{
             id: 'claude',
-            quotaTypes: [{
+            snapshots: [{
                 type: 'five_hour',
-                isUnlimitedEntitlement: false,
+                unlimited: false,
                 usedRequests: Math.round((1 - remainingPercentage) * 100),
                 entitlementRequests: 100,
                 remainingPercentage,
                 usageAllowedWithExhaustedQuota: false,
                 overage: 0,
             }],
-        }],
-    };
+        }]);
 }
 
 // ── Tests ────────────────────────────────────────────────────────────────────

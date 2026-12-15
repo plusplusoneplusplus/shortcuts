@@ -489,7 +489,22 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         return all.map(entryOf);
     }
 
-    function toChat(entry: ProcessIndexEntry, group: RepoGroupFile | undefined, process?: AIProcess): Chat {
+    /** A workspace's read state (chat id → seen stamp), or undefined when the store keeps none. */
+    function seenMapOf(workspaceId: string, cache?: Map<string, Record<string, string> | undefined>): Record<string, string> | undefined {
+        if (cache?.has(workspaceId)) {return cache.get(workspaceId);}
+        const read = (store as { getSeenMap?: (workspaceId: string) => Record<string, string> }).getSeenMap;
+        let map: Record<string, string> | undefined;
+        try { map = read?.call(store, workspaceId); } catch { map = undefined; }
+        cache?.set(workspaceId, map);
+        return map;
+    }
+
+    /**
+     * `seen`: the chat's seen stamp; omitted, it is read from the store. The rule
+     * the web list and unread badges use: a finished chat is read once its
+     * seen stamp is its end time.
+     */
+    function toChat(entry: ProcessIndexEntry, group: RepoGroupFile | undefined, process?: AIProcess, seen?: { at: string | undefined }): Chat {
         const projectId = isRepoGroupWorkspaceId(entry.workspaceId) ? entry.workspaceId : '';
         const isProjectChat = !!projectId && group?.orchestratorProcessId === entry.id;
         const kind = !projectId ? ChatKind.CHAT : isProjectChat ? ChatKind.PROJECT_CHAT : ChatKind.THREAD;
@@ -520,6 +535,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             contextPercent: contextPercentOf(process),
             runLocation: runLocationOf(entry.workspaceId),
             compaction: chatCompactionToProto(compactionRecordOf(entry, process)),
+            unread: isChatUnread(entry, seen ? seen.at : seenMapOf(entry.workspaceId)?.[entry.id]),
         });
     }
 
@@ -581,9 +597,10 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             entries = await listedSummaries(workspaceFor(filter.projectId), filter);
         }
         const groups = new Map<string, RepoGroupFile | undefined>();
+        const seenMaps = new Map<string, Record<string, string> | undefined>();
         const chats = entries.filter(e => (filter.includeArchived || !e.archived) && (!filter.pinnedOnly || !!e.pinnedAt)).map(e => {
             if (!groups.has(e.workspaceId)) {groups.set(e.workspaceId, groupOf(e.workspaceId));}
-            return toChat(e, groups.get(e.workspaceId));
+            return toChat(e, groups.get(e.workspaceId), undefined, { at: seenMapOf(e.workspaceId, seenMaps)?.[e.id] });
         }).filter(c => matches(c, filter));
         const time = (c: Chat) => Number(c.updatedAt?.seconds ?? 0n);
         return chats.sort((a, b) => Number(b.pinned) - Number(a.pinned) || time(b) - time(a));
@@ -596,8 +613,9 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const keep = (chat: Chat) => (req.kinds.length === 0 || req.kinds.includes(chat.kind)) && (req.states.length === 0 || req.states.includes(chat.state))
             && (req.includeArchived || !chat.archived);
         if (req.pinnedOnly) {
+            const seenMap = seenMapOf(req.repoId);
             const chats = (await ops.pinned(req.repoId)).map(entry => {
-                const chat = toChat({ ...entry, botControl: undefined }, undefined);
+                const chat = toChat({ ...entry, botControl: undefined }, undefined, undefined, { at: seenMap?.[entry.id] });
                 if (req.includeDetail) {chat.detail = pinnedEntryDetail(entry);}
                 return chat;
             }).filter(keep);
@@ -607,7 +625,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const limit = req.pageSize > 0 ? req.pageSize : 100;
         const { rows, hasMore } = await ops.list(req.repoId, { limit, offset, unseenOnly: req.unseenOnly, statuses: req.statusIn });
         const chats = rows.map(({ process, item }) => {
-            const chat = toChat(entryOf(process), undefined, process);
+            const chat = toChat(entryOf(process), undefined, process, { at: item.seenAt });
             if (req.includeDetail) {chat.detail = historyItemDetail(item);}
             return chat;
         }).filter(keep);
@@ -1432,3 +1450,13 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     return served;
 }
 
+/**
+ * Whether a chat shows as unread: finished (completed or failed), not
+ * archived, and not seen since it ended. Same rule as the web list and the
+ * unread badges, which store a chat's end time as its seen stamp when it is read.
+ */
+export function isChatUnread(entry: Pick<ProcessIndexEntry, 'status' | 'endTime' | 'archived'>, seenAt: string | undefined): boolean {
+    if (entry.archived || (entry.status !== 'completed' && entry.status !== 'failed') || !entry.endTime) {return false;}
+    if (!seenAt) {return true;}
+    return seenAt !== entry.endTime && new Date(seenAt).getTime() !== new Date(entry.endTime).getTime();
+}

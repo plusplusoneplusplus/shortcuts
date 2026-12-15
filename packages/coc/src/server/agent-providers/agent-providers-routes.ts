@@ -298,16 +298,50 @@ function getModelQueryError(error: string | undefined): string {
     return error;
 }
 
-/** The models a provider offers right now, as the models route lists them (Copilot falls back to the static list). */
-/** How long a provider's SDK model list is reused before it is asked again. */
+/** How long a provider's SDK model list is reused before it is refreshed in the background. */
 export const PROVIDER_MODELS_TTL_MS = 5 * 60_000;
-const providerModelCache = new Map<string, { at: number; models: Promise<ModelInfo[]> }>();
+/** How long a provider that returned an empty list or an error is left alone before it is asked again. */
+export const PROVIDER_MODELS_RETRY_MS = 30_000;
 
-/** Forgets cached SDK model lists (tests; a provider install or sign-in). */
-export function clearProviderModelCache(): void {
-    providerModelCache.clear();
+interface ProviderModelEntry {
+    /** The last non-empty answer. */
+    models?: ModelInfo[];
+    at: number;
+    retryAt: number;
+    loading?: Promise<ModelInfo[]>;
+}
+const providerModelCache = new Map<string, ProviderModelEntry>();
+
+/** Forgets cached SDK model lists: all of them (tests), or one provider's after its install or sign-in change. */
+export function clearProviderModelCache(provider?: string): void {
+    if (provider) providerModelCache.delete(provider);
+    else providerModelCache.clear();
 }
 
+function loadProviderModels(entry: ProviderModelEntry, sdkService: ISDKService): Promise<ModelInfo[]> {
+    const loading: Promise<ModelInfo[]> = (async () => {
+        let list: ModelInfo[] = [];
+        try {
+            list = await sdkService.listModels() as unknown as ModelInfo[];
+        } catch {
+            // An error counts as an empty answer.
+        }
+        entry.loading = undefined;
+        // A cleared entry is gone from the map, so its late answer is not kept.
+        if (list.length > 0) {
+            entry.models = list;
+            entry.at = Date.now();
+            entry.retryAt = 0;
+        } else {
+            entry.retryAt = Date.now() + PROVIDER_MODELS_RETRY_MS;
+        }
+        return entry.models ?? [];
+    })();
+    entry.loading = loading;
+    return loading;
+}
+
+/** The models a provider offers right now, as the models route lists them (Copilot falls back to the static list). */
 export async function listProviderModels(ctx: AgentProvidersRouteContext, provider: string): Promise<ModelInfo[]> {
     if (provider === 'copilot') {
         const storeModels = modelMetadataStore.getAll();
@@ -315,23 +349,27 @@ export async function listProviderModels(ctx: AgentProvidersRouteContext, provid
     }
     const sdkService = getProviderSdkService(ctx, provider);
     if (!sdkService) return [];
-    // Asking the SDK starts the provider's CLI (0.3-0.7 s for Claude), and the
-    // Admin page and model pickers ask several times per load. Concurrent
-    // callers share one request; an empty or failed answer is not kept.
-    const cached = providerModelCache.get(provider);
-    if (cached && Date.now() - cached.at < PROVIDER_MODELS_TTL_MS) return cached.models;
-    const models = (async () => {
-        try {
-            return await sdkService.listModels() as unknown as ModelInfo[];
-        } catch {
-            return [];
+    // Asking the SDK starts the provider's CLI (0.3-0.7 s for Claude, seconds on a
+    // slow host), and the dashboard asks several times per page load. Concurrent
+    // callers share one request. An expired list is still answered right away while
+    // a background request refreshes it; only a provider with no list yet is waited
+    // for. An empty or failed answer is not kept, and the provider is not asked
+    // again until PROVIDER_MODELS_RETRY_MS has passed.
+    let entry = providerModelCache.get(provider);
+    if (!entry) {
+        entry = { at: 0, retryAt: 0 };
+        providerModelCache.set(provider, entry);
+    }
+    const now = Date.now();
+    if (entry.models) {
+        if (now - entry.at >= PROVIDER_MODELS_TTL_MS && !entry.loading && now >= entry.retryAt) {
+            void loadProviderModels(entry, sdkService);
         }
-    })();
-    const entry = { at: Date.now(), models };
-    providerModelCache.set(provider, entry);
-    const list = await models;
-    if (list.length === 0 && providerModelCache.get(provider) === entry) providerModelCache.delete(provider);
-    return list;
+        return entry.models;
+    }
+    if (entry.loading) return entry.loading;
+    if (now < entry.retryAt) return [];
+    return loadProviderModels(entry, sdkService);
 }
 
 /** Resolve the model catalog for a provider for write-time validation. Returns [] when unavailable — callers must skip validation when empty. */

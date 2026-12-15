@@ -182,7 +182,7 @@ describe('WorkingTree relative-path rows', () => {
         expect(h.client.git.stageFile).toHaveBeenCalledWith('remote-member', '/repo/partial.ts');
     });
 
-    it('shows binary and unavailable markers without invented zero counts, and refreshes counts', async () => {
+    it('shows the binary marker without invented zero counts, and refreshes counts', async () => {
         const changes = [
             change({ filePath: '/repo/binary', isBinary: true }),
             change({ filePath: '/repo/new', stage: 'untracked' }),
@@ -192,9 +192,10 @@ describe('WorkingTree relative-path rows', () => {
         h.getWorkingTreeChanges.mockResolvedValue({ changes, repoState: {} });
         const { rerender } = render(<WorkingTree workspaceId="ws-1" refreshKey={0} />);
         expect(await screen.findByRole('img', { name: 'Binary file; line counts unavailable' })).toBeTruthy();
-        expect(await screen.findByRole('img', { name: 'untracked: line counts unavailable' })).toBeTruthy();
-        expect(screen.getByRole('img', { name: 'unstaged: 0 lines added, 0 lines deleted' })).toBeTruthy();
-        expect(within(screen.getByTestId('working-tree-file-row-missing')).queryByText('+0')).toBeNull();
+        // GetStatus reports counts for every text file (zero when git has none), so only binaries lack them.
+        expect(await screen.findByRole('img', { name: 'untracked: 0 lines added, 0 lines deleted' })).toBeTruthy();
+        expect(within(screen.getByTestId('working-tree-file-row-empty')).getByRole('img', { name: 'unstaged: 0 lines added, 0 lines deleted' })).toBeTruthy();
+        expect(within(screen.getByTestId('working-tree-file-row-binary')).queryByText('+0')).toBeNull();
         h.getWorkingTreeChanges.mockResolvedValue({ changes: [change({ filePath: '/repo/empty', additions: 5, deletions: 1 })], repoState: {} });
         rerender(<WorkingTree workspaceId="ws-1" refreshKey={1} />);
         expect(await screen.findByRole('img', { name: 'unstaged: 5 lines added, 1 lines deleted' })).toBeTruthy();

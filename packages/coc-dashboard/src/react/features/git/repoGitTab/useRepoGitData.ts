@@ -29,7 +29,7 @@ import type { CachedBranchRange } from '../hooks/useBranchRangeCache';
 import { branchRangeCacheEntry, commitsCacheEntry } from './gitDataCacheEntries';
 import { reconcileSelectionAfterRefresh, selectedCommitHashOf } from './selectionModel';
 import type { GitRepoStateInfo, RefreshSelectionOptions, RightPanelView } from './types';
-import { gitApi } from '../../../api/git';
+import { commitItemOf, compareBaseOf } from '../gitModels';
 import { gitService } from '../gitService';
 
 /** Commits requested per page; also the "there may be more" threshold. */
@@ -191,14 +191,15 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                 }
             }
         }
-        return gitApi(cloneClient).listCommits(workspaceId, {
-            limit: COMMIT_PAGE_SIZE,
-            skip: skipOffset > 0 ? skipOffset : undefined,
+        return gitService(cloneClient).listCommits({
+            repoId: workspaceId,
+            pageSize: COMMIT_PAGE_SIZE,
+            pageToken: skipOffset > 0 ? String(skipOffset) : '',
             refresh,
-            search: search || undefined,
+            query: search,
         })
             .then(data => {
-                const loaded = data.commits || [];
+                const loaded = data.commits.map(commitItemOf);
                 if (request !== commitRequestRef.current) return loaded;
                 if (skipOffset > 0) {
                     setCommits(prev => [...prev, ...loaded]);
@@ -245,7 +246,7 @@ export function useRepoGitData({ workspaceId, selection, onInitialLoad }: UseRep
                 return Promise.resolve(cached.data);
             }
         }
-        return gitApi(cloneClient).getBranchRange(workspaceId, { refresh, base: mode })
+        return gitService(cloneClient).compare({ repoId: workspaceId, refresh, base: compareBaseOf(mode) })
             .then(data => {
                 if (request !== branchRequestRef.current) return null;
                 const entry = branchRangeCacheEntry(data);

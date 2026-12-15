@@ -20,6 +20,7 @@ import { fetchUnseenCount, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from
 import { publishDashboardTopology } from '../shared/dashboard-discovery/topology';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { subscribeServerChanges, subscribeServerConnected } from '../api/serverChanges';
+import { subscribeChatChanges } from '../api/chatChanges';
 import { countTasks } from '../repos/repoGrouping';
 import { fetchBadgeCounts } from '../api/badgeCounts';
 import {
@@ -570,20 +571,29 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         return () => { for (const stop of stops) stop(); };
     }, [remoteServersKey]);
 
-    // WebSocket: update process state in memory; reserve repository discovery for
-    // topology changes and reconnect recovery. Git mutations refresh one workspace.
+    // Chats of this server: each changed chat's summary updates the in-memory
+    // index (no repository rediscovery). A signal naming no chat (all chats
+    // cleared, data imported) re-reads everything.
+    useEffect(() => {
+        const client = getSpaCocClient();
+        const stops = [
+            subscribeChatChanges(client, change => {
+                if (change.removed) dispatch({ type: 'PROCESS_REMOVED', processId: change.id });
+                else dispatch({ type: 'PROCESS_UPDATED', process: change.process });
+            }),
+            subscribeServerChanges(client, 'chats', (_workspaceIds, ids) => {
+                if (ids.length === 0) changeHandlersRef.current.fetchRepos('reconnect');
+            }),
+        ];
+        return () => { for (const stop of stops) stop(); };
+    }, [dispatch]);
+
+    // /ws carries the browser-control and dashboard-discovery relays; its
+    // reconnect (a restarted server) re-reads repositories and chats.
     const { connect, disconnect } = useWebSocket({
         browserRoutingRef: appState.selectedRepoId,
-        broadcastProcessUpdates: true,
-        onMessage: useCallback((msg: any) => {
-            if (msg.type === 'process-added' && msg.process) {
-                dispatch({ type: 'PROCESS_ADDED', process: msg.process });
-            } else if (msg.type === 'process-updated' && msg.process) {
-                dispatch({ type: 'PROCESS_UPDATED', process: msg.process });
-            } else if (msg.type === 'process-removed' && msg.processId) {
-                dispatch({ type: 'PROCESS_REMOVED', processId: msg.processId });
-            }
-        }, [dispatch]),
+        discoveryRelay: true,
+        onMessage: useCallback(() => {}, []),
         onConnect: useCallback(() => {
             setPageOriginObservation(value => value + 1);
             if (hasConnectedOnceRef.current) {

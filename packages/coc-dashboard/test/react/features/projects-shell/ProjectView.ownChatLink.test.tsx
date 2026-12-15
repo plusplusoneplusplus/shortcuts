@@ -11,6 +11,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { projectHash, type ShellProject } from '../../../../src/react/features/projects-shell/projectsModel';
+import { openUnifiedPanelTab } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelOpen';
+import { clearUnifiedPanelState, readUnifiedPanelState } from '../../../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 
 const chatProps = vi.hoisted(() => [] as { taskId: string; targetTurnIndex?: number; sourceBaseUrl?: string }[]);
 vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
@@ -22,7 +24,7 @@ vi.mock('../../../../src/react/features/chat/ChatDetail', () => ({
 const getRepoGroup = vi.hoisted(() => vi.fn());
 vi.mock('../../../../src/react/repos/repoGroupService', async importOriginal => ({
     ...(await importOriginal<object>()),
-    getRepoGroup,
+    getRepoGroup: async (...args: unknown[]) => (await import('../../../helpers/project-rpc')).groupProject(await getRepoGroup(...args)),
     updateProjectThreads: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('../../../../src/react/features/projects-shell/RemoteProjectChats', async importOriginal => ({
@@ -48,6 +50,7 @@ function renderAt(project: ShellProject, hash: string, taskId: string | null) {
 }
 
 beforeEach(() => {
+    clearUnifiedPanelState();
     chatProps.length = 0;
     getRepoGroup.mockReset();
     getRepoGroup.mockResolvedValue({ id: 'group-coc', name: 'CoC', members: [], orchestratorProcessId: 'queue_own', adoptedAt: '2026-12-01T00:00:00Z' });
@@ -56,6 +59,21 @@ beforeEach(() => {
 afterEach(() => { cleanup(); window.location.hash = ''; });
 
 describe('Projects look — links to a project\'s own chat', () => {
+    it.each([local, remote])('restores project previews on $selectionId while removing settings file tabs', async project => {
+        const routing = project.baseUrl ? project.selectionId : null;
+        for (const resourceId of ['settings.json', '__workspace_preview__:/data/repos/group-coc/files/report.md']) {
+            openUnifiedPanelTab(project.workspaceId, {
+                kind: 'file', ownerWorkspaceId: project.workspaceId, ownerRoutingRef: routing,
+                chatId: 'queue_own', resourceId, label: resourceId,
+            });
+        }
+        renderAt(project, projectHash(project.selectionId), null);
+        await waitFor(() => expect(screen.getByTestId('mock-chat-detail-queue_own')).toBeTruthy());
+        const tabs = readUnifiedPanelState(project.workspaceId).chatTabs.queue_own;
+        expect(tabs.map(tab => tab.resourceId)).toEqual(['__workspace_preview__:/data/repos/group-coc/files/report.md']);
+        expect(tabs[0].ownerRoutingRef).toBe(routing);
+    });
+
     it('opens a local project\'s own chat on the project page, keeping the link params', async () => {
         renderAt(local, '#repos/group-coc/chats/queue_own?thread=queue_t1&turnIndex=3', 'queue_own');
         await waitFor(() => expect(window.location.hash).toBe('#repos/group-coc/project?thread=queue_t1&turnIndex=3'));

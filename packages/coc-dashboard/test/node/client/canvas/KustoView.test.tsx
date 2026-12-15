@@ -3,7 +3,7 @@
  *
  * KustoView (AC-04) — query editor + run + result table + CSV export.
  * Covers the idle / success / error / truncated render states and the Run
- * dispatch path (overrides → client.canvases.run → onCanvasSaved).
+ * dispatch path (overrides → FileService.RunCanvas → onCanvasSaved).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
@@ -11,17 +11,19 @@ import userEvent from '@testing-library/user-event';
 
 const mocks = vi.hoisted(() => ({ run: vi.fn(), save: vi.fn(), sendMessage: vi.fn() }));
 
-vi.mock('../../../../src/react/api/cocClient', () => {
-    const canvases = { run: mocks.run, save: mocks.save };
+vi.mock('../../../../src/react/api/cocClient', async () => {
+    const { recordsClient } = await import('../../../helpers/canvas-rpc');
     const processes = { sendMessage: mocks.sendMessage };
+    const client = () => recordsClient({ runCanvas: mocks.run, updateFile: mocks.save }, { processes });
     return {
-        getSpaCocClient: () => ({ canvases, processes }),
-        getCocClientFor: () => ({ canvases, processes }),
+        getSpaCocClient: client,
+        getCocClientFor: client,
     };
 });
 
 import { KustoView, parseKustoContent, buildKustoAskAiMessage, isRunShortcut } from '../../../../src/react/features/canvas/KustoView';
 import type { KustoCanvasState } from '@plusplusoneplusplus/coc-shared/coc';
+import { recordDoc, recordRequest, recordsClient } from '../../../helpers/canvas-rpc';
 
 function makeCanvas(state: Partial<KustoCanvasState>, overrides: Record<string, unknown> = {}) {
     const full: KustoCanvasState = {
@@ -33,7 +35,7 @@ function makeCanvas(state: Partial<KustoCanvasState>, overrides: Record<string, 
         truncated: false,
         ...state,
     };
-    return {
+    return recordDoc({
         id: 'expl-abc123',
         workspaceId: 'ws-1',
         title: 'My Kusto Query',
@@ -44,7 +46,7 @@ function makeCanvas(state: Partial<KustoCanvasState>, overrides: Record<string, 
         lastEditor: 'ai' as const,
         content: JSON.stringify(full),
         ...overrides,
-    };
+    });
 }
 
 const SUCCESS_STATE: Partial<KustoCanvasState> = {
@@ -250,11 +252,11 @@ describe('KustoView run', () => {
         fireEvent.click(screen.getByTestId('kusto-run'));
 
         await waitFor(() => expect(onCanvasSaved).toHaveBeenCalledWith(saved));
-        expect(mocks.run).toHaveBeenCalledWith('ws-1', 'expl-abc123', {
+        expect(mocks.run).toHaveBeenCalledWith(recordRequest('ws-1', 'expl-abc123', { kusto: {
             query: 'StormEvents | count',
             clusterUrl: 'https://help.kusto.windows.net',
             database: 'Other',
-        });
+        } }));
     });
 
     it('shows a run error when the request rejects', async () => {
@@ -392,11 +394,11 @@ describe('KustoView header connection slot (embed compaction)', () => {
         fireEvent.change(screen.getByTestId('kusto-database'), { target: { value: 'Other' } });
         fireEvent.click(screen.getByTestId('kusto-run'));
 
-        await waitFor(() => expect(mocks.run).toHaveBeenCalledWith('ws-1', 'expl-abc123', {
+        await waitFor(() => expect(mocks.run).toHaveBeenCalledWith(recordRequest('ws-1', 'expl-abc123', { kusto: {
             query: 'StormEvents | take 10',
             clusterUrl: 'https://help.kusto.windows.net',
             database: 'Other',
-        }));
+        } })));
 
         slot.remove();
     });
@@ -428,7 +430,7 @@ describe('KustoView charts (AC-05)', () => {
         expect(screen.queryByTestId('kusto-chart-y-State')).toBeNull();
     });
 
-    it('persists a chart-config change via canvases.save', async () => {
+    it('persists a chart-config change through UpdateFile', async () => {
         const saved = makeCanvas(SUCCESS_STATE, { revision: 2 });
         mocks.save.mockResolvedValue(saved);
         const onCanvasSaved = vi.fn();
@@ -437,11 +439,12 @@ describe('KustoView charts (AC-05)', () => {
         fireEvent.click(screen.getByTestId('kusto-chart-type-line'));
 
         await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-        const [, , req] = mocks.save.mock.calls[0];
+        const [req] = mocks.save.mock.calls[0];
         const state = JSON.parse(req.content);
         expect(state.chartConfig.type).toBe('line');
-        expect(req.expectedRevision).toBe(1);
-        await waitFor(() => expect(onCanvasSaved).toHaveBeenCalledWith(saved));
+        expect(req.baseRevision).toBe('1');
+        // UpdateFile answers the new revision; the record keeps the content it sent.
+        await waitFor(() => expect(onCanvasSaved).toHaveBeenCalledWith(expect.objectContaining({ revision: '2', content: req.content })));
     });
 
     it('applies an AI-supplied initial chart config on first open', () => {
@@ -602,7 +605,7 @@ describe('KustoView results header and chart controls', () => {
         fireEvent.click(chip);
         expect(screen.getByTestId('kusto-chart-y-Count')).toHaveAttribute('aria-pressed', 'true');
         await waitFor(() => expect(mocks.save).toHaveBeenCalled());
-        expect(JSON.parse(mocks.save.mock.calls[0][2].content).chartConfig.y).toEqual(['Count']);
+        expect(JSON.parse(mocks.save.mock.calls[0][0].content).chartConfig.y).toEqual(['Count']);
     });
 
     it('marks exactly one chart type as pressed', () => {

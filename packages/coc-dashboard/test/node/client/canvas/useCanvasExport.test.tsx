@@ -19,9 +19,10 @@ vi.mock('../../../../src/react/features/canvas/html-export/exportCanvasAsHtml', 
 }));
 
 import { useCanvasExport } from '../../../../src/react/features/canvas/hooks/useCanvasExport';
+import { recordDoc } from '../../../helpers/canvas-rpc';
 
 function makeCanvas(overrides: Record<string, unknown> = {}) {
-    return {
+    return recordDoc({
         id: 'doc-abc123',
         workspaceId: 'ws-1',
         title: 'My Plan',
@@ -32,7 +33,7 @@ function makeCanvas(overrides: Record<string, unknown> = {}) {
         lastEditor: 'ai',
         content: '# Plan body',
         ...overrides,
-    } as any;
+    } as any);
 }
 
 describe('useCanvasExport', () => {
@@ -48,7 +49,7 @@ describe('useCanvasExport', () => {
         downloadBlob = vi.fn();
         notify = vi.fn();
         saveContent = vi.fn().mockResolvedValue(undefined);
-        client = { canvases: {}, notes: { saveContent } };
+        client = { notes: { saveContent } };
         mocks.exportCanvasAsHtml.mockReset().mockResolvedValue({ ok: true, warnings: [] });
     });
 

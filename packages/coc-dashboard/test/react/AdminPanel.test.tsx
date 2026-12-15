@@ -8,9 +8,15 @@ import {
     DASHBOARD_CONFIG_UPDATED_EVENT,
     isCommitChatLensEnabled,
 } from '../../src/react/utils/config';
+import { toJson } from '@bufbuild/protobuf';
+import { ListExtensionsResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { quotaList, snapshot } from '../helpers/provider-quota';
+import { rpcRequestBody } from '../helpers/rpc-fetch';
 
 // Mock fetch globally
 const mockFetch = vi.fn();
+const quotaResponse = (list: ReturnType<typeof quotaList>) =>
+    new Response(JSON.stringify(toJson(ListExtensionsResponseSchema, list)), { headers: { 'content-type': 'application/json' } });
 
 beforeEach(() => {
     vi.restoreAllMocks();
@@ -1989,59 +1995,13 @@ describe('AdminPanel', () => {
 
     describe('AI Provider tab — quota cache loading', () => {
         it('loads cached quota when the AI Provider tab becomes active', async () => {
-            const quotaCalls: string[] = [];
-            mockFetch.mockImplementation((url: string) => {
-                if (url.includes('/agent-providers/quota')) {
-                    quotaCalls.push(url);
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            lastUpdated: '2026-06-06T12:00:00.000Z',
-                            providers: [
-                                {
-                                    id: 'copilot',
-                                    quotaTypes: [
-                                        {
-                                            type: 'chat',
-                                            isUnlimitedEntitlement: false,
-                                            usedRequests: 20,
-                                            entitlementRequests: 100,
-                                            remainingPercentage: 0.8,
-                                            usageAllowedWithExhaustedQuota: false,
-                                            overage: 0,
-                                            resetDate: '2026-06-07T00:00:00.000Z',
-                                        },
-                                    ],
-                                },
-                            ],
-                        }),
-                    });
-                }
-                if (url.includes('/admin/config')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            resolved: {
-                                model: 'gpt-4', parallel: 1, timeout: null, output: 'table',
-                                codex: { enabled: false },
-                                claude: { enabled: false },
-                                defaultProvider: 'copilot',
-                            },
-                            sources: {},
-                        }),
-                    });
-                }
-                if (url.includes('/agent-providers') && !url.includes('quota')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            providers: [
-                                { id: 'copilot', label: 'Copilot', enabled: true, available: true, locked: true },
-                                { id: 'codex', label: 'Codex', enabled: false, available: false, installStatus: 'installed' },
-                                { id: 'claude', label: 'Claude', enabled: false, available: false, installStatus: 'not-installed' },
-                            ],
-                        }),
-                    });
+            const quotaCalls: { refresh?: boolean }[] = [];
+            mockFetch.mockImplementation((url: string, init?: RequestInit) => {
+                if (url.includes('ExtensionService/ListExtensions') && rpcRequestBody(init).providerQuota) {
+                    quotaCalls.push(rpcRequestBody(init));
+                    return Promise.resolve(quotaResponse(quotaList([
+                        { id: 'claude', snapshots: [snapshot({ type: 'five_hour', usedRequests: 20, remainingPercentage: 0.8 })] },
+                    ], '2026-06-06T12:00:00.000Z')));
                 }
                 return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
             });
@@ -2053,8 +2013,7 @@ describe('AdminPanel', () => {
             });
 
             await waitFor(() => expect(quotaCalls).toHaveLength(1));
-            expect(quotaCalls[0]).toContain('/agent-providers/quota');
-            expect(quotaCalls[0]).not.toContain('force=1');
+            expect(quotaCalls[0].refresh).toBeUndefined();
             await waitFor(() => expect(screen.getAllByText('80% remaining').length).toBeGreaterThan(0));
             expect(screen.queryByText('Quota not loaded')).toBeNull();
         });
@@ -2282,19 +2241,9 @@ describe('AdminPanel', () => {
                         json: () => Promise.resolve({ codex: { available: true }, claude: { available: true }, opencode: { available: false, error: 'SDK not installed' } }),
                     });
                 }
-                if (url.includes('/agent-providers/quota')) {
-                    return Promise.resolve({
-                        ok: true,
-                        json: () => Promise.resolve({
-                            lastUpdated: '2026-06-06T17:00:00Z',
-                            providers: [
-                                { id: 'claude', quotaTypes: [{ type: 'five_hour', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 100, remainingPercentage: 0.9, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                                { id: 'codex', quotaTypes: [{ type: 'five_hour', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 100, remainingPercentage: 0.9, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                                { id: 'copilot', quotaTypes: [{ type: 'five_hour', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 100, remainingPercentage: 0.9, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                                { id: 'opencode', quotaTypes: [{ type: 'five_hour', isUnlimitedEntitlement: false, usedRequests: 10, entitlementRequests: 100, remainingPercentage: 0.9, usageAllowedWithExhaustedQuota: false, overage: 0 }] },
-                            ],
-                        }),
-                    });
+                if (url.includes('ExtensionService/ListExtensions') && rpcRequestBody(options).providerQuota) {
+                    const window = [snapshot({ type: 'five_hour', usedRequests: 10, remainingPercentage: 0.9 })];
+                    return Promise.resolve(quotaResponse(quotaList(['claude', 'codex', 'copilot', 'opencode'].map(id => ({ id, snapshots: window })), '2026-06-06T17:00:00Z')));
                 }
                 if (url.includes('/agent-providers')) {
                     return Promise.resolve({

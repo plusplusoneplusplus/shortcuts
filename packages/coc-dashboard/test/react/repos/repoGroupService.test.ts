@@ -1,5 +1,5 @@
 /**
- * repoGroupService — per-server routing for the repo-group REST calls
+ * repoGroupService — per-server routing for the ProjectService calls
  * (remote-server repo groups AC-01/AC-04).
  *
  * Covers: every call routes through the client for the given base URL (and the
@@ -23,6 +23,8 @@ vi.mock('../../../src/react/utils/serverRegistry', async (importOriginal) => ({
 }));
 const projectRpc = vi.hoisted(() => ({ readProjectChatFeed: vi.fn(), searchProjectFiles: vi.fn(), searchProjectContent: vi.fn() }));
 vi.mock('../../../src/react/repos/projectRpc', () => projectRpc);
+vi.mock('../../../src/react/api/rpc', async (importOriginal) =>
+    (await import('../../helpers/project-rpc')).withProjectRpc(await importOriginal()));
 vi.mock('../../../src/react/api/cocClient', () => ({
     getCocClientFor: (baseUrl?: string) => {
         clientForCalls.push(baseUrl);
@@ -37,15 +39,18 @@ import {
     getRepoGroup,
     getRepoGroupChats,
     listRepoGroupServerOptions,
-    updateRepoGroup,
+    memberRepos,
+    updateProject,
     searchRepoGroupFiles,
 } from '../../../src/react/repos/repoGroupService';
 import { getRepoGroupAccess, getRepoGroupWriterConflicts } from '../../../src/react/repos/repoGroupAccess';
+import { projectRpcFake, resetProjectRpc, writerConflictError } from '../../helpers/project-rpc';
 
 const REMOTE = 'http://127.0.0.1:4000';
 
 beforeEach(() => {
     clientForCalls.length = 0;
+    resetProjectRpc();
     mockRequest.mockReset().mockResolvedValue({});
     mockServersList.mockReset();
     mockGroupSearch.mockReset().mockResolvedValue({});
@@ -56,9 +61,9 @@ describe('repo-group requests route to the owning server', () => {
     it('reads diagnostics and owner capability from the selected server using a raw group id', async () => {
         await getRepoGroupAccess('group-remote', REMOTE);
         await getRepoGroupAccess();
-        expect(clientForCalls).toEqual([REMOTE, undefined]);
-        expect(mockRequest.mock.calls.map(call => call[0])).toEqual([
-            '/repo-groups/access?groupId=group-remote', '/repo-groups/access',
+        expect(projectRpcFake.listRepos.mock.calls).toEqual([
+            [{ access: true, accessProjectId: 'group-remote' }, REMOTE],
+            [{ access: true, accessProjectId: '' }, undefined],
         ]);
     });
 
@@ -66,44 +71,39 @@ describe('repo-group requests route to the owning server', () => {
         const conflicts = ['first', 'second'].map(id => ({
             workspaceId: 'repo', writerGroupId: `group-${id}`, writerGroupName: id,
         }));
-        expect(getRepoGroupWriterConflicts({ details: { conflicts } })).toEqual(conflicts);
+        const found = getRepoGroupWriterConflicts(writerConflictError('Another writer', conflicts));
+        expect(found.map(repo => [repo.repoId, repo.writers.map(w => w.projectId)])).toEqual([['repo', ['group-first', 'group-second']]]);
         expect(getRepoGroupWriterConflicts(new Error('Network'))).toEqual([]);
-        expect(getRepoGroupWriterConflicts({ details: { conflicts: [{}] } })).toEqual([]);
+        expect(getRepoGroupWriterConflicts({ details: { conflicts } })).toEqual([]);
     });
 
     it('creates on the remote server when a base URL is given', async () => {
-        await createRepoGroup({ name: 'Platform', members: ['a'] }, REMOTE);
+        await createRepoGroup({ name: 'Platform', repoIds: ['a'] }, REMOTE);
 
-        expect(clientForCalls).toEqual([REMOTE]);
-        expect(mockRequest).toHaveBeenCalledWith('/repo-groups', {
-            method: 'POST',
-            body: { name: 'Platform', members: ['a'] },
-        });
+        expect(projectRpcFake.createProject).toHaveBeenCalledWith({ name: 'Platform', repoIds: ['a'] }, REMOTE);
     });
 
     it('reads, updates and deletes against the same base URL', async () => {
         await getRepoGroup('group-platform', REMOTE);
-        await updateRepoGroup('group-platform', { name: 'P2' }, REMOTE);
+        await updateProject('group-platform', { name: 'P2' }, ['name'], REMOTE);
         await deleteRepoGroup('group-platform', REMOTE);
 
-        expect(clientForCalls).toEqual([REMOTE, REMOTE, REMOTE]);
-        expect(mockRequest.mock.calls.map(call => call[0]))
-            .toEqual(['/repo-groups/group-platform', '/repo-groups/group-platform', '/repo-groups/group-platform']);
-        expect(mockRequest.mock.calls[1][1]).toEqual({ method: 'PATCH', body: { name: 'P2' } });
-        expect(mockRequest.mock.calls[2][1]).toEqual({ method: 'DELETE' });
+        expect(projectRpcFake.getProject).toHaveBeenCalledWith({ id: 'group-platform' }, REMOTE);
+        expect(projectRpcFake.updateProject).toHaveBeenCalledWith({ project: { id: 'group-platform', name: 'P2' }, updateMask: { paths: ['name'] } }, REMOTE);
+        expect(projectRpcFake.deleteProject).toHaveBeenCalledWith({ id: 'group-platform' }, REMOTE);
     });
 
     it('falls back to the default origin client with no base URL', async () => {
-        await createRepoGroup({ name: 'Local', members: [] });
+        await createRepoGroup({ name: 'Local', repoIds: [] });
         await deleteRepoGroup('group-local');
 
-        expect(clientForCalls).toEqual([undefined, undefined]);
+        expect(projectRpcFake.createProject.mock.lastCall?.[1]).toBeUndefined();
+        expect(projectRpcFake.deleteProject.mock.lastCall?.[1]).toBeUndefined();
     });
 
-    it('encodes the group id into the path', async () => {
-        await getRepoGroup('group-a b', REMOTE);
-
-        expect(mockRequest).toHaveBeenCalledWith('/repo-groups/group-a%20b');
+    it('patches one member note while sending the whole membership', () => {
+        expect(memberRepos(['a', 'b'], { descriptions: { b: 'docs' }, readOnly: { a: true } }))
+            .toEqual([{ id: 'a', readOnly: true }, { id: 'b', description: 'docs' }]);
     });
 
     it('searches through the group owner and forwards cancellation', async () => {

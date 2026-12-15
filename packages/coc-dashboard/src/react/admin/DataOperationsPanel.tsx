@@ -9,7 +9,8 @@
  */
 import { Suspense, lazy, useCallback, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
-import { adminApi } from '../api/server';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { Spinner } from '../ui';
 import { AdminRow, AdminSeg } from './adminControls';
 import { useAdminServer } from './adminTarget';
@@ -128,7 +129,9 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
 
     const handlePreviewWipe = useCallback(async () => {
         try {
-            const data = await adminApi(adminServer.client).getDataStats();
+            const { server } = await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({ readMask: { paths: ['data_stats'] } });
+            const data = server?.dataStats?.stats;
+            if (!data) throw new Error('no data stats');
             setWipePreview([
                 'Processes: ' + data.processes,
                 'Workspaces: ' + data.workspaces,
@@ -151,7 +154,7 @@ export function DataOperationsPanel({ addToast, onDataChanged }: DataOperationsP
         if (!wipeConfirming) return;
         setWipeStatus('Wiping data…');
         try {
-            await adminApi(adminServer.client).wipeData();
+            await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).wipeData({});
             setWipeStatus('Data wiped successfully.');
             addToast('Data wiped', 'success');
             setWipeConfirming(false);

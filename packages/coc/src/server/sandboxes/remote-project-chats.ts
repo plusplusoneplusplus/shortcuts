@@ -31,7 +31,7 @@ import { EnvironmentStore, environmentRepoKey } from '../environments/environmen
 import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
-import { ChatService, createChatReadsFacade } from '@plusplusoneplusplus/coc-api';
+import { ChatService, ChatView, MessageView, processFromChat, turnFromProto } from '@plusplusoneplusplus/coc-api';
 import type { ApplySandboxRequest, CreateSandboxRequest, SandboxApplyResult, RemoteProjectChat, SandboxChat, SandboxInfo, SandboxRepoRequest, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
@@ -918,9 +918,14 @@ export class RemoteProjectChats {
             startChat: async body => (await this.options.directory.startRemoteChat({ serverId: server.id, kind: 'queue', body })).processId,
             readResult: async (workspaceId, chat) => {
                 const { processId } = chat;
-                const reads = createChatReadsFacade(createCocClient(ChatService, createCocTransport({ baseUrl: baseUrl!, fetch: this.fetchImpl })));
-                const body = await reads.get(processId, { workspace: workspaceId, turnsLimit: 4 }, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
-                const proc = body?.process as unknown as AIProcess | undefined;
+                const chats = createCocClient(ChatService, createCocTransport({ baseUrl: baseUrl!, fetch: this.fetchImpl }));
+                const signal = AbortSignal.timeout(REQUEST_TIMEOUT_MS);
+                const { chat: read } = await chats.getChat({ id: processId, view: ChatView.FULL, turnsLimit: 4, workspaceId }, { signal });
+                if (!read) return undefined;
+                const record = processFromChat(read);
+                const page = await chats.listMessages({ chatId: read.id, pageSize: 4, view: MessageView.FULL }, { signal });
+                record.conversationTurns = page.messages.filter(m => m.turn).map(m => turnFromProto(m.turn!));
+                const proc = record as unknown as AIProcess;
                 if (!proc || proc.id !== processId || !sameFinishedRun(proc, chat)) return undefined;
                 return { reply: threadRunSummary(proc), ...(typeof proc.error === 'string' ? { error: proc.error } : {}) };
             },

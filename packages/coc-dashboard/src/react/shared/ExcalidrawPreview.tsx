@@ -9,9 +9,8 @@
 
 import React, { useEffect, useState, useMemo, useRef } from 'react';
 import { Excalidraw } from '@excalidraw/excalidraw';
-import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 import { isCanvasEnabled } from '../utils/config';
-import { canvasesApi } from '../features/canvas/canvasRecords';
+import { canvasTypeOf, getCanvas, recordErrorMessage, type CanvasDoc } from '../features/canvas/canvasRecords';
 import { getSpaCocClient } from '../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../featureFlags';
 import {
@@ -34,7 +33,7 @@ export interface ExcalidrawPreviewProps {
     /** Canvas ID of the excalidraw canvas to render. */
     canvasId: string;
     /** Already-loaded canvas record; avoids a second fetch from a type-aware embed. */
-    canvas?: Canvas;
+    canvas?: CanvasDoc;
     /** Height of the preview canvas in pixels. */
     height?: number;
 }
@@ -106,27 +105,27 @@ export function ExcalidrawPreview({ workspaceId, canvasId, canvas, height = DEFA
         setState('loading');
 
         if (canvas) {
-            if (canvas.type !== 'excalidraw') {
+            if (canvasTypeOf(canvas) !== 'excalidraw') {
                 setErrorMsg('This canvas is not an Excalidraw diagram');
                 setState('error');
                 return;
             }
             setSceneData(parseSceneContent(canvas.content));
-            setTitle(canvas.title);
+            setTitle(canvas.name);
             setState('loaded');
             return;
         }
 
-        canvasesApi(getSpaCocClient()).get(workspaceId, canvasId)
+        getCanvas(getSpaCocClient(), workspaceId, canvasId)
             .then((canvas) => {
                 if (cancelled) return;
                 setSceneData(parseSceneContent(canvas.content));
-                setTitle(typeof canvas.title === 'string' ? canvas.title : '');
+                setTitle(canvas.name);
                 setState('loaded');
             })
             .catch((err) => {
                 if (cancelled) return;
-                setErrorMsg(err?.message || 'Failed to load diagram');
+                setErrorMsg(recordErrorMessage(err, 'Failed to load diagram'));
                 setState('error');
             });
 

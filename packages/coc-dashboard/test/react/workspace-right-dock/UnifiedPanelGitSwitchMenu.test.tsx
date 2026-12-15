@@ -43,10 +43,10 @@ vi.mock('../../../src/react/repos/useRepoGroupMemberGitInfo', () => ({
 const GROUP = 'group-example';
 
 const members: RepoGroupMember[] = [
-    { workspaceId: 'repo-a', name: 'Alpha', rootPath: '/src/a', readOnly: false, stale: false },
-    { workspaceId: 'repo-gone', name: 'Gone', rootPath: '/src/gone', readOnly: false, stale: true, staleReason: 'path-missing' },
-    { workspaceId: 'repo-b', name: 'Beta', rootPath: '/src/b', readOnly: false, stale: false },
-    { workspaceId: 'repo-removed', name: 'Removed', rootPath: '', readOnly: false, stale: true, staleReason: 'workspace-removed' },
+    { id: 'repo-a', name: 'Alpha', rootPath: '/src/a', readOnly: false, missing: false },
+    { id: 'repo-gone', name: 'Gone', rootPath: '/src/gone', readOnly: false, missing: true, missingReason: 'path-missing' },
+    { id: 'repo-b', name: 'Beta', rootPath: '/src/b', readOnly: false, missing: false },
+    { id: 'repo-removed', name: 'Removed', rootPath: '', readOnly: false, missing: true, missingReason: 'workspace-removed' },
 ];
 
 afterEach(() => cleanup());

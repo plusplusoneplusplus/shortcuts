@@ -1,0 +1,70 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CocClient } from '../../../src/react/api/coc-client';
+import { chatReads } from '../../../src/react/api/chatReads';
+
+// The real module: these tests check the ChatService calls it makes and the process JSON it answers.
+vi.unmock('../../../src/react/api/chatReads');
+
+const parse = (body: unknown) => JSON.parse(typeof body === 'string' ? body : body ? new TextDecoder().decode(body as Uint8Array) : '{}');
+const json = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+let fetchMock: ReturnType<typeof vi.fn>;
+const urlOf = (u: unknown) => (typeof u === 'string' ? u : u instanceof URL ? u.href : (u as Request).url);
+const calls = (method: string) => fetchMock.mock.calls.filter(c => urlOf(c[0]).endsWith(`.ChatService/${method}`)).map(c => parse((c[1] as RequestInit).body));
+
+const chat = { id: 'c1', createdAt: '2026-12-15T10:00:00Z', detail: { workspaceId: 'ws', status: 'completed', type: 'chat', promptPreview: 'Hi', generatedTitle: 'Greeting' } };
+const turn = (index: number, role: string, content: string) => ({ turn: { turnIndex: index, role, content, timestamp: '2026-12-15T10:00:00Z' } });
+
+beforeEach(() => {
+    fetchMock = vi.fn(async (input: unknown, init?: RequestInit) => {
+        const url = urlOf(input);
+        const body = parse(init?.body);
+        if (url.endsWith('/GetChat')) {
+            if (body.id === 'missing') return json({ code: 'not_found', message: 'Chat not found' }, 404);
+            return json({ chat });
+        }
+        if (url.endsWith('/ListMessages')) return json({ messages: [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello')], totalTurns: 2, oldestTurnIndex: 0 });
+        if (url.endsWith('/ListChats')) return json({ chats: [chat], total: 1 });
+        if (url.endsWith('/SearchChats')) return json({ results: [{ chat, turnIndex: 1, role: 'assistant', rawSnippet: 'Hel<mark>lo</mark>', rank: 1 }], total: 1 });
+        return json({ code: 'unimplemented', message: url }, 501);
+    });
+});
+
+afterEach(() => vi.restoreAllMocks());
+
+const reads = () => chatReads(new CocClient({ baseUrl: 'http://server.test', fetch: fetchMock as unknown as typeof fetch }));
+
+describe('chatReads on ChatService', () => {
+    it('get: the process with its turns from GetChat + ListMessages', async () => {
+        const res = await reads().get('c1', { workspace: 'ws', turnsLimit: 2 });
+        expect(calls('GetChat')[0]).toMatchObject({ id: 'c1', workspaceId: 'ws', turnsLimit: 2 });
+        expect(res.process).toMatchObject({ id: 'c1' });
+        expect((res.process as { conversationTurns?: unknown[] }).conversationTurns).toHaveLength(2);
+        expect(res.history).toMatchObject({ totalTurns: 2, oldestTurnIndex: 0, hasMore: false });
+    });
+
+    it('get with conversation excluded reads the record view only', async () => {
+        await reads().get('c1', { exclude: 'conversation' });
+        expect(calls('GetChat')[0]).toMatchObject({ view: 'CHAT_VIEW_RECORD' });
+        expect(calls('ListMessages')).toHaveLength(0);
+    });
+
+    it('a missing chat throws with status 404', async () => {
+        await expect(reads().get('missing')).rejects.toMatchObject({ status: 404, message: 'Chat not found' });
+    });
+
+    it('summaries and search answer the summaries-index and search JSON', async () => {
+        const page = await reads().summaries({ workspace: 'ws', status: 'running,queued', limit: 10 });
+        expect(calls('ListChats')[0]).toMatchObject({ workspaceId: 'ws', statusIn: ['running', 'queued'], pageSize: 10, includeDetail: true });
+        expect(page).toMatchObject({ total: 1, limit: 10, offset: 0, summaries: [{ id: 'c1', workspaceId: 'ws', title: 'Greeting', startTime: '2026-12-15T10:00:00.000Z' }] });
+        const found = await reads().search({ q: ' hello ' });
+        expect(calls('SearchChats')[0]).toMatchObject({ query: 'hello', messagesOnly: true });
+        expect(found).toMatchObject({ total: 1, query: 'hello', results: [{ processId: 'c1', turnIndex: 1, snippet: 'Hel<mark>lo</mark>', processTitle: 'Greeting' }] });
+        expect(await reads().search({ q: '  ' })).toMatchObject({ results: [], total: 0 });
+    });
+
+    it('listTurns pages older turns by turn index', async () => {
+        const page = await reads().listTurns('c1', { beforeTurnIndex: 5, limit: 2 });
+        expect(calls('ListMessages')[0]).toMatchObject({ chatId: 'c1', pageToken: '5', pageSize: 2 });
+        expect(page.turns).toHaveLength(2);
+    });
+});

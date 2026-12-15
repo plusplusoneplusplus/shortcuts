@@ -49,7 +49,7 @@ vi.mock('../../src/react/api/cocClient', () => ({
 
 import { AppProvider } from '../../src/react/contexts/AppContext';
 import { RepoGroupGitTab } from '../../src/react/repos/RepoGroupGitTab';
-import type { RepoGroupMember } from '../../src/react/repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 import { gitPageInput } from '../../src/react/features/repo-detail/unified-right-panel/unifiedBrowserTabs';
 import { clearUnifiedPanelState, readUnifiedPanelState, writeUnifiedPanelState } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelStore';
 import { EMPTY_UNIFIED_PANEL, activeTabId, openTab } from '../../src/react/features/repo-detail/unified-right-panel/unifiedPanelTabsModel';
@@ -60,8 +60,8 @@ const GROUP = 'group-frontend';
 const OTHER_GROUP = 'group-backend';
 const MEMBER_STATE_KEY = 'coc-repo-group-git-member-state';
 
-function member(id: string, overrides: Partial<RepoGroupMember> = {}): RepoGroupMember {
-    return { workspaceId: id, name: id, rootPath: `/r/${id}`, ...overrides } as RepoGroupMember;
+function member(id: string, overrides: Partial<Repo> = {}): Repo {
+    return { id, name: id, rootPath: `/r/${id}`, ...overrides } as Repo;
 }
 
 /** Put the group's `coc://git` page tab at an address, as an earlier open would have. */
@@ -74,7 +74,7 @@ function gitPageUrl(groupId = GROUP): string | undefined {
     return readUnifiedPanelState(groupId).workspaceTabs.find(tab => tab.resourceId === 'coc-git')?.browserUrl;
 }
 
-function tree(groupId: string, members: readonly RepoGroupMember[] | undefined, selectionId = groupId, ownerRoutingRef: string | null = null) {
+function tree(groupId: string, members: readonly Repo[] | undefined, selectionId = groupId, ownerRoutingRef: string | null = null) {
     return (
         <AppProvider>
             <RepoGroupGitTab workspaceId={groupId} selectionId={selectionId} members={members}
@@ -262,7 +262,7 @@ describe('an explicit member the group cannot show', () => {
 
     it('does the same for a member that has gone stale', async () => {
         openGitPage({ gitMemberId: 'repo-b' });
-        render(tree(GROUP, [member('repo-a'), member('repo-b', { stale: true, staleReason: 'path-missing' })]));
+        render(tree(GROUP, [member('repo-a'), member('repo-b', { missing: true, missingReason: 'path-missing' })]));
         await act(async () => {});
 
         expect(screen.getByTestId('repo-group-git-unavailable-member')).toBeTruthy();
@@ -283,7 +283,7 @@ describe('an explicit member the group cannot show', () => {
 
     it('keeps the ordinary empty state when the group has no healthy member', async () => {
         openGitPage({ gitMemberId: 'gone', view: { type: 'commit', hash: 'abc1234' } });
-        render(tree(GROUP, [member('gone', { stale: true, staleReason: 'workspace-removed' })]));
+        render(tree(GROUP, [member('gone', { missing: true, missingReason: 'workspace-removed' })]));
         await act(async () => {});
 
         expect(screen.getByTestId('repo-group-git-empty')).toBeTruthy();

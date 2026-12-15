@@ -58,12 +58,12 @@ import {
     RepoGroupGitTab,
     resolveRepoGroupGitMember,
 } from '../../src/react/repos/RepoGroupGitTab';
-import type { RepoGroupMember } from '../../src/react/repos/repoGroupService';
+import type { Repo } from '@plusplusoneplusplus/coc-api';
 
 const GROUP_ID = 'group-frontend';
 
-function member(id: string, overrides: Partial<RepoGroupMember> = {}): RepoGroupMember {
-    return { workspaceId: id, name: id, rootPath: `/r/${id}`, ...overrides } as RepoGroupMember;
+function member(id: string, overrides: Partial<Repo> = {}): Repo {
+    return { id, name: id, rootPath: `/r/${id}`, ...overrides } as Repo;
 }
 
 function openMemberPicker() {
@@ -97,8 +97,8 @@ describe('resolveRepoGroupGitMember', () => {
 
     it('skips stale members entirely', () => {
         const members = [
-            member('a', { stale: true, staleReason: 'workspace-removed' }),
-            member('b', { stale: true, staleReason: 'path-missing' }),
+            member('a', { missing: true, missingReason: 'workspace-removed' }),
+            member('b', { missing: true, missingReason: 'path-missing' }),
             member('c'),
         ];
         expect(resolveRepoGroupGitMember(members, null)).toBe('c');
@@ -108,7 +108,7 @@ describe('resolveRepoGroupGitMember', () => {
     it('returns undefined when the group has no usable member', () => {
         expect(resolveRepoGroupGitMember([], null)).toBeUndefined();
         expect(resolveRepoGroupGitMember(undefined, 'a')).toBeUndefined();
-        expect(resolveRepoGroupGitMember([member('a', { stale: true, staleReason: 'path-missing' })], null))
+        expect(resolveRepoGroupGitMember([member('a', { missing: true, missingReason: 'path-missing' })], null))
             .toBeUndefined();
     });
 });
@@ -131,7 +131,7 @@ describe('RepoGroupGitTab', () => {
         render(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('gone', { stale: true, staleReason: 'workspace-removed' })]}
+                members={[member('gone', { missing: true, missingReason: 'workspace-removed' })]}
             />
         );
         expect(screen.getByTestId('repo-group-git-empty')).toBeTruthy();
@@ -215,8 +215,8 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
                 workspaceId={GROUP_ID}
                 members={[
                     member('repo-a'),
-                    member('gone', { stale: true, staleReason: 'workspace-removed' }),
-                    member('moved', { stale: true, staleReason: 'path-missing' }),
+                    member('gone', { missing: true, missingReason: 'workspace-removed' }),
+                    member('moved', { missing: true, missingReason: 'path-missing' }),
                 ]}
             />
         );
@@ -244,7 +244,7 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         rerender(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('repo-a'), member('repo-b', { stale: true, staleReason: 'path-missing' })]}
+                members={[member('repo-a'), member('repo-b', { missing: true, missingReason: 'path-missing' })]}
             />
         );
 
@@ -255,7 +255,7 @@ describe('RepoGroupGitTab member picker (AC-02)', () => {
         render(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('gone', { stale: true, staleReason: 'workspace-removed' })]}
+                members={[member('gone', { missing: true, missingReason: 'workspace-removed' })]}
             />
         );
         expect(screen.getByTestId('repo-group-git-empty')).toBeTruthy();
@@ -381,7 +381,7 @@ describe('RepoGroupGitTab panel isolation across members (AC-03)', () => {
         rerender(
             <RepoGroupGitTab
                 workspaceId={GROUP_ID}
-                members={[member('repo-a'), member('repo-b', { stale: true, staleReason: 'path-missing' })]}
+                members={[member('repo-a'), member('repo-b', { missing: true, missingReason: 'path-missing' })]}
             />
         );
 

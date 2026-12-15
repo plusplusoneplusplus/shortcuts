@@ -7,8 +7,8 @@
 //! the same silent drop of ignored entries. The Git tab renders whatever comes
 //! out of here, so a "cleaner" parse would be a visible behaviour change.
 //!
-//! Entries carry the path exactly as git printed it — repository-relative, or
-//! quoted when `core.quotePath` is on. Turning that into an absolute path is
+//! Entries carry the repository-relative path. The status is read with `-z`,
+//! so names with spaces or non-ASCII bytes come back raw, not C-quoted. Turning that into an absolute path is
 //! left to the TypeScript caller, because `path.join` and `path.basename` are
 //! what shaped every path the UI has ever shown, and their Windows separator
 //! handling is not worth re-deriving here.
@@ -127,13 +127,21 @@ pub struct StatusEntry {
     pub stage: ChangeStage,
 }
 
-/// Parse `git status --porcelain` output.
+/// Parse `git status --porcelain` output, in either of its two shapes.
 ///
-/// A line is `XY <path>`, or `XY <old> -> <new>` for a rename or copy, where
+/// With `-z` (what this module and the WSL path run), records are NUL
+/// separated, paths are never quoted, and a rename or copy is `XY <new>` then
+/// a separate `<old>` record. Without `-z`, a line is `XY <path>`, or
+/// `XY <old> -> <new>`, and git quotes paths with spaces or non-ASCII bytes;
+/// that shape is still accepted for porcelain text produced elsewhere.
+///
 /// `X` is the index column and `Y` the worktree column. Both columns can be
 /// dirty at once (`MM`), and that produces two entries for the one path — the
 /// staged and unstaged lists are shown separately, so the file appears in both.
 pub fn parse_porcelain(output: &str) -> Vec<StatusEntry> {
+    if output.contains('\0') {
+        return parse_porcelain_z(output);
+    }
     let mut changes = Vec::new();
 
     for raw_line in output.split('\n') {
@@ -144,8 +152,6 @@ pub fn parse_porcelain(output: &str) -> Vec<StatusEntry> {
             continue;
         }
         let bytes = line.as_bytes();
-        let index_column = bytes[0];
-        let worktree_column = bytes[1];
         // bytes[2] is always a space; the first three columns are ASCII, so
         // slicing at 3 always lands on a character boundary.
         let rest = &line[3..];
@@ -154,48 +160,75 @@ pub fn parse_porcelain(output: &str) -> Vec<StatusEntry> {
             Some(at) => (rest[at + 4..].to_string(), Some(rest[..at].to_string())),
             None => (rest.to_string(), None),
         };
-
-        // Untracked: both columns are '?'. It is one entry in its own list, and
-        // carries no original path even if the name happens to contain " -> ".
-        if index_column == b'?' && worktree_column == b'?' {
-            changes.push(StatusEntry {
-                path,
-                original_path: None,
-                status: ChangeStatus::Untracked,
-                stage: ChangeStage::Untracked,
-            });
-            continue;
-        }
-
-        // Ignored files are never shown, so they never become changes.
-        if index_column == b'!' && worktree_column == b'!' {
-            continue;
-        }
-
-        if index_column != b' ' && index_column != b'?' {
-            if let Some(status) = ChangeStatus::from_column(index_column) {
-                changes.push(StatusEntry {
-                    path: path.clone(),
-                    original_path: original_path.clone(),
-                    status,
-                    stage: ChangeStage::Staged,
-                });
-            }
-        }
-
-        if worktree_column != b' ' && worktree_column != b'?' {
-            if let Some(status) = ChangeStatus::from_column(worktree_column) {
-                changes.push(StatusEntry {
-                    path,
-                    original_path,
-                    status,
-                    stage: ChangeStage::Unstaged,
-                });
-            }
-        }
+        push_entries(&mut changes, bytes[0], bytes[1], path, original_path);
     }
 
     changes
+}
+
+/// Parse `git status --porcelain -z` output: NUL-separated records with raw,
+/// unquoted paths, where a rename or copy carries its original path in the
+/// record that follows.
+fn parse_porcelain_z(output: &str) -> Vec<StatusEntry> {
+    let mut changes = Vec::new();
+    let mut records = output.split('\0');
+
+    while let Some(record) = records.next() {
+        if record.len() < 4 || !record.is_char_boundary(3) {
+            continue;
+        }
+        let bytes = record.as_bytes();
+        let (index_column, worktree_column) = (bytes[0], bytes[1]);
+        let path = record[3..].to_string();
+        let renamed = matches!(index_column, b'R' | b'C') || matches!(worktree_column, b'R' | b'C');
+        let original_path = if renamed { records.next().map(str::to_string) } else { None };
+        push_entries(&mut changes, index_column, worktree_column, path, original_path);
+    }
+
+    changes
+}
+
+/// Turn one status record's two columns into its change entries.
+fn push_entries(
+    changes: &mut Vec<StatusEntry>,
+    index_column: u8,
+    worktree_column: u8,
+    path: String,
+    original_path: Option<String>,
+) {
+    // Untracked: both columns are '?'. It is one entry in its own list, and
+    // carries no original path even if the name happens to contain " -> ".
+    if index_column == b'?' && worktree_column == b'?' {
+        changes.push(StatusEntry {
+            path,
+            original_path: None,
+            status: ChangeStatus::Untracked,
+            stage: ChangeStage::Untracked,
+        });
+        return;
+    }
+
+    // Ignored files are never shown, so they never become changes.
+    if index_column == b'!' && worktree_column == b'!' {
+        return;
+    }
+
+    if index_column != b' ' && index_column != b'?' {
+        if let Some(status) = ChangeStatus::from_column(index_column) {
+            changes.push(StatusEntry {
+                path: path.clone(),
+                original_path: original_path.clone(),
+                status,
+                stage: ChangeStage::Staged,
+            });
+        }
+    }
+
+    if worktree_column != b' ' && worktree_column != b'?' {
+        if let Some(status) = ChangeStatus::from_column(worktree_column) {
+            changes.push(StatusEntry { path, original_path, status, stage: ChangeStage::Unstaged });
+        }
+    }
 }
 
 /// Read the working tree's full change list from a repository.
@@ -209,7 +242,7 @@ pub fn status_entries(
     repo_root: &Path,
     options: &GitCommandOptions,
 ) -> Result<Vec<StatusEntry>, GitError> {
-    let args: Vec<String> = ["status", "--porcelain", "--untracked-files=all"]
+    let args: Vec<String> = ["status", "--porcelain", "-z", "--untracked-files=all"]
         .iter()
         .map(|arg| arg.to_string())
         .collect();

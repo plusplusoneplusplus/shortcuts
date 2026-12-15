@@ -6,7 +6,9 @@
  * reused here to read the prefill seed.
  */
 
-import type { CanvasSummary, KustoCanvasState } from '@plusplusoneplusplus/coc-shared/coc';
+import type { File } from '@plusplusoneplusplus/coc-api';
+import type { KustoCanvasState } from '@plusplusoneplusplus/coc-shared/coc';
+import { canvasTypeOf, updatedAtMs } from './canvasRecords';
 import { parseKustoContent } from './KustoView';
 
 /** Cluster/database prefill copied from the workspace's most recent Kusto canvas. */
@@ -20,11 +22,11 @@ export interface KustoSeed {
  * Returns null when there is no prior Kusto canvas. Ties on `updatedAt` are
  * broken by list order (the caller passes the API-ordered list).
  */
-export function pickLatestKustoCanvas(canvases: CanvasSummary[]): CanvasSummary | null {
-    let latest: CanvasSummary | null = null;
+export function pickLatestKustoCanvas(canvases: File[]): File | null {
+    let latest: File | null = null;
     for (const canvas of canvases) {
-        if (canvas.type !== 'kusto') continue;
-        if (!latest || canvas.updatedAt > latest.updatedAt) {
+        if (canvasTypeOf(canvas) !== 'kusto') continue;
+        if (!latest || updatedAtMs(canvas) > updatedAtMs(latest)) {
             latest = canvas;
         }
     }

@@ -6,8 +6,10 @@ import { getGitReviewClient } from '../../features/git/diff/diffSource';
 import { BranchRangeOverview } from '../../features/git/branches/BranchRangeOverview';
 import type { BranchRangeInfo } from '../../features/git/branches/BranchChanges';
 import type { BranchRangeFile } from '../../features/git/branches/BranchAllFilesDiff';
-import type { GitBranchRangeResponse, GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
-import { gitApi } from '../../api/git';
+import type { GitRangeBaseMode } from '@plusplusoneplusplus/coc-shared/coc';
+import { gitService } from '../../features/git/gitService';
+import { compareBaseOf } from '../../features/git/gitModels';
+import { branchRangeCacheEntry } from '../../features/git/repoGitTab/gitDataCacheEntries';
 
 export interface BranchRangeReviewContentProps {
     workspaceId: string;
@@ -30,22 +32,13 @@ export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-bran
 
         Promise.resolve().then(() => {
             const client = getGitReviewClient(workspaceId, attachmentDestinationId === workspaceId ? null : attachmentDestinationId);
-            return Promise.all([
-                gitApi(client).getBranchRange(workspaceId, { base: baseMode }),
-                gitApi(client).listBranchRangeFiles(workspaceId, { base: baseMode }),
-            ]);
+            return gitService(client).compare({ repoId: workspaceId, base: compareBaseOf(baseMode) });
         })
-            .then(([rangeData, filesData]) => {
+            .then(r => {
                 if (cancelled) return;
-                if (isBranchRangeInfo(rangeData)) setRange(rangeData);
-                // Counts are optional on the wire; the rail renders them as numbers.
-                if (filesData.files) {
-                    setFiles(filesData.files.map(file => ({
-                        ...file,
-                        additions: file.additions ?? 0,
-                        deletions: file.deletions ?? 0,
-                    })));
-                }
+                const entry = branchRangeCacheEntry(r);
+                if (entry.data) setRange(entry.data);
+                setFiles(entry.files.map(file => ({ ...file, additions: file.additions ?? 0, deletions: file.deletions ?? 0 })));
             })
             .catch((err: Error) => { if (!cancelled) setError(err.message); })
             .finally(() => { if (!cancelled) setLoading(false); });
@@ -72,8 +65,4 @@ export function BranchRangeReviewContent({ workspaceId, baseMode = 'default-bran
         <BranchRangeOverview workspaceId={workspaceId} attachmentDestinationId={attachmentDestinationId}
             range={range} files={files} isPopOut baseMode={baseMode} />
     );
-}
-
-function isBranchRangeInfo(data: GitBranchRangeResponse): data is BranchRangeInfo {
-    return !('onDefaultBranch' in data) && typeof data.baseRef === 'string' && typeof data.headRef === 'string';
 }

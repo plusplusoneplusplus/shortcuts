@@ -15,9 +15,10 @@ test.beforeAll(async () => {
                 import { createRoot } from 'react-dom/client';
                 import { PauseDurationMenu } from '../coc-dashboard/src/react/features/chat/ChatListPane';
                 import { SplitWorkspacePanel } from '../coc-dashboard/src/react/features/repo-detail/SplitWorkspacePanel';
-                const quotaData = { providers: ['copilot', 'codex', 'claude'].map((id, i) => ({
-                    id, quotaTypes: [{ type: 'seven_day', remainingPercentage: 0.2 + i * 0.1,
-                        resetDate: new Date(Date.now() + (i + 1) * 86400000).toISOString() }]
+                // ExtensionService.ListExtensions provider_quota shape.
+                const quotaData = { quotaUpdatedAt: '', extensions: ['copilot', 'codex', 'claude'].map((id, i) => ({
+                    id: 'provider:' + id, agentProvider: { quota: { error: '', snapshots: [{ type: 'seven_day', unlimited: false,
+                        remainingPercentage: 0.2 + i * 0.1, resetDate: new Date(Date.now() + (i + 1) * 86400000).toISOString() }] } }
                 })) };
                 function Fixture() {
                     const [scope, setScope] = React.useState(null);

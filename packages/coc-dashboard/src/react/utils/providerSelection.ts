@@ -1,3 +1,5 @@
+import type { MessageInitShape } from '@bufbuild/protobuf';
+import type { ModelChoice, ModelChoiceSchema } from '@plusplusoneplusplus/coc-api';
 import type { AgentProviderStatus } from '@plusplusoneplusplus/coc-shared/coc';
 import type { EffortTierKey, LocalEffortTiersMap } from '../hooks/useProviderEffortTiers';
 import { getConfiguredDefaultProvider, getDefaultProvider, isAutoAgentProviderRoutingEnabled } from './config';
@@ -103,5 +105,29 @@ export function mergeAutoProviderRoutingContext(
     return {
         ...(context ?? {}),
         autoProviderRouting: { requested: true },
+    };
+}
+
+/** A saved model pick (proto ModelChoice) as a composer selection; none when it names nothing. */
+export function aiSelectionFromModelChoice(choice: ModelChoice | undefined): ResolvedComposerAiSelection | undefined {
+    if (!choice || (!choice.auto && !choice.provider)) return undefined;
+    if (choice.auto) return { autoProviderRouting: true };
+    return {
+        ...(isConcreteChatProvider(choice.provider) ? { provider: choice.provider } : {}),
+        ...(choice.model ? { model: choice.model } : {}),
+        ...(choice.effort ? { reasoningEffort: choice.effort } : {}),
+        ...(choice.effortTier ? { effortTier: choice.effortTier as EffortTierKey } : {}),
+    };
+}
+
+/** A composer selection as a proto ModelChoice to save; `null` clears the pick. */
+export function modelChoiceFromAiSelection(selection: ResolvedComposerAiSelection | null | undefined): MessageInitShape<typeof ModelChoiceSchema> | undefined {
+    if (!selection) return undefined;
+    return {
+        provider: selection.provider ?? '',
+        model: selection.model ?? '',
+        effort: selection.reasoningEffort ?? '',
+        effortTier: selection.effortTier ?? '',
+        auto: selection.autoProviderRouting === true,
     };
 }

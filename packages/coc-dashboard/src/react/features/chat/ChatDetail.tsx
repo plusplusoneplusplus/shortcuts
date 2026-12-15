@@ -11,7 +11,8 @@ import { visiblePromptText } from '@plusplusoneplusplus/coc-shared/chat/visible-
 import { formatQuotedReply } from './quick-ask/quickReply';
 import { useChatMcpOAuthPrompts } from './hooks/useChatMcpOAuthPrompts';
 import { useEffect, useLayoutEffect, useRef, useState, useMemo, useCallback } from 'react';
-import { getCocClientFor, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { getCocClientFor, getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
+import { changeConcerns, subscribeServerChanges } from '../../api/serverChanges';
 import type { AIProcess } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCloneBaseUrl, useCocClient } from '../../repos/cloneRouting';
 import { patchSeenState } from '../../hooks/preferences/seenStateApi';
@@ -573,16 +574,18 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             void compactionRefreshRef.current(update.processId);
         }
     });
-    const { models: activeProviderModels } = useModels(conversationProvider, owningServerBaseUrl);
-    const { models: availableModels } = useModels(composerProvider, owningServerBaseUrl);
+    // The composer's provider lists are not needed to show the messages; ask for them once the messages are in.
+    const providerDetailsReady = !loading;
+    const { models: activeProviderModels } = useModels(conversationProvider, owningServerBaseUrl, providerDetailsReady);
+    const { models: availableModels } = useModels(composerProvider, owningServerBaseUrl, providerDetailsReady);
     // Per-provider, per-model reasoning-effort preferences for mid-conversation model-swap re-derive.
-    const reasoningEfforts = useProviderReasoningEfforts(composerProvider, owningServerBaseUrl);
-    const { tiers: followUpEffortTierMap, loading: followUpEffortTiersLoading } = useProviderEffortTiers(composerProvider, owningServerBaseUrl);
+    const reasoningEfforts = useProviderReasoningEfforts(composerProvider, owningServerBaseUrl, providerDetailsReady);
+    const { tiers: followUpEffortTierMap, loading: followUpEffortTiersLoading } = useProviderEffortTiers(composerProvider, owningServerBaseUrl, undefined, providerDetailsReady);
     const followUpHasTiers = !followUpEffortTiersLoading && (['low', 'medium', 'high'] as EffortTierKey[]).some(k => !!followUpEffortTierMap[k]?.model);
     const useFollowUpEffortTierMode = isEffortLevelsEnabled() && followUpHasTiers;
     const pickableModels = selectPickableModels(availableModels);
     const modelCommand = useModelCommand(pickableModels);
-    const { providers: rawFollowUpProviders, loading: followUpProvidersLoading } = useAgentProviders(owningServerBaseUrl);
+    const { providers: rawFollowUpProviders, loading: followUpProvidersLoading } = useAgentProviders(owningServerBaseUrl, providerDetailsReady);
     const followUpProviderOptions = useMemo<AgentSelectorProvider[]>(() => rawFollowUpProviders
         .filter(provider => isConcreteChatProvider(provider.id))
         .map(provider => provider.id === conversationProvider
@@ -1539,13 +1542,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         let scheduled = false;
         const ownerBaseUrl = scopedOwner?.baseUrl ?? historyBaseUrl;
         const ownerWorkspaceId = scopedOwner?.workspaceId ?? workspaceId;
-        const eventName = ownerBaseUrl ? 'coc-remote-ws-message' : 'coc-local-ws-message';
-        const handle = (event: Event) => {
-            const detail = (event as CustomEvent).detail;
-            if (ownerBaseUrl && detail?.baseUrl !== ownerBaseUrl) return;
-            const message = ownerBaseUrl ? detail?.message : detail;
-            if (message?.type !== 'process-added' && message?.type !== 'process-updated') return;
-            if (message.process?.id !== processId || message.process?.workspaceId !== ownerWorkspaceId) return;
+        // The owning server signalled a change of this chat.
+        const owner = ownerBaseUrl ? getCocClientFor(ownerBaseUrl) : getSpaCocClient();
+        const stop = subscribeServerChanges(owner, 'chats', (workspaceIds, ids) => {
+            if (!changeConcerns(workspaceIds, ownerWorkspaceId) || (ids.length > 0 && !ids.includes(processId))) return;
             ++generation;
             if (scheduled) return;
             scheduled = true;
@@ -1555,9 +1555,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 const request = generation;
                 void refreshConversation(processId, () => active && request === generation);
             });
-        };
-        window.addEventListener(eventName, handle);
-        return () => { active = false; window.removeEventListener(eventName, handle); };
+        });
+        return () => { active = false; stop(); };
     }, [scopedOwner, historyBaseUrl, workspaceId, processId, refreshConversation]);
 
     // Auto-compact control in the context-usage popover, shared by every chat
