@@ -19,7 +19,7 @@ export interface RemoteDelegationTestControls {
     ops: RemoteDelegationOps;
     /** Serves the ServerService RPCs; the shared router only dispatches /api/*, so listeners call this for /rpc/ paths. */
     rpc: (req: Parameters<Route['handler']>[0], res: Parameters<Route['handler']>[1]) => void;
-    /** Replace what GetDelegationCapabilities answers; return undefined for "not supported". */
+    /** Replace the Server.delegation capabilities GetServer reports; return undefined for "not supported". */
     capabilities?: () => ReturnType<RemoteDelegationOps['capabilities']> | { version: number; results: boolean; senderPolling: boolean; serverIdentity: string };
 }
 

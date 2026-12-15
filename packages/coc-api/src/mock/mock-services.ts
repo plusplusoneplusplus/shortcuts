@@ -384,18 +384,20 @@ export function createMockServices(options: MockServiceOptions = {}) {
         if (chat.state === ChatState.WORKING) {throw new ConnectError('the chat is working; stop it first', Code.FailedPrecondition);}
     };
 
+    const voiceMethods = createMockVoice();
     /** The router the routes registered on, for Server.methods. */
     let served: ConnectRouter | undefined;
     const server: Partial<ServiceImpl<typeof ServerService>> = {
         getServer: (req) => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', features: { serversEnabled: true }, configRevision: 1n, bindAddress: '127.0.0.1', methods: served ? servedMethods(served) : [],
-            dataStats: req.readMask?.paths.includes('data_stats') ? admin.dataStats() : undefined }) }),
+            dataStats: req.readMask?.paths.includes('data_stats') ? admin.dataStats() : undefined,
+            voice: req.readMask?.paths.includes('voice') ? voiceMethods.voice() : undefined }) }),
         // The mock keeps no usage history: empty aggregates.
-        getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
-        getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
+        listTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
+        listTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
             excludedNonCompleted: 0, excludedNoFirstToken: 0, excludedNoTokenUsage: 0, generatedAt: timestampFromDate(new Date()) }),
         ...createMockDelegationMethods(),
         ...createMockTerminals(),
-        ...createMockVoice(),
+        ...(({ voice: _, ...methods }) => methods)(voiceMethods),
     };
 
     const project: ServiceImpl<typeof ProjectService> & ProjectWatches = {

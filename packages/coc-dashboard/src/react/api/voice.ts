@@ -1,5 +1,5 @@
 /**
- * Voice dictation over the ServerService RPC (GetVoice, InstallVoice,
+ * Voice dictation over the ServerService RPC (GetServer read_mask "voice", InstallVoice,
  * DeleteVoiceModel, TranscribeVoice). Dictation always talks to the local
  * server (the machine with the microphone); Admin → Voice talks to the
  * machine it is configuring. The Admin card keeps its own response shape, so
@@ -103,7 +103,7 @@ export function fromVoice(v: Voice | undefined): VoiceModelsState {
 }
 
 export async function getVoice(target?: VoiceTarget): Promise<VoiceModelsState> {
-    return fromVoice((await client(target).getVoice({})).voice);
+    return fromVoice((await client(target).getServer({ readMask: { paths: ['voice'] } })).server?.voice);
 }
 
 /** Starts the one-click whisper.cpp install; `undefined` when one is already running. */
