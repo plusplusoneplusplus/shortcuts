@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildPromptPreview, chatDisplayTitle, visiblePromptText } from '../../src/chat/visible-prompt-text';
+import { attachedFileBlocks, buildPromptPreview, chatDisplayTitle, stripAttachedFileBlocks, visiblePromptText } from '../../src/chat/visible-prompt-text';
 
 const STYLE_BLOCK = '<chat-style>\nSelected style: Direct.\nLead with the answer or action.\n</chat-style>';
 
@@ -73,5 +73,34 @@ describe('buildPromptPreview', () => {
     it('is empty when there is no user text', () => {
         expect(buildPromptPreview(STYLE_BLOCK)).toBe('');
         expect(buildPromptPreview(null)).toBe('');
+    });
+});
+
+describe('attached file blocks', () => {
+    const block = (attrs: string, body: string) => `<attached_file ${attrs}>\n${body}\n</attached_file>`;
+    const prompt = 'Summarize'
+        + '\n\n' + block('name="a &quot;b&quot;.txt" type="text/plain" size="2"', 'hi')
+        + '\n\n' + block('name="r.pdf" path="/tmp/x/r.pdf" type="application/pdf" size="9"', 'A application/pdf file of 9 bytes.');
+
+    it('lists the trailing blocks with name, path, type, size and inlined text', () => {
+        expect(attachedFileBlocks(prompt)).toEqual([
+            { name: 'a "b".txt', path: '', type: 'text/plain', size: 2, content: 'hi' },
+            { name: 'r.pdf', path: '/tmp/x/r.pdf', type: 'application/pdf', size: 9, content: '' },
+        ]);
+        expect(attachedFileBlocks(block('name="old.txt"', 'x'))).toEqual([{ name: 'old.txt', path: '', type: '', size: -1, content: 'x' }]);
+        expect(attachedFileBlocks('no files')).toEqual([]);
+    });
+
+    it('keeps the markup out of visible text and titles', () => {
+        expect(visiblePromptText(prompt)).toBe('Summarize');
+        expect(visiblePromptText(block('name="only.txt"', 'body'))).toBe('');
+        expect(chatDisplayTitle({ promptPreview: prompt })).toBe('Summarize');
+        expect(chatDisplayTitle({ promptPreview: block('name="only.txt"', 'body') })).toBe('only.txt');
+    });
+
+    it('drops a block a preview cut short', () => {
+        expect(stripAttachedFileBlocks(prompt.slice(0, prompt.length - 30))).toBe('Summarize');
+        expect(stripAttachedFileBlocks('Hi\n\n<attached_file name="lo')).toBe('Hi');
+        expect(stripAttachedFileBlocks('I typed <attached_file name="x"> myself')).toBe('I typed <attached_file name="x"> myself');
     });
 });

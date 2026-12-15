@@ -217,14 +217,16 @@ export function FloatingCard({ placement, onMouseEnter, onMouseLeave, children }
 }
 
 /**
- * Wraps a trigger (a link) and shows `card()` beside it after a short hover or
- * on focus. The card is built only while open, so its data loads lazily.
+ * Wraps a trigger (a link) and shows `card(close)` beside it after a short hover
+ * or on focus. The card is built only while open, so its data loads lazily.
+ * With `openOnClick`, a click on the trigger opens (or closes) it at once.
  */
-export function HoverCard({ card, children, className, testId = 'pr-hover-trigger' }: {
-    card: () => React.ReactNode;
+export function HoverCard({ card, children, className, testId = 'pr-hover-trigger', openOnClick = false }: {
+    card: (close: () => void) => React.ReactNode;
     children: React.ReactNode;
     className?: string;
     testId?: string;
+    openOnClick?: boolean;
 }) {
     const triggerRef = useRef<HTMLSpanElement>(null);
     const [placement, setPlacement] = useState<CardPlacement | null>(null);
@@ -268,11 +270,16 @@ export function HoverCard({ card, children, className, testId = 'pr-hover-trigge
             onMouseLeave={scheduleClose}
             onFocus={scheduleOpen}
             onBlur={scheduleClose}
+            onClick={openOnClick ? event => {
+                event.stopPropagation();
+                clearTimers();
+                if (placement) {setPlacement(null);} else if (triggerRef.current) {setPlacement(placeCard(triggerRef.current));}
+            } : undefined}
         >
             {children}
             {placement && (
                 <FloatingCard placement={placement} onMouseEnter={clearTimers} onMouseLeave={scheduleClose}>
-                    {card()}
+                    {card(() => { clearTimers(); setPlacement(null); })}
                 </FloatingCard>
             )}
         </span>
