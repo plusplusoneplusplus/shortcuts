@@ -1033,8 +1033,8 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
     ) : null;
     // A repo with chats lists them where the empty-chat hero would be, down to the composer.
     const repoList = isRepo && chatList !== null;
-    return (
-        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
+    const hero = (
+        <div className="flex min-h-full flex-col justify-end">
             <div className="flex flex-none flex-col items-center gap-2 px-5 pb-3 pt-8 text-center">
                 {project?.kind === 'group' && <ProjectIcon icon={project.icon} color={project.color} size="lg" />}
                 {/* Phones name the project in the top bar: the heading stays for screen readers only. */}
@@ -1054,15 +1054,20 @@ function NewChatPane({ scope, chats, choices }: { scope: ChatScope; chats: Shell
                 {!repoList && chatList}
                 {localGroup && remote.chats && <RemoteChatRows project={localGroup} chats={remote.chats} />}
             </div>
+            {repoList && <div className="flex justify-center px-5 pb-3">{chatList}</div>}
+        </div>
+    );
+    return (
+        <div className="flex h-full min-w-0 flex-1 flex-col" data-testid="projects-new-chat-view">
             <div className="flex min-h-0 flex-1 flex-col">
                 {localGroup && runOn
-                    ? <RemoteComposer project={localGroup} serverId={runOn.serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : runOn.serverId}
+                    ? <><div className="min-h-0 flex-1 overflow-y-auto">{hero}</div><RemoteComposer project={localGroup} serverId={runOn.serverId === LOCAL_SANDBOX_SERVER_ID ? undefined : runOn.serverId}
                         serverLabel={runOn.serverId === LOCAL_SANDBOX_SERVER_ID
                             ? 'this computer'
-                            : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} />
+                            : remote.chats?.find(c => c.serverId === runOn.serverId)?.serverLabel ?? runOn.serverId} /></>
                     : <NewChatArea key={scopeSelection(scope)} workspaceId={scopeWorkspace(scope)} sourceSelectionId={scopeSelection(scope)}
                         defaultAiSelection={models?.threads}
-                        {...(repoList ? { hero: () => <div className="flex justify-center px-5 pb-3">{chatList}</div> } : {})} />}
+                        hero={() => hero} />}
             </div>
         </div>
     );
