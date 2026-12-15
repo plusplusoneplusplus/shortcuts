@@ -25,7 +25,7 @@ function createMockAgentWithSSE(workspaces: any[]): Promise<{ server: http.Serve
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 return res.end('{"status":"ok"}');
             }
-            if (req.url === '/api/workspaces') {
+            if (req.url === '/rpc/coc.v1.ProjectService/ListRepos') {
                 res.writeHead(200, { 'Content-Type': 'application/json' });
                 return res.end(JSON.stringify(workspaces));
             }
@@ -143,7 +143,7 @@ describe('E2E: Full Agent → Repo → Process flow', () => {
         const agents = (await httpReq(containerUrl + '/api/container/agents')).body;
         const a = agents[0];
 
-        const res = await httpReq(containerUrl + `/api/agent/${a.id}/workspaces`);
+        const res = await httpReq(containerUrl + `/api/agent/${a.id}/rpc/coc.v1.ProjectService/ListRepos`, { method: 'POST', body: { all: true } });
         expect(res.status).toBe(200);
         const workspaces = Array.isArray(res.body) ? res.body : [];
         expect(workspaces).toHaveLength(1);

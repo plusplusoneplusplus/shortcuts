@@ -25,7 +25,7 @@ function createMockAgent(workspaces: any[], processes: any[] = []): Promise<{ se
                 res.writeHead(200);
                 return res.end(JSON.stringify({ status: 'ok' }));
             }
-            if (req.url === '/api/workspaces') {
+            if (req.url === '/rpc/coc.v1.ProjectService/ListRepos') {
                 res.writeHead(200);
                 return res.end(JSON.stringify(workspaces));
             }
@@ -195,9 +195,9 @@ describe('CoCContainer Server Integration', () => {
         const agents = (await httpRequest(containerUrl + '/api/container/agents')).body;
         const agent1 = agents.find((a: any) => a.name === 'Agent-1');
 
-        const res = await httpRequest(containerUrl + `/api/agent/${agent1.id}/workspaces`);
+        const res = await httpRequest(containerUrl + `/api/agent/${agent1.id}/rpc/coc.v1.ProjectService/ListRepos`, { method: 'POST', body: { all: true } });
         expect(res.status).toBe(200);
-        const workspaces = Array.isArray(res.body) ? res.body : res.body.workspaces || [];
+        const workspaces = Array.isArray(res.body) ? res.body : res.body.repos || [];
         expect(workspaces).toHaveLength(1);
         expect(workspaces[0].name).toBe('Alpha');
     });

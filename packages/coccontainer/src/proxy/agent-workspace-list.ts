@@ -1,7 +1,7 @@
 /**
- * Reading an agent's workspace list. Current agents serve it over
- * ProjectService.ListRepos (`all`, Connect JSON); agents from before the RPC
- * move only have GET /api/workspaces, so a non-200 RPC answer falls back to it.
+ * Reading an agent's workspace list over ProjectService.ListRepos (`all`,
+ * Connect JSON). Agents must run a CoC with the RPC: the old
+ * GET /api/workspaces route is gone.
  */
 
 import type { RemoteWorkspace } from './workspaces';
@@ -32,14 +32,9 @@ export function parseWorkspaceList(text: string): RemoteWorkspace[] | undefined 
     return undefined;
 }
 
-/** The agent's workspaces, or undefined when neither the RPC nor the legacy route answered with a list. */
+/** The agent's workspaces, or undefined when ListRepos did not answer with a list. */
 export async function listAgentWorkspaces(call: AgentCall): Promise<RemoteWorkspace[] | undefined> {
     const rpc = await call('POST', LIST_REPOS_RPC_PATH, LIST_REPOS_RPC_BODY);
-    if (rpc && rpc.status === 200) {
-        const list = parseWorkspaceList(rpc.body);
-        if (list) {return list;}
-    }
-    const legacy = await call('GET', '/api/workspaces');
-    if (!legacy || legacy.status !== 200) {return undefined;}
-    return parseWorkspaceList(legacy.body);
+    if (!rpc || rpc.status !== 200) {return undefined;}
+    return parseWorkspaceList(rpc.body);
 }

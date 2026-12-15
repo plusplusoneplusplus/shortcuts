@@ -47,7 +47,7 @@ function createMockAgent(workspaces: any[]): Promise<{ server: http.Server; url:
         const server = http.createServer((req, res) => {
             res.setHeader('Content-Type', 'application/json');
             if (req.url === '/api/health') { res.writeHead(200); return res.end(JSON.stringify({ status: 'ok' })); }
-            if (req.url === '/api/workspaces') { res.writeHead(200); return res.end(JSON.stringify(workspaces)); }
+            if (req.url === '/rpc/coc.v1.ProjectService/ListRepos') { res.writeHead(200); return res.end(JSON.stringify(workspaces)); }
             res.writeHead(404); res.end('{}');
         });
         server.listen(0, '127.0.0.1', () => {
