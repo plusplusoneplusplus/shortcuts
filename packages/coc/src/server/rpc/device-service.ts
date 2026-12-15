@@ -19,7 +19,7 @@ export interface TunnelAccess {
 
 export interface DeviceServiceDeps {
     dataDir: string;
-    /** Port `coc serve` listens on; SSH phones may only forward to 127.0.0.1:<port>. */
+    /** Port `coc serve` listens on; paired SSH phones may only forward to 127.0.0.1:<port>. */
     getPort: () => number;
     getServer: () => { name: string; identity: string };
     /** Default `~/.ssh/authorized_keys`. */
@@ -32,8 +32,14 @@ export interface DeviceServiceDeps {
     tailnet?: { ensureListening(): Promise<{ address: string; port: number }> };
     /** Runs the expiry sweep every minute, so a window's one-time key goes even when nobody calls. */
     scheduler?: { register(job: { id: string; when: { every: number }; enabled: () => boolean; run: () => Promise<void> | void }): unknown };
-    /** How long a pairing window stays open, ms. Default 10 minutes. */
+    /** How long a pairing window stays open, ms. Default 3 minutes (auth-sdk). */
     pairingWindowMs?: number;
+    /**
+     * Loopback port serving CreateDevice only (phone-gate.ts). SSH one-time keys may
+     * forward only there, so a leaked QR can't reach the rest of CoC. Without it they
+     * forward to the main port (tests).
+     */
+    pairingPort?: { ensure(): Promise<number>; close(): Promise<void> };
 }
 
 const TO_PROTO: Record<NativeMode, PairingMode> = { ssh: PairingMode.SSH, tunnel: PairingMode.DEV_TUNNEL, tailscale: PairingMode.TAILSCALE };
@@ -91,6 +97,11 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
     });
     try { pairings(); } catch { /* reported on first pairing call */ }
 
+    // The pairing port is up only while a window is open.
+    const closeIdlePairingPort = () => {
+        if (!loaded?.hasOpenWindows()) {void deps.pairingPort?.close();}
+    };
+
     const toDevice = (d: PairedDevice): Device => create(DeviceSchema, {
         id: d.id, name: d.name, mode: TO_PROTO[d.mode],
         pairedAt: timestampFromDate(new Date(d.pairedAt)), lastSeenAt: timestampFromDate(new Date(d.lastSeenAt)),
@@ -116,11 +127,13 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
                 const access = await mintTunnelAccess();
                 connection = { case: 'tunnel', value: create(TunnelPairingSchema, { url: access.url, token: access.token, tokenExpiresAt: timestampFromDate(access.expiresAt) }) };
             }
-            const window = pairings().open(mode, deps.getPort());
+            const pairingPort = mode === 'ssh' && deps.pairingPort ? await deps.pairingPort.ensure() : 0;
+            const window = pairings().open(mode, pairingPort || deps.getPort());
             if (window.ssh) {
                 connection = { case: 'ssh', value: create(SshPairingSchema, {
                     host: req.sshHost.trim(), port: req.sshPort || 22, user: req.sshUser.trim() || os.userInfo().username,
                     hostKeyFingerprints: window.ssh.hostKeyFingerprints, bootstrapKey: window.ssh.bootstrapKey, remotePort: deps.getPort(),
+                    pairingPort,
                 }) };
             }
             const expiresAt = new Date(window.expiresAtMs);
@@ -133,6 +146,7 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
 
         deletePairing(req) {
             loaded?.close(req.pairingId);
+            closeIdlePairingPort();
             return {};
         },
 
@@ -140,6 +154,7 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
             const mode = pairings().peek(req.pairingSecret);
             const access = mode === 'tunnel' ? await mintTunnelAccess() : undefined;
             const { device, deviceSecret } = pairings().claim(req.pairingSecret, req.name, mode === 'ssh' ? req.publicKey : undefined, deps.getPort());
+            closeIdlePairingPort();
             return {
                 device: toDevice(device), deviceSecret,
                 tunnelToken: access?.token ?? '',
@@ -164,6 +179,9 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
             return {};
         }),
     };
-    deps.scheduler?.register({ id: 'devices:pairing-sweep', when: { every: 60_000 }, enabled: () => loaded?.hasOpenWindows() ?? false, run: () => loaded?.sweep() });
-    return { methods, dispose: () => loaded?.closeAll() };
+    deps.scheduler?.register({
+        id: 'devices:pairing-sweep', when: { every: 60_000 }, enabled: () => loaded?.hasOpenWindows() ?? false,
+        run: () => { loaded?.sweep(); closeIdlePairingPort(); },
+    });
+    return { methods, dispose: () => { loaded?.closeAll(); void deps.pairingPort?.close(); } };
 }
