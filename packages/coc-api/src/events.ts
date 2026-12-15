@@ -7,13 +7,25 @@
 
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { Code, ConnectError, type HandlerContext, type ServiceImpl } from '@connectrpc/connect';
-import type { ChatService } from './gen/coc/v1/chat_pb';
+import type { WatchChatRequest, WatchChatResponseSchema, WatchChatsRequest, WatchChatsResponseSchema } from './gen/coc/v1/chat_pb';
 import type { ChangesRequest, EventService, Subscription, WatchResponseSchema } from './gen/coc/v1/event_pb';
 import type { MessagingService } from './gen/coc/v1/messaging_pb';
-import type { ProjectService } from './gen/coc/v1/project_pb';
+import type { WatchProjectsRequest, WatchProjectsResponseSchema } from './gen/coc/v1/project_pb';
 
-type ChatImpl = ServiceImpl<typeof ChatService>;
-type ProjectImpl = ServiceImpl<typeof ProjectService>;
+/** A per-resource watch: a server stream that only EventService.Watch serves. */
+export type WatchHandler<Req, Res> = (req: Req, context: HandlerContext) => AsyncIterable<Res>;
+
+/** The chat watches a ChatService implementation provides for EventService.Watch. */
+export interface ChatWatches {
+    watchChats: WatchHandler<WatchChatsRequest, MessageInitShape<typeof WatchChatsResponseSchema>>;
+    watchChat: WatchHandler<WatchChatRequest, MessageInitShape<typeof WatchChatResponseSchema>>;
+}
+
+/** The project-list watch a ProjectService implementation provides for EventService.Watch. */
+export interface ProjectWatches {
+    watchProjects: WatchHandler<WatchProjectsRequest, MessageInitShape<typeof WatchProjectsResponseSchema>>;
+}
+
 type MessagingImpl = ServiceImpl<typeof MessagingService>;
 type Out = MessageInitShape<typeof WatchResponseSchema>;
 type OutEvent = NonNullable<Out['event']>;
@@ -23,9 +35,9 @@ export interface AnyEvent { event?: { case?: string; value?: unknown } }
 
 /** The per-resource watch handlers Watch draws from; a missing one ends its subscriptions as unimplemented. */
 export interface EventSources {
-    watchChats?: ChatImpl['watchChats'];
-    watchChat?: ChatImpl['watchChat'];
-    watchProjects?: ProjectImpl['watchProjects'];
+    watchChats?: ChatWatches['watchChats'];
+    watchChat?: ChatWatches['watchChat'];
+    watchProjects?: ProjectWatches['watchProjects'];
     watchMessages?: MessagingImpl['watchMessages'];
     /** The `changes` target, usually `watchChanges` over the server's change feed. */
     watchChanges?: (req: ChangesRequest, context: HandlerContext) => AsyncIterable<AnyEvent>;

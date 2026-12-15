@@ -7,7 +7,7 @@ import { create, equals } from '@bufbuild/protobuf';
 import {
     EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
     applyProjectReorder, moveProjectToFront, sortProjectsByOrder,
-    type ModelChoice, type Project, type WatchProjectsResponse,
+    type ModelChoice, type Project, type ProjectWatches, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
@@ -180,7 +180,7 @@ function rethrow(err: unknown): never {
  * members are its repos. Pins live in the group file so they follow the user
  * to every client.
  */
-export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): ServiceImpl<typeof ProjectService> {
+export function registerProjectService(router: ConnectRouter, deps: ProjectServiceDeps): ServiceImpl<typeof ProjectService> & ProjectWatches {
     const { dataDir, store } = deps;
 
     /** Every project (archived too) as the order sorts it: id, name, pinned. */
@@ -268,7 +268,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         ];
     }
 
-    const impl: ServiceImpl<typeof ProjectService> = {
+    const impl: ServiceImpl<typeof ProjectService> & ProjectWatches = {
         ...createProjectContextMethods(deps),
         ...createChatListMethods(deps.chatList, scopeId => countRalphAwaitingInput(deps.dataDir, scopeId)),
         async listProjects(req) {

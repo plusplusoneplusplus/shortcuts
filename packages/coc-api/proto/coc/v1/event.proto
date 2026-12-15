@@ -25,11 +25,16 @@ message Subscription {
   // Chosen by the client and echoed on every event for this subscription.
   string id = 1;
   oneof target {
-    // Chats matching a ListChats-style filter.
+    // Chats matching a ListChats-style filter: every matching chat first,
+    // then `synced`, then each chat again whole whenever it changes, and
+    // removals.
     WatchChatsRequest chats = 2;
-    // One chat: its record, messages and streamed parts.
+    // One chat. The server subscribes to changes before the first event, so
+    // nothing between the two is lost. It sends the Chat first, then each
+    // Message whole the first time, then PartUpdates while a reply streams.
     WatchChatRequest chat = 3;
-    // The project list.
+    // The project list: every project first, then `synced`, then each
+    // project again whole when it changes, and removals.
     WatchProjectsRequest projects = 4;
     // Teams messages and notifications.
     WatchMessagesRequest messages = 5;

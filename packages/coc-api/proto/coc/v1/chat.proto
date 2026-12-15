@@ -99,20 +99,6 @@ service ChatService {
   rpc ReplySideNote(ReplySideNoteRequest) returns (ReplySideNoteResponse);
   rpc DeleteSideNote(DeleteSideNoteRequest) returns (DeleteSideNoteResponse);
   rpc QuickAsk(QuickAskRequest) returns (QuickAskResponse);
-  // WatchChats streams changes to chats matching the filter: first every
-  // matching chat, then `synced`, then each chat again whenever it changes,
-  // and removals. Idle streams get a heartbeat every 15 seconds.
-  // Deprecated: subscribe through EventService.Watch instead; this RPC goes
-  // away once clients have moved.
-  rpc WatchChats(WatchChatsRequest) returns (stream WatchChatsResponse);
-  // WatchChat streams one chat. The server subscribes to changes before it
-  // sends the first event, so nothing between the two is lost. It sends the
-  // Chat first, then each Message whole the first time it is sent, then
-  // PartUpdates for that message while a reply streams. Idle streams get a
-  // heartbeat every 15 seconds.
-  // Deprecated: subscribe through EventService.Watch instead; this RPC goes
-  // away once clients have moved.
-  rpc WatchChat(WatchChatRequest) returns (stream WatchChatResponse);
 }
 
 enum ChatKind {
