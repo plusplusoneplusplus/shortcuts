@@ -40,6 +40,7 @@ import { listChatGroups, listRecentPrompts, type ChatGroupSource, type RecentPro
 import type { PromptSuggestionOps } from '../processes/prompt-suggestion-ops';
 import type { AskUserAnswerRequest, TurnActions } from '../processes/turn-actions-ops';
 
+import type { CanvasExtensionOps } from '../canvas-extensions/canvas-extension-ops';
 export interface ChatServiceDeps {
     /** Delay before the startup search warm-up; negative turns it off (tests). Default 15 s. */
     searchWarmupMs?: number;
@@ -51,6 +52,8 @@ export interface ChatServiceDeps {
     pollMs?: number;
     /** Idle time before a stream sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
+    /** Copilot extension slash commands (RunCommand); every command is unhandled without it. */
+    canvasExtensions?: Pick<CanvasExtensionOps, 'runCommand'>;
     /** PR badges; chats carry none without it. */
     pullRequests?: ChatPullRequests;
     /** Pin, archive, resolve, folder and move writes for UpdateChat; UpdateChat is Unimplemented without it. */
@@ -1123,6 +1126,18 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 chat: (await load(req.chatId)).chat, state,
                 messagesRemoved: result.messagesRemoved ?? 0, tokensRemoved: BigInt(Math.round(result.tokensRemoved ?? 0)),
             };
+        },
+
+        async runCommand(req, context) {
+            const { process } = await load(req.chatId);
+            if (!req.name) {throw new ConnectError('name is required', Code.InvalidArgument);}
+            const workspaceId = (process.metadata as { workspaceId?: string } | undefined)?.workspaceId;
+            if (!deps.canvasExtensions || !workspaceId) {return { handled: false };}
+            try {
+                return { handled: await deps.canvasExtensions.runCommand(workspaceId, req.chatId, req.name, req.args, context.signal) };
+            } catch (error) {
+                throw new ConnectError(error instanceof Error ? error.message : String(error), Code.FailedPrecondition);
+            }
         },
 
         async *watchChats(req, context): AsyncGenerator<WatchChatsResponse> {

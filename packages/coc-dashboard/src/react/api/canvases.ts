@@ -13,7 +13,9 @@
  */
 
 import { Code, ConnectError } from '@connectrpc/connect';
-import { DocumentService, RecordConflict, createCanvasesFacade } from '@plusplusoneplusplus/coc-api';
+import {
+    ChatService, DocumentService, ExtensionKind, ExtensionService, RecordConflict, createCanvasesFacade, parseDocumentId,
+} from '@plusplusoneplusplus/coc-api';
 import type {
     Artifact,
     ArtifactSummary,
@@ -41,7 +43,8 @@ export function isRecordConflict(error: unknown): boolean {
 }
 
 const STATUS: Partial<Record<Code, number>> = {
-    [Code.NotFound]: 404, [Code.Unauthenticated]: 401, [Code.PermissionDenied]: 403, [Code.InvalidArgument]: 400,
+    // Unimplemented: a server from before the RPC (the old route's 404).
+    [Code.NotFound]: 404, [Code.Unimplemented]: 404, [Code.Unauthenticated]: 401, [Code.PermissionDenied]: 403, [Code.InvalidArgument]: 400,
 };
 
 async function call<T>(work: () => Promise<unknown>): Promise<T> {
@@ -80,5 +83,49 @@ export function artifactsApi(client: CocClient) {
     return {
         list: (ws: string, query?: { processId?: string }) => call<ArtifactSummary[]>(() => artifacts.list(ws, query)),
         get: (ws: string, id: string) => call<Artifact>(() => artifacts.get(ws, id)),
+    };
+}
+
+/** A discovered Copilot canvas extension, for the panel's "+" menu. */
+export interface CopilotExtensionSummary { extensionKey: string; name: string; description?: string }
+
+/** An opened extension canvas: its record id in the workspace, and where the extension serves it. */
+export interface OpenedCopilotExtension { canvasId: string; instanceId: string; title: string; url?: string; embed: string; extensionKey: string }
+
+/**
+ * Copilot extension canvases: discovery (ExtensionService), opening one in a
+ * chat (DocumentService.OpenDocument) and extension slash commands
+ * (ChatService.RunCommand).
+ */
+export function extensionCanvasesApi(client: CocClient) {
+    const target = targetOf(client);
+    return {
+        /** Empty while canvas extensions are off; never starts an extension. */
+        listCopilotExtensions: (ws: string) => call<CopilotExtensionSummary[]>(async () => {
+            const { extensions } = await createRpcClient(ExtensionService, target)
+                .listExtensions({ kinds: [ExtensionKind.CANVAS_EXTENSION], repoId: ws });
+            return extensions.map(e => ({
+                extensionKey: e.id.replace(/^canvas-extension:/, ''), name: e.name, ...(e.description ? { description: e.description } : {}),
+            }));
+        }),
+        /** Opens the extension's first canvas in the chat, reusing the chat's saved instance. */
+        openCopilotExtensionByKey: (_ws: string, request: { processId: string; extensionKey: string }) =>
+            call<OpenedCopilotExtension>(async () => {
+                const opened = await createRpcClient(DocumentService, target)
+                    .openDocument({ chatId: request.processId, extensionKey: request.extensionKey });
+                const ref = parseDocumentId(opened.document?.id ?? '');
+                return {
+                    canvasId: ref?.kind === 'artifact' ? ref.artifactId : '', instanceId: opened.instanceId,
+                    title: opened.document?.title ?? '', ...(opened.url ? { url: opened.url } : {}),
+                    embed: opened.embed, extensionKey: opened.extensionKey,
+                };
+            }),
+        /** `handled` is false when no extension of the chat registers the command. */
+        runCopilotExtensionCommand: (_ws: string | undefined, request: { processId: string; name: string; args?: string }) =>
+            call<{ handled: boolean }>(async () => {
+                const { handled } = await createRpcClient(ChatService, target)
+                    .runCommand({ chatId: request.processId, name: request.name, args: request.args ?? '' });
+                return { handled };
+            }),
     };
 }
