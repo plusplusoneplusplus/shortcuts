@@ -46,6 +46,7 @@ import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
 import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from './stopRestore';
+import { observeChatRequest } from './observeChatRequest';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
 import { isCompactionFailureSuperseded } from '../../utils/compactionFailureNotice';
 import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
@@ -1614,7 +1615,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (el) el.scrollTop = el.scrollHeight;
     }, [bottomPin]);
 
-    const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete } = useSendMessage({
+    const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete, pendingSend, onQueuedMessagesRestored } = useSendMessage({
         onMessageSent: jumpToNewest,
         sourceSelectionId,
         processId,
@@ -2477,16 +2478,36 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const retryError = currentReadError ? retryRead : error && lastFailedMessageRef.current && !inputDisabled ? retryLastMessage : undefined;
     const retryLabel = currentReadError ? currentReadError.recovery === 'load' ? 'Reload chat' : 'Refresh chat' : 'Retry';
 
+    const stopScope = useMemo(() => ({ abort: new AbortController(), pending: false }), [readScope]);
+    const [stopNotice, setStopNotice] = useState<{ scope: typeof stopScope; text: string } | null>(null);
+    useEffect(() => {
+        stopScope.abort = new AbortController();
+        return () => stopScope.abort.abort();
+    }, [stopScope]);
     const handleStop = useCallback(async () => {
-        if (!processId) return;
+        if (!processId || stopScope.pending) return;
+        stopScope.pending = true;
+        setStopNotice(null);
         let restored: string[] = [];
         try {
-            restored = await stopChatAndCollectRestored(chatRpc(client), processId);
-        } catch { /* best-effort: SSE will reflect the actual state */ }
+            restored = await observeChatRequest(stopChatAndCollectRestored(chatRpc(client), processId), () => {
+                setStopNotice({ scope: stopScope, text: 'Stop has not been confirmed. Still waiting for the server; the reply may continue.' });
+            }, stopScope.abort.signal);
+            if (stopScope.abort.signal.aborted) return;
+            setStopNotice(null);
+        } catch (error) {
+            if (!stopScope.abort.signal.aborted) {
+                setStopNotice({ scope: stopScope, text: getSpaCocClientErrorMessage(error, 'Could not confirm Stop. Check the reply before trying again.') });
+            }
+            return;
+        } finally {
+            stopScope.pending = false;
+        }
         // Stop drops the messages the user queued; put their text back in
         // the composer (after any draft) so nothing the user typed is lost.
         if (restored.length > 0) {
-            const next = composerTextAfterStop(followUpInputRef.current, restored);
+            onQueuedMessagesRestored?.(restored);
+            const next = composerTextAfterStop(followUpInputRef.current, restored, pendingSend?.text);
             setFollowUpInput(next);
             richTextRef.current?.setValue(next, next.length);
             // Only the user's own queued messages came back; ones CoC queued
@@ -2495,7 +2516,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setPendingQueue(prev => prev.filter(m => !restoredSet.has((m.content ?? '').trim())));
             addToast(stopRestoreNotice(restored.length), 'info');
         }
-    }, [client, processId, addToast]);
+    }, [client, processId, addToast, stopScope, pendingSend, onQueuedMessagesRestored]);
 
     // ── Conversation pin (header overflow) ──
     // Persisted state comes from the process record; `undefined` until it loads.
@@ -2821,6 +2842,13 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     return (
         <div className="flex-1 flex flex-col min-h-0" data-testid="activity-chat-detail" {...(workspaceId ? { 'data-ws-id': workspaceId } : {})}>
+            {pendingSend && (
+                <div role="status" className="shrink-0 border-b border-amber-300 bg-amber-50 p-3 text-sm text-amber-950 dark:bg-amber-950 dark:text-amber-100">
+                    <p>{pendingSend.slow ? 'Send has not been confirmed. Still waiting for the server. Do not resend this message yet.' : 'Waiting for send confirmation…'}</p>
+                    <pre className="mt-1 max-h-32 overflow-auto whitespace-pre-wrap break-words font-sans">{pendingSend.text}</pre>
+                </div>
+            )}
+            {stopNotice?.scope === stopScope && <div role="status" className="shrink-0 border-b border-amber-300 p-3 text-sm">{stopNotice.text}</div>}
             {!hideHeader && (
                 <ChatHeader
                     task={task}

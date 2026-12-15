@@ -89,6 +89,100 @@ function turnsHolder() {
 }
 
 describe('useSendMessage — steer while running', () => {
+
+    it('keeps an unconfirmed queued send visible, blocks repeat submission, and accepts late success once', async () => {
+        vi.useFakeTimers();
+        try {
+            let resolve!: (value: unknown) => void;
+            sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+            const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'keep this text' } });
+            const { result } = renderHook(() => useSendMessage(options), { wrapper });
+            let send!: Promise<void>;
+            act(() => { send = result.current.sendFollowUp(); });
+            expect(result.current.pendingSend).toMatchObject({ text: 'keep this text', slow: false });
+            expect(options.setFollowUpInput).not.toHaveBeenCalledWith('');
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(result.current.pendingSend?.slow).toBe(true);
+            await act(async () => { await result.current.sendFollowUp(); });
+            expect(sendSpy).toHaveBeenCalledTimes(1);
+            await expect(result.current.sendFollowUp(undefined, 'enqueue', { throwOnError: true }))
+                .rejects.toThrow('still awaiting confirmation');
+            await act(async () => { resolve({ delivery: 'queued' }); await send; });
+            expect(result.current.pendingSend).toBeNull();
+            expect(options.setFollowUpInput).toHaveBeenCalledWith('');
+            expect(sendSpy).toHaveBeenCalledTimes(1);
+            expect(options.lastFailedMessageRef.current).toBe('');
+        } finally { vi.useRealTimers(); }
+    });
+
+    it('does not clear text restored by Stop before Send acknowledges it', async () => {
+        let resolve!: (value: unknown) => void;
+        sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'keep me' } });
+        const { result } = renderHook(() => useSendMessage(options), { wrapper });
+        let send!: Promise<void>;
+        act(() => { send = result.current.sendFollowUp(); });
+        act(() => result.current.onQueuedMessagesRestored(['keep me']));
+        await act(async () => { resolve({ delivery: 'queued' }); await send; });
+        expect(options.setFollowUpInput).not.toHaveBeenCalledWith('');
+        expect(options.clearImages).not.toHaveBeenCalled();
+    });
+
+    it('does not erase a newer draft after late success or failure', async () => {
+        let resolve!: (value: unknown) => void;
+        sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'first' } });
+        const { result } = renderHook(() => useSendMessage(options), { wrapper });
+        let send!: Promise<void>;
+        act(() => { send = result.current.sendFollowUp(); });
+        options.followUpInputRef.current = 'new draft';
+        await act(async () => { resolve({ delivery: 'queued' }); await send; });
+        expect(options.setFollowUpInput).not.toHaveBeenCalled();
+        expect(options.clearImages).not.toHaveBeenCalled();
+        sendSpy.mockRejectedValueOnce(new Error('offline'));
+        await act(async () => { await result.current.sendFollowUp(); });
+        expect(options.followUpInputRef.current).toBe('new draft');
+        expect(options.setFollowUpInput).not.toHaveBeenCalled();
+        expect(options.setError).toHaveBeenLastCalledWith('offline');
+        expect(result.current.pendingSend).toBeNull();
+    });
+
+    it('does not clear new attachments added while the send is unconfirmed', async () => {
+        let resolve!: (value: unknown) => void;
+        sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+        const options = makeOptions({ isActiveGeneration: true, followUpInputRef: { current: 'first' } });
+        const { result, rerender } = renderHook(
+            ({ images }) => useSendMessage({ ...options, images }),
+            { initialProps: { images: [] as string[] }, wrapper },
+        );
+        let send!: Promise<void>;
+        act(() => { send = result.current.sendFollowUp(); });
+        rerender({ images: ['data:image/png;base64,new'] });
+        await act(async () => { resolve({ delivery: 'queued' }); await send; });
+        expect(options.clearImages).not.toHaveBeenCalled();
+        expect(options.setFollowUpInput).not.toHaveBeenCalled();
+    });
+
+    it('keeps an idle send visible and applies its late acknowledgement only once', async () => {
+        vi.useFakeTimers();
+        try {
+            let resolve!: (value: unknown) => void;
+            sendSpy.mockImplementation(() => new Promise(done => { resolve = done; }));
+            const options = makeOptions({ followUpInputRef: { current: 'start this reply' } });
+            const { result } = renderHook(() => useSendMessage(options), { wrapper });
+            let send!: Promise<void>;
+            act(() => { send = result.current.sendFollowUp(undefined, 'enqueue', { waitForCompletion: false }); });
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(result.current.pendingSend).toMatchObject({ text: 'start this reply', slow: true });
+            expect(options.setFollowUpInput).not.toHaveBeenCalled();
+            await act(async () => { await result.current.sendFollowUp(); });
+            expect(sendSpy).toHaveBeenCalledTimes(1);
+            await act(async () => { resolve({}); await send; });
+            expect(result.current.pendingSend).toBeNull();
+            expect(options.setFollowUpInput).toHaveBeenCalledExactlyOnceWith('');
+            expect(options.setTask).toHaveBeenCalledTimes(1);
+        } finally { vi.useRealTimers(); }
+    });
     it('reconciles an accepted HTTP boundary after output and a snapshot raced the response', async () => {
         const { state, setTurnsAndRef } = turnsHolder();
         state.turns = [{

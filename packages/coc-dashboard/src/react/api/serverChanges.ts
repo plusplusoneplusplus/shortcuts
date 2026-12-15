@@ -51,8 +51,11 @@ function run(key: string, client: CocClient, feed: Feed): void {
     };
     const connect = () => {
         if (stopped) return;
+        clearTimeout(timer);
+        abort?.abort();
         abort = new AbortController();
-        const signal = abort.signal;
+        const attempt = abort;
+        const signal = attempt.signal;
         void (async () => {
             try {
                 const stream = rpc.watch({ subscriptions: [{ id: 'changes', target: { case: 'changes', value: { topics: [] } } }] }, { signal });
@@ -67,12 +70,15 @@ function run(key: string, client: CocClient, feed: Feed): void {
                         for (const listener of [...feed.listeners]) listener(topic, event.value.workspaceIds);
                     } else if (event.case === 'ended') {
                         if (UNSUPPORTED.has(event.value.code)) feed.unsupported = true;
+                        attempt.abort();
                         break;
                     }
                 }
             } catch (error) {
-                if (stopped || signal.aborted) return;
+                if (stopped) return;
                 if (error instanceof ConnectError && error.code === Code.Unimplemented) feed.unsupported = true;
+            } finally {
+                attempt.abort();
             }
             if (!stopped && feeds.get(key) === feed) retry();
         })();
