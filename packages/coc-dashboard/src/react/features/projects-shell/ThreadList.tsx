@@ -147,6 +147,7 @@ export const REMINDER_GROUP = 'Reminder set';
 export const THREAD_GROUPS: Array<{ label: string; collapsed?: boolean; matches: (item: ThreadItem) => boolean }> = [
     { label: 'Ready for review', matches: i => !i.resolved && i.state === 'done' && hasPullRequestsToReview(i.pullRequests) },
     { label: 'Failed', matches: i => !i.resolved && i.state === 'failed' },
+    { label: 'Waiting', matches: i => !i.resolved && i.state === 'limited' },
     { label: 'Waiting on you', matches: i => !i.resolved && i.state === 'needs-you' },
     { label: 'Working', matches: i => (i.state === 'working' || i.state === 'queued') && !isStalledByOfflineHost(i) },
     // Reply finished, but processes it started still run: not active work.

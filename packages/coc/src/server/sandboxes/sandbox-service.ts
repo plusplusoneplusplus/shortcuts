@@ -35,7 +35,7 @@ import {
     type SandboxSetupRunner,
 } from '@plusplusoneplusplus/coc-sandboxes';
 import type { SandboxApplyResult, SandboxCloseCheck, CreateSandboxPullRequestsRequest, CreateSandboxRequest, SandboxPullRequestResult, SandboxCapabilities, SandboxManagerStatus, SandboxChat, SandboxFirstChat, SandboxFirstChatRequest, SandboxInfo, SandboxOverviewRow, SandboxPullRequest, SandboxPullRequestState, SandboxRepo, SandboxRepoRequest } from '@plusplusoneplusplus/coc-shared/coc';
-import { isPullRequestSettled, readPendingRestartResume } from '@plusplusoneplusplus/coc-shared/coc';
+import { isPullRequestSettled, readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
 import { DocumentCollection } from '../storage/document-collection';
 import { PROJECT_INSTRUCTIONS_MAX_LENGTH } from '../workspaces/repo-group-workspace';
 import { createPullRequest, type CreatePullRequestInput, type CreatePullRequestResult } from '../git/create-pull-request-service';
@@ -963,6 +963,8 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
     // Open decision cards wait on the user whether or not a turn runs.
     const decisions = proc.decisions?.filter(d => d.state === 'open').length ?? 0;
     const resume = readPendingRestartResume(proc.metadata as Record<string, unknown> | undefined, proc.status);
+    const retry = readUsageLimitRetryState(proc.metadata as Record<string, unknown> | undefined);
+    const retryAt = usageLimitWaitAt(proc.status, retry);
     return {
         processId: proc.id,
         ...(proc.customTitle || proc.title ? { title: proc.customTitle || proc.title } : {}),
@@ -975,6 +977,7 @@ export function toSandboxChat(proc: AIProcess): SandboxChat {
         ...(decisions > 0 ? { openDecisionCount: decisions } : {}),
         ...(isResolvedThread(proc) ? { resolvedAt: threadResolutionOf(proc)!.at! } : {}),
         ...(resume ? { restartResumeAt: resume.firesAt } : {}),
+        ...(retryAt ? { usageLimitRetryAt: retryAt, usageLimitProvider: retry?.provider } : {}),
     };
 }
 

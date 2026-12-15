@@ -963,6 +963,8 @@ export async function createExecutionServer(options: ExecutionServerOptions = {}
         getClient: createLoopbackChatToolsClient(() => localBaseUrl),
         getRemotes: createRemoteChatToolsSource(remoteServerRuntime),
         listServers: sendToConversationRuntime?.listServers ? () => sendToConversationRuntime!.listServers!() : undefined,
+        updateServer: sendToConversationRuntime?.updateServer
+            ? (server, action) => sendToConversationRuntime!.updateServer!(server, action) : undefined,
         startSandboxThread: sendToConversationRuntime?.startSandboxThread
             ? request => sendToConversationRuntime!.startSandboxThread!(request) : undefined,
         startProjectThread: sendToConversationRuntime?.projectThreads

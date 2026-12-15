@@ -139,7 +139,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     const messagingRpc = registerMessagingService(router, ctx.teamsChats, deps.messagingConnections, { channels: ctx.teamsChannels });
 
-    const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes });
+    const projectRpc = registerProjectService(router, { ...deps.projects, changes: ctx.changes, tasks: deps.tasks });
 
     registerPullRequestService(router, {
         actions: deps.pullRequestActions,

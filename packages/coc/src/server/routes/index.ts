@@ -126,6 +126,7 @@ import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
+import { createServerActions } from '../servers/server-actions';
 import { createSandboxGitCredentials } from '../sandboxes/sandbox-git-credentials';
 import { backfillSandboxPullRequests } from '../sandboxes/sandbox-pr-record';
 import { createSandboxBranchMergedReader, createSandboxPullRequestStateReader, SANDBOX_PR_STATE_POLL_MS } from '../sandboxes/sandbox-pr-state';
@@ -1362,6 +1363,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         chatWorkspacePreparer.prepare = workspaceId => sandboxService.ensureReadyForWorkspace(workspaceId);
         sendToConversationRuntime.startSandboxThread = request => sandboxService.create(request);
         sendToConversationRuntime.sandboxRepos = { add: (workspaceId, repo) => sandboxService.addRepoForWorkspace(workspaceId, repo) };
+        sendToConversationRuntime.updateServer = createServerActions({ remoteServers: remoteServerRuntime });
         sendToConversationRuntime.listServers = createServerList({
             remoteServers: remoteServerRuntime,
             localStatus: () => sandboxService.status({ forThisServer: true }),
@@ -1430,7 +1432,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 projectId: link.projectId, linkId: link.id, chatId: chat.processId, linkChat: true,
                 title: chat.title || chat.promptPreview || '',
                 // A restart-cut run that its host resumes is not a failure yet.
-                status: chat.status === 'failed' && chat.restartResumeAt ? 'running' : chat.status, endTime: chat.endTime,
+                status: chat.status === 'failed' && (chat.restartResumeAt || chat.usageLimitRetryAt) ? 'running' : chat.status, endTime: chat.endTime,
                 asks: chat.pendingAskUserCount ?? 0, openDecisions: chat.openDecisionCount ?? 0, lastReplyPreview: chat.lastReplyPreview,
             }),
             // Each finished run of a thread a chat started goes back to that chat,

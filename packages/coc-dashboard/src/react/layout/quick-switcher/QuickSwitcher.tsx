@@ -54,7 +54,7 @@ export function toChatInput(entry: Record<string, unknown> | null | undefined): 
         title: str(entry.title), customTitle: str(entry.customTitle), promptPreview: str(entry.promptPreview),
         lastEventAt: strOrNum(entry.lastEventAt), activityAt: strOrNum(entry.activityAt),
         parentProcessId: str(entry.parentProcessId), archived: entry.archived === true,
-        status: str(entry.status), startTime: str(entry.startTime),
+        status: str(entry.status), startTime: str(entry.startTime), usageLimitRetryAt: str(entry.usageLimitRetryAt),
         pendingAskUserCount: typeof entry.pendingAskUserCount === 'number' ? entry.pendingAskUserCount : undefined,
     };
 }

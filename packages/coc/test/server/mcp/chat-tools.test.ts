@@ -86,6 +86,15 @@ describe('CoC MCP chat tools', () => {
         expect(JSON.parse(result.content[0].text)).toEqual({ servers: rows });
     });
 
+    it('offers update_remote_server only when wired', async () => {
+        expect((await (await connect(makeClient())).listTools()).tools.some(t => t.name === 'update_remote_server')).toBe(false);
+        const updateServer = vi.fn(async () => ({ id: 'box', name: 'Devbox', kind: 'ssh', action: 'reconnect', connection: 'online' }) as any);
+        const c = await connect(makeClient(), { updateServer });
+        const result = await c.callTool({ name: 'update_remote_server', arguments: { server: 'box', action: 'reconnect' } }) as { content: Array<{ text: string }> };
+        expect(JSON.parse(result.content[0].text)).toMatchObject({ id: 'box', connection: 'online' });
+        expect(updateServer).toHaveBeenCalledWith('box', 'reconnect');
+    });
+
     it('send_message with repos alone starts a sandbox thread on this server', async () => {
         const noHost = await call(makeClient(), 'send_message', { content: 'x', repos: [{ url: 'https://github.com/acme/app' }] });
         expect(noHost.text).toContain('does not host sandboxes');

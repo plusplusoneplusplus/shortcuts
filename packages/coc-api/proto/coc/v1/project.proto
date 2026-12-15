@@ -226,6 +226,9 @@ message Repo {
   // were last read (as GetChatList), and Ralph sessions waiting for input.
   int32 unread_count = 21;
   int32 ralph_awaiting_input = 22;
+  // Only when ListReposRequest.tasks is set: the repo's plans (task
+  // documents and document groups), archive folders left out.
+  int32 task_count = 23;
 }
 
 message RepoWsl {
@@ -343,6 +346,8 @@ message ListReposRequest {
   // Fill Repo.unread_count and Repo.ralph_awaiting_input. ids may name
   // projects too (their own workspaces); at most 500 ids.
   bool badges = 9;
+  // Fill Repo.task_count (one call instead of a ListFiles tree per repo).
+  bool tasks = 10;
 }
 
 message ListReposResponse {

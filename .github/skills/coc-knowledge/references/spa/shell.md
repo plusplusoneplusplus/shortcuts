@@ -253,8 +253,8 @@ hidden. It is laid out like the Claude app and is UI only:
   opens `CanvasPanel` in the panel. Then `ThreadList.tsx`: search, a view
   options menu (group by Status, Date or None; sort by date updated or created;
   saved in localStorage `coc-projects-thread-view`), and by default the stage
-  groups Ready for review (done with an open or draft PR), Failed, Waiting on you
-  (question), Working, Idle, Resolved (collapsed). A group shows five rows, then
+  groups Ready for review (done with an open or draft PR), Failed, Waiting (a usage-limit
+  wait, below), Waiting on you (question), Working, Idle, Resolved (collapsed). A group shows five rows, then
   Show more / Show less (`GROUP_PAGE_SIZE`). Each row has a ⋯ menu
   (`RowMenu.tsx`, shared with the project menu): Open in new window, Rename
   (`customTitle`), Mark as read/unread, Pin (sidebar pins via
@@ -321,8 +321,20 @@ hidden. It is laid out like the Claude app and is UI only:
   running or queued: `ProjectActivityFeed` per group project reads the group
   chat feed's counts (`useRepoGroupChatFeed`, page size 1, live on process and
   queue events) and reports to `ProjectsShell` (`runningProjects`).
+- Usage-limit wait: one rule, `usageLimitWaitAt` (coc-shared), says a failed chat waits when
+  `metadata.usageLimitRetry` has a valid `firesAt` and a known `resetsAt`; a cancelled retry
+  or a backoff retry (no known end) stays Failed. The server sends it as
+  `usageLimitRetryAt` on chat summaries/details and on sandbox chats/threads; clients never
+  re-derive it, and an old server without the field shows Failed. The state is `limited`
+  ("Waiting", amber, "Retries at 9:07 AM" in the viewer's time zone, with day/date if not
+  today via `formatUsageLimitRetryTime`, shared with the retry banner) in the Inbox, Threads
+  list, project card, Cmd+K and badge, and is not counted as needing attention. In the chat
+  only `UsageLimitRetryBanner` shows (with Restart on <provider> in its `actions` slot): the
+  usage-limit error reply, the partial-response notice and the red Task failed box are hidden
+  (`waitingOnUsageLimit`); real partial text stays. The project's own chat is titled
+  `<project name> project chat` by the chat service.
 - Chat stages (`projectsModel.threadStage`): Working (running/queued), Waiting
-  on you (question), Failed (failed run), Ready for review (done with a PR that is not
+  on you (question), Waiting (usage limit), Failed (failed run), Ready for review (done with a PR that is not
   merged or closed, `hasPullRequestsToReview`), Idle, and
   Resolved (`isThreadResolved`): cancelled, or done/failed with no activity
   since the cutoff, which is the chat's own Resolve mark
