@@ -14,7 +14,7 @@
 import { isOrchestratorProcess, ORCHESTRATOR_EXCLUDED_BUILT_IN_TOOLS, ORCHESTRATOR_EXCLUDED_LLM_TOOLS, ORCHESTRATOR_GUIDANCE } from './orchestrator-profile';
 import { createProjectThreadsTool } from '../llm-tools/project-threads-tool';
 import { createSetThreadReminderTool } from '../llm-tools/thread-reminder-tool';
-import { readRepoGroup } from '../workspaces/repo-group-workspace';
+import { isRepoGroupWorkspaceId, readRepoGroup } from '../workspaces/repo-group-workspace';
 import { createUpdateProjectInstructionsTool } from '../llm-tools/update-project-instructions-tool';
 import { createAddProjectRepoTool } from '../llm-tools/add-project-repo-tool';
 import { createWorkspaceDirectory } from '../servers/workspace-directory';
@@ -256,6 +256,11 @@ export async function buildChatTurnContext(input: ChatTurnContextInput): Promise
             store: input.store,
             threads: input.sendToConversationRuntime.projectThreads,
             ...(input.dataDir ? { readMarks: () => readRepoGroup(input.dataDir!, input.workspaceId!) } : {}),
+            ...(input.dataDir ? { otherProject: async (projectId: string) => {
+                if (!isRepoGroupWorkspaceId(projectId) || !readRepoGroup(input.dataDir!, projectId)) return undefined;
+                const orchestratorProcessId = await input.sendToConversationRuntime?.projectMessages?.orchestrator(projectId);
+                return { ...(orchestratorProcessId ? { orchestratorProcessId } : {}), readMarks: () => readRepoGroup(input.dataDir!, projectId) };
+            } } : {}),
         }));
     }
 

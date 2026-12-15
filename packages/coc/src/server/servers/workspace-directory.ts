@@ -67,6 +67,8 @@ export interface WorkspaceDirectoryEntry {
     serverIdentity?: string;
     /** Repo groups only. Member IDs use the same addressing as `id`. */
     members?: WorkspaceDirectoryMember[];
+    /** Remote projects only: the project chat (orchestrator) id on that server. */
+    orchestratorProcessId?: string;
 }
 
 export interface WorkspaceDirectoryServer {
@@ -517,11 +519,13 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 const entry = { ...base, id: buildRemoteCloneKey(server.id, ws.id), name: ws.name || ws.id };
                 if (!isRepoGroupWorkspaceId(ws.id)) return { ...entry, type: 'repo' };
                 let memberIds: string[] = [];
+                let orchestratorProcessId: string | undefined;
                 try {
                     // ProjectService.GetProject. No REST fallback: GET /api/repo-groups/:id is gone (#1580),
                     // and a peer without ProjectService already failed ListRepos above.
                     const res = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/GetProject`, listTimeoutMs, { method: 'POST', body: { id: ws.id } });
                     const ids: unknown[] = Array.isArray(res?.project?.repos) ? res.project.repos.map((r: { id?: unknown }) => r?.id) : [];
+                    if (typeof res?.project?.projectChatId === 'string' && res.project.projectChatId) {orchestratorProcessId = res.project.projectChatId;}
                     memberIds = ids.filter((id: unknown): id is string => typeof id === 'string');
                 } catch {
                     // Members are best-effort; the group itself stays listed.
@@ -530,6 +534,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     ...entry,
                     type: 'group',
                     members: memberIds.map(id => ({ id: buildRemoteCloneKey(server.id, id), name: names.get(id) ?? id })),
+                    ...(orchestratorProcessId ? { orchestratorProcessId } : {}),
                 };
             }));
     }

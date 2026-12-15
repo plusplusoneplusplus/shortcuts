@@ -112,9 +112,9 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
     send_message: {
         type: 'object',
         properties: {
+            project: { type: 'string' },
             thread: { type: 'string' },
             content: { type: 'string' },
-            delivery: { type: 'string', enum: ['queue', 'steer'] },
             repos: { type: 'array', items: { type: 'object' } },
             server: { type: 'string' },
             workspaceId: { type: 'string' },
@@ -145,6 +145,10 @@ export const LLM_TOOL_PARAMETER_SCHEMAS: Record<string, Record<string, unknown>>
         },
     },
     list_remote_servers: {
+        type: 'object',
+        properties: {},
+    },
+    list_projects: {
         type: 'object',
         properties: {},
     },
