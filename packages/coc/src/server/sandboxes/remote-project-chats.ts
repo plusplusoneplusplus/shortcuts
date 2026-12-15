@@ -71,6 +71,12 @@ const MAX_REPORT_ATTEMPTS = 30;
 const MAX_RESULT_READ_ATTEMPTS = 3;
 const TERMINAL_CHAT_STATUSES = new Set(['completed', 'failed', 'cancelled']);
 const REQUEST_TIMEOUT_MS = 10_000;
+/**
+ * How long a thread list waits on a host it has listed before. A slower host
+ * answers with its last listing while the read goes on and refreshes it, so
+ * one slow remote never holds up the project's thread list.
+ */
+export const LISTING_WAIT_MS = 1_500;
 /** A sandbox still preparing after this long is marked failed. */
 const PREPARE_DEADLINE_MS = 60 * 60 * 1000;
 
@@ -221,6 +227,8 @@ export class RemoteProjectChats {
     private readonly now: () => Date;
     private advancing?: Promise<void>;
     private reporting?: Promise<void>;
+    /** Per host and origin: the read in flight and the last good listing (see liveSandboxes). */
+    private readonly listings = new Map<string, { read?: Promise<Map<string, SandboxInfo> | undefined>; last?: Map<string, SandboxInfo> }>();
 
     constructor(private readonly options: RemoteProjectChatsOptions) {
         this.links = new DocumentCollection<StoredLink>(options.store.getDatabase(), COLLECTION);
@@ -413,17 +421,13 @@ export class RemoteProjectChats {
         for (const link of links) byServer.set(link.serverId, [...(byServer.get(link.serverId) ?? []), link]);
 
         const out: RemoteProjectChat[] = [];
-        for (const [serverId, serverLinks] of byServer) {
+        // Every host at once: a slow remote no longer delays the others.
+        const listed = await Promise.all([...byServer].map(async ([serverId, serverLinks]) => {
             const host = this.host(serverId);
-            let live: Map<string, SandboxInfo> | undefined;
-            if (host?.reachable) {
-                try {
-                    const sandboxes = await host.list(`${this.options.serverIdentity}:${projectId}`);
-                    live = new Map(sandboxes.map(sb => [sb.id, sb]));
-                } catch {
-                    live = undefined;
-                }
-            }
+            const live = host?.reachable ? await this.liveSandboxes(serverId, host, `${this.options.serverIdentity}:${projectId}`) : undefined;
+            return { serverLinks, host, live };
+        }));
+        for (const { serverLinks, host, live } of listed) {
             for (const stored of serverLinks) {
                 const sandbox = live?.get(stored.sandboxId);
                 const link = live ? this.trackRemoval(stored, sandbox) : stored;
@@ -447,6 +451,41 @@ export class RemoteProjectChats {
             }
         }
         return out.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    }
+
+    /**
+     * A host's sandboxes for one origin, by id; undefined when the host can't
+     * be listed. Concurrent callers share one read. Once a host has answered,
+     * a read slower than {@link LISTING_WAIT_MS} returns the last answer and
+     * keeps going in the background to refresh it.
+     */
+    private liveSandboxes(serverId: string, host: SandboxHost, origin: string): Promise<Map<string, SandboxInfo> | undefined> {
+        const key = `${serverId}\u0000${origin}`;
+        let entry = this.listings.get(key);
+        if (!entry) {
+            entry = {};
+            this.listings.set(key, entry);
+        }
+        const current = entry;
+        current.read ??= host.list(origin)
+            .then(sandboxes => {
+                const live = new Map(sandboxes.map(sb => [sb.id, sb] as const));
+                current.last = live;
+                return live;
+            }, () => {
+                current.last = undefined;
+                return undefined;
+            })
+            .finally(() => { current.read = undefined; });
+        const read = current.read;
+        const last = current.last;
+        if (!last) return read;
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const stale = new Promise<Map<string, SandboxInfo>>(resolve => {
+            timer = setTimeout(() => resolve(last), LISTING_WAIT_MS);
+            timer.unref?.();
+        });
+        return Promise.race([read, stale]).finally(() => clearTimeout(timer));
     }
 
     /**
