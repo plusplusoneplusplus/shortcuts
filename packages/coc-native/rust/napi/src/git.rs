@@ -181,7 +181,7 @@ impl Task for GitStatusEntriesTask {
 
 /// Read the full working-tree change list for a repository.
 ///
-/// Runs `git status --porcelain --untracked-files=all` and parses it, so the
+/// Runs `git status --porcelain -z --untracked-files=all` and parses it, so the
 /// output never crosses the boundary as text. Defaults to the 15 s timeout the
 /// working-tree read path has always used, rather than the 30 s command default.
 #[napi(ts_return_type = "Promise<GitStatusEntry[]>")]
