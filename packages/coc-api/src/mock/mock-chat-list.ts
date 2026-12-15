@@ -53,11 +53,11 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
         if (!COLORS.includes(raw)) {throw new ConnectError(`folder color must be one of: ${COLORS.join(', ')}`, Code.InvalidArgument);}
         return raw;
     };
-    const chatList = (s: string, countOnly = false) => {
+    const chatList = (s: string) => {
         const own = inScope(s);
         return create(ChatListSchema, {
             scopeId: s,
-            readAt: countOnly ? {} : Object.fromEntries(own.filter(c => readAt.has(c.id)).map(c => [c.id, readAt.get(c.id)!])),
+            readAt: Object.fromEntries(own.filter(c => readAt.has(c.id)).map(c => [c.id, readAt.get(c.id)!])),
             unreadCount: own.filter(c => c.unread).length,
         });
     };
@@ -122,7 +122,7 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
             groups.set(s, groupList(s).filter(x => x.folderId || x.pinnedAt));
             return { group: result };
         },
-        getChatList: (req) => ({ chatList: chatList(scope(req.scopeId), req.unreadCountOnly) }),
+        getChatList: (req) => ({ chatList: chatList(scope(req.scopeId)) }),
         updateChatList: (req) => {
             const s = scope(req.scopeId);
             const paths = req.updateMask?.paths ?? [];

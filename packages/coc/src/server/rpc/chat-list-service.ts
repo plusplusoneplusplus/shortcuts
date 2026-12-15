@@ -68,9 +68,9 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
         if (!ops) {throw new ConnectError('this server has no chat list', Code.Unimplemented);}
         return ops;
     };
-    const chatList = (scopeId: string, countOnly = false) => {
+    const chatList = (scopeId: string) => {
         const o = need();
-        const readAt = countOnly ? {} : Object.fromEntries(Object.entries(o.seenMap(scopeId)).map(([id, at]) => [id, timestampFromDate(new Date(at))]));
+        const readAt = Object.fromEntries(Object.entries(o.seenMap(scopeId)).map(([id, at]) => [id, timestampFromDate(new Date(at))]));
         return create(ChatListSchema, { scopeId, readAt, unreadCount: o.unseenCount(scopeId) });
     };
 
@@ -117,7 +117,7 @@ export function createChatListMethods(ops: ChatListOps | undefined): ChatListMet
             return { group: toGroup(state!) };
         }),
 
-        getChatList: req => guard(async () => ({ chatList: chatList(req.scopeId, req.unreadCountOnly) })),
+        getChatList: req => guard(async () => ({ chatList: chatList(req.scopeId) })),
 
         updateChatList: req => guard(async () => {
             const paths = checkMask(req.updateMask?.paths, ['pin_order', 'read_at']);
