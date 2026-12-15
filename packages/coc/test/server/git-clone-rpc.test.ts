@@ -19,7 +19,9 @@ import { createMockProcessStore } from '../helpers/mock-process-store';
 import { gitRpcContext } from './helpers/git-rest-routes';
 
 describe('GitService Run{clone}', () => {
-    const { rpc, git } = gitRpcContext({ store: createMockProcessStore() } as never);
+    const { rpc } = gitRpcContext({ store: createMockProcessStore() } as never);
+    const clone = async (v: { url: string; parentDir: string; dirName?: string }) =>
+        ({ clonedPath: (await rpc.run({ repoId: '', op: { case: 'clone', value: { url: v.url, parentDir: v.parentDir, dirName: v.dirName ?? '' } } })).clonedPath });
     let tmpDir: string;
     let sourceRepo: string;
     let parentDir: string;
@@ -53,7 +55,7 @@ describe('GitService Run{clone}', () => {
     });
 
     it('clones a repository into the parent directory and returns the cloned path', async () => {
-        const res = await git.cloneRepository({ url: sourceRepo, parentDir });
+        const res = await clone({ url: sourceRepo, parentDir });
 
         expect(res).toEqual({ clonedPath: path.join(parentDir, 'origin-repo') });
         // The path the route reports is where git actually put the clone.
@@ -70,7 +72,7 @@ describe('GitService Run{clone}', () => {
     });
 
     it('uses a custom dirName when provided, passing it to git and returning the custom cloned path', async () => {
-        const res = await git.cloneRepository({ url: sourceRepo, parentDir, dirName: 'repo-2' });
+        const res = await clone({ url: sourceRepo, parentDir, dirName: 'repo-2' });
 
         expect(res).toEqual({ clonedPath: path.join(parentDir, 'repo-2') });
         expect(fs.existsSync(path.join(parentDir, 'repo-2', 'README.md'))).toBe(true);
@@ -79,7 +81,7 @@ describe('GitService Run{clone}', () => {
     });
 
     it('falls back to the URL-derived name when dirName is blank', async () => {
-        const res = await git.cloneRepository({ url: sourceRepo, parentDir, dirName: '   ' });
+        const res = await clone({ url: sourceRepo, parentDir, dirName: '   ' });
 
         expect(res).toEqual({ clonedPath: path.join(parentDir, 'origin-repo') });
         expect(fs.existsSync(path.join(parentDir, 'origin-repo', 'README.md'))).toBe(true);
@@ -87,7 +89,7 @@ describe('GitService Run{clone}', () => {
 
     it('resolves a relative parentDir against the server process directory', async () => {
         const relative = path.relative(process.cwd(), parentDir);
-        const res = await git.cloneRepository({ url: sourceRepo, parentDir: relative });
+        const res = await clone({ url: sourceRepo, parentDir: relative });
 
         expect(res).toEqual({ clonedPath: path.join(parentDir, 'origin-repo') });
     });
@@ -111,7 +113,7 @@ describe('GitService Run{clone}', () => {
         fs.mkdirSync(path.join(parentDir, 'origin-repo'), { recursive: true });
         fs.writeFileSync(path.join(parentDir, 'origin-repo', 'keep.txt'), 'mine', 'utf-8');
 
-        await expect(git.cloneRepository({ url: sourceRepo, parentDir })).rejects.toThrow(/already exists/);
+        await expect(clone({ url: sourceRepo, parentDir })).rejects.toThrow(/already exists/);
         expect(fs.readFileSync(path.join(parentDir, 'origin-repo', 'keep.txt'), 'utf-8')).toBe('mine');
     });
 

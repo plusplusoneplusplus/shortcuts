@@ -1,17 +1,17 @@
 /**
- * The old REST git client's reads (`client.git.listCommits`, `getWorkingTreeChanges`,
- * `getBranchRange`, ... in coc-client) over GitService, keeping the REST
- * answers: one-letter file statuses, ISO dates, `hash`/`shortHash` names,
- * absolute working-tree paths with their repository root, `onDefaultBranch`
- * for a branch with nothing to compare. Lets the dashboard move onto the RPC
- * without changing its git shapes. Browser-safe.
+ * Test-only: the old REST git answers (one-letter file statuses, ISO dates,
+ * `hash`/`shortHash` names, absolute working-tree paths with their repository
+ * root, `onDefaultBranch` for a branch with nothing to compare, refused writes
+ * as `GitRunError` with the REST status and body) over a GitService client, so
+ * the git suites that drive the old REST routes (git-rest-routes.ts) keep
+ * their scenarios and assertions.
  */
 import { Code, ConnectError, type Client } from '@connectrpc/connect';
 import { timestampDate, timestampFromDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import {
     ChangeStage, CompareBase, FileStatus,
     type Commit, type DiffResponse, type FileChange, type GitService, type Operation, type PatchSource, type RunResponse, type Worktree,
-} from './gen/coc/v1/git_pb';
+} from '@plusplusoneplusplus/coc-api';
 
 /**
  * A refused git write with the REST error body (`error`, `dirty`, `conflicts`,
@@ -425,12 +425,6 @@ export function createGitFacade(rpc: Client<typeof GitService>) {
         async listWorktrees(repoId: string) {
             const r = await rpc.listWorktrees({ repoId });
             return { worktrees: r.worktrees.map(w => worktreeJson(repoId, w)) };
-        },
-
-        /** Clone a URL into a folder on the server (POST /git/clone shape); the clone is not added as a repo. */
-        async cloneRepository(request: { url: string; parentDir: string; dirName?: string }) {
-            const r = await rpc.run({ repoId: '', op: { case: 'clone', value: { url: request.url, parentDir: request.parentDir, dirName: request.dirName ?? '' } } });
-            return { clonedPath: r.clonedPath };
         },
 
         async cleanupWorktree(repoId: string, worktreeId: string) {
