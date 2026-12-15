@@ -3,7 +3,8 @@
  * listens on its Tailscale address (100.64.0.0/10), on the same port, so a
  * phone on the same tailnet can reach it with no setup. Only paired phones get
  * in there: every request carries `X-Coc-Device: <device id> <device secret>`,
- * except CreateDevice, which proves itself with the one-time pairing secret.
+ * except CreateDevice, which proves itself with the one-time pairing secret,
+ * and no phone reaches the device-admin RPCs (phone-gate.ts, auth-sdk's gate).
  * Tailscale encrypts the traffic, so the listener is plain http.
  */
 import * as fs from 'fs';
@@ -11,10 +12,8 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import type { Duplex } from 'stream';
-import { createDeviceCheck as createNativeDeviceCheck, hasPairedDevices } from '@plusplusoneplusplus/coc-native';
-
-export const DEVICE_HEADER = 'x-coc-device';
-const OPEN_PATHS = new Set(['/rpc/coc.v1.ServerService/CreateDevice']);
+import { hasPairedDevices } from '@plusplusoneplusplus/coc-native';
+import { createPhoneGateCheck, refuse, refuseUpgrade, type PhoneGateCheck } from './phone-gate';
 
 /** This machine's Tailscale IPv4 address (CGNAT range 100.64.0.0/10), if any. */
 export function findTailscaleAddress(interfaces: NodeJS.Dict<os.NetworkInterfaceInfo[]> = os.networkInterfaces()): string | undefined {
@@ -26,20 +25,6 @@ export function findTailscaleAddress(interfaces: NodeJS.Dict<os.NetworkInterface
         }
     }
     return undefined;
-}
-
-/** Checks `X-Coc-Device` against the paired Tailscale phones (auth-sdk pairing). */
-export function createDeviceCheck(dataDir: string): (header: string | undefined) => boolean {
-    // Built on first request; without the pairing capability nobody gets in.
-    let check: ((header: string | undefined) => boolean) | undefined;
-    return header => {
-        try {
-            check ??= createNativeDeviceCheck(dataDir, 'tailscale');
-        } catch {
-            return false;
-        }
-        return check(header);
-    };
 }
 
 /** True when any Tailscale phone is paired, so the listener should be up. */
@@ -55,8 +40,10 @@ export interface TailnetListenerOptions {
     /** The main server; allowed requests and upgrades are handed to it. */
     main: http.Server;
     dataDir: string;
-    /** The main server's bind address. A wildcard bind already covers the tailnet. */
+    /** The main server's bind address. A wildcard bind already covers the tailnet (gated there by installTailnetGate). */
     host: string;
+    /** Default: auth-sdk's phone gate for `dataDir`. */
+    gate?: PhoneGateCheck;
     getPort: () => number;
     findAddress?: () => string | undefined;
     /** Re-checks the address every minute while phones are paired (restarts, address changes). */
@@ -82,9 +69,7 @@ const WILDCARD = new Set(['0.0.0.0', '::', '']);
 
 export function createTailnetListener(opts: TailnetListenerOptions): TailnetListener {
     const findAddress = opts.findAddress ?? (() => findTailscaleAddress());
-    const allowed = createDeviceCheck(opts.dataDir);
-    const pass = (req: http.IncomingMessage) =>
-        OPEN_PATHS.has((req.url ?? '').split('?')[0]) || allowed(req.headers[DEVICE_HEADER] as string | undefined);
+    const gate = opts.gate ?? createPhoneGateCheck(opts.dataDir);
 
     let server: http.Server | undefined;
     let boundTo: TailnetEndpoint | undefined;
@@ -118,14 +103,16 @@ export function createTailnetListener(opts: TailnetListenerOptions): TailnetList
         if (WILDCARD.has(opts.host) || opts.host === address) {return { address, port: main };}
         if (server && boundTo?.address === address) {return boundTo;}
         await stop();
+        // Everything here comes from the tailnet: the same gate as tailnet peers on the main server.
         const next = http.createServer((req, res) => {
-            if (pass(req)) {opts.main.emit('request', req, res); return;}
-            res.writeHead(401, { 'content-type': 'application/json' });
-            res.end(JSON.stringify({ code: 'unauthenticated', message: 'pair this phone with CoC first' }));
+            const verdict = gate('tailnet', req);
+            if (verdict === 'allow') {opts.main.emit('request', req, res); return;}
+            refuse(res, verdict);
         });
         next.on('upgrade', (req: http.IncomingMessage, socket: Duplex, head: Buffer) => {
-            if (pass(req)) {opts.main.emit('upgrade', req, socket, head); return;}
-            socket.end('HTTP/1.1 401 Unauthorized\r\nConnection: close\r\n\r\n');
+            const verdict = gate('tailnet', req);
+            if (verdict === 'allow') {opts.main.emit('upgrade', req, socket, head); return;}
+            refuseUpgrade(socket, verdict);
         });
         // Phones keep the URL they paired with, so reuse the port from last time; CoC's own port
         // may be taken on the Tailscale address (a `tailscale serve` rule, say), then try the next few.

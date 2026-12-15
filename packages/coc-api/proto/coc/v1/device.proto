@@ -55,11 +55,15 @@ message SshPairing {
   // refuses a host key that isn't listed: no trust-on-first-use prompt.
   repeated string host_key_fingerprints = 4;
   // One-time Ed25519 private key (32-byte seed, base64). It may only forward
-  // to the CoC port and is removed once the phone registers its own key or
-  // the window closes.
+  // to pairing_port (which serves CreateDevice and nothing else) and is
+  // removed once the phone registers its own key or the window closes.
   string bootstrap_key = 5;
-  // Port of coc serve on the host, reached as 127.0.0.1:<remote_port>.
+  // Port of coc serve on the host, reached as 127.0.0.1:<remote_port>. The
+  // phone's own key forwards here once paired.
   int32 remote_port = 6;
+  // Loopback port the one-time key forwards to while pairing; it serves
+  // CreateDevice only. Unset (0) from older servers: pair through remote_port.
+  int32 pairing_port = 7;
 }
 
 message TunnelPairing {
