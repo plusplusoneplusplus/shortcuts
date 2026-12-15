@@ -244,7 +244,7 @@ export function ScheduleForm({ workspaceId, onCreated, onCancel, mode: formMode 
 
     const scheduleSummary = preset === 'custom'
         ? 'Custom schedule.'
-        : describeScheduleClock(describePromptSchedule(preset, hour, minute, dayOfWeek), { serverZone });
+        : `${describeScheduleClock(describePromptSchedule(preset, hour, minute, dayOfWeek).replace(/\.$/, ''), { serverZone })}.`;
 
     const modeSummary = isScript ? '' : `Mode: ${chatMode === 'ask' ? 'Ask' : 'Autopilot'}.`;
 

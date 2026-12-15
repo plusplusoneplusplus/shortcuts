@@ -194,7 +194,7 @@ export function defaultMockData(now: Date = new Date()): MockData {
             'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 50),
     ];
 
-    const cron = (expression: string, text: string) => ({ kind: { case: 'cron' as const, value: { expression, text } } });
+    const cron = (expression: string, text: string) => ({ kind: { case: 'cron' as const, value: { expression, text, timeZone: 'UTC' } } });
     const prompt = (text: string) => ({ kind: AutomationActionKind.PROMPT, prompt: text, mode: 'autopilot' });
     const automations = [
         create(AutomationSchema, { id: 'auto-standup', name: 'Morning summary', repoId: 'repo-shortcuts', state: AutomationState.ACTIVE, source: AutomationSource.USER,

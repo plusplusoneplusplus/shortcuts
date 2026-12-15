@@ -2,7 +2,6 @@ import * as fs from 'fs';
 import { createDelegationMethods, delegationCapabilities } from './delegation-rpc';
 import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import * as path from 'path';
-import { localTimeZone } from '@plusplusoneplusplus/coc-native';
 import { create, fromJson, type JsonObject, type MessageInitShape } from '@bufbuild/protobuf';
 import { timestampFromDate, ValueSchema } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
@@ -126,6 +125,11 @@ export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): Mess
     };
 }
 
+/** The zone cron schedules run in: the one `Date` uses in this process. */
+export function serverTimeZone(): string {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
 /**
  * Registers ServerService. `Server.methods` is read from the router when a
  * client asks, so it includes services registered after this one. `more`
@@ -162,7 +166,7 @@ export function registerServerService(router: ConnectRouter, deps: ServerService
                     dataStats,
                     delegation: delegationCapabilities(deps.delegation),
                     voice,
-                    timeZone: localTimeZone(),
+                    timeZone: serverTimeZone(),
                 }),
             });
         },

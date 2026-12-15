@@ -75,8 +75,8 @@ function resolve(opts: ScheduleClockOptions, hour?: number, minute?: number): Re
     if (!validZone(opts.serverZone) || !validZone(viewer)) return null;
     const now = (opts.now ?? new Date()).getTime();
     const next = Date.parse(opts.nextRun ?? '');
-    const at = Number.isFinite(next) ? next
-        : hour === undefined || minute === undefined ? now : instantOnDay(opts.serverZone, now, hour, minute);
+    const day = Number.isFinite(next) ? next : now;
+    const at = hour === undefined || minute === undefined ? day : instantOnDay(opts.serverZone, day, hour, minute);
     if (opts.serverZone === viewer || offsetMs(opts.serverZone, at) === offsetMs(viewer, at)) return null;
     return { server: opts.serverZone, viewer, at };
 }
@@ -120,5 +120,6 @@ export function describeClockNote(opts: Pick<ScheduleClockOptions, 'serverZone' 
     const r = resolve(opts);
     const label = zoneLabel(opts.serverZone, now);
     if (!r) return `Times use the server\u2019s clock (${label}), the same as yours.`;
-    return `Times use the server\u2019s clock (${label}, ${opts.serverZone}), not your local time.`;
+    const name = label === opts.serverZone ? label : `${label}, ${opts.serverZone}`;
+    return `Times use the server\u2019s clock (${name}), not your local time.`;
 }

@@ -66,7 +66,7 @@ describe('describeNextRun', () => {
 
 describe('describeClockNote', () => {
     it('names the clock', () => {
-        expect(describeClockNote({ serverZone: 'UTC', viewerZone: 'America/Los_Angeles', ...base })).toBe('Times use the server\u2019s clock (UTC, UTC), not your local time.');
+        expect(describeClockNote({ serverZone: 'UTC', viewerZone: 'America/Los_Angeles', ...base })).toBe('Times use the server\u2019s clock (UTC), not your local time.');
         expect(describeClockNote({ serverZone: 'UTC', viewerZone: 'UTC', ...base })).toBe('Times use the server\u2019s clock (UTC), the same as yours.');
         expect(describeClockNote({ ...base })).toBe('Times use the server\u2019s clock.');
     });
