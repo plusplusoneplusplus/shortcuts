@@ -37,7 +37,7 @@
     "dev:desktop": "npm run build -w packages/coc && npm run build -w packages/coc-desktop && npm run start -w packages/coc-desktop",
     "ensure:native": "npm run ensure:native -w packages/coc-native",
     "build:desktop": "npm run build -w packages/coc && npm run build -w packages/coc-desktop && npm run dist -w packages/coc-desktop",
-    "coc:link": "cd packages/coc-core && npm run build && cd ../coc-native && npm run build && cd ../coc-agent-sdk && npm run build && cd ../forge && npm run build && npm link && cd ../coc-git-providers && npm run build && cd ../coc-connector && npm run build && cd ../coc-mcp-oauth && npm run build && cd ../coc && npm run build && npm link && node -e \"require('fs').rmSync('node_modules/@plusplusoneplusplus/forge', {recursive:true,force:true})\"",
+    "coc:link": "cd packages/coc-core && npm run build && cd ../coc-shared && npm run build && cd ../coc-native && npm run build && cd ../coc-agent-sdk && npm run build && cd ../forge && npm run build && npm link && cd ../coc-git-providers && npm run build && cd ../coc-connector && npm run build && cd ../coc-mcp-oauth && npm run build && cd ../coc-api && npm run build && cd ../coc-sandboxes && npm run build && cd ../coc && npm run build && npm link && node -e \"require('fs').rmSync('node_modules/@plusplusoneplusplus/forge', {recursive:true,force:true})\"",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "publish-packages": "npm run build -w packages/coc-core && npm run build -w packages/coc-agent-sdk && npm run build -w packages/forge && npm run build -w packages/coc-git-providers && npm run build -w packages/monaco-kit && npm run build -w packages/coc && changeset publish"
