@@ -120,6 +120,14 @@ browser control. The registry derives validation, merge and source tracking.
 | `chatProviderSwitching` | off | Concrete provider changes between idle Ask/Autopilot follow-up turns (below) |
 | `autoAgentProviderRouting` | off | Auto provider routing; edited from Admin -> AI Provider |
 
+### Resolved-thread archive
+
+`chat.resolvedThreadArchive.enabled` (default **off** while the feature is in development; the setting text says so) and `chat.resolvedThreadArchive.days`
+(integer ≥ 1, default 30) are live settings on Admin → Configure → Chat (Chat Interface
+group; the days row depends on the toggle). The [resolved-thread archiver](llm-tools.md#resolved-thread-archiver)
+reads both at the start of every run, so a change applies to the next run without a restart;
+off makes each run a no-op.
+
 
 ### Chat styles
 

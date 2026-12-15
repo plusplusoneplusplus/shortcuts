@@ -592,6 +592,73 @@ describe('Connect RPC: ChatService', () => {
         expect(res.message).toBeUndefined();
     });
 
+    it('answers a steered send whose result holds dates and undefined fields', async () => {
+        restReplies['POST /api/processes/g1/message'] = () => ({ status: 202, body: {
+            processId: 'g1', turnIndex: 4, delivery: 'steered',
+            userTurn: { role: 'user', content: 'Now', timestamp: new Date('2026-12-15T18:00:00Z'), turnIndex: 4, timeline: [], images: undefined },
+            boundary: { at: new Date('2026-12-15T18:00:01Z'), note: undefined },
+        } });
+        const res = await chats().sendMessage({ chatId: 'g1', text: 'Now', deliveryOnly: true, options: { deliveryMode: 'immediate' } });
+        expect(res.delivery).toEqual({
+            processId: 'g1', turnIndex: 4, delivery: 'steered',
+            userTurn: { role: 'user', content: 'Now', timestamp: '2026-12-15T18:00:00.000Z', turnIndex: 4, timeline: [] },
+            boundary: { at: '2026-12-15T18:00:01.000Z' },
+        });
+    });
+
+    it('does not send twice when a retry with the same key follows an answer that could not be built', async () => {
+        addProcess({ id: 'g7', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello')]);
+        const realGetHistory = store.getProcessHistory;
+        let failReads = false;
+        // The message is accepted, then the store fails while the answer is built.
+        restReplies['POST /api/processes/g7/message'] = () => { failReads = true; return { status: 202, body: { processId: 'g7', turnIndex: 2, delivery: 'steered' } }; };
+        (store as { getProcessHistory: unknown }).getProcessHistory = async (...args: Parameters<typeof realGetHistory>) => {
+            if (failReads) {throw new Error('store is busy');}
+            return realGetHistory.apply(store, args);
+        };
+        try {
+            await expect(chats().sendMessage({ chatId: 'g7', text: 'Next', idempotencyKey: 'k1', options: { deliveryMode: 'immediate' } })).rejects.toBeInstanceOf(ConnectError);
+            failReads = false;
+            turns.get('g7')!.push(turn(2, 'user', 'Next'));
+            const retry = await chats().sendMessage({ chatId: 'g7', text: 'Next', idempotencyKey: 'k1', options: { deliveryMode: 'immediate' } });
+            expect(retry.delivery).toMatchObject({ turnIndex: 2, delivery: 'steered' });
+            expect(retry.message?.id).toBe('t2');
+            expect(rest.filter(r => r.url === '/api/processes/g7/message')).toHaveLength(1);
+        } finally {
+            (store as { getProcessHistory: unknown }).getProcessHistory = realGetHistory;
+        }
+    });
+
+    it('delivers once when two requests with one key overlap', async () => {
+        addProcess({ id: 'g8', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello')]);
+        const realGetProcess = store.getProcess;
+        (store as { getProcess: unknown }).getProcess = async (...args: Parameters<typeof realGetProcess>) => {
+            await new Promise(resolve => setTimeout(resolve, 60));
+            return realGetProcess.apply(store, args);
+        };
+        try {
+            const request = { chatId: 'g8', text: 'Next', idempotencyKey: 'k-overlap', deliveryOnly: true, options: {} };
+            const [first, second] = await Promise.all([chats().sendMessage(request), chats().sendMessage(request)]);
+            expect(second.delivery).toEqual(first.delivery);
+            expect(rest.filter(r => r.url === '/api/processes/g8/message')).toHaveLength(1);
+        } finally {
+            (store as { getProcess: unknown }).getProcess = realGetProcess;
+        }
+    });
+
+    it('sends again on a retry after a delivery that failed', async () => {
+        addProcess({ id: 'g9b', workspaceId: GLOBAL }, {}, [turn(0, 'user', 'Hi'), turn(1, 'assistant', 'Hello')]);
+        let calls = 0;
+        restReplies['POST /api/processes/g9b/message'] = () => (++calls === 1
+            ? { status: 500, body: { error: 'could not enqueue' } }
+            : { status: 202, body: { processId: 'g9b', turnIndex: 2, delivery: 'queued' } });
+        const request = { chatId: 'g9b', text: 'Next', idempotencyKey: 'k-fail', deliveryOnly: true, options: {} };
+        await expect(chats().sendMessage(request)).rejects.toBeInstanceOf(ConnectError);
+        const retry = await chats().sendMessage(request);
+        expect(retry.delivery).toMatchObject({ turnIndex: 2 });
+        expect(rest.filter(r => r.url === '/api/processes/g9b/message')).toHaveLength(2);
+    });
+
     it('keeps the route\'s HTTP status and error code on a failed send', async () => {
         restReplies['POST /api/processes/g1/message'] = () => ({ status: 410, body: { error: 'The AI session has ended.', code: 'SESSION_EXPIRED' } });
         const error = await chats().sendMessage({ chatId: 'g1', text: 'Hi' }).catch(e => e as ConnectError);

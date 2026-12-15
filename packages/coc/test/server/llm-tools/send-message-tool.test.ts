@@ -51,6 +51,14 @@ describe('send_message', () => {
         expect(deliver).toHaveBeenCalledWith(expect.objectContaining({ processId: 'queue_target', deliveryMode: 'steer' }));
     });
 
+    it('says a queued follow-up waits for the current turn and does not stop it', async () => {
+        const { sendMessage, deliver } = makeTools();
+        deliver.mockResolvedValueOnce({ turnIndex: -1, delivery: 'queued' });
+        const result = await sendMessage.handler!({ thread: 'queue_target', content: 'stop that' }, invocation) as any;
+        expect(result).toMatchObject({ delivery: 'queued', note: expect.stringContaining('waits for the thread\'s current turn') });
+        expect(result.note).toContain('cancel_thread');
+    });
+
     it('steers every follow-up, also one that changes mode, model or effort, and ignores an old delivery arg', async () => {
         const { sendMessage, deliver } = makeTools();
         await sendMessage.handler!({ thread: 'queue_target', content: 'x', mode: 'ask' }, invocation);

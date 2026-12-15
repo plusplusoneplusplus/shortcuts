@@ -429,4 +429,35 @@ describe('useSendMessage — steer while running', () => {
 
         expect(state.turns).toEqual([]);
     });
+
+    it('reuses the idempotency key only for the same request after a failure', async () => {
+        const keyOf = (call: number) => (sendSpy.mock.calls[call][2] as { idempotencyKey?: string }).idempotencyKey;
+        sendSpy.mockReset();
+        sendSpy.mockRejectedValueOnce(new Error('google.protobuf.Value must have a value')).mockResolvedValue({});
+        const { result } = renderHook(() => useSendMessage(makeOptions({ isActiveGeneration: true })), { wrapper });
+
+        await act(async () => { await result.current.sendFollowUp('steer me', 'immediate'); });
+        await act(async () => { await result.current.sendFollowUp('steer me', 'immediate'); });
+        await act(async () => { await result.current.sendFollowUp('steer me', 'immediate'); });
+
+        expect(keyOf(0)).toBeTruthy();
+        expect(keyOf(1)).toBe(keyOf(0));
+        expect(keyOf(2)).not.toBe(keyOf(0));
+    });
+
+    it('gives a retry with a changed request a new key', async () => {
+        const keyOf = (call: number) => (sendSpy.mock.calls[call][2] as { idempotencyKey?: string }).idempotencyKey;
+        sendSpy.mockReset();
+        sendSpy.mockRejectedValueOnce(new Error('offline')).mockResolvedValue({});
+        const { result, rerender } = renderHook(
+            ({ images }: { images: string[] }) => useSendMessage(makeOptions({ isActiveGeneration: true, images })),
+            { initialProps: { images: [] as string[] }, wrapper },
+        );
+
+        await act(async () => { await result.current.sendFollowUp('look', 'immediate'); });
+        rerender({ images: ['data:image/png;base64,AAAA'] });
+        await act(async () => { await result.current.sendFollowUp('look', 'immediate'); });
+
+        expect(keyOf(1)).not.toBe(keyOf(0));
+    });
 });
