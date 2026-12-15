@@ -45,7 +45,7 @@ function fakeGit(answer: Record<string, unknown> = { diff: '' }) {
     return git;
 }
 
-/** The gitApi call a source makes for one file: its method's arguments. */
+/** The REST-era git read a source's GitService call reaches for one file: its method's arguments. */
 async function callOf(source: DiffSource, filePath: string, full?: boolean): Promise<unknown[]> {
     const git = fakeGit();
     await source.fetchFileDiff(filePath, full ? { full } : undefined);
@@ -167,8 +167,8 @@ describe('createCommitDiffSource', () => {
             .mockReturnValueOnce({ git: { getCommitFileDiffContent: secondLoader } } as unknown as ReturnType<typeof getCocClientForWorkspace>);
         const source = createCommitDiffSource(ws, hash);
 
-        await expect(source.fetchFileContent?.('src/foo.ts')).resolves.toBe(fileContent);
-        await expect(source.fetchFileContent?.('src/bar.ts')).resolves.toBe(fileContent);
+        await expect(source.fetchFileContent?.('src/foo.ts')).resolves.toEqual({ ...fileContent, modifiedMatchesWorkingCopy: false });
+        await expect(source.fetchFileContent?.('src/bar.ts')).resolves.toEqual({ ...fileContent, path: 'src/bar.ts', fileName: 'bar.ts', modifiedMatchesWorkingCopy: false });
 
         expect(mockedGetCocClientForWorkspace).toHaveBeenCalledTimes(2);
         expect(mockedGetCocClientForWorkspace).toHaveBeenNthCalledWith(1, ws);
@@ -268,7 +268,7 @@ describe('createBranchRangeDiffSource', () => {
         } as unknown as ReturnType<typeof getCocClientForWorkspace>);
         const source = createBranchRangeDiffSource(ws, configuredBase ? { baseMode: configuredBase } : undefined);
 
-        await expect(source.fetchFileContent?.('src/foo.ts')).resolves.toBe(fileContent);
+        await expect(source.fetchFileContent?.('src/foo.ts')).resolves.toEqual({ ...fileContent, modifiedMatchesWorkingCopy: false });
 
         expect(mockedGetCocClientForWorkspace).toHaveBeenCalledWith(ws);
         expect(getBranchRangeFileDiffContent).toHaveBeenCalledWith(

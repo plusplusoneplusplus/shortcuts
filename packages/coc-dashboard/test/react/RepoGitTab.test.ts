@@ -36,11 +36,11 @@ describe('RepoGitTab', () => {
 
     describe('API integration', () => {
         it('fetches commits through typed git client', () => {
-            expect(source).toContain('listCommits(workspaceId');
+            expect(source).toContain('gitService(cloneClient).listCommits({');
         });
 
         it('passes limit=50 query parameter', () => {
-            expect(source).toContain('limit: COMMIT_PAGE_SIZE');
+            expect(source).toContain('pageSize: COMMIT_PAGE_SIZE');
         });
 
         it('imports typed CoC client', () => {
@@ -50,7 +50,7 @@ describe('RepoGitTab', () => {
         });
 
         it('fetches branch-range data', () => {
-            expect(source).toContain('getBranchRange(workspaceId');
+            expect(source).toContain('compare({ repoId: workspaceId');
         });
 
         it('defines fetchCommits callback', () => {
@@ -1716,7 +1716,7 @@ describe('RepoGitTab', () => {
         });
 
         it('fetchCommits passes skip option when skipOffset > 0', () => {
-            expect(source).toContain('skip: skipOffset > 0 ? skipOffset : undefined');
+            expect(source).toContain('pageToken: skipOffset > 0 ? String(skipOffset) : \'\'');
         });
 
         it('defines handleLoadMore callback', () => {
@@ -2044,7 +2044,7 @@ describe('RepoGitTab', () => {
             const block = source.match(/const lookupCommit = useCallback[\s\S]*?\}, \[/);
             expect(block).toBeTruthy();
             expect(block![0]).toContain('openCommitBySha(normalizedSha');
-            expect(source).toContain('getCommit(workspaceId');
+            expect(source).toContain('readCommitItem(cloneClient, workspaceId, sha)');
         });
 
         it('handleCommitLookup opens the detail view on success', () => {
@@ -2099,7 +2099,7 @@ describe('RepoGitTab', () => {
             const block = source.match(/const withCommit = \(hash: string[\s\S]*?\};/);
             expect(block).toBeTruthy();
             expect(block![0]).toContain('loadedCommit(hash)');
-            expect(block![0]).toContain('gitApi(cloneClient).getCommit(workspaceId, hash)');
+            expect(block![0]).toContain('readCommitItem(cloneClient, workspaceId, hash)');
             expect(block![0]).toContain('setRestoreNotFound(');
         });
 

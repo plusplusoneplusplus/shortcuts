@@ -36,7 +36,7 @@ const commits: GitCommit[] = Array.from({ length: 51 }, (_, index) => ({
     hash: (51 - index).toString(16).padStart(40, '0'),
     shortHash: (51 - index).toString(16).padStart(7, '0'),
     subject: `Outgoing change ${index}`,
-    author: 'Example', date: '2026-10-01T12:00:00Z',
+    author: 'Example', date: '2026-10-01T12:00:00.000Z',
     parentHashes: ['a'.repeat(40)], body: `Full metadata ${index}`,
 }));
 const selected = commits[50];
@@ -187,7 +187,7 @@ describe('Sync preview detail-only navigation', () => {
         }
         const assertSelection = () => {
             expect(selection.view).toEqual({ type: 'commit', commit: selected });
-            expect(selection.selectedCommit).toBe(selected);
+            expect(selection.selectedCommit).toEqual(selected);
             expect(selection.selectedHashes.has(selected.hash)).toBe(true);
             expect(screen.getByTestId('right-panel')).toHaveAttribute('data-open', 'true');
             expect(screen.getByTestId('unified-git-tab')).toContainElement(screen.getByTestId('commit-detail'));

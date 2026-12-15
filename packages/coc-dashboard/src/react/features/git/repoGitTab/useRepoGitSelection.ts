@@ -24,7 +24,7 @@ import type { GitCommitItem } from '../commits/CommitList';
 import { knownCommitFor } from './knownCommit';
 import { selectedHashesOf } from './selectionModel';
 import type { HunkTarget, PersistedGitView, RightPanelView, WorkingTreeStage } from './types';
-import { gitApi } from '../../../api/git';
+import { readCommitItem } from '../gitModels';
 
 /** A 7–40 char hex string is the only thing worth sending to `getCommit`. */
 const SHA_PATTERN = /^[0-9a-f]{7,40}$/i;
@@ -33,31 +33,6 @@ export function isLookupCandidate(sha: string): boolean {
     return SHA_PATTERN.test(sha);
 }
 
-/** A `getCommit` response, in the shape the list's commit item needs. */
-export interface CommitLookupResult {
-    hash: string;
-    shortHash: string;
-    subject: string;
-    author: string;
-    authorEmail?: string;
-    date: string;
-    parentHashes: string[];
-    body?: string;
-}
-
-/** Map a `getCommit` response onto the list's commit shape. */
-export function toCommitItem(result: CommitLookupResult): GitCommitItem {
-    return {
-        hash: result.hash,
-        shortHash: result.shortHash,
-        subject: result.subject,
-        author: result.author,
-        authorEmail: result.authorEmail,
-        date: result.date,
-        parentHashes: result.parentHashes,
-        body: result.body,
-    };
-}
 
 export interface UseRepoGitSelectionOptions {
     /** The workspace whose git data this panel shows. */
@@ -234,10 +209,10 @@ export function useRepoGitSelection({
         const isCurrent = () => lookupGenerationRef.current === generation;
         setCommitLookupLoading(true);
         setCommitLookupError(null);
-        return gitApi(cloneClient).getCommit(workspaceId, sha)
+        return readCommitItem(cloneClient, workspaceId, sha)
             .then(result => {
                 if (!isCurrent()) return;
-                const commit = toCommitItem(result);
+                const commit = result;
                 // A deep-linked commit FILE keeps its file once the SHA resolves.
                 setView(options?.filePath
                     ? { type: 'commit-file', hash: commit.hash, filePath: options.filePath, commit }
@@ -285,10 +260,10 @@ export function useRepoGitSelection({
                 return;
             }
             const generation = lookupGenerationRef.current += 1;
-            gitApi(cloneClient).getCommit(workspaceId, hash)
+            readCommitItem(cloneClient, workspaceId, hash)
                 .then(result => {
                     if (lookupGenerationRef.current !== generation || viewRef.current) return;
-                    const commit = toCommitItem(result);
+                    const commit = result;
                     setView(show(commit));
                 })
                 .catch(() => {
