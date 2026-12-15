@@ -1,12 +1,14 @@
 /**
- * Full data export and import (preview + execute) as file transfers. Import is
- * guarded by a one-time confirmation token and broadcasts a WebSocket event on
- * success. Stats and wipe are AdminService (/rpc).
+ * Full data export and import as file transfers. Import only takes an
+ * `application/json` body, so a cross-site page can't send one without a CORS
+ * preflight (which only loopback origins pass); it broadcasts a WebSocket
+ * event on success. Stats and wipe are AdminService (/rpc). The dashboard
+ * previews an export file itself before uploading it.
  */
 
 import * as url from 'url';
 import { parseBody, sendJSON } from '../core/api-handler';
-import { badRequest, forbidden, handleAPIError, invalidJSON } from '../errors';
+import { APIError, badRequest, handleAPIError, invalidJSON } from '../errors';
 import { exportAllData } from '../storage/data-exporter';
 import { importData } from '../storage/data-importer';
 import type { CoCExportPayload, ImportMode } from '../storage/export-import-types';
@@ -14,14 +16,10 @@ import { validateExportPayload } from '../storage/export-import-types';
 import type { Route } from '../types';
 import type { AdminDataOps } from './admin-data-ops';
 import type { AdminRouteOptions } from './admin-route-types';
-import { TokenManager } from './token-manager';
 
 export function registerDataRoutes(routes: Route[], options: AdminRouteOptions, ops: AdminDataOps): void {
     const { store, dataDir, configFunctions } = options;
     const { wiper, broadcast } = ops;
-
-    // Route-scoped token manager — isolated per server instance; TTL configurable for tests.
-    const routeImportTokenMgr = new TokenManager(options.tokenTtlMs);
 
     // ------------------------------------------------------------------
     // GET /api/admin/export — Download full export as JSON attachment
@@ -47,72 +45,19 @@ export function registerDataRoutes(routes: Route[], options: AdminRouteOptions, 
     });
 
     // ------------------------------------------------------------------
-    // GET /api/admin/import-token — Generate an import confirmation token
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'GET',
-        pattern: '/api/admin/import-token',
-        handler: async (_req, res) => {
-            const it = routeImportTokenMgr.generate();
-            sendJSON(res, 200, {
-                token: it.token,
-                expiresIn: routeImportTokenMgr.ttl / 1000,
-            });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // POST /api/admin/import/preview — Validate payload and return preview
-    // ------------------------------------------------------------------
-    routes.push({
-        method: 'POST',
-        pattern: '/api/admin/import/preview',
-        handler: async (req, res) => {
-            let body: unknown;
-            try {
-                body = await parseBody(req);
-            } catch {
-                return handleAPIError(res, invalidJSON());
-            }
-
-            const validation = validateExportPayload(body);
-            if (!validation.valid) {
-                return sendJSON(res, 400, {
-                    valid: false,
-                    error: validation.error,
-                });
-            }
-
-            const payload = body as CoCExportPayload;
-            sendJSON(res, 200, {
-                valid: true,
-                preview: {
-                    processCount: payload.metadata.processCount,
-                    workspaceCount: payload.metadata.workspaceCount,
-                    queueFileCount: payload.metadata.queueFileCount,
-                    sampleProcessIds: payload.processes.slice(0, 5).map(p => p.id),
-                },
-            });
-        },
-    });
-
-    // ------------------------------------------------------------------
-    // POST /api/admin/import — Execute import with token confirmation
+    // POST /api/admin/import?mode=replace|merge — Execute an import
     // ------------------------------------------------------------------
     routes.push({
         method: 'POST',
         pattern: '/api/admin/import',
         handler: async (req, res) => {
             const parsed = url.parse(req.url || '/', true);
-            const confirmToken = typeof parsed.query.confirm === 'string' ? parsed.query.confirm : '';
             const mode: ImportMode = parsed.query.mode === 'merge' ? 'merge' : 'replace';
 
-            if (!confirmToken) {
-                return handleAPIError(res, badRequest('Missing confirmation token. GET /api/admin/import-token first.'));
-            }
-
-            if (!routeImportTokenMgr.validate(confirmToken)) {
-                return handleAPIError(res, forbidden('Invalid or expired confirmation token'));
+            // A JSON content type can't be sent cross-site without a preflight.
+            const contentType = (req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
+            if (contentType !== 'application/json') {
+                return handleAPIError(res, new APIError(415, 'Import takes an application/json body', 'UNSUPPORTED_MEDIA_TYPE'));
             }
 
             let body: unknown;

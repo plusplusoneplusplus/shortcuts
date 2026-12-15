@@ -6,7 +6,6 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import { ChatPadStore } from '../../../src/server/pad/pad-store';
 import type { Route } from '../../../src/server/types';
 
@@ -44,10 +43,6 @@ describe('Chat Pad process routes', () => {
         await addChat('chat-b', 'ws-b');
         await addChat('group-chat', 'group-ws');
         const routes: Route[] = [];
-        registerApiProcessRoutes({
-            routes, store, dataDir, gitOpsStore: {} as any,
-            getLiveFeatureFlags: () => ({ chatPadEnabled: enabled } as any),
-        });
         registerChatSettingsTestRoutes(routes, ({
             routes, store, dataDir, gitOpsStore: {} as any,
             getLiveFeatureFlags: () => ({ chatPadEnabled: enabled } as any),

@@ -5,7 +5,7 @@
  * for nonexistent resources, and that the error shape is correct.
  *
  * Routes tested:
- *   GET/PATCH/DELETE /api/processes/:id
+ *   GET /api/processes/:id (over ChatService)
  *   Unknown API route
  */
 
@@ -124,15 +124,6 @@ describe('404 — process not found', () => {
         expect(status).toBe(404);
         expect((body as any).code).toBe('NOT_FOUND');
         expect(typeof (body as any).error).toBe('string');
-    });
-
-    it('PATCH /api/processes/:id returns 404 for nonexistent id', async () => {
-        const { status, body } = await apiRequest(baseUrl, '/api/processes/nonexistent-id', {
-            method: 'PATCH',
-            body: { status: 'cancelled' },
-        });
-        expect(status).toBe(404);
-        expect((body as any).code).toBe('NOT_FOUND');
     });
 
 });

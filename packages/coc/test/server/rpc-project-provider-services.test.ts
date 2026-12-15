@@ -244,6 +244,36 @@ describe('Connect RPC: ProjectService and ProviderService', () => {
             .rejects.toMatchObject({ code: Code.InvalidArgument });
     });
 
+    it('pauses and resumes through UpdateProject "paused_at" and restarts the project chat', async () => {
+        const projects = client(ProjectService);
+        const a = (await projects.createProject({ name: 'Busy', repoIds: ['ws-app'] })).project!;
+        await expect(projects.updateProject({ project: { id: a.id, pausedAt: { seconds: 1n } }, updateMask: { paths: ['paused_at'] } }))
+            .rejects.toMatchObject({ code: Code.Unimplemented });
+        const pause = {
+            pause: vi.fn(async (id: string) => {
+                const { setRepoGroupPaused } = await import('../../src/server/workspaces/repo-group-workspace');
+                await setRepoGroupPaused(tmpDir, id, { pausedAt: '2026-12-15T07:00:00.000Z', pausedChats: ['c1'] });
+            }),
+            resume: vi.fn(async (id: string) => {
+                const { setRepoGroupPaused } = await import('../../src/server/workspaces/repo-group-workspace');
+                await setRepoGroupPaused(tmpDir, id, null);
+            }),
+            restartProjectChat: vi.fn(async () => undefined),
+            reapply: vi.fn(async () => undefined),
+        };
+        deps.pause = pause;
+        const paused = (await projects.updateProject({ project: { id: a.id, pausedAt: { seconds: 1n } }, updateMask: { paths: ['paused_at'] } })).project!;
+        expect(pause.pause).toHaveBeenCalledWith(a.id);
+        expect(paused.pausedAt).toBeDefined();
+        expect(paused.pausedChatIds).toEqual(['c1']);
+        const resumed = (await projects.updateProject({ project: { id: a.id }, updateMask: { paths: ['paused_at'] } })).project!;
+        expect(pause.resume).toHaveBeenCalledWith(a.id);
+        expect(resumed.pausedAt).toBeUndefined();
+        await projects.restartProjectChat({ projectId: a.id });
+        expect(pause.restartProjectChat).toHaveBeenCalledWith(a.id);
+        await expect(projects.restartProjectChat({ projectId: 'group-none' })).rejects.toMatchObject({ code: Code.NotFound });
+    });
+
     it('answers NotFound for unknown and deleted projects', async () => {
         const projects = client(ProjectService);
         const a = (await projects.createProject({ name: 'Gone', repoIds: ['ws-app'] })).project!;

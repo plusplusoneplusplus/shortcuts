@@ -4,7 +4,6 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { GitOpsStore, SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { createRouter } from '../../../src/server/shared/router';
-import { registerApiProcessRoutes } from '../../../src/server/routes/api-process-routes';
 import { registerChatMessageTestRoutes } from '../helpers/chat-message-routes';
 import { prepareTaskForEnqueue } from '../../../src/server/routes/queue-enqueue';
 import { writeRepoPreferences } from '../../../src/server/preferences-handler';
@@ -33,8 +32,8 @@ describe('browser mode live config and durable owner-scoped activation', () => {
             getLiveFeatureFlags: () => ({ browserControlEnabled: enabled, excalidrawEnabled: false,
                 canvasEnabled: false, kustoEnabled: false, chatStyleSelectorEnabled: false,
                 chatProviderSwitchingEnabled: false, defaultChatStyle: 'default' }) };
-        registerApiProcessRoutes(ctx);
         registerChatMessageTestRoutes(routes, ctx);
+        registerChatSettingsTestRoutes(routes, { store, dataDir: dir } as any);
         registerLlmToolsRpcRoutes(routes, { store, dataDir: dir, getLiveFeatureFlags: ctx.getLiveFeatureFlags });
         server = http.createServer(createRouter({ routes, spaHtml: '' }));
         await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
@@ -74,8 +73,7 @@ describe('browser mode live config and durable owner-scoped activation', () => {
         expect((await store.getProcess('browser-chat'))?.metadata?.browserMode).toBe(true);
         // The route owns the original store handle; reopen it before the mutation.
         const routes: Route[] = [];
-        const apiCtx: Parameters<typeof registerApiProcessRoutes>[0] = { routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }) };
-        registerApiProcessRoutes(apiCtx);
+        const apiCtx: ApiRouteContext = { routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }) };
         registerChatMessageTestRoutes(routes, apiCtx);
         registerChatSettingsTestRoutes(routes, { store, dataDir: dir } as any);
         await new Promise<void>(resolve => server.close(() => resolve()));

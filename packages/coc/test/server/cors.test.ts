@@ -154,21 +154,13 @@ describe('CORS headers', () => {
         expect(headers['access-control-allow-origin']).toBe(loopback);
     });
 
-    it('POST /api/processes from a loopback Origin reflects it', async () => {
+    it('POST from a loopback Origin reflects it', async () => {
         const loopback = `http://localhost:${new URL(baseUrl).port}`;
-        const { status, headers } = await rawRequest(baseUrl, '/api/processes', {
+        const { headers } = await rawRequest(baseUrl, '/api/workspaces/ws/schedules/s/fire', {
             method: 'POST',
             origin: loopback,
-            body: JSON.stringify({
-                id: 'cors-proc-1',
-                promptPreview: 'hi',
-                status: 'running',
-                startTime: new Date().toISOString(),
-            }),
+            body: '{}',
         });
-        // Either 201 or 400 — either way the loopback origin is reflected and
-        // the wildcard is never used.
-        expect([201, 400]).toContain(status);
         expect(headers['access-control-allow-origin']).toBe(loopback);
     });
 

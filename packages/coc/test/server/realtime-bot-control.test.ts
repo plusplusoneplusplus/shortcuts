@@ -13,7 +13,7 @@ import { toProcessSummary, type ProcessWebSocketServer, type ServerMessage } fro
 import { MultiRepoQueueRouter } from '../../src/server/queue/multi-repo-queue-router';
 import type { ScheduleManager } from '../../src/server/schedule/schedule-manager';
 import { createBotControlMetadata } from '../../src/server/messaging/bot-control-metadata';
-import { registerApiProcessRoutes } from '../../src/server/routes/api-process-routes';
+import type { ApiRouteContext } from '../../src/server/routes/api-shared';
 import { createRouter } from '../../src/server/shared/router';
 import { getServerLogger } from '../../src/server/logging/server-logger';
 import { parseSSEFrames } from '../helpers/sse-test-utils';
@@ -34,7 +34,7 @@ describe('bot control realtime read boundary', () => {
     async function serve(getEnabled?: () => boolean) {
         const routes: Route[] = [];
         {
-            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
+            const readCtx: ApiRouteContext = {
             routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
             getLiveFeatureFlags: getEnabled && (() => ({
                 excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
@@ -42,7 +42,6 @@ describe('bot control realtime read boundary', () => {
                 defaultChatStyle: 'default', botManagedConversationsEnabled: getEnabled(),
             })),
         };
-            registerApiProcessRoutes(readCtx);
             registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
         }
         const server = http.createServer(createRouter({ routes, spaHtml: '' }));

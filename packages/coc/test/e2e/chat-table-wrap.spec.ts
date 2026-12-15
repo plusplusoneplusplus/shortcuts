@@ -22,7 +22,7 @@
  */
 import { routeChatTurns } from './fixtures/chat-rpc';
 import { test, expect } from './fixtures/server-fixture';
-import { request } from './fixtures/seed';
+import { seedProcess } from './fixtures/seed';
 import type { Locator, Page } from '@playwright/test';
 
 const LONG_URL = 'https://example.com/a/very/long/path/that/never/contains/a/space/anywhere/index.html';
@@ -66,18 +66,12 @@ const ANSWER = [
 
 async function seedChat(page: Page, serverUrl: string): Promise<string> {
     const processId = `queue_tablewrap-${Date.now().toString(36)}`;
-    const res = await request(`${serverUrl}/api/processes`, {
-        method: 'POST',
-        body: JSON.stringify({
-            id: processId,
-            promptPreview: 'Show tables',
-            fullPrompt: 'Show tables',
-            status: 'completed',
-            startTime: new Date().toISOString(),
-            type: 'chat',
-        }),
+    await seedProcess(serverUrl, processId, {
+        promptPreview: 'Show tables',
+        fullPrompt: 'Show tables',
+        status: 'completed',
+        type: 'chat',
     });
-    if (res.status >= 400) throw new Error(`seed process failed: ${res.status} ${res.body}`);
 
     await routeChatTurns(page, processId, [
         { role: 'user', content: 'Show tables', timestamp: new Date().toISOString(), turnIndex: 0, timeline: [] },

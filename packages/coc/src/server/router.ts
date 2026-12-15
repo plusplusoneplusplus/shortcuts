@@ -6,7 +6,6 @@
 import * as http from 'http';
 import * as fs from 'fs';
 import * as path from 'path';
-import * as yaml from 'js-yaml';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import {
     nativeRepoFilesStatus,
@@ -17,38 +16,11 @@ import type { Route } from './types';
 import {
     createRouter,
     sendJson,
-    send404,
 } from './shared/router';
 import { getDefaultCorsPolicy, applyCorsHeaders } from './shared/cors';
 import { isCompressibleType, sendAsset } from './shared/compressed-assets';
 import { DASHBOARD_ASSET_PATH, getDashboardAsset, getDashboardBuildId } from './spa/html-template';
 import type { CorsPolicy } from './shared/cors';
-
-// ============================================================================
-// Swagger UI HTML
-// ============================================================================
-
-const SWAGGER_UI_HTML = `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8" />
-  <title>CoC API Docs</title>
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
-</head>
-<body>
-  <div id="swagger-ui"></div>
-  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
-  <script>
-    SwaggerUIBundle({
-      url: '/api/openapi.json',
-      dom_id: '#swagger-ui',
-      presets: [SwaggerUIBundle.presets.apis, SwaggerUIBundle.SwaggerUIStandalonePreset],
-      layout: 'BaseLayout',
-      deepLinking: true,
-    });
-  </script>
-</body>
-</html>`;
 
 // ============================================================================
 // Router Options
@@ -78,34 +50,11 @@ export interface RouterOptions {
 // ============================================================================
 
 /**
- * Routes every request handler serves ahead of the caller's table:
- * OpenAPI spec, Swagger UI, health.
+ * Routes every request handler serves ahead of the caller's table: health.
  */
 export function builtinRoutes(options: Pick<RouterOptions, 'store' | 'serverIdentity'>): Route[] {
     const { store } = options;
     return [
-        {
-            method: 'GET',
-            pattern: '/api/openapi.json',
-            handler: (_req, res) => {
-                const specPath = path.join(__dirname, 'openapi.yaml');
-                try {
-                    const raw = fs.readFileSync(specPath, 'utf8');
-                    const parsed = yaml.load(raw);
-                    sendJson(res, parsed);
-                } catch {
-                    send404(res, 'OpenAPI spec not found');
-                }
-            },
-        },
-        {
-            method: 'GET',
-            pattern: '/api/docs',
-            handler: (_req, res) => {
-                res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
-                res.end(SWAGGER_UI_HTML);
-            },
-        },
         {
             method: 'GET',
             pattern: '/api/health',

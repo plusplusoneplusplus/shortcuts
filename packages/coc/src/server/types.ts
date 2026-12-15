@@ -63,8 +63,6 @@ export interface ExecutionServerOptions {
     configPath?: string;
     /** Pre-loaded config file contents. When provided, createExecutionServer skips loadConfigFile(). */
     fileConfig?: CLIConfig;
-    /** Admin token TTL override in ms (for testing). Defaults to TOKEN_EXPIRY_MS (5 min). */
-    tokenTtlMs?: number;
     /** Queue-specific options. */
     queue?: {
         /** Policy for tasks that were running when the server last stopped (default: 'fail'). */

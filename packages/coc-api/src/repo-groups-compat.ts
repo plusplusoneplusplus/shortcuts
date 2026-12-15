@@ -54,6 +54,10 @@ export interface RepoGroupDetailsJson {
     usageLimitAutoRetry?: boolean;
     memberChatsInRepos?: boolean;
     environmentId?: string;
+    /** When the project was paused; absent = running. */
+    pausedAt?: string;
+    /** Chats the pause stopped mid-turn. */
+    pausedChatIds?: string[];
 }
 
 export interface RepoGroupCreateJson {
@@ -155,6 +159,8 @@ export function repoGroupDetailsJson(p: Project): RepoGroupDetailsJson {
         ...(p.usageLimitAutoRetry !== undefined ? { usageLimitAutoRetry: p.usageLimitAutoRetry } : {}),
         ...(p.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
         ...(p.savedEnvironmentId ? { environmentId: p.savedEnvironmentId } : {}),
+        ...(p.pausedAt ? { pausedAt: iso(p.pausedAt) } : {}),
+        ...(p.pausedChatIds.length ? { pausedChatIds: p.pausedChatIds } : {}),
     };
 }
 
