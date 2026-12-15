@@ -387,7 +387,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
     const server: Partial<ServiceImpl<typeof ServerService>> = {
         getServer: (req) => ({ server: create(ServerSchema, { name: options.name ?? 'Mock CoC', version: 'mock', identity: 'mock-server', startedAt, apiVersion: API_VERSION, usageLimitAutoRetry: true, dataDir: '/mock/.coc', configFilePath: '/mock/.coc/config.yaml', dashboardBuild: 'mock-build', chatCount: BigInt(store.data.chats.length), commit: 'mock', features: { serversEnabled: true }, configRevision: 1n, bindAddress: '127.0.0.1', methods: served ? servedMethods(served) : [],
             dataStats: req.readMask?.paths.includes('data_stats') ? admin.dataStats() : undefined,
-            voice: req.readMask?.paths.includes('voice') ? voiceMethods.voice() : undefined }) }),
+            voice: req.readMask?.paths.includes('voice') ? voiceMethods.voice() : undefined, timeZone: 'UTC' }) }),
         // The mock keeps no usage history: empty aggregates.
         listTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         listTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
@@ -1015,6 +1015,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         || (!projectOnly && !!store.data.projects.find(p => p.id === projectId)?.repos.some(r => r.id === a.repoId));
     const nextAt = (a: Automation) => a.state === AutomationState.ACTIVE && a.triggers.some(t => t.kind.case === 'cron')
         ? timestampFromDate(new Date(Date.now() + 3_600_000)) : undefined;
+    // The mock server's clock is UTC, like a CoC server on ubuntu-arm.
+    const clockZone = (a: Automation) => { for (const t of a.triggers) { if (t.kind.case === 'cron') {t.kind.value.timeZone = 'UTC';} } };
     const automation: ServiceImpl<typeof AutomationService> = {
         // The mock keeps no Ralph sessions: every repo lists none, and Ralph is off.
         listAutomations: (req) => (req.ralph ? { automations: [] } : { automations: store.data.automations.filter(a =>
@@ -1037,6 +1039,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 ...req.automation, id: store.id('auto'), projectId: req.projectId, repoId: req.repoId,
                 state: req.automation.state || AutomationState.ACTIVE, createdAt: timestampFromDate(new Date()), running: false, lastRun: undefined,
             });
+            clockZone(created);
             created.nextRunAt = nextAt(created);
             store.data.automations.push(created);
             return { automation: created };
@@ -1050,6 +1053,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const plain = { paths: (req.updateMask?.paths ?? []).filter(p => !MOCK_AUTOMATION_EXTRA_PATHS.includes(p)) };
             applyMask(target, { ...req.automation, triggers }, plain as typeof req.updateMask, ['name', 'triggers', 'action', 'state', 'onFailureStop']);
             const { apiToken } = applyAutomationExtras(target, req);
+            clockZone(target);
             target.nextRunAt = nextAt(target);
             return { automation: target, apiToken };
         },

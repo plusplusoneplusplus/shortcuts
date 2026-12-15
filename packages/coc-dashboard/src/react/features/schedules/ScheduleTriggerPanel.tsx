@@ -1,5 +1,6 @@
 import { SegmentedControl } from '../../ui/SegmentedControl';
 import { describeCron, CRON_EXAMPLES } from '../../utils/cron';
+import { describeClockNote, describeScheduleClock } from './scheduleClock';
 
 export interface ScheduleTriggerPanelProps {
     mode: 'interval' | 'cron';
@@ -10,6 +11,8 @@ export interface ScheduleTriggerPanelProps {
     onIntervalUnitChange: (u: string) => void;
     cron: string;
     onCronChange: (c: string) => void;
+    /** IANA zone of the server whose clock the cron uses. */
+    serverZone?: string;
 }
 
 const SCHEDULE_MODE_OPTIONS = [
@@ -33,8 +36,9 @@ export function ScheduleTriggerPanel({
     onIntervalUnitChange,
     cron,
     onCronChange,
+    serverZone,
 }: ScheduleTriggerPanelProps) {
-    const cronDescription = cron.trim() ? describeCron(cron) : '';
+    const cronDescription = cron.trim() ? describeScheduleClock(describeCron(cron), { serverZone }) : '';
 
     return (
         <div className="flex flex-col gap-2">
@@ -77,6 +81,7 @@ export function ScheduleTriggerPanel({
                     <span className="text-[9px] text-[#848484] font-mono" data-testid="cron-field-legend">
                         min · hr · dom · mon · dow
                     </span>
+                    <span className="text-[10px] text-[#616161] dark:text-[#999]" data-testid="cron-clock-note">{describeClockNote({ serverZone })}</span>
                     {cronDescription && (
                         <div className="text-[10px] text-[#5b4bdb] dark:text-[#4fc3f7]" data-testid="cron-description">
                             {cronDescription}
