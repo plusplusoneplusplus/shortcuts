@@ -12,7 +12,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { getRawApiBase } from '../../../utils/config';
+import { getVoice, transcribeVoice } from '../../../api/voice';
 import { downsample, encodeWav16 } from './wav-encoder';
 import { PhraseSegmenter, chunkLevels } from './live-dictation';
 
@@ -42,38 +42,25 @@ export const PREVIEW_INTERVAL_MS = 1000;
 const MIN_PREVIEW_MS = 500;
 
 /** Whether the server offers live previews (whisper.cpp with whisper-server). */
-export async function fetchLiveSupported(fetchImpl: typeof fetch = fetch): Promise<boolean> {
+export async function fetchLiveSupported(): Promise<boolean> {
     try {
-        const res = await fetchImpl(`${getRawApiBase()}/voice/status`);
-        if (!res.ok) return false;
-        const body = await res.json().catch(() => ({})) as { live?: unknown };
-        return body.live === true;
+        return (await getVoice()).live;
     } catch {
         return false;
     }
 }
 
-export async function transcribeWav(wav: ArrayBuffer, fetchImpl: typeof fetch = fetch): Promise<string> {
-    const res = await fetchImpl(`${getRawApiBase()}/voice/transcribe`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'audio/wav' },
-        body: wav,
-    });
-    const body = await res.json().catch(() => ({})) as { text?: string; error?: string; message?: string };
-    if (!res.ok) throw new Error(body.error ?? body.message ?? `Transcription failed (HTTP ${res.status})`);
-    return typeof body.text === 'string' ? body.text : '';
+export async function transcribeWav(wav: ArrayBuffer): Promise<string> {
+    return transcribeVoice(wav);
 }
 
 /** While a clip is transcribing, how often to check whether the model is still downloading. */
 const DOWNLOAD_POLL_MS = 1000;
 
 /** Percent of the selected model downloaded so far, or null when no download is running. */
-export async function fetchModelDownloadPercent(fetchImpl: typeof fetch = fetch): Promise<number | null> {
-    const res = await fetchImpl(`${getRawApiBase()}/voice/status`);
-    if (!res.ok) return null;
-    const body = await res.json().catch(() => ({})) as { download?: { receivedBytes?: number; totalBytes?: number } };
-    const d = body.download;
-    if (!d || typeof d.receivedBytes !== 'number') return null;
+export async function fetchModelDownloadPercent(): Promise<number | null> {
+    const d = (await getVoice()).download;
+    if (!d) return null;
     if (!d.totalBytes) return 0;
     return Math.max(0, Math.min(100, Math.floor((d.receivedBytes / d.totalBytes) * 100)));
 }

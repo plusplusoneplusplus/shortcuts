@@ -31,6 +31,8 @@ import {
     createTypeScriptRepoFixture,
     disableLanguageServers,
     enableLanguageServers,
+    readLanguageServers,
+    replaceLanguageServers,
 } from './fixtures/language-server-seed';
 import { registerRemoteServer, removeRemoteServer, startSecondaryServer } from './fixtures/secondary-server';
 import { gotoWorkspace, openExplorerPanel, selectRepoNamed } from './fixtures/remote-shell';
@@ -672,30 +674,21 @@ test.describe('Explorer deterministic LSP completion', () => {
         const languages: Record<string, string> = {
             ts: 'typescript', js: 'javascript', py: 'python', rs: 'rust', c: 'c', cpp: 'cpp',
         };
-        const configUrl = `${serverUrl}/api/workspaces/${WORKSPACE_ID}/language-servers`;
-        const config = await request(configUrl);
-        expect(config.status, config.body).toBe(200);
-        const { effective } = JSON.parse(config.body) as { effective: Array<Record<string, unknown>> };
-        const response = await request(configUrl, {
-            method: 'PUT',
-            body: JSON.stringify({
-                enabled: true,
-                definitions: [...effective.map(definition => ({ ...definition, enabled: false })), {
-                    id: 'completion-fixture',
-                    displayName: 'Completion fixture',
-                    enabled: true,
-                    languageIds: [languages[extension]],
-                    filePatterns: [`**/*.${extension}`],
-                    extensionLanguageIds: { [`.${extension}`]: languages[extension] },
-                    command: process.execPath,
-                    args: [path.join(__dirname, 'fixtures', 'completion-lsp.cjs')],
-                    rootMarkers: [],
-                    priority: 1000,
-                    initializationOptions: { completionMode },
-                    requestTimeoutMs: 2000,
-                }],
-            }),
-        });
+        const { effective } = await readLanguageServers(serverUrl, WORKSPACE_ID);
+        const response = await replaceLanguageServers(serverUrl, WORKSPACE_ID, [...effective.map(definition => ({ ...definition, enabled: false })), {
+            id: 'completion-fixture',
+            displayName: 'Completion fixture',
+            enabled: true,
+            languageIds: [languages[extension]],
+            filePatterns: [`**/*.${extension}`],
+            extensionLanguageIds: { [`.${extension}`]: languages[extension] },
+            command: process.execPath,
+            args: [path.join(__dirname, 'fixtures', 'completion-lsp.cjs')],
+            rootMarkers: [],
+            priority: 1000,
+            initializationOptions: { completionMode },
+            requestTimeoutMs: 2000,
+        }]);
         expect(response.status, response.body).toBe(200);
         await gotoExplorer(page, serverUrl);
         await openSourceFile(page, `app.${extension}`);

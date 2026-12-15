@@ -46,6 +46,8 @@ import { SettingService } from '../gen/coc/v1/setting_pb';
 import { CommentService } from '../gen/coc/v1/comment_pb';
 import { createMockCommentService } from './mock-comments';
 import { createMockRemoteServerService, defaultMockRemoteServers } from './mock-remote-servers';
+import { createMockTerminals } from './mock-terminals';
+import { createMockVoice } from './mock-voice';
 import { createMockProjectContext, defaultMockContext } from './mock-project-context';
 import { createMockChatList } from './mock-chat-list';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
@@ -369,6 +371,8 @@ export function createMockServices(options: MockServiceOptions = {}) {
         getTokenUsage: (req) => ({ days: [], models: [], generatedAt: timestampFromDate(new Date()), timeZone: req.timeZone }),
         getTurnPerformance: (req) => ({ groups: [], groupBy: req.groupBy.length > 0 ? req.groupBy : ['provider'], days: req.days || undefined, totalEvents: 0,
             excludedNonCompleted: 0, excludedNoFirstToken: 0, excludedNoTokenUsage: 0, generatedAt: timestampFromDate(new Date()) }),
+        ...createMockTerminals(),
+        ...createMockVoice(),
     };
 
     const project: ServiceImpl<typeof ProjectService> = {
