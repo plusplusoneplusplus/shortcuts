@@ -374,6 +374,9 @@ async function resolveExecutionProvider(
     return resolution.provider;
 }
 
+/** The tier an Auto chat runs at when it was sent without one. */
+const AUTO_DEFAULT_EFFORT_TIER = 'medium';
+
 /**
  * Resolves the launched effort tier into a model + reasoning effort now that the
  * real provider is known. Auto tasks reach execution with no model seeded (see
@@ -382,14 +385,26 @@ async function resolveExecutionProvider(
  * who named a model explicitly — are left exactly as they are.
  */
 async function applyEffortTierForProvider(task: QueuedTask, provider: ChatProvider, opts: LifecycleRunnerOptions): Promise<void> {
-    const rawTier = (task.config as { afterEffortTier?: unknown }).afterEffortTier;
-    if (!isEffortTierKey(rawTier)) return;
     if (typeof task.config.model === 'string' && task.config.model.length > 0) return;
+    let rawTier = (task.config as { afterEffortTier?: unknown }).afterEffortTier;
+    // An Auto chat sent without a tier would otherwise run on the CLI's own
+    // default model, which the account may not have (Copilot's failed every
+    // such chat at once). Give it the middle tier of the provider Auto chose,
+    // when that tier has a model the account can use.
+    const implicit = rawTier === undefined && isChatPayload(task.payload) && isAutoProviderRoutingRequested(task.payload.context);
+    if (implicit) rawTier = AUTO_DEFAULT_EFFORT_TIER;
+    if (!isEffortTierKey(rawTier)) return;
 
     const tiers = mergeEffortTiersWithDefaults(provider, opts.getEffortTiersForProvider?.(provider));
     const configured = tiers[rawTier];
     if (!configured) return;
-    const tier = await availableEffortTier(provider, rawTier, configured, task.config.reasoningEffort);
+    let tier: Awaited<ReturnType<typeof availableEffortTier>>;
+    try {
+        tier = await availableEffortTier(provider, rawTier, configured, task.config.reasoningEffort);
+    } catch (err) {
+        if (implicit) return;
+        throw err;
+    }
 
     task.config.model = tier.model;
     if (typeof task.config.reasoningEffort !== 'string' || task.config.reasoningEffort.length === 0) {

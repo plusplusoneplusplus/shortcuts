@@ -21,7 +21,7 @@ describe('BrowserApprovedSites', () => {
         render(<BrowserApprovedSites />);
         expect(await screen.findByTestId('browser-approved-site-bbc.co.uk')).toBeDefined();
         expect(screen.getByTestId('browser-approved-site-google.com')).toBeDefined();
-        expect(fetchMock).toHaveBeenCalledWith('/api/admin/browser-approved-sites');
+        expect(fetchMock.mock.calls[0][0]).toBe('/api/admin/browser-approved-sites');
     });
 
     it('shows an empty state when no site is saved', async () => {

@@ -17,24 +17,21 @@ for (const width of [390, 1440]) {
                 enableTrouter: false, ic3Region: null,
                 teamsBridgeObservabilityEnabled: true,
             };
-            await page.route('**/api/messaging/teams/**', async route => {
-                const url = new URL(route.request().url());
-                if (url.pathname.endsWith('/config')) {
-                    status = { ...status, ...route.request().postDataJSON() };
+            const layoutAttempt = {
+                id: 'attempt-layout', startedAt: '2026-01-01T00:00:00Z',
+                endedAt: '2026-01-01T00:01:00Z', stage: 'connected', result: 'disconnected',
+            };
+            await page.route('**/rpc/coc.v1.MessagingService/*', async route => {
+                const method = new URL(route.request().url()).pathname.split('/').pop();
+                const body = route.request().postDataJSON() ?? {};
+                if (method === 'UpdateMessagingConnection' && body.config) {
+                    status = { ...status, ...body.config };
                 }
-                await route.fulfill({ json: url.pathname.endsWith('/status') ? status
-                    : url.pathname.endsWith('/attempts') ? {
-                        attempts: [{
-                            id: 'attempt-layout', startedAt: '2026-01-01T00:00:00Z',
-                            endedAt: '2026-01-01T00:01:00Z', stage: 'connected', result: 'disconnected',
-                        }],
-                        total: 1, nextOffset: null,
-                    } : url.pathname.endsWith('/attempt-layout') ? {
-                        attempt: {
-                            id: 'attempt-layout', startedAt: '2026-01-01T00:00:00Z',
-                            stage: 'connected', result: 'disconnected', phases: [], events: [], totals: {},
-                        },
-                    } : { ok: true } });
+                await route.fulfill({ json: method === 'GetMessagingConnection' || method === 'UpdateMessagingConnection' ? { status }
+                    : method === 'ListMessagingConnectionAttempts' ? { attempts: [layoutAttempt], total: 1, nextOffset: -1 }
+                        : method === 'GetMessagingConnectionAttempt' ? {
+                            attempt: { ...layoutAttempt, endedAt: undefined, phases: [], events: [], totals: {} },
+                        } : {} });
             });
 
             await page.goto(`${serverUrl}/#admin/messaging`);

@@ -1845,6 +1845,7 @@ export interface NativeProcessReadFilter {
   parentProcessId?: string
   statuses?: Array<string>
   processType?: string
+  ids?: Array<string>
   since?: string
   until?: string
   limit?: number

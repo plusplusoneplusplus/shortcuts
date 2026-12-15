@@ -645,7 +645,7 @@ an enqueue past the final caller check may finish. Stop ingress and drain pendin
 work. Restart does not recover pending replies. Further mentions continue the saved
 conversation; interactive questions stay in the dashboard.
 
-Read-only `GET /api/messaging/teams/ic3-own-commands/status` snapshots read health,
+The read-only IC3 own-commands status (MessagingService `GetMessagingConnection`, `ic3_own_commands`) snapshots read health,
 last-check/last-success timestamps and independent `trouter` health. Failed checks
 include a safe operation stage, failure timestamp, code and optional HTTP status.
 Completed reads publish immediately; failures stay degraded through a scan while
@@ -933,10 +933,7 @@ Automatic region discovery is not implemented; writes never guess a region, fail
 Identity-pinned credentials fail closed on mismatch.
 
 The normal manager selects `operationRoutes.chatSend: ic3` for ordinary direct sends.
-Its enabled, connected bridge's `/api/messaging/teams/direct-message` send-only endpoint
-accepts `chatId`, intended `recipientId` (object ID), current status `connectionId`,
-`content` and `contentType: text | html`. It uses `TeamsBot.sendMessage` and existing
-IC3 operation/receipt helpers, adding delegated CoC attribution. Channel sends/reads,
+Channel sends/reads,
 Likes and inbound routing retain their existing routes.
 
 Normal channel-mode 1:1 writes verify fresh Graph chat and paginated membership metadata:

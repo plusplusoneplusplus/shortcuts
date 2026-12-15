@@ -28,6 +28,8 @@ export interface ProviderServiceDeps {
     cocInstallDir?: string;
     /** Tests: how long a built provider list is served before a background refresh. */
     providersFreshMs?: number;
+    /** ListProviders check_sdk: every registered SDK's own availability check, by provider id. */
+    checkSdks?: () => Promise<Record<string, { available: boolean; error?: string }>>;
 }
 
 /** A catalog model as the provider lists it, with its enabled flag. */
@@ -161,6 +163,14 @@ export function registerProviderService(router: ConnectRouter, deps: ProviderSer
                 req.quota ? readQuota(req.refreshQuota) : undefined,
             ]);
             let listed = req.includeDisabled ? list : list.filter(p => p.enabled);
+            if (req.checkSdk) {
+                const sdks = await (deps.checkSdks?.() ?? Promise.resolve({} as Record<string, { available: boolean; error?: string }>));
+                listed = listed.map(p => create(ProviderSchema, {
+                    ...p,
+                    sdkAvailable: sdks[p.id]?.available ?? false,
+                    sdkError: sdks[p.id]?.error ?? '',
+                }));
+            }
             if (quota) {
                 const byId = new Map(quota.providers.map(q => [q.id as string, q]));
                 listed = listed.map(p => {

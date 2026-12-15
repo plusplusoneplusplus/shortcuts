@@ -43,6 +43,28 @@ describe('Connect RPC: ServerService', () => {
         expect(info?.usageLimitAutoRetry).toBe(true);
     });
 
+    it('answers the dashboard feature flags, config revision and bind address', async () => {
+        const handleRpc = createRpcHandler(router => registerServerService(router, {
+            getName: () => 'devbox', version: '9.9.9', identity: 'id-123', startedAt: new Date(),
+            runtime: () => ({ features: { serversEnabled: true, prewarmDebounceMs: 300 }, revision: 7 }),
+            bindAddress: '0.0.0.0',
+        }));
+        server = http.createServer((req, res) => { if (!handleRpc(req, res)) { res.writeHead(404); res.end(); } });
+        await new Promise<void>(resolve => server!.listen(0, '127.0.0.1', resolve));
+        const client = createCocClient(ServerService, createCocTransport({ baseUrl: `http://127.0.0.1:${(server!.address() as AddressInfo).port}` }));
+        const { server: info } = await client.getServer({});
+        expect(info?.features).toEqual({ serversEnabled: true, prewarmDebounceMs: 300 });
+        expect(info?.configRevision).toBe(7n);
+        expect(info?.bindAddress).toBe('0.0.0.0');
+    });
+
+    it('leaves features unset without a runtime config', async () => {
+        const { baseUrl } = await start();
+        const { server: info } = await createCocClient(ServerService, createCocTransport({ baseUrl })).getServer({});
+        expect(info?.features).toBeUndefined();
+        expect(info?.bindAddress).toBe('');
+    });
+
     it('lists the RPC methods it serves, sorted', async () => {
         const { baseUrl } = await start();
         const client = createCocClient(ServerService, createCocTransport({ baseUrl }));

@@ -8,11 +8,7 @@ import type {
   GitInfoBatchResponse,
   GitInfoResponse,
   RegisterWorkspaceRequest,
-  UpdateWorkspaceInstructionRequest,
   WorkspaceInfo,
-  WorkspaceInstructionMode,
-  WorkspaceInstructionResponse,
-  WorkspaceInstructionsResponse,
   WorkspacesResponse,
 } from '../contracts';
 import type { CocRequestOptions, RequestAdapter } from '../types';
@@ -76,21 +72,4 @@ export class WorkspacesClient {
     });
   }
 
-  getInstructions(workspaceId: string): Promise<WorkspaceInstructionsResponse> {
-    return this.transport.request<WorkspaceInstructionsResponse>(`/workspaces/${encodePathSegment(workspaceId)}/instructions`);
-  }
-
-  updateInstruction(workspaceId: string, mode: WorkspaceInstructionMode, request: UpdateWorkspaceInstructionRequest): Promise<WorkspaceInstructionResponse> {
-    return this.transport.request<WorkspaceInstructionResponse>(
-      `/workspaces/${encodePathSegment(workspaceId)}/instructions/${encodePathSegment(mode)}`,
-      { method: 'PUT', body: { ...request } },
-    );
-  }
-
-  deleteInstruction(workspaceId: string, mode: WorkspaceInstructionMode): Promise<{ success: boolean }> {
-    return this.transport.request<{ success: boolean }>(
-      `/workspaces/${encodePathSegment(workspaceId)}/instructions/${encodePathSegment(mode)}`,
-      { method: 'DELETE' },
-    );
-  }
 }

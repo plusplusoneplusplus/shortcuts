@@ -5,6 +5,11 @@
  *
  * Every chat mode shares it.
  *
+ * Copilot and Claude compact in the background on their own (Copilot infinite
+ * sessions; Claude Code's precomputed and idle compaction), so for them CoC
+ * queues nothing: the threshold is handed to the provider instead
+ * (`nativeCompactionOptions`), and the chat never pauses for compaction.
+ *
  * State lives at `metadata.autoCompact` (see `ProcessAutoCompactState`). The
  * check runs only from the lifecycle runner after a completed response, never
  * from UI timers or while a response streams. It admits the same durable
@@ -26,10 +31,12 @@ import {
 import { compactProcess, type CompactionQueueBridge } from './compact-process';
 import { processOperationAdmission } from './process-operation-admission';
 import { APIError } from '../errors';
+import type { ChatProvider } from '../tasks/task-types';
+import { readActiveProviderSession } from './active-provider-session';
 
 export type AutoCompactSkipReason =
     | 'not-found' | 'disabled' | 'paused' | 'no-response' | 'already-evaluated'
-    | 'unknown-usage' | 'below-threshold' | 'already-compacting';
+    | 'unknown-usage' | 'below-threshold' | 'already-compacting' | 'provider-native';
 
 export type AutoCompactCheckResult =
     | { action: 'skipped'; reason: AutoCompactSkipReason }
@@ -42,6 +49,35 @@ const UNSUPPORTED_STATE_ERROR = 'Unsupported auto-compact settings. Explicitly c
 export function readAutoCompact(metadata: GenericProcessMetadata | undefined): ProcessAutoCompactState | undefined {
     const value = metadata?.autoCompact as ProcessAutoCompactState | undefined;
     return value && typeof parseAutoCompactSettings(value) !== 'string' ? value : undefined;
+}
+
+/** Providers that compact in the background themselves; CoC queues no compaction for them. */
+const NATIVE_BACKGROUND_COMPACTION: ReadonlySet<ChatProvider> = new Set(['copilot', 'claude']);
+
+export function compactsNatively(provider: ChatProvider): boolean {
+    return NATIVE_BACKGROUND_COMPACTION.has(provider);
+}
+
+/** Native threshold bounds, as a fraction of the window: Copilot blocks at 0.95. */
+const MIN_NATIVE_FRACTION = 0.1;
+const MAX_NATIVE_FRACTION = 0.9;
+
+/**
+ * The chat's enabled auto-compact threshold as provider-native turn options:
+ * Copilot's background compaction threshold, or Claude Code's auto-compact
+ * percentage. Empty when auto-compact is off, the window is unknown, or the
+ * provider compacts through CoC's queue.
+ */
+export function nativeCompactionOptions(
+    provider: ChatProvider, proc: Pick<AIProcess, 'metadata' | 'tokenLimit'> | undefined,
+): { backgroundCompactionThreshold?: number; environmentVariables?: Record<string, string> } {
+    const state = readAutoCompact(proc?.metadata);
+    const limit = proc?.tokenLimit;
+    if (!compactsNatively(provider) || !state?.enabled || typeof limit !== 'number' || !(limit > 0)) return {};
+    const fraction = Math.min(MAX_NATIVE_FRACTION, Math.max(MIN_NATIVE_FRACTION, state.thresholdTokens / limit));
+    return provider === 'copilot'
+        ? { backgroundCompactionThreshold: fraction }
+        : { environmentVariables: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: String(Math.round(fraction * 100)) } };
 }
 
 /** Validates a settings body; returns an error message when invalid. */
@@ -187,6 +223,9 @@ export async function maybeAutoCompactAfterResponse(
                 return { action: 'failed', error: UNSUPPORTED_STATE_ERROR };
             }
             if (!stored?.enabled) return { action: 'skipped', reason: 'disabled' };
+            if (compactsNatively(readActiveProviderSession(proc).provider as ChatProvider)) {
+                return { action: 'skipped', reason: 'provider-native' };
+            }
             const state = reconcileStaleAttempt(proc, stored, bridge);
             const persist = (next: ProcessAutoCompactState) => store.updateProcess(proc.id, { metadata: withAutoCompact(proc.metadata, next) });
             if (state !== stored) await persist(state);

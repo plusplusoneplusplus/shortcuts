@@ -12,7 +12,6 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import { useWorkspaceSettingsClient, useWorkspaceSettingsClientResolver, useWorkspaceSettingsRequest, useWorkspaceSettingsRepos } from './workspaceSettingsClient';
 import { useSettingsRefreshNonce } from './WorkspaceSettingsHost';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
 import { useGlobalToast } from '../../contexts/ToastContext';
 import { useApp } from '../../contexts/AppContext';
 import { formatRelativeTime, copyToClipboard } from '../../utils/format';
@@ -41,6 +40,7 @@ import {
 } from './SettingsShell';
 import { tasksFiles } from '../../api/tasksFiles';
 import { repoGitApi } from '../../api/repoGit';
+import { repoInstructionsApi } from '../../api/integrations';
 
 interface RepoSettingsTabProps {
     workspaceId: string;
@@ -201,7 +201,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     const fetchInstructions = useCallback(async () => {
         setInstrLoading(true);
         try {
-            const data = await client.workspaces.getInstructions(workspaceId) as Record<InstructionMode, string | null>;
+            const data = await repoInstructionsApi(client).get(workspaceId);
             setInstrContents(data);
             setInstrDraft({
                 base: data.base ?? '',
@@ -221,7 +221,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
         setInstrSaving(true);
         try {
             const content = instrDraft[mode];
-            await client.workspaces.updateInstruction(workspaceId, mode, { content });
+            await repoInstructionsApi(client).save(workspaceId, mode, content);
             setInstrContents(prev => ({ ...prev, [mode]: content || null }));
             addToast('Instructions saved', 'success');
         } catch (e: any) {
@@ -234,11 +234,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     const handleInstrDelete = async (mode: InstructionMode) => {
         setInstrSaving(true);
         try {
-            try {
-                await client.workspaces.deleteInstruction(workspaceId, mode);
-            } catch (e) {
-                if (!(e instanceof CocApiError && e.status === 404)) throw e;
-            }
+            await repoInstructionsApi(client).remove(workspaceId, mode);
             setInstrContents(prev => ({ ...prev, [mode]: null }));
             setInstrDraft(prev => ({ ...prev, [mode]: '' }));
             addToast('Instructions deleted', 'success');

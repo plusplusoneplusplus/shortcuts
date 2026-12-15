@@ -463,6 +463,15 @@ assistant turn and admits its task (`lastEvaluatedTurnIndex`, one attempt per re
 `currentTokens > thresholdTokens`, independently of `tokenLimit`. Unknown usage, pauses
 and pending manual or automatic compactions skip; settings saves and resume never trigger.
 
+Copilot and Claude chats skip CoC's queued attempt (`provider-native`): both providers
+compact in the background inside their own session, so the chat never pauses. Follow-up
+turns map the chat's threshold to their native trigger via `nativeCompactionOptions`
+(`thresholdTokens / tokenLimit`, clamped to 0.1–0.9): Copilot gets
+`infiniteSessions.backgroundCompactionThreshold`, Claude gets
+`CLAUDE_AUTOCOMPACT_PCT_OVERRIDE` in the turn env (which can only lower Claude's default
+trigger). With auto-compact off or no known `tokenLimit` the provider defaults stand.
+Codex, OpenCode and ACP keep CoC's queued compaction.
+
 Chats compact with provider-default instructions.
 
 Automatic attempts admit ordinary durable compaction tasks with `payload.trigger: 'auto'`,

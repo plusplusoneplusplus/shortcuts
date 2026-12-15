@@ -5,6 +5,7 @@ import { SettingsCard } from './SettingsCard';
 import { Dialog } from '../ui/Dialog';
 import { AdminWorkspaceSelect } from './AdminWorkspaceSelect';
 import { useAdminDirtyGuard, useAdminServer, type AdminServerAccess } from './adminTarget';
+import { messagingFetch } from '../api/messagingConnections';
 
 interface TeamsStatus {
     connectionId?: string | null;
@@ -106,7 +107,7 @@ const guidance: Record<string, string> = {
 };
 
 async function request<T>(admin: AdminServerAccess, path: string, body?: object): Promise<T> {
-    const response = await admin.fetch(`${admin.rawApiBase}${path}`, body
+    const response = await messagingFetch({ apiBase: admin.rawApiBase, fetch: admin.fetch })(`${admin.rawApiBase}${path}`, body
         ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
         : undefined);
     if (!response.ok) {

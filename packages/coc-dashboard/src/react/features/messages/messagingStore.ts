@@ -8,7 +8,7 @@
 import { useSyncExternalStore } from 'react';
 import {
     ConversationKind, GroupAlerts, MessagingService, MessagingState, createCocClient, createCocTransport,
-    type ChatMessage, type Conversation, type MessageSearchHit, type WatchMessagesResponse,
+    type ChannelPost, type ChatMessage, type Conversation, type MessageSearchHit, type Team, type WatchMessagesResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { getRawApiBase } from '../../utils/config';
 
@@ -46,6 +46,34 @@ export interface MessagingSnapshot {
     searchHits: MessageSearchHit[];
     searchLoading: boolean;
     searchError: string;
+    /** Teams channels (Graph sign-in), independent of the chats state. */
+    channelsState: MessagingState;
+    teams: Team[];
+    teamsLoaded: boolean;
+    teamsError: string;
+    /** Posts of the open channel, oldest first. */
+    posts: ChannelPost[];
+    postsLoading: boolean;
+    /** More (older) posts exist; load them with loadOlderPosts. */
+    postsNextPage: string;
+    /** Full reply lists read with showReplies, by post id. */
+    replies: Record<string, ChatMessage[]>;
+}
+
+/** The open item when it is a channel: its route id is `channel/<team>/<channel>`, each part URI-encoded. */
+export interface ChannelRef {
+    teamId: string;
+    channelId: string;
+}
+
+export function channelRouteId(teamId: string, channelId: string): string {
+    return `channel/${encodeURIComponent(teamId)}/${encodeURIComponent(channelId)}`;
+}
+
+export function parseChannelRouteId(id: string | null): ChannelRef | null {
+    const match = id?.match(/^channel\/([^/]+)\/([^/]+)$/);
+    if (!match) {return null;}
+    try { return { teamId: decodeURIComponent(match[1]), channelId: decodeURIComponent(match[2]) }; } catch { return null; }
 }
 
 const TYPING_MS = 6000;
@@ -81,6 +109,8 @@ export class MessagingStore {
         openChatId: null, messages: [], messagesLoading: false, typing: {}, actionError: '',
         groups: GroupAlerts.MENTIONS_AND_REPLIES, doNotDisturb: false,
         searchQuery: '', searchHits: [], searchLoading: false, searchError: '',
+        channelsState: MessagingState.UNSPECIFIED, teams: [], teamsLoaded: false, teamsError: '',
+        posts: [], postsLoading: false, postsNextPage: '', replies: {},
     };
     private searchGeneration = 0;
     private readonly listeners = new Set<() => void>();
@@ -144,13 +174,84 @@ export class MessagingStore {
 
     async open(chatId: string | null): Promise<void> {
         const generation = ++this.openGeneration;
+        const channel = parseChannelRouteId(chatId);
+        if (channel) {
+            if (chatId === this.snapshot.openChatId && this.snapshot.posts.length) {return;}
+            this.set({ openChatId: chatId, messages: [], typing: {}, messagesLoading: false, actionError: '',
+                posts: [], postsLoading: true, postsNextPage: '', replies: {} });
+            await this.reloadPosts(channel, generation);
+            return;
+        }
         if (chatId === this.snapshot.openChatId && this.snapshot.messages.length) {return;}
-        this.set({ openChatId: chatId, messages: [], typing: {}, messagesLoading: !!chatId, actionError: '' });
+        this.set({ openChatId: chatId, messages: [], typing: {}, messagesLoading: !!chatId, actionError: '',
+            posts: [], postsLoading: false, postsNextPage: '', replies: {} });
         if (!chatId) {return;}
         await this.reloadMessages(chatId, generation);
         if (generation !== this.openGeneration) {return;}
         this.markOpenChatRead();
         this.client.viewConversation({ conversationId: chatId }).catch(() => undefined);
+    }
+
+    /** Reads the user's teams and channels; `refresh` skips the server's cache. */
+    async loadTeams(refresh = false): Promise<void> {
+        try {
+            const res = await this.client.listTeams({ refresh });
+            this.set({ channelsState: res.state, teams: res.teams, teamsLoaded: true, teamsError: '' });
+        } catch (error) {
+            this.set({ teamsLoaded: true, teamsError: errorText(error) });
+        }
+    }
+
+    /** Re-reads the newest posts of the open channel (keeps older pages already shown). */
+    async refreshChannel(): Promise<void> {
+        const channel = parseChannelRouteId(this.snapshot.openChatId);
+        if (channel) {await this.reloadPosts(channel, this.openGeneration, true);}
+    }
+
+    async loadOlderPosts(): Promise<void> {
+        const channel = parseChannelRouteId(this.snapshot.openChatId);
+        const pageToken = this.snapshot.postsNextPage;
+        if (!channel || !pageToken || this.snapshot.postsLoading) {return;}
+        const generation = this.openGeneration;
+        this.set({ postsLoading: true });
+        try {
+            const page = await this.client.listChannelPosts({ ...channel, pageToken });
+            if (generation !== this.openGeneration) {return;}
+            const known = new Set(this.snapshot.posts.map(p => p.message?.id));
+            const older = [...page.posts].reverse().filter(p => !known.has(p.message?.id));
+            this.set({ posts: [...older, ...this.snapshot.posts], postsNextPage: page.nextPageToken, postsLoading: false });
+        } catch (error) {
+            if (generation === this.openGeneration) {this.set({ postsLoading: false, actionError: errorText(error) });}
+        }
+    }
+
+    /** Reads every reply to one post of the open channel. */
+    async showReplies(postId: string): Promise<void> {
+        const channel = parseChannelRouteId(this.snapshot.openChatId);
+        if (!channel) {return;}
+        const generation = this.openGeneration;
+        try {
+            const { replies } = await this.client.listPostReplies({ ...channel, postId });
+            if (generation === this.openGeneration) {this.set({ replies: { ...this.snapshot.replies, [postId]: replies } });}
+        } catch (error) {
+            if (generation === this.openGeneration) {this.set({ actionError: errorText(error) });}
+        }
+    }
+
+    /** Starts a post in the open channel, or replies to one. */
+    async sendToChannel(text: string, replyToId = ''): Promise<boolean> {
+        const channel = parseChannelRouteId(this.snapshot.openChatId);
+        if (!channel || !text.trim()) {return false;}
+        try {
+            await this.client.sendChannelMessage({ ...channel, text, replyToId });
+            this.set({ actionError: '' });
+            await this.refreshChannel();
+            if (replyToId && this.snapshot.replies[replyToId]) {await this.showReplies(replyToId);}
+            return true;
+        } catch (error) {
+            this.set({ actionError: errorText(error) });
+            return false;
+        }
     }
 
     async send(text: string): Promise<boolean> {
@@ -274,6 +375,7 @@ export class MessagingStore {
             });
             if (status.state !== MessagingState.NOT_CONFIGURED) {this.watch();}
         }).catch(error => this.set({ error: errorText(error) }));
+        void this.loadTeams();
     }
 
     private stop(): void {
@@ -313,6 +415,25 @@ export class MessagingStore {
             this.set({ messages, messagesLoading: false });
         } catch (error) {
             if (generation === this.openGeneration) {this.set({ messagesLoading: false, actionError: errorText(error) });}
+        }
+    }
+
+    /** The newest page of posts; with `keepOlder`, older pages already shown stay below it. */
+    private async reloadPosts(channel: ChannelRef, generation: number, keepOlder = false): Promise<void> {
+        try {
+            const page = await this.client.listChannelPosts({ ...channel });
+            if (generation !== this.openGeneration) {return;}
+            const newest = [...page.posts].reverse();
+            if (keepOlder && this.snapshot.posts.length > newest.length) {
+                const fresh = new Set(newest.map(p => p.message?.id));
+                const older = this.snapshot.posts.filter(p => !fresh.has(p.message?.id));
+                const oldestFresh = newest[0]?.message ? messageTime(newest[0].message) : Infinity;
+                this.set({ posts: [...older.filter(p => messageTime(p.message) < oldestFresh), ...newest], postsLoading: false });
+                return;
+            }
+            this.set({ posts: newest, postsNextPage: page.nextPageToken, postsLoading: false });
+        } catch (error) {
+            if (generation === this.openGeneration) {this.set({ postsLoading: false, actionError: errorText(error) });}
         }
     }
 

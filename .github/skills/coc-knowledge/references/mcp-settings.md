@@ -46,14 +46,18 @@ MCP servers are `coc.v1.ExtensionService` extensions of kind `EXTENSION_KIND_MCP
 
 The former connection test route is gone (nothing used it); discovery reports connection failures per server.
 
-## OAuth Routes
+## OAuth sign-ins
 
-`POST /api/mcp-oauth/start` resolves configured HTTP/SSE MCP servers through the
+MCP sign-ins are ExtensionService RPCs (`List/Get/Create/Update/DeleteMcpAuthRequest`,
+`rpc/mcp-auth.ts`). Their handlers in `mcp-oauth/mcp-oauth-routes.ts` register into a
+private route table run in process; there is no `/api/mcp-oauth` HTTP route. The dashboard
+uses `api/mcpAuth.ts` (`mcpAuthApi(target)`, `mcpAuthRequest(client)` for the chat prompt).
+`CreateMcpAuthRequest` resolves configured HTTP/SSE MCP servers through the
 workspace's effective resolution (workspace over global; group members included). `Microsoft Teams` starts native sign-in;
 other servers use the active AI SDK's `createClient` when generic MCP OAuth is
 enabled. Generic `force: true` clears matching cache entries and selects
 `forceReauth`; Teams reauthentication does not touch that cache. Pending-lifecycle
-routes are available for native Teams independently of the generic OAuth flag.
+calls are available for native Teams independently of the generic OAuth flag.
 
 The OAuth initiator waits for the SDK session's MCP server to finish loading before calling login and bounds that call to 30 seconds. Without an authorization URL, the exact server's live runtime `connected` state confirms completed broker sign-in; a valid shared-cache token also confirms authentication when no OAuth-required event exists. Empty login responses alone fail. Pending browser flows check runtime connection and cache state, with bounded status RPCs and cancellation-safe completion. OS-vault tokens do not require token JSON files.
 

@@ -283,7 +283,8 @@ pub fn get_process_history(
     limit: i64,
     before_turn_index: Option<i64>,
 ) -> Result<Option<HistoryPage>> {
-    database.transaction(|| {
+    // Chat views read this every second; never wait behind a streaming write.
+    database.read_transaction(|| {
         let Some(process) = get_process_row(database, id)? else { return Ok(None) };
         if workspace_id.is_some_and(|workspace| text_column(&process, "workspace_id") != Some(workspace)) {
             return Ok(None);

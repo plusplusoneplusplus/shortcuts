@@ -191,7 +191,7 @@ describe('application-generated job links through the shared resolver', () => {
             // Reopening this installation uses the same identity, independently of ports/workspaces.
             expect(getOrCreateServerIdentity(directory)).toBe(identity);
             const fetchImpl = vi.fn(async (url: string) => json(url.endsWith('/health')
-                ? { serverIdentity: identity } : { task: { id: 'child/a ?#%' } }));
+                ? { serverIdentity: identity } : { chat: { id: 'queue_child/a ?#%', queue: { id: 'child/a ?#%' } } }));
             const workspaceDirectory = createWorkspaceDirectory({ store,
                 remoteServers: { list: () => [{ id: 'ssh-alias-port-22', kind: 'ssh',
                     effectiveUrl: 'http://localhost:5555', serverIdentity: identity } as never] },

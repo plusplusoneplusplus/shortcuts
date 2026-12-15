@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { normalizeApiBasePath } from '@plusplusoneplusplus/coc-client';
 import * as config from '../../../utils/config';
+import { fetchRuntimeConfig } from '../../../api/runtimeConfig';
 
 /**
  * Owners last confirmed to page. Remembering a positive answer lets a revisit
@@ -38,11 +39,7 @@ export function useChatHistoryPagingEnabled(baseUrl?: string, available = true, 
         if (!baseUrl || !available) return;
         const controller = new AbortController();
         const apiBase = normalizeApiBasePath(window.__DASHBOARD_CONFIG__?.apiBasePath);
-        void fetch(`${baseUrl.replace(/\/+$/, '')}${apiBase}/config/runtime`, { signal: controller.signal })
-            .then(response => {
-                if (!response.ok) throw new Error('Capability unavailable');
-                return response.json();
-            })
+        void fetchRuntimeConfig({ apiBase: `${baseUrl.replace(/\/+$/, '')}${apiBase}` }, { signal: controller.signal })
             .then(data => {
                 const enabled = data?.features?.chatHistoryPagingEnabled === true;
                 if (enabled) confirmedPagingOwners.add(baseUrl); else confirmedPagingOwners.delete(baseUrl);

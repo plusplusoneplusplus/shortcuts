@@ -121,6 +121,13 @@ const RUNNING_STATUSES = ['queued', 'running', 'cancelling'] as const;
 const STOP_CHATS_POLLS = 50;
 const STOP_CHATS_POLL_MS = 200;
 
+/**
+ * How long a sandbox with no PR may sit with no chat activity before it is
+ * closed to free its slot. Long enough that a chat between turns (or one the
+ * user is about to answer) keeps its folder; the branch keeps the work either way.
+ */
+export const IDLE_RELEASE_MS = 30 * 60 * 1000;
+
 export const SANDBOX_WORKSPACE_PREFIX = 'sandbox-';
 
 export function isSandboxWorkspaceId(workspaceId: string): boolean {
@@ -616,7 +623,8 @@ export class SandboxService {
      * it back), so they stop holding a slot. Done means idle (no chat running,
      * none waiting on an answer) and either every chat resolved, or at least
      * one PR with every PR merged or closed and no other repo holding commits
-     * or changes outside a PR. Runs after each PR state check and when a new
+     * or changes outside a PR, or no PR at all and no chat activity for 30
+     * minutes (closed without resolving its threads). Runs after each PR state check and when a new
      * sandbox hits a limit. With hosting off, only local sandboxes. Returns
      * the ids closed.
      */
@@ -626,8 +634,15 @@ export class SandboxService {
         for (const record of this.manager.list()) {
             if (record.status !== 'ready' || !(hosting || record.local === true)) {continue;}
             try {
-                if (!(await this.isFinished(record))) {continue;}
-                await this.park(record.id);
+                const finished = await this.isFinished(record);
+                if (!finished) {continue;}
+                if (finished === 'done') {
+                    await this.park(record.id);
+                } else {
+                    // Idle with no PR: free the slot but leave the thread as it is
+                    // (it may still await review); a new message brings the sandbox back.
+                    await this.manager.release(record.id, { park: 'always' });
+                }
                 released.push(record.id);
             } catch {
                 // A chat started meanwhile, or Git refused: try again next time.
@@ -636,21 +651,31 @@ export class SandboxService {
         return released;
     }
 
-    private async isFinished(record: SandboxInfo): Promise<boolean> {
+    /**
+     * `done`: every thread resolved, or every PR merged or closed (the
+     * threads are resolved on close). `idle`: no PR at all and no chat
+     * activity for {@link IDLE_RELEASE_MS} (the branch keeps any work).
+     */
+    private async isFinished(record: SandboxInfo): Promise<'done' | 'idle' | false> {
         const processes = await this.options.store.getAllProcesses({ workspaceId: record.workspaceId, exclude: ['conversation', 'toolCalls'] });
         const live = processes.filter(proc => !isSupersededRun(proc));
         if (live.some(proc => (RUNNING_STATUSES as readonly string[]).includes(proc.status))) {return false;}
         if (live.some(proc => Array.isArray(proc.pendingAskUser) && proc.pendingAskUser.length > 0 && !isResolvedThread(proc))) {return false;}
-        if (live.length > 0 && live.every(isResolvedThread)) {return true;}
+        if (live.length > 0 && live.every(isResolvedThread)) {return 'done';}
         const writable = record.repos.filter(repo => !repo.readOnly);
         const prs = writable.flatMap(repo => repo.pullRequest ? [repo.pullRequest] : []);
-        if (prs.length === 0 || !prs.every(isPullRequestSettled)) {return false;}
+        if (prs.length === 0) {
+            if (live.length === 0) {return false;}
+            const last = Math.max(Date.parse(record.updatedAt) || 0, await this.activity.lastActivity(record));
+            return Date.parse(this.now()) - last >= IDLE_RELEASE_MS ? 'idle' : false;
+        }
+        if (!prs.every(isPullRequestSettled)) {return false;}
         for (const repo of writable) {
             if (repo.pullRequest || !fs.existsSync(repo.path)) {continue;}
             // Work in a repo with no PR yet: it may still become one.
             if (await this.manager.isDirty(repo) || await this.manager.hasCommits(repo)) {return false;}
         }
-        return true;
+        return 'done';
     }
 
     /**

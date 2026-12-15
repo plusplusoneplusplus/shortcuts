@@ -15,6 +15,7 @@
 
 import { chatDisplayTitle } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
 import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import type { MouseEvent as ReactMouseEvent, MutableRefObject } from 'react';
 import { useContainerWidth } from '../chat/hooks/useContainerWidth';
 import { ChatDetail } from '../chat/ChatDetail';
 import { NewChatArea } from '../chat/NewChatArea';
@@ -84,6 +85,8 @@ import {
     type ShellChat,
     type ShellProject,
     withPanelThread,
+    linkedChatProcessId,
+    projectThreadIdForChat,
 } from './projectsModel';
 import { chatSettings } from '../../api/chatSettings';
 
@@ -481,7 +484,10 @@ export interface ChatsLoad {
 }
 
 /** The Threads tab: the thread list and artifact strip, or one opened thread or artifact. */
-export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, taskId }: { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; chatsLoad?: ChatsLoad; taskId: string | null }) {
+/** Finds a project's panel thread for a chat id (see `projectThreadIdForChat`), or null; set by the Threads tab. */
+export type ThreadLookup = (chatId: string) => string | null;
+
+export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, taskId, lookupRef }: { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; chatsLoad?: ChatsLoad; taskId: string | null; lookupRef?: MutableRefObject<ThreadLookup | null> }) {
     const [openId, setOpenId] = usePanelThread();
     const [openArtifact, setOpenArtifact] = useState<{ id: string; title: string } | null>(null);
     const [openMeta, setOpenMeta] = useState<ChatHeaderMetadata | null>(null);
@@ -530,7 +536,12 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     });
 
     const pendingRestart = restarted?.selectionId === selection ? restarted : null;
-    const open = openId ? rows.find(i => i.id === openId) ?? (pendingRestart?.item.id === openId ? pendingRestart.item : null) : null;
+    // "View thread" links name a chat id; a sandbox thread's row is keyed by its link.
+    const sandboxLinks = sandbox.chats ?? [];
+    const lookup: ThreadLookup = chatId => projectThreadIdForChat(chatId, rows, sandboxLinks);
+    if (lookupRef) lookupRef.current = group ? lookup : null;
+    const openKey = openId ? lookup(openId) ?? openId : null;
+    const open = openKey ? rows.find(i => i.id === openKey) ?? (pendingRestart?.item.id === openKey ? pendingRestart.item : null) : null;
     const openWorkspace = taskWorkspaceId(chats, openId, pendingRestart?.item.id === openId ? pendingRestart.workspaceId : scopeWorkspace(scope));
     const openProcess = (id: string) => {
         if (!open) return;
@@ -633,7 +644,13 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
     );
 }
 
-interface PanelProps { scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; chatsLoad?: ChatsLoad; taskId: string | null; choices: ProjectChoice[]; onClose: () => void }
+interface PanelProps {
+    scope: ChatScope; chats: ShellChat[]; chatsTruncated?: boolean; chatsLoad?: ChatsLoad; taskId: string | null; choices: ProjectChoice[]; onClose: () => void;
+    /** Filled by the Threads tab so chat links can open a thread in it. */
+    threadLookupRef?: MutableRefObject<ThreadLookup | null>;
+    /** Bumped to select the Threads tab (a "View thread" link was clicked). */
+    threadsRequest?: number;
+}
 
 const THREADS_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><rect x="2" y="2.5" width="12" height="11" rx="2" /><path d="M5 6h6M5 8.5h6M5 11h4" /></svg>;
 const CONTEXT_ICON = <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4"><path d="M8 4.5C6.5 3.3 4.5 3 2 3v9.5c2.5 0 4.5.3 6 1.5 1.5-1.2 3.5-1.5 6-1.5V3c-2.5 0-4.5.3-6 1.5zM8 4.5V14" /></svg>;
@@ -658,7 +675,7 @@ export function scopeHasThreads(scope: ChatScope): boolean {
  * (local and remote projects alike: a remote one routes through its server). Its file, tool and web tabs follow the open
  * chat, "+" is the classic resource menu, and the left edge is its resize handle.
  */
-function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth }: PanelProps & { open: boolean; panelChatId?: string | null; layoutWidth?: number }) {
+function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choices, onClose, open, panelChatId = taskId, layoutWidth, threadLookupRef, threadsRequest = 0 }: PanelProps & { open: boolean; panelChatId?: string | null; layoutWidth?: number }) {
     const workspaceId = scopeWorkspace(scope);
     const project = scope.kind === 'project' ? scope.project : null;
     const { members } = useGroupMembers(project);
@@ -696,9 +713,10 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
         match,
     }), [workspaceId, project?.kind, project?.baseUrl, panelChatId]);
     const hostTabs = useMemo<UnifiedPanelHostTab[] | undefined>(() => !withThreads ? undefined : [
-        { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} /> },
+        { id: 'threads', label: 'Threads', icon: THREADS_ICON, content: <ThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} lookupRef={threadLookupRef} /> },
         { id: 'context', label: 'Context', icon: CONTEXT_ICON, content: <div className="min-h-0 flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#1b1b1b]"><ContextTab scope={scope} taskId={taskId} choices={choices} /></div> },
-    ], [withThreads, scope, chats, chatsTruncated, chatsLoad, taskId, choices]);
+    ], [withThreads, scope, chats, chatsTruncated, chatsLoad, taskId, choices, threadLookupRef]);
+    const hostActiveRequest = useMemo(() => (withThreads && threadsRequest > 0 ? { id: 'threads', seq: threadsRequest } : null), [withThreads, threadsRequest]);
     // Without host tabs the panel shows and hides itself, as in the classic look.
     return (
         <>
@@ -722,6 +740,7 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
                     onPreferGitMember: preferGitMember,
                 } : undefined}
                 hostTabs={hostTabs}
+                hostActiveRequest={hostActiveRequest}
                 onHide={withThreads ? onClose : undefined}
                 appDispatch={appDispatch}
                 gitNavigator={project ? <ProjectGitNavigator project={project} members={members} chatId={panelChatId} routingRef={routingRef} /> : undefined}
@@ -1038,6 +1057,31 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
     const rowRef = useRef<HTMLDivElement>(null);
     const { width: rowWidth } = useContainerWidth(rowRef);
     const canMove = scope.kind === 'project' || choices.some(c => !c.remote && c.selectionId !== selection);
+    const threadLookupRef = useRef<ThreadLookup | null>(null);
+    const [threadsRequest, setThreadsRequest] = useState(0);
+    // "View thread" (and other chat links) in a project open the thread in the
+    // Threads tab, where the project's threads live, instead of leaving the project.
+    const onChatLinkClick = (event: ReactMouseEvent) => {
+        if (!hasThreads || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
+        const href = anchor?.getAttribute('href') ?? null;
+        if (!anchor || !href || !(href.startsWith('#chat-references/') || anchor.matches('[data-testid="relay-view-link"]'))) return;
+        const chatId = linkedChatProcessId(href);
+        if (!chatId) return;
+        if (orchestratorId && chatId === orchestratorId) {
+            event.preventDefault();
+            window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
+            return;
+        }
+        // The panel is hidden on narrow screens: the link opens the chat itself there.
+        if (!window.matchMedia?.('(min-width: 1024px)')?.matches) return;
+        const threadId = threadLookupRef.current?.(chatId);
+        if (!threadId) return;
+        event.preventDefault();
+        setPanelOpen(true);
+        setThreadsRequest(n => n + 1);
+        window.location.hash = withPanelThread(window.location.hash, threadId);
+    };
     const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
         { key: 'move-to-project', label: 'Move to project…', icon: <MoveIcon />, onClick: () => setMovingId(id) },
     ]), [hasThreads, baseUrl, canMove]);
@@ -1045,7 +1089,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
         <ChatPreferencesProvider workspaceId={workspaceId}>
             <ChatHeaderExtraActionsProvider actions={headerActions}>
             <UnifiedPanelHostProvider host={unifiedHost}>
-            <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind}>
+            <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
                 <div className="flex min-w-0 flex-1 flex-col">
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} />
@@ -1061,7 +1105,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
                         ? <OrchestratorPane project={scope.project} menu={projectMenu} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
-                {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} layoutWidth={rowWidth || undefined} />}
+                {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} layoutWidth={rowWidth || undefined}
+                    threadLookupRef={threadLookupRef} threadsRequest={threadsRequest} />}
                 {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">

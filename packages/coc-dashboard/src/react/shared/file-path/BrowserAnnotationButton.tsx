@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
-import type { RuntimeDashboardConfig } from '@plusplusoneplusplus/coc-client';
 import { useCocClient, useCloneBaseUrl } from '../../repos/cloneRouting';
 import { resolveCloneRoute } from '../../repos/cloneRegistry';
 import { DASHBOARD_CONFIG_UPDATED_EVENT, getFeatureValue } from '../../utils/config';
@@ -9,6 +8,7 @@ import { sendStandaloneBrowserAnnotation } from './browser-annotation-standalone
 import type { BrowserDemoOwner } from './browser-bridge';
 import { getBrowserTakeover, subscribeBrowserTakeover } from './browser-takeover';
 import { getBrowserControlActivity, subscribeBrowserControlActivity } from './browser-control-activity';
+import { fetchRuntimeConfig, runtimeTargetOf } from '../../api/runtimeConfig';
 
 function subscribeConfig(listener: () => void) {
     window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, listener);
@@ -34,7 +34,7 @@ function useAnnotationPolicy(routingRef: string) {
             read?.abort();
             read = new AbortController();
             try {
-                const config = await client.request<RuntimeDashboardConfig>('/config/runtime', { signal: read.signal });
+                const config = await fetchRuntimeConfig(runtimeTargetOf(client), { signal: read.signal });
                 if (!disposed && current === generation) setRemote({ owner,
                     value: `${config.features?.browserAnnotationEnabled !== false}:${config.features?.browserHumanTakeoverEnabled === true}` });
             } catch {

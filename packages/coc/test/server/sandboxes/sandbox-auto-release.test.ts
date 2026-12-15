@@ -11,6 +11,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { execFileSync } from 'child_process';
+import { clonePath } from '@plusplusoneplusplus/coc-sandboxes';
 import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import {
     backfillSandboxPullRequests,
@@ -113,7 +114,7 @@ describe('sandbox auto-release', () => {
         expect(closed.status).toBe('parked');
         expect(fs.existsSync(sandbox.rootPath)).toBe(false);
         expect(closed.chats?.[0].resolvedAt).toBeDefined();
-        const clone = path.join(service.sandboxesDir, 'repos', 'github.com', 'acme', 'app.git');
+        const clone = clonePath(service.sandboxesDir, URL_APP);
         expect(git(clone, 'log', '-1', '--format=%s', sandbox.branch)).toBe('add a.txt');
     });
 
@@ -168,6 +169,29 @@ describe('sandbox auto-release', () => {
         expect(await service.releaseFinished()).toEqual([sandbox.id]);
     });
 
+    it('closes a sandbox with no PR once its chats have been idle 30 minutes, leaving the thread unresolved', async () => {
+        const sandbox = await make([URL_APP]);
+        commitIn(sandbox.repos[0].path, 'a.txt');
+        fs.writeFileSync(path.join(sandbox.repos[0].path, 'wip.txt'), 'x');
+        await chat('c1', sandbox.workspaceId);
+        // Just finished a turn: keep the folder.
+        expect(await service.releaseFinished()).toEqual([]);
+        now += 29 * 60 * 1000;
+        expect(await service.releaseFinished()).toEqual([]);
+        now += 2 * 60 * 1000;
+        expect(await service.releaseFinished()).toEqual([sandbox.id]);
+        const closed = (await service.get(sandbox.id))!;
+        expect(closed.status).toBe('parked');
+        expect(closed.chats?.[0].resolvedAt).toBeUndefined();
+        // The work is kept on the branch (uncommitted changes as a snapshot commit).
+        const clone = clonePath(service.sandboxesDir, URL_APP);
+        expect(git(clone, 'log', '-1', '--format=%s', sandbox.branch)).toBe('coc: snapshot before cleanup');
+        // A sandbox whose chat never started is left alone.
+        const empty = await make([URL_LIB]);
+        now += 60 * 60 * 1000;
+        expect(await service.releaseFinished()).not.toContain(empty.id);
+    });
+
     it('does not let a restarted failed run hold the sandbox once the thread is resolved', async () => {
         const sandbox = await make([URL_APP]);
         await chat('old', sandbox.workspaceId, { status: 'failed', metadata: { workspaceId: sandbox.workspaceId, restartedAs: { processId: 'queue_new' } } });
@@ -190,7 +214,7 @@ describe('sandbox auto-release', () => {
         expect(next.status).toBe('ready');
         expect((await service.get(done.id))!.status).toBe('parked');
 
-        await chat('c2', next.workspaceId);
+        await chat('c2', next.workspaceId, { status: 'running' });
         now += 3 * 60 * 60 * 1000;
         let refusal: SandboxError | undefined;
         try {
@@ -200,7 +224,7 @@ describe('sandbox auto-release', () => {
         }
         expect(refusal?.status).toBe(429);
         expect(refusal?.message).toContain('github.com/acme/app already has 1 sandboxes');
-        expect(refusal?.message).toContain(`- "Next task" (${next.id}): idle 3h, no PR`);
+        expect(refusal?.message).toContain(`- "Next task" (${next.id}): running, no PR`);
         expect(refusal?.message).toContain('Resolve and close sandbox');
     });
 });

@@ -2,7 +2,7 @@
  * Runs a queue request written against the old `/api/queue/*` read and
  * control routes (list, stats, history, repos, pause/resume, task delays,
  * pause markers, the PR gate, clear, history delete, force-fail, move,
- * freeze, admit, one task's detail / images / resolved prompt, retry,
+ * freeze, admit, enqueue, one task's detail / images / resolved prompt, retry,
  * summarize and cancel) and answers in that wire's shape: the HTTP status the route
  * used to send and its JSON body.
  *
@@ -44,7 +44,7 @@ export function isQueueWireRequest(url: string, method = 'GET'): boolean {
     const rest = pathname.slice('/api/queue'.length).replace(/^\//, '');
     if (m === 'GET') {return rest === '' || rest === 'stats' || rest === 'history' || rest === 'repos' || TASK_READS.test(rest);}
     if (m === 'DELETE') {return rest === '' || rest === 'history' || rest.startsWith('history/') || rest.startsWith('pause-marker/') || TASK_ID.test(rest);}
-    if (m === 'POST') {return CONTROL_POSTS.has(rest) || rest === 'summarize' || TASK_OPS.test(pathname) || TASK_RETRY.test(rest);}
+    if (m === 'POST') {return rest === '' || CONTROL_POSTS.has(rest) || rest === 'summarize' || TASK_OPS.test(pathname) || TASK_RETRY.test(rest);}
     return false;
 }
 
@@ -52,6 +52,7 @@ type Api = Pick<QueueOps, 'list' | 'stats' | 'history' | 'repos' | 'pause' | 're
     | 'setTaskDelay' | 'skipTaskDelay' | 'insertPauseMarker' | 'removePauseMarker' | 'forceFailRunning' | 'clear' | 'clearHistory'
     | 'deleteHistoryEntry' | 'forceFail' | 'moveToTop' | 'moveUp' | 'moveDown' | 'moveToPosition' | 'freeze' | 'unfreeze' | 'admit' | 'unadmit'
     | 'images' | 'resolvedPrompt' | 'summarize'> & {
+    enqueue(body: object): Promise<unknown>;
     getTask(taskId: string): Promise<unknown>;
     cancel(taskId: string, options?: { reason?: string }): unknown;
     retry(taskId: string, options?: { provider?: string }): Promise<unknown>;
@@ -60,6 +61,7 @@ type Api = Pick<QueueOps, 'list' | 'stats' | 'history' | 'repos' | 'pause' | 're
 /** The ops under the facade's names (the facade reads a task with getTask; the ops call it detail). */
 function opsApi(ops: QueueOps): Api {
     return Object.assign(Object.create(ops) as QueueOps, {
+        enqueue: (body: object) => ops.create(body),
         getTask: (id: string) => ops.detail(id),
         cancel: (id: string) => ops.cancel(id),
         retry: (id: string, options: { provider?: string } = {}) => ops.retry(id, options.provider ? { provider: options.provider } : {}),
@@ -127,6 +129,7 @@ export async function queueRequest(
         }
         if (method === 'POST') {
             switch (rest) {
+                case '': return json(201, await api.enqueue(body));
                 case 'pause': return json(200, await api.pause(scope, pauseOptions()));
                 case 'resume': return json(200, await api.resume(scope));
                 case 'pause-autopilot': return json(200, await api.pauseAutopilot(scope, pauseOptions()));
