@@ -810,6 +810,28 @@ function RepoBackBar({ project }: { project: ShellProject }) {
     );
 }
 
+/**
+ * Above a thread opened in a project's center column (where the project chat
+ * normally is): which project it belongs to, its title, and a way back.
+ */
+export function ProjectThreadBar({ project, title, onBack }: { project: ShellProject; title: string | null; onBack: () => void }) {
+    return (
+        <nav aria-label="Thread" className="flex h-9 flex-none items-center gap-1.5 border-b border-[#e5e5e5] px-2.5 text-[13px] dark:border-[#2b2b2b]" data-testid="projects-thread-bar">
+            <button type="button" onClick={onBack} aria-label={`Back to ${project.name} chat`} title={`Back to ${project.name} chat (Esc)`} data-testid="projects-thread-bar-back"
+                className="flex h-7 w-7 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
+                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
+            </button>
+            <button type="button" onClick={onBack} data-testid="projects-thread-bar-project"
+                className="flex min-w-0 flex-none items-center gap-1.5 rounded-md px-1 py-0.5 text-[#616161] hover:bg-[#eaeaea] hover:text-[#1e1e1e] dark:text-[#a0a0a0] dark:hover:bg-[#2f2f2f] dark:hover:text-[#e0e0e0]">
+                <ProjectIcon icon={project.icon} color={project.color} size="sm" />
+                <span className="max-w-[160px] truncate">{project.name}</span>
+            </button>
+            <span aria-hidden="true" className="flex-none text-[#9a9a9a]">›</span>
+            <span className="min-w-0 truncate font-medium text-[#1e1e1e] dark:text-[#e0e0e0]" aria-current="page" data-testid="projects-thread-bar-title">{title || 'Thread'}</span>
+        </nav>
+    );
+}
+
 /** Most rows the repo home renders; search narrows the rest. */
 const REPO_HOME_ROWS = 200;
 
@@ -1068,6 +1090,24 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
     const canMove = scope.kind === 'project' || choices.some(c => !c.remote && c.selectionId !== selection);
     const threadLookupRef = useRef<ThreadLookup | null>(null);
     const [threadsRequest, setThreadsRequest] = useState(0);
+    // A thread opened where the project chat normally is: say so, and offer the way back.
+    const groupProject = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
+    const showsThread = !!groupProject && (taskId ? taskId !== orchestratorId : remoteChatId !== null);
+    const { chats: sandboxLinks } = useRemoteProjectChats(groupProject && remoteChatId ? groupProject.workspaceId : null, groupProject?.baseUrl);
+    const centerThreadTitle = useMemo(() => {
+        if (!showsThread) return null;
+        if (taskId) {
+            const found = findChatForTask(chats, taskId);
+            return found ? (found.thread ?? found.chat).title : null;
+        }
+        const link = sandboxLinks?.find(c => c.id === remoteChatId);
+        if (!link) return null;
+        const child = remoteChatProcessId && remoteChatProcessId !== link.processId ? link.sandboxChats?.find(c => c.processId === remoteChatProcessId) : undefined;
+        return child ? sandboxChatTitle(child) : link.title;
+    }, [showsThread, taskId, chats, sandboxLinks, remoteChatId, remoteChatProcessId]);
+    const backToProjectChat = useCallback(() => {
+        window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
+    }, [selection]);
     // "View thread" (and other chat links) in a project open the thread in the
     // Threads tab, where the project's threads live, instead of leaving the project.
     const onChatLinkClick = (event: ReactMouseEvent) => {
@@ -1099,7 +1139,8 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId, c
             <ChatHeaderExtraActionsProvider actions={headerActions}>
             <UnifiedPanelHostProvider host={unifiedHost}>
             <div ref={rowRef} className="relative flex h-full min-w-0" data-testid="projects-view" data-scope={scope.kind} onClickCapture={onChatLinkClick}>
-                <div className="flex min-w-0 flex-1 flex-col">
+                <div className="flex min-w-0 flex-1 flex-col" onKeyDown={showsThread ? event => backOnEscape(event, backToProjectChat) : undefined}>
+                    {groupProject && showsThread && <ProjectThreadBar project={groupProject} title={centerThreadTitle} onBack={backToProjectChat} />}
                     {remoteChatId && scope.kind === 'project'
                         ? <RemoteChatPane key={`${remoteChatId}|${remoteChatProcessId ?? ''}`} project={scope.project} linkId={remoteChatId} processId={remoteChatProcessId} />
                         : taskId
