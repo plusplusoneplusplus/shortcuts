@@ -26,6 +26,10 @@ vi.mock('../../src/react/api/ralphSessions', async (importOriginal) => {
                             { method: 'POST', body: { maxIterations } },
                         );
                     }
+                    if (prop === 'ralphAttentionBatch' && typeof fake?.ralphAttentionBatch !== 'function' && typeof fake?.ralphAttention === 'function') {
+                        const one = fake.ralphAttention as (id: string) => Promise<{ count: number }>;
+                        return async (ids: string[]) => Object.fromEntries(await Promise.all(ids.map(async id => [id, (await one.call(fake, id)).count])));
+                    }
                     const faked = fake?.[prop as string];
                     if (typeof faked === 'function') return faked.bind(fake);
                     const value = realApi()[prop];

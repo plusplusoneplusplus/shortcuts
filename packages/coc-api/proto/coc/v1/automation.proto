@@ -222,6 +222,10 @@ message ListAutomationsRequest {
   bool ralph = 7;
   // With ralph: only sessions waiting for the user's answer.
   bool awaiting_input_only = 8;
+  // With ralph: several repos' sessions in one call (each answer carries its
+  // repo_id). Used instead of repo_id when set; an older server ignores it and
+  // answers InvalidArgument for the missing repo_id.
+  repeated string repo_ids = 9;
 }
 
 message ListAutomationsResponse {
