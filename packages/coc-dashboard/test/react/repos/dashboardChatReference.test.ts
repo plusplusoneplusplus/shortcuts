@@ -17,7 +17,7 @@ import { getOrCreateServerIdentity } from '../../../../coc/src/server/servers/se
 import { createWorkspaceDirectory } from '../../../../coc/src/server/servers/workspace-directory';
 import { createSendToConversationTool } from '../../../../coc/src/server/llm-tools/send-to-conversation-tool';
 import { buildDashboardArtifactReference } from '@plusplusoneplusplus/coc-client';
-import { registerTaskRoutes } from '../../../../coc/src/server/tasks/tasks-read-handler';
+import { createFilePreviewOps } from '../../../../coc/src/server/tasks/file-preview-ops';
 
 const reference = { serverIdentity: 'destination', workspaceId: 'same', processId: 'chat' };
 const local = { id: 'same', name: 'Local collision' } as WorkspaceInfo;
@@ -138,22 +138,16 @@ describe('owner-qualified artifacts', () => {
                 if (process.platform !== 'win32') throw error;
             }
             const store = createMockProcessStore({ initialWorkspaces: [{ id: 'same', name: 'Repo', rootPath: root }] });
-            const routes: Route[] = [];
-            registerTaskRoutes(routes, store, dataDir);
-            const handler = routes.find(route => route.pattern instanceof RegExp
-                && route.pattern.test('/api/workspaces/same/files/preview'))!;
+            // The shim answers ResolveFile through client.request on the old path; serve it
+            // with the real server-side resolve (the FileService ResolveFile handler's ops).
+            const previews = createFilePreviewOps(store, dataDir);
             publishDashboardTopology('viewer', rows());
             serve(async url => {
                 if (url.pathname.endsWith('/health')) return { serverIdentity: 'destination' };
                 if (!url.pathname.endsWith('/files/preview')) return { process: { id: 'chat', metadata: { workspaceId: 'same' }, type: 'chat' } };
-                let body = '';
-                let status = 0;
-                const response = { headersSent: false, writeHead: (code: number) => { status = code; },
-                    end: (value: Buffer | string) => { body = value.toString(); } };
-                await handler.handler({ url: url.pathname + url.search } as IncomingMessage,
-                    response as unknown as ServerResponse, url.pathname.match(handler.pattern as RegExp)!);
-                if (status !== 200) throw new Error('File access denied');
-                return JSON.parse(body);
+                const resolved = await previews.resolve('same', url.searchParams.get('path') ?? '')
+                    .catch(() => { throw new Error('File access denied'); });
+                return resolved;
             });
             await expect(resolve({ ...reference, artifactPath: allowedPath })).resolves.toMatchObject({ artifactPath: allowedPath });
             await expect(resolve({ ...reference, artifactPath: outsidePath })).rejects.toThrow('unavailable');

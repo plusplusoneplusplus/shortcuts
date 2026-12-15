@@ -5,6 +5,7 @@ import { getServerInfo } from '../../api/server';
 import { encodeSegment, repoHashBase } from '../../layout/routePath';
 import { getDashboardTopology } from './topology';
 import { chatReads } from '../../api/chatReads';
+import { filePreviews } from '../../api/filePreviews';
 
 export { parseDashboardChatReference };
 export type { DashboardChatReference };
@@ -55,10 +56,7 @@ export async function resolveDashboardChatReference(reference: DashboardChatRefe
             || result.process.type !== 'chat') throw unavailable();
         if (artifactPath !== undefined) {
             // Reuse the guarded, realpath-checked file resolution route; never read arbitrary bytes here.
-            const preview = await client.request<{ type: string; path: string; resolvedWorkspaceId: string }>(
-                `/workspaces/${encodeURIComponent(workspaceId)}/files/preview`,
-                { query: { path: artifactPath, resolve: true }, signal },
-            );
+            const preview = await filePreviews(client).resolveWorkspaceFile(workspaceId, artifactPath, { signal });
             current();
             if (preview.type !== 'file' || preview.resolvedWorkspaceId !== workspaceId
                 || typeof preview.path !== 'string'

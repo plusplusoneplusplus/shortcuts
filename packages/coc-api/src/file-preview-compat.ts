@@ -68,19 +68,19 @@ export function filePreviewJson(res: PreviewFileResponse): FilePreviewJson {
 export function createFilePreviewFacade(rpc: Client<typeof FileService>) {
     return {
         /** A file's first lines (default 20; 0 = all, with `content`), an image, or a folder's entries. */
-        async previewWorkspaceFile(ws: string, path: string, options?: { lines?: number }): Promise<FilePreviewJson> {
-            return filePreviewJson(await rpc.previewFile({ repoId: ws, path, lines: options?.lines }));
+        async previewWorkspaceFile(ws: string, path: string, options?: { lines?: number; signal?: AbortSignal }): Promise<FilePreviewJson> {
+            return filePreviewJson(await rpc.previewFile({ repoId: ws, path, lines: options?.lines }, { signal: options?.signal }));
         },
 
         /** What a path names, without reading it. */
-        async resolveWorkspaceFile(ws: string, path: string): Promise<ResolvedFileJson> {
-            const res = await rpc.resolveFile({ repoId: ws, path });
+        async resolveWorkspaceFile(ws: string, path: string, options?: { signal?: AbortSignal }): Promise<ResolvedFileJson> {
+            const res = await rpc.resolveFile({ repoId: ws, path }, { signal: options?.signal });
             return { type: res.isDir ? 'directory' : 'file', path: res.path, resolvedWorkspaceId: res.resolvedRepoId, fileName: res.name, size: Number(res.size) };
         },
 
         /** The real path of an HTML file the server lets the dashboard embed. */
-        async resolveWorkspaceHtml(ws: string, path: string): Promise<{ path: string }> {
-            const res = await rpc.resolveFile({ repoId: ws, path, html: true });
+        async resolveWorkspaceHtml(ws: string, path: string, options?: { signal?: AbortSignal }): Promise<{ path: string }> {
+            const res = await rpc.resolveFile({ repoId: ws, path, html: true }, { signal: options?.signal });
             return { path: res.path };
         },
     };
