@@ -119,6 +119,7 @@ import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-proje
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { createProjectPauseOps } from '../workspaces/project-pause';
 import { createProjectUsageOps } from '../workspaces/project-usage';
+import { createChatPullRequests, type ChatPullRequests } from '../rpc/chat-pull-requests';
 import { createProjectNotifier } from '../workspaces/project-notifications';
 import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { threadReminderJob } from '../workspaces/thread-reminders';
@@ -277,6 +278,8 @@ export interface RpcRouteDeps {
     chatGroups: TaskGroupService;
     /** Follow-up message and note retarget ops (rpc/chat-service.ts). */
     chatMessages: ChatMessageOps;
+    /** PR badges for chats, shared by the chat list and project usage. */
+    chatPullRequests?: ChatPullRequests;
     chatReads: ChatReadOps;
     chatSettings: ChatSettingsOps;
     chatTerminal: LaunchChatTerminal;
@@ -861,6 +864,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         getWsServer,
         configPath,
         getQueueManager: () => queueFacade,
+        getLiveTurns: () => bridge.getLiveTurns(),
         getQueuePersistence: () => queuePersistence,
         restartExitCode: 75,
         configFunctions: { getConfigFilePath, getResolvedConfigWithSource, loadConfigFile, writeConfigFile },
@@ -1461,9 +1465,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
         log: message => process.stderr.write(`${message}\n`),
     });
+    const chatPullRequests = createChatPullRequests({ store, dataDir });
     const projectUsage = createProjectUsageOps({
         dataDir,
         store,
+        pullRequests: chatPullRequests,
         localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
             .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
             .map(link => ({ workspaceId: link.workspaceId, linkId: link.id })),
@@ -1472,6 +1478,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             .map(link => ({
                 linkId: link.id, serverId: link.serverId, serverLabel: link.serverLabel, baseUrl: link.baseUrl, processId: link.processId,
                 title: link.title, workspaceId: link.workspaceId, pullRequests: link.pullRequests?.length ?? 0,
+                mergedPullRequests: link.pullRequests?.filter(pr => pr.state === 'merged').length ?? 0,
             })),
         remoteUsage: async (baseUrl, chatIds, days) => fromProjectUsageResponse(
             await createCocClient(ProjectService, createCocTransport({ baseUrl })).getProjectUsage({ chatIds, days }, { timeoutMs: 15_000 })),
@@ -1578,6 +1585,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         teamsIc3OwnCommands, teamsReactions, canvasMutations, remoteServerRuntime,
         // One field per line; add new fields in alphabetical order.
         rpc: {
+            chatPullRequests,
             chatReads: createChatReadOps({ store, bridge, dataDir, botControlEnabled: () => getLiveFeatureFlags().botManagedConversationsEnabled === true }),
             admin: adminDataOps,
             gitWrites: { bridge, getGitWorktreeExecutionEnabled },

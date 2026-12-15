@@ -170,7 +170,7 @@ export type ServerMessage = DashboardDiscoveryServerEvent
     | { type: 'explorer-watch-status'; workspaceId: string; live: boolean }
     | { type: 'explorer-changed'; workspaceId: string; dirs: string[]; rescan: boolean; timestamp: number }
     | { type: 'workspace-topology-changed'; workspaceId: string; action: 'added' | 'updated' | 'removed'; timestamp: number }
-    /** The user's project order or project pins changed (ProjectService.ReorderProjects / UpdateProject pinned). */
+    /** The user's project order or project pins changed (UpdateProject sort_order / pinned). */
     | { type: 'project-order-changed'; timestamp: number }
     | { type: 'server-topology-changed'; serverId: string; action: 'added' | 'updated' | 'removed' | 'connection'; timestamp: number }
     | { type: 'diff-comment-updated'; workspaceId: string; action: 'added' | 'updated' | 'deleted'; storageKey: string; comment?: any; commentId?: string }

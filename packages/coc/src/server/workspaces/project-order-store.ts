@@ -1,5 +1,5 @@
 /**
- * The user's saved project order (ProjectService.ReorderProjects): one list of
+ * The user's saved project order (Project.sort_order, set by UpdateProject): one list of
  * project ids in `<dataDir>/project-order.json`. Sorting rules live in
  * coc-api's project-order so the mock server sorts the same way.
  */

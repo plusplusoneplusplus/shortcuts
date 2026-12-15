@@ -36,6 +36,8 @@ const OWN_FIRE_TOLERANCE_MS = 5_000;
 export interface RestartResumeWakeups {
     enqueue(opts: WakeupEnqueueOptions): void;
     cancel(wakeupId: string): boolean;
+    /** Saved status of a wakeup; undefined when it is not in the store. */
+    status?(wakeupId: string): 'pending' | 'fired' | 'failed' | 'cancelled' | undefined;
 }
 
 export interface RestartResumeDeps {
@@ -74,7 +76,8 @@ export class RestartResumeService {
             getLogger().warn(LogCategory.AI, `[RestartResume] Could not reconcile saved recovery: ${err instanceof Error ? err.message : String(err)}`);
         }
         let scheduled = 0;
-        for (const id of processIds) {
+        // The sweep and the restart intent can both list a chat: one resume each.
+        for (const id of new Set(processIds)) {
             try {
                 if (await this.scheduleOne(id)) scheduled++;
             } catch (err) {
@@ -124,7 +127,7 @@ export class RestartResumeService {
         const wakeups = this.deps.getWakeups();
         if (!wakeups || !this.deps.isEnabled()) return false;
         const process = await this.deps.store.getProcess(processId);
-        if (!process || process.status !== 'failed') return false;
+        if (!process || process.status !== 'failed' || process.archived) return false;
         if ((process.metadata?.type ?? 'chat') !== 'chat') return false;
         if (!process.sdkSessionId) return false; // nothing to continue
 
@@ -133,8 +136,16 @@ export class RestartResumeService {
         if (lastActive === undefined || now - lastActive > RESTART_RESUME_WINDOW_MS) return false;
 
         const previous = readRestartResumeState(process.metadata as Record<string, unknown> | undefined);
-        if (previous && !previous.fired) wakeups.cancel(previous.wakeupId);
-        const attempt = previous?.fired ? previous.attempt + 1 : 1;
+        if (previous && !previous.fired && !wakeups.cancel(previous.wakeupId)) {
+            // An earlier startup planned this resume (this one restarted during
+            // recovery). Its wakeup already fired: the "continue" is on its way,
+            // so another would resume twice. Cancelled: someone stopped it. A
+            // missing or failed wakeup is planned again below.
+            const status = wakeups.status?.(previous.wakeupId);
+            if (status === 'fired' || status === 'cancelled') return false;
+        }
+        // Re-planning an unfired resume is the same attempt, not a new one.
+        const attempt = previous ? (previous.fired ? previous.attempt + 1 : previous.attempt) : 1;
         if (attempt > MAX_RESTART_RESUMES) {
             await this.writeState(processId, undefined);
             getLogger().warn(LogCategory.AI, `[RestartResume] ${processId}: cut off ${attempt} times in a row, not resuming`);

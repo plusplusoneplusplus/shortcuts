@@ -276,10 +276,10 @@ export function createRepoGroupsFacade(rpc: Client<typeof ProjectService>) {
         },
 
         async access(groupId?: string, options: { signal?: AbortSignal } = {}): Promise<RepoGroupAccessJson> {
-            const res = await rpc.listRepoAccess({ projectId: groupId ?? '' }, { signal: options.signal });
+            const res = await rpc.listRepos({ access: true, accessProjectId: groupId ?? '' }, { signal: options.signal });
             return {
-                enabled: res.enabled,
-                members: res.repos.map(r => ({
+                enabled: res.exclusiveWriter,
+                members: res.repos.flatMap(repo => repo.access ? [repo.access] : []).map(r => ({
                     workspaceId: r.repoId,
                     shared: r.shared,
                     unresolved: r.unresolved,

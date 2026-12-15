@@ -3,17 +3,16 @@ import { timestampFromDate, timestampNow, type Timestamp } from '@bufbuild/proto
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import type { Chat } from '../gen/coc/v1/chat_pb';
 import {
-    BadgeCountSchema, ChatFolderSchema, ChatGroupPlacementSchema, ChatListSchema, PinnedItemSchema,
+    ChatFolderSchema, ChatGroupPlacementSchema, ChatListSchema, PinnedItemSchema,
     type ChatFolder, type ChatGroupPlacement, type PinnedItem, type ProjectService,
 } from '../gen/coc/v1/project_pb';
 
 type ChatListMethods = Pick<ServiceImpl<typeof ProjectService>,
-    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroupPlacements' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList' | 'getBadgeCounts'>;
+    'listChatFolders' | 'createChatFolder' | 'updateChatFolder' | 'deleteChatFolder' | 'listChatGroupPlacements' | 'updateChatGroupPlacement' | 'getChatList' | 'updateChatList'>;
 
 const COLORS = ['purple', 'green', 'amber', 'blue', 'red', 'pink'];
 const FOLDER_TYPES = ['ralph-session', 'spawned-tree'];
 const MAX_PIN_ORDER = 500;
-const MAX_BADGE_SCOPES = 500;
 
 /**
  * Chat list layout over in-memory state, with the server's rules: folder
@@ -21,6 +20,11 @@ const MAX_BADGE_SCOPES = 500;
  * unfiles its chats and groups. `chats()` is every chat the mock knows; a
  * scope is a repo id or a project id.
  */
+/** ListRepos `badges` in the mock: unread chats in a repo or project (it keeps no Ralph sessions). */
+export function mockUnreadCount(chats: readonly Chat[], scopeId: string): number {
+    return chats.filter(c => (c.repoId === scopeId || c.projectId === scopeId) && c.unread).length;
+}
+
 export function createMockChatList(chats: () => Chat[]): ChatListMethods {
     const folders = new Map<string, ChatFolder[]>();
     const groups = new Map<string, ChatGroupPlacement[]>();
@@ -119,16 +123,6 @@ export function createMockChatList(chats: () => Chat[]): ChatListMethods {
             return { group: result };
         },
         getChatList: (req) => ({ chatList: chatList(scope(req.scopeId), req.unreadCountOnly) }),
-        // The mock keeps no Ralph sessions, so ralph_awaiting_input is always 0.
-        getBadgeCounts: (req) => {
-            if (req.scopeIds.length > MAX_BADGE_SCOPES) {throw new ConnectError(`at most ${MAX_BADGE_SCOPES} scope_ids`, Code.InvalidArgument);}
-            return {
-                counts: Object.fromEntries(req.scopeIds.map(id => [id, create(BadgeCountSchema, {
-                    unreadCount: inScope(id).filter(c => c.unread).length,
-                    ralphAwaitingInput: 0,
-                })])),
-            };
-        },
         updateChatList: (req) => {
             const s = scope(req.scopeId);
             const paths = req.updateMask?.paths ?? [];

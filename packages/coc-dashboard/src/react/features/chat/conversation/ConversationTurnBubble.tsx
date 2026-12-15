@@ -1334,8 +1334,44 @@ function AssistantStatsBadge({ tokenUsage, costTimeMs }: { tokenUsage?: ClientTo
 /** Reasons the server stores when the user stopped the turn (forge USER_STOP_INTERRUPTION_REASON, or a cancelled orphan). */
 const USER_STOP_REASONS = new Set(['Stopped by user', 'Process cancelled']);
 
+/** Reasons the server stores when a restart or shutdown cut the turn off (sweep, restart intent, killed provider). */
+const RESTART_REASON = /orphaned by server restart|interrupted by server restart|server (?:is )?(?:shutting down|restart)|exit(?:ed)?(?: with)? code 143\b|\bSIGTERM\b/i;
+const TIMEOUT_REASON = /\btim(?:ed|e)[ -]?out\b/i;
+
+export type InterruptionKind = 'stopped' | 'restart' | 'timeout' | 'other';
+
+/** Why a turn ended early, from its stored interruption reason. */
+export function interruptionKind(reason: string | undefined): InterruptionKind {
+    if (reason === undefined) return 'other';
+    if (USER_STOP_REASONS.has(reason)) return 'stopped';
+    if (RESTART_REASON.test(reason)) return 'restart';
+    if (TIMEOUT_REASON.test(reason)) return 'timeout';
+    return 'other';
+}
+
+const INTERRUPTION_TEXT: Record<InterruptionKind, { title: string; body: string }> = {
+    stopped: {
+        title: 'Stopped',
+        body: 'You stopped this turn before it finished. Anything it wrote is kept; send a follow-up to continue.',
+    },
+    restart: {
+        title: 'Server restarted',
+        body: 'The CoC server restarted while this turn was running, so it stopped partway. Anything it wrote is kept below; send a follow-up to continue.',
+    },
+    timeout: {
+        title: 'Timed out',
+        body: 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+    },
+    other: {
+        title: 'Partial response preserved',
+        body: 'This turn ended before it finished. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.',
+    },
+};
+
 function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string; onContinue?: () => void; action?: React.ReactNode }) {
-    const stopped = reason !== undefined && USER_STOP_REASONS.has(reason);
+    const kind = interruptionKind(reason);
+    const stopped = kind === 'stopped';
+    const text = INTERRUPTION_TEXT[kind];
     return (
         <aside
             className={cn(
@@ -1344,20 +1380,19 @@ function InterruptedTurnBanner({ reason, onContinue, action }: { reason?: string
                 'dark:border-amber-700/80 dark:bg-amber-950/35 dark:text-amber-100',
             )}
             data-testid="interrupted-turn-banner"
+            data-kind={kind}
             role="status"
         >
-            <span className="shrink-0 text-[14px] leading-[1.4] select-none" aria-hidden="true">⏱</span>
+            <span className="shrink-0 text-[14px] leading-[1.4] select-none" aria-hidden="true">{kind === 'restart' ? '↻' : '⏱'}</span>
             <div className="min-w-0 flex-1">
                 <div
                     className="text-[12.5px] font-semibold text-amber-800 dark:text-amber-200 mb-0.5"
                     data-testid="interrupted-turn-title"
                 >
-                    {stopped ? 'Stopped' : 'Partial response preserved'}
+                    {text.title}
                 </div>
-                <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]">
-                    {stopped
-                        ? 'You stopped this turn before it finished. Anything it wrote is kept; send a follow-up to continue.'
-                        : 'This turn timed out before completion. The transcript and tool history below are preserved for display and audit; send a new follow-up to continue or retry.'}
+                <div className="text-[12.5px] leading-snug text-[#2c2f33] dark:text-[#cccccc]" data-testid="interrupted-turn-body">
+                    {text.body}
                 </div>
                 {reason && !stopped && (
                     <div
