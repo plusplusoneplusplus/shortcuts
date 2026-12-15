@@ -361,7 +361,7 @@ describe('"View thread" links in a project', () => {
             { id: 'sandbox:link1', linkId: 'link1' },
             { id: 'sandbox:link1:queue_child', linkId: 'link1', processId: 'queue_child' },
         ];
-        const links = [{ id: 'link1', processId: 'queue_linked' }, { id: 'link2' }];
+        const links = [{ id: 'link1', chatId: 'queue_linked' }, { id: 'link2', chatId: '' }];
         expect(projectThreadIdForChat('queue_local', rows, links)).toBe('queue_local');
         expect(projectThreadIdForChat('queue_linked', rows, links)).toBe('sandbox:link1');
         expect(projectThreadIdForChat('queue_child', rows, links)).toBe('sandbox:link1:queue_child');

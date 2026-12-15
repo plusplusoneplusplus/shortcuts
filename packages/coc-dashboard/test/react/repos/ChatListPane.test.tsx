@@ -49,6 +49,21 @@ import { serializeTaskSummary } from '../../../../coc/src/server/routes/queue-sh
 import { processToHistorySummary } from '../../../../coc/src/server/shared/process-history-mapper';
 import type { AIProcess, QueuedTask } from '@plusplusoneplusplus/forge';
 
+// Pause markers are ChatService.UpdateQueue add_pause_marker; this reads a
+// captured call back as { afterIndex, repoId, durationHours?, scope? } with
+// the wire defaults (0, unset scope) filled in or left out like the old body.
+const markerOf = (call: any[]) => {
+    const raw = call[1]?.body as unknown;
+    const req = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw as Uint8Array));
+    const m = req.addPauseMarker ?? {};
+    return {
+        afterIndex: m.afterIndex ?? 0,
+        ...(req.repoId ? { repoId: req.repoId } : {}),
+        ...(m.durationHours ? { durationHours: m.durationHours } : {}),
+        ...(m.scope === 'QUEUE_SCOPE_AUTOPILOT' ? { scope: 'autopilot' } : m.scope === 'QUEUE_SCOPE_ALL' ? { scope: 'all' } : {}),
+    };
+};
+
 // ── Mocks ──────────────────────────────────────────────────────────────
 
 // Portal passthrough so ContextMenu renders inline
@@ -1253,8 +1268,8 @@ describe('ChatListPane', () => {
             const fetchQueue = vi.fn().mockResolvedValue(undefined);
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
             fetchMock.mockResolvedValue(new Response(
-                JSON.stringify({ markerId: 'pm-new', afterIndex: 0, durationHours: 3, scope: 'autopilot' }),
-                { status: 201, headers: { 'content-type': 'application/json' } },
+                JSON.stringify({ pauseMarkerId: 'pm-new' }),
+                { status: 200, headers: { 'content-type': 'application/json' } },
             ));
             renderPane({
                 workspaceId: 'ws-1',
@@ -1272,10 +1287,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                expect(JSON.parse(pauseMarkerCall![1].body)).toEqual({
+                expect(markerOf(pauseMarkerCall!)).toEqual({
                     afterIndex: 0,
                     repoId: 'ws-1',
                     durationHours: 3,
@@ -1288,8 +1303,8 @@ describe('ChatListPane', () => {
         it('sends scope=autopilot with no duration for the autopilot Until resumed row', async () => {
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
             fetchMock.mockResolvedValue(new Response(
-                JSON.stringify({ markerId: 'pm-new', afterIndex: -1, scope: 'autopilot' }),
-                { status: 201, headers: { 'content-type': 'application/json' } },
+                JSON.stringify({ pauseMarkerId: 'pm-new' }),
+                { status: 200, headers: { 'content-type': 'application/json' } },
             ));
             renderPane({
                 workspaceId: 'ws-1',
@@ -1306,10 +1321,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                const body = JSON.parse(pauseMarkerCall![1].body);
+                const body = markerOf(pauseMarkerCall!);
                 expect(body).toEqual({ afterIndex: -1, repoId: 'ws-1', scope: 'autopilot' });
                 expect(body).not.toHaveProperty('durationHours');
             });
@@ -1318,8 +1333,8 @@ describe('ChatListPane', () => {
         it('omits scope entirely when an all-scope preset is chosen', async () => {
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
             fetchMock.mockResolvedValue(new Response(
-                JSON.stringify({ markerId: 'pm-new', afterIndex: 0, durationHours: 1 }),
-                { status: 201, headers: { 'content-type': 'application/json' } },
+                JSON.stringify({ pauseMarkerId: 'pm-new' }),
+                { status: 200, headers: { 'content-type': 'application/json' } },
             ));
             renderPane({
                 workspaceId: 'ws-1',
@@ -1336,10 +1351,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                const body = JSON.parse(pauseMarkerCall![1].body);
+                const body = markerOf(pauseMarkerCall!);
                 expect(body).toEqual({ afterIndex: 0, repoId: 'ws-1', durationHours: 1 });
                 expect(body).not.toHaveProperty('scope');
             });
@@ -1348,8 +1363,8 @@ describe('ChatListPane', () => {
         it('opens a duration menu from the insert zone and inserts a timed pause marker', async () => {
             const fetchQueue = vi.fn().mockResolvedValue(undefined);
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
-            fetchMock.mockResolvedValue(new Response(JSON.stringify({ markerId: 'pm-new', afterIndex: 0, durationHours: 2 }), {
-                status: 201,
+            fetchMock.mockResolvedValue(new Response(JSON.stringify({ pauseMarkerId: 'pm-new' }), {
+                status: 200,
                 headers: { 'content-type': 'application/json' },
             }));
             renderPane({
@@ -1374,10 +1389,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                expect(JSON.parse(pauseMarkerCall![1].body)).toEqual({
+                expect(markerOf(pauseMarkerCall!)).toEqual({
                     afterIndex: 0,
                     repoId: 'ws-1',
                     durationHours: 2,
@@ -1389,8 +1404,8 @@ describe('ChatListPane', () => {
         it('inserts an indefinite pause marker when Until resumed is selected', async () => {
             const fetchQueue = vi.fn().mockResolvedValue(undefined);
             const fetchMock = globalThis.fetch as ReturnType<typeof vi.fn>;
-            fetchMock.mockResolvedValue(new Response(JSON.stringify({ markerId: 'pm-new', afterIndex: -1 }), {
-                status: 201,
+            fetchMock.mockResolvedValue(new Response(JSON.stringify({ pauseMarkerId: 'pm-new' }), {
+                status: 200,
                 headers: { 'content-type': 'application/json' },
             }));
             renderPane({
@@ -1409,10 +1424,10 @@ describe('ChatListPane', () => {
 
             await waitFor(() => {
                 const pauseMarkerCall = fetchMock.mock.calls.find(
-                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('/queue/pause-marker'),
+                    (call: any[]) => typeof call[0] === 'string' && call[0].includes('.ChatService/UpdateQueue'),
                 );
                 expect(pauseMarkerCall).toBeTruthy();
-                const body = JSON.parse(pauseMarkerCall![1].body);
+                const body = markerOf(pauseMarkerCall!);
                 expect(body).toEqual({ afterIndex: -1, repoId: 'ws-1' });
                 expect(body).not.toHaveProperty('durationHours');
                 expect(fetchQueue).toHaveBeenCalled();

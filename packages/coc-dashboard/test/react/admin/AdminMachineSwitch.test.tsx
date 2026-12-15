@@ -28,6 +28,17 @@ import { DASHBOARD_CONFIG_UPDATED_EVENT } from '../../../src/react/utils/config'
 import { renderWithProviders } from '../test-utils';
 import { getServerConfig, updateServerConfig } from '../../../src/react/api/settings';
 
+/** Log streams LogsView opened (ServerService.WatchLogs, faked): the server each targets and whether it was closed. */
+const logStreams = vi.hoisted(() => [] as { apiBase: string; closed: boolean }[]);
+vi.mock('../../../src/react/api/logs', async importOriginal => ({
+    ...(await importOriginal<typeof import('../../../src/react/api/logs')>()),
+    openLogStream: (target: { apiBase: string }) => {
+        const stream = { apiBase: target.apiBase, closed: false };
+        logStreams.push(stream);
+        return () => { stream.closed = true; };
+    },
+}));
+
 const A = 'http://127.0.0.1:5001';
 const B = 'http://127.0.0.1:5002';
 
@@ -271,21 +282,13 @@ describe('AC-02 routing and ownership', () => {
     });
 
     it('closes the previous target log stream and opens the new one on switch', async () => {
-        const opened: { url: string; closed: boolean }[] = [];
-        class FakeEventSource extends EventTarget {
-            onerror: (() => void) | null = null;
-            onopen: (() => void) | null = null;
-            entry: { url: string; closed: boolean };
-            constructor(url: string) { super(); this.entry = { url, closed: false }; opened.push(this.entry); }
-            close() { this.entry.closed = true; }
-        }
-        vi.stubGlobal('EventSource', FakeEventSource);
+        logStreams.length = 0;
         vi.stubGlobal('requestAnimationFrame', (cb: () => void) => setTimeout(cb, 0));
         render(<Shell><LogsView /></Shell>);
-        await waitFor(() => expect(opened.map(e => e.url)).toContain('/api/logs/stream'));
+        await waitFor(() => expect(logStreams.map(e => e.apiBase)).toContain('/api'));
         await selectMachine('server:a');
-        await waitFor(() => expect(opened.map(e => e.url)).toContain(`${A}/api/logs/stream`));
-        expect(opened.find(e => e.url === '/api/logs/stream')!.closed).toBe(true);
+        await waitFor(() => expect(logStreams.map(e => e.apiBase)).toContain(`${A}/api`));
+        expect(logStreams.find(e => e.apiBase === '/api')!.closed).toBe(true);
     });
 
     it('shows an identity mismatch as unavailable without mounting content', async () => {

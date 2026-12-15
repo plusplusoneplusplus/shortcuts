@@ -14,7 +14,8 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { LOCAL_SANDBOX_SERVER_ID, type RemoteProjectChat } from '@plusplusoneplusplus/coc-shared/coc';
+import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
+import { SandboxState, type SandboxThread } from '@plusplusoneplusplus/coc-api';
 import { HoverCard } from '../../shared/link-chips/PrHoverCard';
 import { cn } from '../../ui/cn';
 import { getHostname } from '../../utils/config';
@@ -48,17 +49,18 @@ export function projectRunLocation(project: ProjectHost | null | undefined): Run
  * Where a project's sandbox chat runs. A "local" sandbox is local to the
  * server that owns the project, so in a remote project it is that remote.
  */
-export function sandboxRunLocation(project: ProjectHost | null | undefined, chat: Pick<RemoteProjectChat, 'serverId' | 'serverLabel' | 'branch' | 'sandboxStatus'>): RunLocation {
+export function sandboxRunLocation(project: ProjectHost | null | undefined, chat: Pick<SandboxThread, 'serverId'> & Partial<Pick<SandboxThread, 'serverLabel' | 'branch' | 'sandboxState'>>): RunLocation {
+    const closed: RunLocation['closed'] = chat.sandboxState === SandboxState.PARKED ? 'parked' : chat.sandboxState === SandboxState.REMOVED ? 'removed' : undefined;
     const branch = {
         ...(chat.branch ? { branch: chat.branch } : {}),
-        ...(chat.sandboxStatus === 'parked' || chat.sandboxStatus === 'removed' ? { closed: chat.sandboxStatus } : {}),
+        ...(closed ? { closed } : {}),
     };
     if (chat.serverId === LOCAL_SANDBOX_SERVER_ID) {
         return project?.baseUrl
             ? { kind: 'remote-sandbox', machine: project.serverLabel ?? project.serverId ?? 'a remote server', ...branch }
             : { kind: 'local-sandbox', machine: localName(), ...branch };
     }
-    return { kind: 'remote-sandbox', machine: chat.serverLabel ?? chat.serverId, ...branch };
+    return { kind: 'remote-sandbox', machine: chat.serverLabel || chat.serverId, ...branch };
 }
 
 /** The tip: a heading naming the machine, and a line saying folder or sandbox (with its branch). */
