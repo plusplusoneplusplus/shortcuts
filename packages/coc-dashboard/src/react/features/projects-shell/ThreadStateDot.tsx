@@ -10,6 +10,7 @@ const DOT: Record<ThreadState, string> = {
     done: 'bg-[#16a34a]',
     failed: 'bg-[#dc2626]',
     cancelled: 'bg-[#a3a3a3]',
+    limited: 'bg-[#d4a017]',
 };
 
 const BADGE: Record<ThreadState, string> = {
@@ -20,6 +21,7 @@ const BADGE: Record<ThreadState, string> = {
     done: 'text-[#15803d] bg-[#f0fdf4] dark:text-[#86efac] dark:bg-[#052e16]',
     failed: 'text-[#b91c1c] bg-[#fef2f2] dark:text-[#fca5a5] dark:bg-[#450a0a]',
     cancelled: 'text-[#525252] bg-[#f4f4f5] dark:text-[#d4d4d4] dark:bg-[#2d2d2d]',
+    limited: 'text-[#8a6100] bg-[#fffbeb] dark:text-[#fcd34d] dark:bg-[#3a2c05]',
 };
 
 export function ThreadStateDot({ state, className }: { state: ThreadState; className?: string }) {
@@ -49,6 +51,7 @@ const STAGE_BADGE: Record<ThreadStage, string> = {
     residual: 'text-[#4a3bcc] bg-transparent border border-[#d4d0f5] dark:text-[#b4abff] dark:border-[#3b3566]',
     idle: 'text-[#525252] bg-[#f4f4f5] dark:text-[#d4d4d4] dark:bg-[#2d2d2d]',
     stopped: 'text-[#525252] bg-[#f4f4f5] dark:text-[#d4d4d4] dark:bg-[#2d2d2d]',
+    limited: 'text-[#8a6100] bg-[#fffbeb] dark:text-[#fcd34d] dark:bg-[#3a2c05]',
     resolved: 'text-[#737373] bg-transparent border border-[#e5e5e5] dark:text-[#a3a3a3] dark:border-[#3c3c3c]',
 };
 
@@ -60,6 +63,7 @@ const STAGE_DOT: Record<ThreadStage, string> = {
     residual: 'border-[1.5px] border-[#5b4bdb] bg-transparent',
     idle: 'border-[1.5px] border-[#a3a3a3] bg-transparent',
     stopped: 'bg-[#a3a3a3]',
+    limited: 'bg-[#d4a017]',
     resolved: 'bg-[#d4d4d4] dark:bg-[#525252]',
 };
 

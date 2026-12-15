@@ -197,7 +197,7 @@ export function findProject(sections: readonly ProjectSection[], selectionId: st
  * dev server, a long test run) still runs, so the turn is still open. Kept
  * apart from `working`, which means the agent itself is busy.
  */
-export type ThreadState = 'needs-you' | 'working' | 'residual' | 'queued' | 'done' | 'failed' | 'cancelled';
+export type ThreadState = 'needs-you' | 'working' | 'residual' | 'queued' | 'done' | 'failed' | 'cancelled' | 'limited';
 
 export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
     'needs-you': 'Needs you',
@@ -207,6 +207,7 @@ export const THREAD_STATE_LABELS: Record<ThreadState, string> = {
     done: 'Done',
     failed: 'Failed',
     cancelled: 'Stopped',
+    limited: 'Waiting',
 };
 
 /** Minimal fields read from a `processes.summaries` entry. */
@@ -232,6 +233,8 @@ export interface ProcessSummaryLike {
     lastReplyPreview?: string;
     /** What a running chat is doing now: its intent or current todo step (summaries only). */
     liveStatus?: string;
+    /** When CoC retries a chat that hit a provider usage limit (set only while the retry is pending). */
+    usageLimitRetryAt?: string;
 }
 
 /** A Resolve or Reopen mark: `at` is when it was set; later activity reopens a resolved chat. */
@@ -241,7 +244,7 @@ export interface ThreadResolution {
 }
 
 /** Where a chat stands, as the Projects look lists it. */
-export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'residual' | 'idle' | 'stopped' | 'resolved';
+export type ThreadStage = 'review' | 'waiting' | 'failed' | 'working' | 'residual' | 'idle' | 'stopped' | 'resolved' | 'limited';
 
 export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
     review: 'Ready for review',
@@ -252,6 +255,7 @@ export const THREAD_STAGE_LABELS: Record<ThreadStage, string> = {
     idle: 'Idle',
     stopped: 'Stopped',
     resolved: 'Resolved',
+    limited: 'Waiting',
 };
 
 export interface StageInput {
@@ -293,6 +297,7 @@ export function threadStage(item: StageInput, adoptedAt?: string): ThreadStage {
         case 'residual': return 'residual';
         case 'needs-you': return 'waiting';
         case 'failed': return 'failed';
+        case 'limited': return 'limited';
         case 'cancelled': return 'stopped';
         default: return hasPullRequestsToReview(item.pullRequests) ? 'review' : 'idle';
     }
@@ -320,10 +325,20 @@ export function threadState(summary: ProcessSummaryLike): ThreadState {
     switch (summary.status) {
         case 'running': case 'cancelling': return 'working';
         case 'queued': return 'queued';
-        case 'failed': return 'failed';
+        case 'failed': return usageLimitWaiting(summary.usageLimitRetryAt) ? 'limited' : 'failed';
         case 'cancelled': return 'cancelled';
         default: return 'done';
     }
+}
+
+/** True for a valid retry time: the chat waits out a provider usage limit and needs nobody. */
+export function usageLimitWaiting(retryAt: string | undefined): boolean {
+    return !!retryAt && Number.isFinite(Date.parse(retryAt));
+}
+
+/** "Retries at 9:07 AM", in the viewer's own time zone. */
+export function usageLimitRetryLine(retryAt: string): string {
+    return `Retries at ${new Date(retryAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`;
 }
 
 export function chatTitle(summary: ProcessSummaryLike): string {

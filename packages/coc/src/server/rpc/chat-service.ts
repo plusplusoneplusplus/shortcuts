@@ -544,7 +544,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             id: entry.id,
             kind,
             state: chatState(entry, group),
-            title: chatDisplayTitle(entry) || 'Untitled chat',
+            title: isProjectChat && group && !entry.customTitle ? `${group.name} project chat` : chatDisplayTitle(entry) || 'Untitled chat',
             projectId,
             parentChatId: parent,
             repoId: !projectId && entry.workspaceId !== GLOBAL_WORKSPACE_ID ? entry.workspaceId : '',

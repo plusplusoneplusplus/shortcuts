@@ -4,7 +4,7 @@
  * same provider once the limit resets; this shows when, with Retry now and
  * Cancel. Sending a message yourself also cancels the wait (server side).
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import type { UsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
 import { Button } from '../../ui/Button';
 import type { ChatProvider } from '../../utils/providerSelection';
@@ -16,6 +16,8 @@ export interface UsageLimitRetryBannerProps {
     onCancel: () => Promise<unknown>;
     /** Clock injection for tests. */
     now?: () => number;
+    /** Extra action beside Retry now and Cancel (Restart on <provider>). */
+    actions?: ReactNode;
 }
 
 /** "2 h 14 m", "5 m", "less than a minute". */
@@ -37,7 +39,7 @@ function formatFireTime(firesAt: number, now: number): string {
         : date.toLocaleString([], { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.now }: UsageLimitRetryBannerProps) {
+export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.now, actions }: UsageLimitRetryBannerProps) {
     const [, setTick] = useState(0);
     const [busy, setBusy] = useState<'retry' | 'cancel' | null>(null);
     const [error, setError] = useState<string | null>(null);
@@ -85,6 +87,7 @@ export function UsageLimitRetryBanner({ state, onRetryNow, onCancel, now = Date.
                     onClick={() => run('cancel', onCancel)} data-testid="usage-limit-retry-cancel">
                     Cancel
                 </Button>
+                {actions && <span data-testid="usage-limit-retry-restart">{actions}</span>}
             </div>
             {detail && <div className="mt-1 text-xs text-[#57606a] dark:text-[#9da5b4]">{detail}</div>}
             {error && <div className="mt-1 text-xs text-[#d32f2f] dark:text-[#f48771]">{error}</div>}

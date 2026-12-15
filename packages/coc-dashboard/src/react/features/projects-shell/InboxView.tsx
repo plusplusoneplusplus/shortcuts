@@ -74,7 +74,7 @@ export interface ProjectSandboxThreads {
     threads?: ProjectThreadsState;
 }
 
-const ORDER: Partial<Record<ThreadState, number>> = { 'needs-you': 0, failed: 1, working: 2, queued: 3 };
+const ORDER: Partial<Record<ThreadState, number>> = { 'needs-you': 0, failed: 1, working: 2, queued: 3, limited: 4 };
 
 function inInbox(item: InboxItem, now: number): boolean {
     if (item.state === 'failed') return now - Date.parse(item.activityAt ?? '') < FAILED_WINDOW_MS;

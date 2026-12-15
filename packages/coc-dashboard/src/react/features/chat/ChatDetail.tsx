@@ -123,7 +123,7 @@ import { useDetectedPlanArtifacts } from './hooks/useDetectedPlanArtifacts';
 import { buildImplementTargets } from './implementTargets';
 import { getRalphContext } from '@plusplusoneplusplus/coc-shared/coc';
 import { getStoppedChatResumeUnavailableMessage } from '@plusplusoneplusplus/coc-shared/coc';
-import { readPendingRestartResume, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
+import { readPendingRestartResume, readUsageLimitRetryState, usageLimitWaitAt } from '@plusplusoneplusplus/coc-shared/coc';
 import { useCrons } from './hooks/useCrons';
 import { CronManagementPanel } from './CronManagementPanel';
 import { RenameDialog } from '../../ui/RenameDialog';
@@ -2715,9 +2715,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const restartAction = canRetryFailedTask ? restartButton : undefined;
 
     const usageLimitRetry = readUsageLimitRetryState(metadataProcess?.metadata as Record<string, unknown> | undefined);
+    // A known retry time: the banner stands in for the error text, the partial notice and the red box.
+    const waitingOnUsageLimit = !readOnly && !!usageLimitWaitAt(effectiveStatus, usageLimitRetry);
     const usageLimitRetryBanner = usageLimitRetry && !readOnly ? (
         <UsageLimitRetryBanner
             state={usageLimitRetry}
+            actions={waitingOnUsageLimit && canRetryFailedTask ? restartButton : undefined}
             onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
             onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['usage_limit'] } })}
         />
@@ -2982,6 +2985,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onRetrySidenoteTurn={quickAsk.retrySidenoteTurn}
                         postConversationContent={usageLimitRetryBanner || restartResumeBanner || restartLinks ? <>{usageLimitRetryBanner}{restartResumeBanner}{restartLinks}</> : null}
                         restartAction={restartAction}
+                        waitingOnUsageLimit={waitingOnUsageLimit}
                         isCompacting={isCompacting}
                         compactionQueued={compactionQueued}
                         compactionError={failedCompactionKey && !compactionErrorDismissed ? persistedCompaction?.error : undefined}

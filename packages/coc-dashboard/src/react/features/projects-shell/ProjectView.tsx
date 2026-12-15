@@ -91,6 +91,8 @@ import {
     projectOwnChatHash,
     turnIndexFromHash,
     timeAgo,
+    usageLimitRetryLine,
+    usageLimitWaiting,
     remoteChatHash,
     type ShellChat,
     type ShellProject,
@@ -339,8 +341,8 @@ export function ContextTab({ scope, taskId, choices, onOpenFileInPanel }: { scop
 
 
 /** A sandbox link's state as a thread state. */
-export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus'>): ShellChat['state'] {
-    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus);
+export function sandboxThreadState(chat: Pick<SandboxThread, 'state' | 'chatStatus' | 'pendingQuestions' | 'openDecisions' | 'sandboxState' | 'liveStatus'> & { usageLimitRetryAt?: SandboxThread['usageLimitRetryAt'] }): ShellChat['state'] {
+    if (chat.chatStatus) return sandboxChatState(chat.chatStatus, chat.pendingQuestions, chat.openDecisions, chat.liveStatus, isoTime(chat.usageLimitRetryAt));
     if (chat.state === SandboxThreadState.PREPARING) return 'queued';
     if (chat.state === SandboxThreadState.FAILED || chat.state === SandboxThreadState.UNCERTAIN) return 'failed';
     // Nothing runs in a closed or deleted sandbox.
@@ -366,13 +368,13 @@ function threadPullRequests(link: SandboxThread): ThreadItem['pullRequests'] {
  * on a question or decision, or Still running when its reply is done but
  * background work it started still runs.
  */
-export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string): ShellChat['state'] {
+export function sandboxChatState(status: string | undefined, pendingAskUserCount?: number, openDecisionCount?: number, liveStatus?: string, usageLimitRetryAt?: string): ShellChat['state'] {
     if ((openDecisionCount ?? 0) > 0 && status !== 'cancelled') return 'needs-you';
     if ((status === 'running' || status === 'cancelling') && (pendingAskUserCount ?? 0) > 0) return 'needs-you';
     if (status === 'running' && isResidualTasksStatus(liveStatus)) return 'residual';
     switch (status) {
         case 'queued': return 'queued';
-        case 'failed': return 'failed';
+        case 'failed': return usageLimitWaiting(usageLimitRetryAt) ? 'limited' : 'failed';
         case 'cancelled': return 'cancelled';
         case 'completed': return 'done';
         default: return 'working';
@@ -404,8 +406,8 @@ export function sandboxChildThreads(link: SandboxThread, project?: ShellProject 
             linkId: link.id,
             processId: c.chatId,
             title,
-            subtitle: threadStatusLine(c),
-            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus),
+            subtitle: threadStatusLine({ ...c, usageLimitRetryAt: isoTime(c.usageLimitRetryAt) }),
+            state: sandboxChatState(c.status, c.pendingQuestions, c.openDecisions, c.liveStatus, isoTime(c.usageLimitRetryAt)),
             activityAt: isoTime(c.activityAt) ?? isoTime(link.updatedAt),
             ...(resolvedAt ? { resolution: { resolved: true, at: resolvedAt } } : {}),
             ...(artifacts.length ? { artifacts } : {}),
@@ -437,7 +439,8 @@ function sandboxChatTitle(chat: { title?: string; promptPreview?: string }): str
  * start of its latest reply; else nothing. Who started a thread or where it
  * runs is context the list already gives, so it is not repeated here.
  */
-export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string }): string {
+export function threadStatusLine(chat: { status?: string; liveStatus?: string; lastReplyPreview?: string; usageLimitRetryAt?: string }): string {
+    if (chat.status === 'failed' && chat.usageLimitRetryAt && usageLimitWaiting(chat.usageLimitRetryAt)) return usageLimitRetryLine(chat.usageLimitRetryAt);
     const live = chat.status === 'running' ? statusLine(chat.liveStatus) : '';
     return live || statusLine(chat.lastReplyPreview);
 }
@@ -495,7 +498,7 @@ export function panelThreads(chats: readonly ShellChat[], scope: ChatScope, task
                 id: `sandbox:${link.id}`,
                 linkId: link.id,
                 title: link.title,
-                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview }),
+                subtitle: remoteChatNote(link) ?? threadStatusLine({ status: link.chatStatus, liveStatus: link.liveStatus, lastReplyPreview: link.lastReplyPreview, usageLimitRetryAt: isoTime(link.usageLimitRetryAt) }),
                 state: sandboxThreadState(link),
                 activityAt: isoTime(link.activityAt) ?? isoTime(link.updatedAt),
                 ...(link.pullRequests.length ? { pullRequests: threadPullRequests(link) } : {}),

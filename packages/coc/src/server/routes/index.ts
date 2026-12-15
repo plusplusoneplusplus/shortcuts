@@ -1429,7 +1429,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
                 projectId: link.projectId, linkId: link.id, chatId: chat.processId, linkChat: true,
                 title: chat.title || chat.promptPreview || '',
                 // A restart-cut run that its host resumes is not a failure yet.
-                status: chat.status === 'failed' && chat.restartResumeAt ? 'running' : chat.status, endTime: chat.endTime,
+                status: chat.status === 'failed' && (chat.restartResumeAt || chat.usageLimitRetryAt) ? 'running' : chat.status, endTime: chat.endTime,
                 asks: chat.pendingAskUserCount ?? 0, openDecisions: chat.openDecisionCount ?? 0, lastReplyPreview: chat.lastReplyPreview,
             }),
             // Each finished run of a thread a chat started goes back to that chat,
