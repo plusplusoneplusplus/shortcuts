@@ -1,6 +1,6 @@
 import { vi } from 'vitest';
 
-// Artifact and canvas records go over DocumentService, but component tests fake
+// Artifact and canvas records go over FileService artifacts roots, but component tests fake
 // them as `client.canvases.<op>` / `client.artifacts.<op>` (get, save, list,
 // listVersions, run, ...) on the client they hand in. Route
 // `canvasesApi(client)` / `artifactsApi(client)` to those fakes, and

@@ -1,5 +1,5 @@
 /**
- * Artifact and canvas records over `DocumentService`, aimed at the same
+ * Artifact and canvas records over FileService artifacts roots, aimed at the same
  * server (and through the same fetch) as the clone-aware `CocClient` the
  * caller holds.
  *
@@ -14,7 +14,7 @@
 
 import { Code, ConnectError } from '@connectrpc/connect';
 import {
-    ChatService, DocumentService, ExtensionKind, ExtensionService, RecordConflict, createCanvasesFacade, parseDocumentId,
+    ChatService, ExtensionKind, ExtensionService, FileService, RecordConflict, RootKind, createCanvasesFacade, parseDocumentId,
 } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from './coc-client';
 import type { Artifact, ArtifactSummary, Canvas, CanvasSummary, CanvasType, CanvasVersion, CanvasVersionMeta, SaveCanvasRequest } from '@plusplusoneplusplus/coc-shared/coc';
@@ -51,7 +51,7 @@ async function call<T>(work: () => Promise<unknown>): Promise<T> {
 }
 
 function facade(client: CocClient) {
-    return createCanvasesFacade(createRpcClient(DocumentService, targetOf(client)));
+    return createCanvasesFacade(createRpcClient(FileService, targetOf(client)));
 }
 
 export function canvasesApi(client: CocClient) {
@@ -85,7 +85,7 @@ export interface OpenedCopilotExtension { canvasId: string; instanceId: string; 
 
 /**
  * Copilot extension canvases: discovery (ExtensionService), opening one in a
- * chat (DocumentService.OpenDocument) and extension slash commands
+ * chat (FileService.RunCanvas open_extension) and extension slash commands
  * (ChatService.RunCommand).
  */
 export function extensionCanvasesApi(client: CocClient) {
@@ -102,12 +102,13 @@ export function extensionCanvasesApi(client: CocClient) {
         /** Opens the extension's first canvas in the chat, reusing the chat's saved instance. */
         openCopilotExtensionByKey: (_ws: string, request: { processId: string; extensionKey: string }) =>
             call<OpenedCopilotExtension>(async () => {
-                const opened = await createRpcClient(DocumentService, target)
-                    .openDocument({ chatId: request.processId, extensionKey: request.extensionKey });
-                const ref = parseDocumentId(opened.document?.id ?? '');
+                const opened = await createRpcClient(FileService, target).runCanvas({
+                    root: { kind: RootKind.ARTIFACTS, name: request.processId },
+                    op: { case: 'openExtension', value: { extensionKey: request.extensionKey } },
+                });
                 return {
-                    canvasId: ref?.kind === 'artifact' ? ref.artifactId : '', instanceId: opened.instanceId,
-                    title: opened.document?.title ?? '', ...(opened.url ? { url: opened.url } : {}),
+                    canvasId: parseDocumentId(opened.file?.path ?? '')?.artifactId ?? '', instanceId: opened.instanceId,
+                    title: opened.file?.name ?? '', ...(opened.url ? { url: opened.url } : {}),
                     embed: opened.embed, extensionKey: opened.extensionKey,
                 };
             }),

@@ -20,7 +20,7 @@ import { createChatPullRequests } from './chat-pull-requests';
 import { registerChatService, type ChatServiceDeps } from './chat-service';
 import { registerCommentService } from './comment-service';
 import { createDeviceMethods, type DeviceServiceDeps } from './device-service';
-import { registerDocumentService, type DocumentServiceDeps } from './document-service';
+import { createArtifactFiles, type ArtifactFilesDeps } from './artifact-files';
 import { registerEnvironmentService } from './environment-service';
 import { registerExtensionService } from './extension-service';
 import { registerFileService, type FileServiceDeps } from './file-service';
@@ -46,9 +46,9 @@ export interface RpcServerContext {
     server: Omit<ServerServiceDeps, 'dataDir' | 'stats'>;
     /** Values for ServerService device pairing. */
     devices: Omit<DeviceServiceDeps, 'dataDir'>;
-    canvases: DocumentServiceDeps['canvases'];
-    canvasExtensions: NonNullable<DocumentServiceDeps['canvasExtensions']>;
-    notes: FileServiceDeps['notes'] & DocumentServiceDeps['notes'];
+    canvases: ArtifactFilesDeps['canvases'];
+    canvasExtensions: NonNullable<ArtifactFilesDeps['canvasExtensions']>;
+    notes: FileServiceDeps['notes'];
     scheduleManager: AutomationServiceDeps['manager'];
     teamsChats: MessagingServiceDeps;
     /** Teams channels for the Messages view; absent leaves the channel RPCs unimplemented. */
@@ -101,14 +101,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
 
     registerCommentService(router, deps.comments);
 
-    registerDocumentService(router, {
-        store: ctx.store,
-        canvases: ctx.canvases,
-        canvasExtensions: ctx.canvasExtensions,
-        notes: ctx.notes,
-        remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
-    });
-
     registerEnvironmentService(router, {
         dataDir: ctx.dataDir,
         store: ctx.store,
@@ -121,6 +113,12 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     });
 
     registerFileService(router, {
+        artifacts: createArtifactFiles({
+            store: ctx.store,
+            canvases: ctx.canvases,
+            canvasExtensions: ctx.canvasExtensions,
+            remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
+        }),
         noteChats: deps.noteChats,
         notes: ctx.notes,
         notesRoots: deps.notesRoots,
