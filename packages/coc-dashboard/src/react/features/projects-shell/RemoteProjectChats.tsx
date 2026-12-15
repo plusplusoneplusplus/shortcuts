@@ -36,6 +36,7 @@ import { PrLinkChip } from '../../shared/link-chips/PrLinkChip';
 import { SandboxCloseConfirmDialog, asCloseCheck, closeCheckFromListing, closeCheckNeedsConfirm } from './SandboxCloseConfirm';
 import { useRef, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export const REMOTE_CHATS_REFRESH_MS = 5000;
 
@@ -90,7 +91,7 @@ export function useRemoteProjectChats(projectId: string | null, baseUrl?: string
         window.addEventListener(REMOTE_CHATS_CHANGED_EVENT, onChanged);
         load();
         const timer = window.setInterval(() => {
-            if (!pending && document.visibilityState !== 'hidden') load();
+            if (!pending && !backgroundRefreshPaused()) load();
         }, REMOTE_CHATS_REFRESH_MS);
         return () => {
             live = false;

@@ -31,6 +31,7 @@ import {
     type ProjectFileEntry,
     type ProjectFilesListing,
 } from './projectFilesService';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 /** Drag payload type for a project file row (dropped on Pinned to pin it). */
 export const PROJECT_FILE_DRAG_TYPE = 'application/x-coc-project-file';
@@ -83,7 +84,7 @@ export function ProjectFilesPanel({ project, instructions, canEdit }: { project:
 
     useEffect(() => { void load(folder); }, [load, folder]);
     useEffect(() => {
-        const refresh = () => { if (document.visibilityState !== 'hidden') void load(); };
+        const refresh = () => { if (!backgroundRefreshPaused()) void load(); };
         const timer = window.setInterval(refresh, REFRESH_MS);
         window.addEventListener('focus', refresh);
         return () => { window.clearInterval(timer); window.removeEventListener('focus', refresh); };

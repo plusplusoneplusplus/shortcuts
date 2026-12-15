@@ -59,6 +59,7 @@ import { useEnforceWindowLock } from './features/scope-window/useWindowLock';
 
 import { ContainerAgentProvider } from './contexts/ContainerAgentContext';
 import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
+import { isAdminShellHash } from './admin/adminDialogRoute';
 import { workspacesApi } from './api/workspaces';
 
 // Admin is an overlay dialog, not a route. Lazy so the (large) admin shell
@@ -335,10 +336,11 @@ function AppInner() {
     // The Projects look routes from the hash and never sets `selectedRepoId`,
     // so there the open project comes from the hash.
     const projectsShell = useProjectsShellEnabled();
+    // Admin overlays the current view, so an admin hash keeps the project underneath.
     const [shellHash, setShellHash] = useState(() => window.location.hash);
     useEffect(() => {
         if (!projectsShell) return;
-        const onChange = () => setShellHash(window.location.hash);
+        const onChange = () => { if (!isAdminShellHash(window.location.hash)) setShellHash(window.location.hash); };
         onChange();
         window.addEventListener('hashchange', onChange);
         return () => window.removeEventListener('hashchange', onChange);

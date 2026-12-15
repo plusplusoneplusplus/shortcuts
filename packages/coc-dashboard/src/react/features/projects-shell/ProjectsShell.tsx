@@ -65,11 +65,17 @@ import {
     type ShellRoute,
 } from './projectsModel';
 import { updateServerConfig } from '../../api/settings';
+import { isAdminShellHash } from '../../admin/adminDialogRoute';
 
-function useShellRoute(): ShellRoute {
-    const [hash, setHash] = useState(() => window.location.hash);
+/**
+ * The shell's route. Admin is an overlay over the current view, so an admin
+ * hash keeps the route underneath: the open project and its lists stay as they
+ * were instead of switching to Home and reading everything again.
+ */
+export function useShellRoute(): ShellRoute {
+    const [hash, setHash] = useState(() => (isAdminShellHash(window.location.hash) ? '' : window.location.hash));
     useEffect(() => {
-        const onChange = () => setHash(window.location.hash);
+        const onChange = () => { if (!isAdminShellHash(window.location.hash)) setHash(window.location.hash); };
         window.addEventListener('hashchange', onChange);
         return () => window.removeEventListener('hashchange', onChange);
     }, []);

@@ -24,6 +24,7 @@ import {
 import { cronsApi, triggersApi } from '../../../api/chatAutomations';
 import { chatReads } from '../../../api/chatReads';
 import { chatSettings } from '../../../api/chatSettings';
+import { backgroundRefreshPaused } from '../../../shared/backgroundRefresh';
 
 /** Polling backstop for missed socket events, while the window is visible. */
 const POLL_MS = 30_000;
@@ -116,7 +117,7 @@ export function useChatAutomation(owner: ChatAutomationOwner | null): ChatAutoma
             workspaceId: ownerWorkspaceId,
             onMessage: message => { if (isChatAutomationEvent(message, target)) void load(); },
         });
-        const timer = setInterval(() => { if (document.visibilityState !== 'hidden') void load(); }, POLL_MS);
+        const timer = setInterval(() => { if (!backgroundRefreshPaused()) void load(); }, POLL_MS);
         return () => { sequence.current++; connection.close(); clearInterval(timer); };
     }, [client, load, ownerWorkspaceId, processId]);
 

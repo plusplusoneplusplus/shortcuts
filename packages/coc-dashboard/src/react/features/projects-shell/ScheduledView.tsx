@@ -21,6 +21,7 @@ import { formatCronInterval } from '../repo-detail/unified-right-panel/chatAutom
 import { chatHash, type ProjectKind } from './projectsModel';
 import { PromptScheduleForm } from '../schedules/PromptScheduleForm';
 import { CreateScheduleForm } from '../schedules/CreateScheduleForm';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export interface ListedSchedule { schedule: Schedule; source: ArtifactSource }
 
@@ -180,7 +181,7 @@ export function ScheduledView({ sources, targets = [] }: { sources: ArtifactSour
     useEffect(() => {
         void reload();
         // Wake-ups fire and loops tick on their own: refresh while the page is visible.
-        const timer = setInterval(() => { if (document.visibilityState !== 'hidden') void reload(); }, REFRESH_MS);
+        const timer = setInterval(() => { if (!backgroundRefreshPaused()) void reload(); }, REFRESH_MS);
         return () => clearInterval(timer);
     }, [reload]);
 

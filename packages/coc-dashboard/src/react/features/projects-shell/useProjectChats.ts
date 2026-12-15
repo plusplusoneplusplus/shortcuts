@@ -8,6 +8,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { chatReads } from '../../api/chatReads';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 import { buildChats, type ProcessSummaryLike, type ShellChat } from './projectsModel';
+import { backgroundRefreshPaused } from '../../shared/backgroundRefresh';
 
 export const PROJECT_CHATS_LIMIT = 200;
 export const PROJECT_CHATS_REFRESH_MS = 5000;
@@ -86,7 +87,7 @@ export function useProjectChats(selectionId: string | null, workspaceId: string 
         };
         load();
         const timer = window.setInterval(() => {
-            if (!pending && document.visibilityState !== 'hidden') load();
+            if (!pending && !backgroundRefreshPaused()) load();
         }, PROJECT_CHATS_REFRESH_MS);
         return () => {
             controller.abort();
