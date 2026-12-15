@@ -252,7 +252,10 @@ export function createMockPullRequestService(repos: Record<string, MockPullReque
         [PullRequestFilter.ALL]: undefined,
     };
     // Local state: chat bindings, review progress and recently opened, per repo.
-    const chats = new Map<string, PullRequestChat[]>();
+    const chats = new Map<string, PullRequestChat[]>([
+        // PR 1312 is the one the "Move the API to Protobuf" thread opened, so clients can ask that chat about it.
+        ['repo-shortcuts', [{ $typeName: 'coc.v1.PullRequestChat', number: 1312, chatId: 'chat-coc-api', createdAt: timestampFromDate(new Date(Date.now() - 90 * MINUTE)) }]],
+    ]);
     const progress = new Map<string, ReviewProgress>();
     const recent = new Map<string, RecentPullRequest[]>();
     const positive = (number: number) => {

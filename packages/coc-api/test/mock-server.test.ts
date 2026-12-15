@@ -606,6 +606,7 @@ describe('mock CoC server', () => {
         expect(rich.state).toBe(ChecksState.FAILING);
         expect((await prs.getCheckLog({ repoId, number: 1312, checkId: 'ck12-windows' })).lines.at(-1)).toContain('exit code 1');
         const richThreads = (await prs.listReviewThreads({ repoId, number: 1312 })).threads;
+        expect((await prs.listPullRequestChats({ repoId, number: 1312 })).chats.map(c => c.chatId)).toEqual(['chat-coc-api']);
         expect(richThreads.map(t => [t.path.split('/').pop(), t.startLine, t.resolved])).toEqual([['search.ts', 2, false], ['search.ts', 13, false], ['schedules.ts', 3, true]]);
         expect((await prs.getPullRequest({ repoId, number: 1312 })).pullRequest?.description.split('\n').filter(l => l.startsWith('- '))).toHaveLength(5);
     });
