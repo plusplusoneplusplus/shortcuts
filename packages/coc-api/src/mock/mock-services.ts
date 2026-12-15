@@ -372,7 +372,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
         store.data.messages = store.data.messages.filter(m => !gone.includes(m));
         for (const m of gone) {store.emit({ removedMessage: m });}
     };
-    const lastUser = (chatId: string) => [...store.data.messages].reverse().find(m => m.chatId === chatId && m.role === Role.USER);
     /** Skills named in a message must be ones the chat's repo can use. */
     const skillsOrThrow = (repoId: string, names: string[]) => {
         const known = new Set(skills.visible(repoId).filter(x => x.enabled).map(x => x.name));
@@ -759,21 +758,41 @@ export function createMockServices(options: MockServiceOptions = {}) {
             if (!message || !req.message) {throw new ConnectError(`message ${req.message?.id ?? ''} not found`, Code.NotFound);}
             const paths = req.updateMask?.paths ?? [];
             if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
+            const unknown = paths.filter(p => p !== 'pinned' && p !== 'archived' && p !== 'text');
+            if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
+            if (paths.includes('text')) {
+                // Edit (or, with the same text, retry): rewind to the user message and send in its place.
+                if (paths.length > 1) {throw new ConnectError('"text" is updated on its own', Code.InvalidArgument);}
+                idleOrThrow(target);
+                if (message.role !== Role.USER) {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
+                const text = textOf(req.message);
+                if (!text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+                rewindFrom(target, message);
+                const sent = userMessage(store, target.id, text, message.attachments);
+                store.data.messages.push(sent);
+                store.emit({ message: sent });
+                const chat = store.touch(target, { preview: text.slice(0, 120), usageLimit: undefined });
+                startReply(chat, text);
+                return { message: sent, chat };
+            }
             for (const path of paths) {
                 if (path === 'pinned') {
                     message.pinned = req.message.pinned;
                     message.pinnedAt = req.message.pinned ? timestampFromDate(new Date()) : undefined;
-                } else if (path === 'archived') {
-                    message.archived = req.message.archived;
                 } else {
-                    throw new ConnectError(`can't update ${path}`, Code.InvalidArgument);
+                    message.archived = req.message.archived;
                 }
             }
             store.emit({ message });
-            return { message };
+            return { message, chat: store.touch(target) };
         },
         deleteMessage: (req) => {
             const target = store.chat(req.chatId);
+            const queuedAt = target.queued.findIndex(q => q.id === req.messageId);
+            if (queuedAt >= 0) {
+                const [queued] = target.queued.splice(queuedAt, 1);
+                return { text: queued.text, images: [], messagesRemoved: 0, chat: store.touch(target) };
+            }
             idleOrThrow(target);
             const original = store.data.messages.find(m => m.chatId === target.id && m.id === req.messageId);
             if (!original) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
@@ -781,41 +800,6 @@ export function createMockServices(options: MockServiceOptions = {}) {
             const before = store.data.messages.length;
             rewindFrom(target, original);
             return { text: textOf(original), images: [], messagesRemoved: before - store.data.messages.length, chat: store.touch(target) };
-        },
-        deleteQueuedMessage: (req) => {
-            const target = store.chat(req.chatId);
-            const at = target.queued.findIndex(q => q.id === req.id);
-            if (at < 0) {throw new ConnectError(`queued message ${req.id} not found`, Code.NotFound);}
-            target.queued.splice(at, 1);
-            return { chat: store.touch(target) };
-        },
-        retryLastTurn: (req) => {
-            const target = store.chat(req.chatId);
-            idleOrThrow(target);
-            const last = lastUser(target.id);
-            if (!last) {throw new ConnectError('the chat has no message to retry', Code.FailedPrecondition);}
-            rewindFrom(target, last);
-            const message = userMessage(store, target.id, textOf(last), last.attachments);
-            store.data.messages.push(message);
-            store.emit({ message });
-            const chat = store.touch(target, { usageLimit: undefined });
-            startReply(chat, textOf(last));
-            return { message, chat };
-        },
-        editMessage: (req) => {
-            const target = store.chat(req.chatId);
-            idleOrThrow(target);
-            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
-            const original = store.data.messages.find(m => m.chatId === target.id && m.id === req.messageId);
-            if (!original) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
-            if (original.role !== Role.USER) {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
-            rewindFrom(target, original);
-            const message = userMessage(store, target.id, req.text, original.attachments);
-            store.data.messages.push(message);
-            store.emit({ message });
-            const chat = store.touch(target, { preview: req.text.slice(0, 120) });
-            startReply(chat, req.text);
-            return { message, chat };
         },
         forkChat: (req) => {
             const source = store.chat(req.chatId);

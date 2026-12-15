@@ -16,7 +16,7 @@ import {
     type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type ChatWatches, type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
-import { HTTP_STATUS_HEADER, TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
+import { ERROR_CODE_HEADER, HTTP_STATUS_HEADER } from '@plusplusoneplusplus/coc-api';
 import { connectCodeForStatus } from './api-error';
 import type { ChatMessageOps } from '../processes/chat-message-ops';
 import { readRestartResumeState, readUsageLimitRetryState } from '@plusplusoneplusplus/coc-shared/coc';
@@ -146,6 +146,11 @@ function turnIndexOf(messageId: string): number | undefined {
     return match ? Number(match[1]) : undefined;
 }
 
+/** A message's text parts, joined: what UpdateMessage "text" sends. */
+function messageText(message: Message): string {
+    return message.parts.map(p => (p.kind.case === 'text' ? p.kind.value : '')).join('');
+}
+
 function queuedOf(process: AIProcess | undefined): QueuedMessage[] {
     return (process?.pendingMessages ?? []).map(m => create(QueuedMessageSchema, {
         id: m.id, text: stripInjectedUserBlocks(m.content), createdAt: ts(m.createdAt), mode: modeOf(m.mode),
@@ -216,7 +221,7 @@ function settingsError(error: unknown): unknown {
         const code = error.statusCode === 404 ? Code.NotFound : error.statusCode === 400 ? Code.InvalidArgument
             : error.statusCode === 409 || error.statusCode === 422 ? Code.FailedPrecondition : Code.Internal;
         // The REST-era error code (e.g. CONVERSATION_NOT_IDLE) rides along for clients that word errors by it.
-        return new ConnectError(error.message, code, error.code ? { [TURN_ACTION_ERROR_CODE_HEADER]: error.code } : undefined);
+        return new ConnectError(error.message, code, error.code ? { [ERROR_CODE_HEADER]: error.code } : undefined);
     }
     return error;
 }
@@ -721,7 +726,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             const code = status === 410 ? Code.FailedPrecondition : connectCodeForStatus(status);
             throw new ConnectError(message, code, {
                 [HTTP_STATUS_HEADER]: String(status),
-                ...(error instanceof APIError && error.code ? { [TURN_ACTION_ERROR_CODE_HEADER]: error.code } : {}),
+                ...(error instanceof APIError && error.code ? { [ERROR_CODE_HEADER]: error.code } : {}),
             });
         }
     }
@@ -1165,11 +1170,21 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             if (!message?.chatId || index === undefined) {throw new ConnectError('message.chat_id and message.id are required', Code.InvalidArgument);}
             const paths = req.updateMask?.paths ?? [];
             if (paths.length === 0) {throw new ConnectError('update_mask is required', Code.InvalidArgument);}
-            const unknown = paths.filter(p => p !== 'pinned' && p !== 'archived');
+            const unknown = paths.filter(p => p !== 'pinned' && p !== 'archived' && p !== 'text');
             if (unknown.length > 0) {throw new ConnectError(`can't update ${unknown.join(', ')}`, Code.InvalidArgument);}
             const { process } = await load(message.chatId);
             const turn = (await allTurns(process)).find(t => t.turnIndex === index);
             if (!turn) {throw new ConnectError(`message ${message.id} not found`, Code.NotFound);}
+            if (paths.includes('text')) {
+                // Edit, or retry with the same text: rewind to the user message and send in its place.
+                if (paths.length > 1) {throw new ConnectError('"text" is updated on its own', Code.InvalidArgument);}
+                if (turn.role !== 'user') {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
+                const text = messageText(message);
+                if (!text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
+                await rewind(process.id, turn.turnIndex);
+                const sent = await send(process.id, text, { images: turn.images });
+                return { message: sent.message, chat: sent.chat };
+            }
             let pinnedAt = turn.pinnedAt instanceof Date ? turn.pinnedAt.toISOString() : turn.pinnedAt as string | undefined;
             let archived = turn.archived === true;
             if (paths.includes('pinned')) {
@@ -1187,9 +1202,15 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         },
 
         async deleteMessage(req) {
-            const index = turnIndexOf(req.messageId);
-            if (!req.chatId || index === undefined) {throw new ConnectError('chat_id and message_id are required', Code.InvalidArgument);}
+            if (!req.chatId || !req.messageId) {throw new ConnectError('chat_id and message_id are required', Code.InvalidArgument);}
             const { process } = await load(req.chatId);
+            const queued = process.pendingMessages?.find(m => m.id === req.messageId);
+            if (queued) {
+                await actionOrThrow(() => actions().deleteQueued(req.chatId, req.messageId));
+                return { text: stripInjectedUserBlocks(queued.content ?? ''), images: [], messagesRemoved: 0, chat: (await load(req.chatId)).chat };
+            }
+            const index = turnIndexOf(req.messageId);
+            if (index === undefined) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
             const result = await rewind(process.id, index);
             return {
                 text: stripInjectedUserBlocks(result.restored.content ?? ''),
@@ -1197,35 +1218,6 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
                 messagesRemoved: result.turnsRemoved,
                 chat: (await load(req.chatId)).chat,
             };
-        },
-
-        async deleteQueuedMessage(req) {
-            const { process } = await load(req.chatId);
-            if (!process.pendingMessages?.some(m => m.id === req.id)) {throw new ConnectError(`queued message ${req.id} not found`, Code.NotFound);}
-            await actionOrThrow(() => actions().deleteQueued(req.chatId, req.id));
-            return { chat: (await load(req.chatId)).chat };
-        },
-
-        async retryLastTurn(req) {
-            const { process } = await load(req.chatId);
-            const turns = await allTurns(process);
-            const last = [...turns].reverse().find(t => t.role === 'user' && !t.displayOnly);
-            if (!last) {throw new ConnectError('the chat has no message to retry', Code.FailedPrecondition);}
-            await rewind(req.chatId, last.turnIndex);
-            const { message, chat } = await send(req.chatId, last.content ?? '', { images: last.images });
-            return { message, chat };
-        },
-
-        async editMessage(req) {
-            if (!req.text.trim()) {throw new ConnectError('text is required', Code.InvalidArgument);}
-            const { process } = await load(req.chatId);
-            const index = turnIndexOf(req.messageId);
-            const turn = index === undefined ? undefined : (await allTurns(process)).find(t => t.turnIndex === index);
-            if (!turn) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
-            if (turn.role !== 'user') {throw new ConnectError('only your own messages can be edited', Code.InvalidArgument);}
-            await rewind(req.chatId, turn.turnIndex);
-            const { message, chat } = await send(req.chatId, req.text, { images: turn.images });
-            return { message, chat };
         },
 
         async forkChat(req) {

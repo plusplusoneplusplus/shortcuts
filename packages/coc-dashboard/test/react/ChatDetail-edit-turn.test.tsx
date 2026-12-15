@@ -178,7 +178,10 @@ interface Call { url: string; method: string; body: any }
 
 let calls: Call[];
 /** Per-URL-fragment overrides letting a test fail the rewind or the send. */
-let failures: { rewind?: { status: number; body: unknown }; message?: { status: number; body: unknown } };
+let failures: { rewind?: { status: number; body: unknown; headers?: Record<string, string> }; message?: { status: number; body: unknown } };
+
+/** The rewind: ChatService.DeleteMessage on the user turn. */
+const isRewind = (url: string) => url.includes('/rpc/coc.v1.ChatService/DeleteMessage');
 
 /**
  * Renders ChatDetail over a chat whose first user turn (`turnIndex` 0) carries
@@ -210,12 +213,12 @@ async function renderChat(opts: { provider: string; sdkEventId?: string; status?
         const u = typeof url === 'string' ? url : String(url);
         const method = init?.method ?? 'GET';
         let body: any;
-        try { body = init?.body ? JSON.parse(String(init.body)) : undefined; } catch { body = init?.body; }
+        try { body = init?.body ? JSON.parse(typeof init.body === 'string' ? init.body : new TextDecoder().decode(init.body as Uint8Array)) : undefined; } catch { body = init?.body; }
         calls.push({ url: u, method, body });
 
-        if (u.includes('/rewind') && failures.rewind) {
+        if (isRewind(u) && failures.rewind) {
             return new Response(JSON.stringify(failures.rewind.body), {
-                status: failures.rewind.status, headers: { 'content-type': 'application/json' },
+                status: failures.rewind.status, headers: { 'content-type': 'application/json', ...failures.rewind.headers },
             });
         }
         if (u.includes('/message') && failures.message) {
@@ -225,7 +228,7 @@ async function renderChat(opts: { provider: string; sdkEventId?: string; status?
         }
 
         const payload = u.includes('/skills/all') ? { merged: [] }
-            : u.includes('/rewind') ? { restored: { content: 'SERVER RESTORED', images: [] } }
+            : isRewind(u) ? { text: 'SERVER RESTORED', images: [] }
                 : u.includes('/queue/') ? { task }
                     : u.includes('/processes/') ? { process: proc }
                         : {};
@@ -255,7 +258,7 @@ async function openEditor() {
 }
 
 const messagePosts = () => calls.filter(c => c.url.includes('/message') && c.method === 'POST');
-const rewindPosts = () => calls.filter(c => c.url.includes('/rewind') && c.method === 'POST');
+const rewindPosts = () => calls.filter(c => isRewind(c.url) && c.method === 'POST');
 
 beforeEach(() => {
     mockState.defaultProvider = 'codex';
@@ -312,8 +315,8 @@ describe('ChatDetail edit-message save & send', () => {
 
         // Rewind targets turn 0 and happens strictly before the send.
         expect(rewindPosts()).toHaveLength(1);
-        expect(rewindPosts()[0].url).toContain('/processes/proc-1/turns/0/rewind');
-        const rewindAt = calls.findIndex(c => c.url.includes('/rewind'));
+        expect(rewindPosts()[0].body).toEqual({ chatId: 'proc-1', messageId: 't0' });
+        const rewindAt = calls.findIndex(c => isRewind(c.url));
         const sendAt = calls.findIndex(c => c.url.includes('/message') && c.method === 'POST');
         expect(rewindAt).toBeGreaterThanOrEqual(0);
         expect(rewindAt).toBeLessThan(sendAt);
@@ -343,7 +346,7 @@ describe('ChatDetail edit-message save & send', () => {
 
 describe('ChatDetail edit-message failure handling', () => {
     it('keeps the editor open with a readable message and sends nothing when the rewind 409s', async () => {
-        failures.rewind = { status: 409, body: { error: { code: 'CONVERSATION_NOT_IDLE', message: 'Conversation is not idle' } } };
+        failures.rewind = { status: 400, body: { code: 'failed_precondition', message: 'Conversation is not idle' }, headers: { 'coc-error-code': 'CONVERSATION_NOT_IDLE' } };
         await renderChat({ provider: 'claude', sdkEventId: 'evt_1' });
         await openEditor();
         typeInto('edited text');

@@ -924,7 +924,8 @@ describe('mock CoC server: chat parity features', () => {
         await chats().sendMessage({ chatId: id, text: 'queued second', mode: ChatMode.RALPH });
         const working = (await chats().getChat({ id })).chat!;
         expect(working.queued.map(q => q.text)).toEqual(['queued first', 'queued second']);
-        const after = await chats().deleteQueuedMessage({ chatId: id, id: q1.message!.id });
+        const after = await chats().deleteMessage({ chatId: id, messageId: q1.message!.id });
+        expect(after.text).toBe('queued first');
         expect(after.chat?.queued.map(q => q.text)).toEqual(['queued second']);
         await chats().sendMessage({ chatId: id, text: 'steer now', delivery: DeliveryMode.STEER });
         await idle(id);
@@ -959,10 +960,12 @@ describe('mock CoC server: chat parity features', () => {
         const made = await chats().createChat({ text: 'first' });
         const id = made.chat!.id;
         await idle(id);
-        const retried = await chats().retryLastTurn({ chatId: id });
+        let { messages } = await chats().listMessages({ chatId: id });
+        // Retry = UpdateMessage "text" with the same text.
+        const retried = await chats().updateMessage({ message: { id: messages[0].id, chatId: id, parts: [{ kind: { case: 'text', value: 'first' } }] }, updateMask: { paths: ['text'] } });
         expect(text(retried.message!)).toBe('first');
         await idle(id);
-        let { messages } = await chats().listMessages({ chatId: id });
+        ({ messages } = await chats().listMessages({ chatId: id }));
         expect(messages.map(m => m.role)).toEqual([Role.USER, Role.ASSISTANT]);
 
         const controller = new AbortController();
@@ -975,13 +978,15 @@ describe('mock CoC server: chat parity features', () => {
             } catch (err) { if (!(err instanceof ConnectError && err.code === Code.Canceled)) {throw err;} }
         })();
         await new Promise(r => setTimeout(r, 50));
-        const edited = await chats().editMessage({ chatId: id, messageId: messages[0].id, text: 'second try' });
+        const edited = await chats().updateMessage({ message: { id: messages[0].id, chatId: id, parts: [{ kind: { case: 'text', value: 'second try' } }] }, updateMask: { paths: ['text'] } });
         expect(text(edited.message!)).toBe('second try');
         await expect.poll(() => removed.sort()).toEqual(messages.map(m => m.id).sort());
         controller.abort();
         await reading;
         await idle(id);
-        await expect(chats().editMessage({ chatId: id, messageId: 'nope', text: 'x' })).rejects.toMatchObject({ code: Code.NotFound });
+        await expect(chats().updateMessage({ message: { id: 'nope', chatId: id, parts: [{ kind: { case: 'text', value: 'x' } }] }, updateMask: { paths: ['text'] } })).rejects.toMatchObject({ code: Code.NotFound });
+        const assistant = (await chats().listMessages({ chatId: id })).messages.find(m => m.role === Role.ASSISTANT)!;
+        await expect(chats().updateMessage({ message: { id: assistant.id, chatId: id, parts: [{ kind: { case: 'text', value: 'x' } }] }, updateMask: { paths: ['text'] } })).rejects.toMatchObject({ code: Code.InvalidArgument });
 
         ({ messages } = await chats().listMessages({ chatId: id }));
         const fork = await chats().forkChat({ chatId: id, messageId: messages[0].id });

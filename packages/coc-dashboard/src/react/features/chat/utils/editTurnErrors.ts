@@ -1,3 +1,4 @@
+import { errorCodeOf } from '@plusplusoneplusplus/coc-api';
 import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
 
 /**
@@ -10,6 +11,8 @@ import { getSpaCocClientErrorMessage } from '../../../api/cocClient';
  * that never went through the typed client.
  */
 function extractErrorCode(err: unknown): string | null {
+    const rpcCode = errorCodeOf(err);
+    if (rpcCode) return rpcCode;
     const e = err as { code?: unknown; body?: unknown } | null;
     if (typeof e?.code === 'string') return e.code;
     const body = e?.body;
