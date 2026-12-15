@@ -13,6 +13,7 @@ import { requestNewChatFocus } from '../chat/newChatFocus';
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ProjectListStatusContext, projectListState } from './ProjectListStatus';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
 import { startProjectNotifications } from './projectNotifications';
@@ -92,7 +93,9 @@ const NO_REMOTE_FAILURES: never[] = [];
 
 export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const { state } = useApp();
-    const { repos, loading: reposLoading, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos } = useRepos();
+    const { repos, loading: reposLoading, loadError: reposLoadError = false, remoteGroupWorkspaces, remoteFailures = NO_REMOTE_FAILURES, fetchRepos } = useRepos();
+    const listState = projectListState(reposLoading, reposLoadError);
+    const listStatus = useMemo(() => ({ state: listState, retry: () => { void fetchRepos(); } }), [listState, fetchRepos]);
     const route = useShellRoute();
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const { isMobile } = useBreakpoint();
@@ -313,7 +316,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={pageSources} unreachable={unreachable} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
+        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} loading={reposLoading} loadError={reposLoadError} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
     } else if (route.kind === 'process-link') {
         main = <ProcessLinkRoute key={route.hash} hash={route.hash} resolveHref={resolveProcessHref} />;
     } else if (route.kind === 'chat-reference') {
@@ -346,6 +349,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const sidebar = (
         <ProjectSidebar
             projectSections={projectSections}
+            projectsState={listState}
             repos={singleRepos}
             recents={recents}
             route={route}
@@ -371,6 +375,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const mobileTitle = route.kind === 'inbox' ? 'Inbox' : route.kind === 'projects' ? 'Projects' : route.kind === 'artifacts' ? 'Artifacts' : route.kind === 'scheduled' ? 'Scheduled' : route.kind === 'search' ? 'Search' : route.kind === 'messages' ? 'Messages' : project?.name ?? 'CoC';
 
     return (
+        <ProjectListStatusContext.Provider value={listStatus}>
         <ProjectPinsContext.Provider value={pinsValue}>
         <ProjectsNavMenuContext.Provider value={navMenu}>
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
@@ -464,5 +469,6 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         </div>
         </ProjectsNavMenuContext.Provider>
         </ProjectPinsContext.Provider>
+        </ProjectListStatusContext.Provider>
     );
 }

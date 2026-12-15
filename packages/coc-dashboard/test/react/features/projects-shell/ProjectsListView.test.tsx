@@ -98,6 +98,15 @@ describe('ProjectsListView empty states', () => {
         expect(screen.getByTestId('projects-list-empty').textContent).toMatch(/^No projects yet/);
         expect(screen.queryByTestId('projects-list-loading')).toBeNull();
     });
+
+    it('says the load failed and offers Try again, not "No projects yet"', () => {
+        const onRetry = vi.fn();
+        render(<ProjectsListView projectSections={none} onNewProject={vi.fn()} loadError onRetry={onRetry} />);
+        expect(screen.queryByTestId('projects-list-empty')).toBeNull();
+        expect(screen.getByTestId('projects-list-status-error')).toBeTruthy();
+        fireEvent.click(screen.getByTestId('projects-list-status-retry'));
+        expect(onRetry).toHaveBeenCalledOnce();
+    });
 });
 
 describe('filterProjectSections', () => {
