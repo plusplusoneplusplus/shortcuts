@@ -23,4 +23,12 @@ describe('sandbox thread messages', () => {
         expect(roundTrip({ ...thread, online: false }).online).toBe(false);
         expect(roundTrip({ ...thread, online: true }).online).toBe(true);
     });
+
+    it('carries the artifacts a thread and the other chats in its sandbox saved', () => {
+        const artifacts = [{ id: 'a1', title: 'Findings', kind: 'markdown' }];
+        const back = roundTrip({ ...thread, artifacts, sandboxChats: [{ processId: 'p2', status: 'completed', artifacts: [{ id: 'a2', title: 'Mock', kind: 'html' }] }] });
+        expect(back.artifacts).toEqual(artifacts);
+        expect(back.sandboxChats?.[0].artifacts).toEqual([{ id: 'a2', title: 'Mock', kind: 'html' }]);
+        expect(roundTrip(thread).artifacts).toBeUndefined();
+    });
 });

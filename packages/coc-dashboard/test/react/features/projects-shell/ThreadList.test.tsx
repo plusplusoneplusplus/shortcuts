@@ -252,7 +252,7 @@ describe('ThreadList', () => {
 
     it('lists a thread\'s artifacts from its chip and opens the one picked', () => {
         const onOpenArtifact = vi.fn();
-        const withArtifacts: ThreadItem[] = [{ ...items[0], artifacts: [{ id: 'x1', title: 'Plan' }, { id: 'x2', title: '' }] }];
+        const withArtifacts: ThreadItem[] = [{ ...items[0], artifacts: [{ id: 'x1', title: 'Plan', kind: 'markdown' }, { id: 'x2', title: '' }] }];
         render(<ThreadList items={withArtifacts} taskId={null} actions={{ onOpen: vi.fn(), onOpenArtifact }} />);
         const chip = screen.getByTestId('projects-thread-artifacts');
         expect(chip.textContent).toBe('2');
@@ -260,8 +260,9 @@ describe('ThreadList', () => {
         fireEvent.click(chip);
         const menu = screen.getByTestId('projects-thread-artifacts-menu');
         expect(within(menu).getAllByRole('menuitem').map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
+        expect(within(menu).getByTestId('projects-thread-artifact-x1').querySelector('svg')).not.toBeNull();
         fireEvent.click(screen.getByTestId('projects-thread-artifact-x2'));
-        expect(onOpenArtifact).toHaveBeenCalledWith('x2', 'Untitled');
+        expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'x2', title: '' });
     });
 
     it('shows PR chips for sandbox and bound PRs, and no artifact chip without an open action', () => {

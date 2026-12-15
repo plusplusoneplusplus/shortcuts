@@ -224,6 +224,16 @@ export interface SandboxChat {
      * this time (ISO): the failed run is not final yet.
      */
     restartResumeAt?: string;
+    /** Artifacts the chat saved (write_artifact), newest first. */
+    artifacts?: SandboxChatArtifact[];
+}
+
+/** An artifact a sandbox chat saved, for its thread row's outputs. */
+export interface SandboxChatArtifact {
+    id: string;
+    title: string;
+    /** Artifact kind: markdown, code, svg, excalidraw, html or image. */
+    kind: string;
 }
 
 /**
@@ -477,6 +487,8 @@ export interface RemoteProjectChat {
     /** The linked chat's latest reply and live status, for its thread row. */
     lastReplyPreview?: string;
     liveStatus?: string;
+    /** Artifacts the linked chat saved, newest first. */
+    artifacts?: SandboxChatArtifact[];
     /** When the linked chat was resolved on its server (e.g. its sandbox was closed), if it has not run since. */
     resolvedAt?: string;
     /** Other chats running in the same sandbox, such as threads the linked chat started. */
