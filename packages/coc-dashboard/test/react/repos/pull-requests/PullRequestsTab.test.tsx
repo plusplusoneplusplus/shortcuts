@@ -1110,7 +1110,7 @@ describe('selection attachment ownership', () => {
 
 describe('panel owner PR URL lookup', () => {
     it('opens a remote owner URL without borrowing a matching local workspace', async () => {
-        const { CocClient } = await import('@plusplusoneplusplus/coc-client');
+        const { CocClient } = await import('../../../../src/react/api/coc-client');
         const remoteUrl = 'https://github.com/acme/remote.git';
         mockWorkspaces = [{ id: 'local-other', remoteUrl }];
         mockFetchOk([]);

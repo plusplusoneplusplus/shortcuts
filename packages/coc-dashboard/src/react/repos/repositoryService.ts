@@ -1,11 +1,11 @@
 import { ConnectError } from '@connectrpc/connect';
 import { fetchRemoteServers, getServerHealth } from '../utils/serverRegistry';
-import { CocApiError, CocNetworkError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, CocNetworkError } from '../api/coc-client';
 import { type BrowseWorkspaceFoldersResponse, type DiscoverWorkspacesResponse, type GitInfoBatchResponse, type GitInfoResponse, type GlobalPreferences, type ProcessSummariesResponse, type QueueReposResponse, type RegisterWorkspaceRequest, type RemoteServer, type WorkspaceInfo, type WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientForWorkspace } from './cloneRegistry';
 import { getCocClientFor, getSpaCocClient } from '../api/cocClient';
 import { isContainerMode, getRawApiBase } from '../utils/config';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../api/coc-client';
 import { getUserPreferences, patchUserPreferences } from '../api/settings';
 import { chatReads } from '../api/chatReads';
 import { queueApi } from '../api/queue';

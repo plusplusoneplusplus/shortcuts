@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
 vi.unmock('../../../src/react/api/workspaces');
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { workspacesApi } from '../../../src/react/api/workspaces';
 
 function connectResponse(body: unknown): Response {

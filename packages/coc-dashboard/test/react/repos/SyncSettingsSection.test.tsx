@@ -8,7 +8,7 @@
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
-import type { ReconcileReport, SyncResolutionReport, SyncStatus } from '@plusplusoneplusplus/coc-client';
+import type { ReconcileReport, SyncResolutionReport, SyncStatus } from '../../../src/react/api/coc-client';
 
 const mockClient = vi.hoisted(() => ({
     sync: {

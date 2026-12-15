@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import type { GitCommit, GitCommitListResponse, GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { RailOutgoingCommits } from '../../../src/react/features/repo-detail/RailOutgoingCommits';
 import { outgoingCommits } from '../../../src/react/features/git/commits/outgoingCommits';

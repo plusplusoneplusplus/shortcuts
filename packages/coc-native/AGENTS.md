@@ -259,7 +259,7 @@ Batches dedupe and sort, at most 4,096 paths and 1 MiB of path bytes. Ingress ov
 
 ## Cron
 
-`rust/core/src/cron/` validates five-field cron expressions, finds the next firing minute and writes the dashboard summary for `ScheduleManager`, the schedule routes and the automation RPC. Synchronous. Timers, queueing and persistence stay in TypeScript. `coc-client`'s `cron-utils.ts` keeps the TypeScript original for the browser.
+`rust/core/src/cron/` validates five-field cron expressions, finds the next firing minute and writes the dashboard summary for `ScheduleManager`, the schedule routes and the automation RPC. Synchronous. Timers, queueing and persistence stay in TypeScript. `coc-shared`'s `cron-utils.ts` keeps the TypeScript original for the browser.
 
 - Pinned to that TypeScript: `rust/core/tests/fixtures/cron/golden.json` (from `generate-golden.cjs`, one Node child per `TZ`) covers validation messages, descriptions and next-fire times around every 2024–2026 DST transition in 18 zones. `packages/coc/test/server/schedule-cron-native-parity.test.ts` also compares the two live. Regenerate the golden after a deliberate change.
 - Fields follow `parseInt`, and only a wrong field count throws. A zero step over a non-empty range (`*/0`) is rejected. The TypeScript never returned from it.

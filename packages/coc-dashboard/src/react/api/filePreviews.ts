@@ -10,7 +10,7 @@
 
 import { ConnectError } from '@connectrpc/connect';
 import { FileService, createFilePreviewFacade, type FilePreviewJson, type ResolvedFileJson } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';
 

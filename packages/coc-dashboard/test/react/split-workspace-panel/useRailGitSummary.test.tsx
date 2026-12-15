@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { CocClient } from '@plusplusoneplusplus/coc-client';
+import { CocClient } from '../../../src/react/api/coc-client';
 import { useGroupRailGit, useRepoRailGit } from '../../../src/react/features/repo-detail/useRailGitSummary';
 
 const info = { isGitRepo: true, branch: 'feature', dirty: true, ahead: 2, behind: 1, upstream: 'origin/feature', remoteUrl: null };

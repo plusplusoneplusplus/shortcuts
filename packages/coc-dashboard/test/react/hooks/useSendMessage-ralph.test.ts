@@ -63,7 +63,7 @@ const { CocApiError } = vi.hoisted(() => {
     }
     return { CocApiError };
 });
-vi.mock('@plusplusoneplusplus/coc-client', () => ({
+vi.mock('../../../src/react/api/coc-client', () => ({
     CocApiError,
 }));
 

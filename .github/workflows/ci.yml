@@ -169,10 +169,9 @@ jobs:
           npm run test:run -w packages/coc-git-providers
 
       # coc reaches coc-sandboxes through a vitest alias to src/, so its own
-      # typecheck and suite run here. It builds on forge and coc-client.
+      # typecheck and suite run here. It builds on forge.
       - name: Build and test coc-sandboxes
         run: |
-          npm run build -w packages/coc-client
           npm run build -w packages/coc-sandboxes
           npm run test:run -w packages/coc-sandboxes
 
@@ -494,17 +493,15 @@ jobs:
       - uses: ./.github/actions/node-deps
 
       # forge's `prebuild` builds coc-core, coc-native and coc-agent-sdk
-      # first. The dashboard bundle resolves coc-client through
-      # its dist/; the tiptap packages come built from npm.
+      # first. The tiptap packages come built from npm.
       - name: Build the shared packages and the dashboard bundle
         run: |
           npm run build -w packages/forge
           npm run build -w packages/coc-api
-          npm run build -w packages/coc-client
           npm run build -w packages/coc-dashboard
 
-      # coc's vitest config aliases coc-client and coc-connector to src/, so
-      # their dist/ stays out; the others are imported for real. The list is
+      # coc's vitest config aliases coc-connector to src/, so
+      # its dist/ stays out; the others are imported for real. The list is
       # derived from vitest.config.ts in scripts/shared-build-workflow.test.mjs.
       - name: Pack the shared build output
         run: |

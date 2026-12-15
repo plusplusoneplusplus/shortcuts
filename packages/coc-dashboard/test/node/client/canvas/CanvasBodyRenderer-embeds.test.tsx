@@ -1,7 +1,7 @@
 /** @vitest-environment jsdom */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../../src/react/api/coc-client';
 import type { Canvas } from '@plusplusoneplusplus/coc-shared/coc';
 
 const mocks = vi.hoisted(() => {

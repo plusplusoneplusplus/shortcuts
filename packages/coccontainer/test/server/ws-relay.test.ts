@@ -4,7 +4,7 @@
  * Verifies that agent WS messages are forwarded to browser clients with the
  * agent payload flattened (top-level `type` field present) rather than wrapped
  * in a `{ agentId, agentName, data }` envelope — the flattened form is required
- * for `isProcessEvent` in `coc-client` to accept the message.
+ * for `isProcessEvent` in `coc-shared` to accept the message.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';

@@ -7,7 +7,7 @@
  */
 
 import type { GitAsyncJobResponse, GitBranchesResponse, GitBranchStatus, GitBranchRangeFilesResponse, GitBranchRangeResponse, GitCommit, GitCommitChatBinding, GitCommitChatBindingListResponse, GitCommitChatFreshResponse, GitCommitChatRebindResponse, GitCommitFilesResponse, GitCommitListResponse, GitDiffResponse, GitGenerateCommitMessageRequest, GitGenerateCommitMessageResponse, GitFileContentResponse, GitFileDiffContentResponse, GitFileBlameResponse, GitFileHistoryResponse, GitPatchApplyRequest, GitPatchApplyResponse, GitPatchExportResponse, GitOpJob, GitRangeBaseMode, GitRepoState, GitWorkingTreeChangesResponse, GitWorkingTreeContentStage, GitWorkingTreeFileContentResponse, GitAutoPullStatusResponse, ListWorktreesResponse, CleanupWorktreeResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type RequestAdapter } from '../../src/react/api/coc-client';
 type QueryPrimitive = string | number | boolean | undefined | null;
 
 interface GitCommitListQuery {

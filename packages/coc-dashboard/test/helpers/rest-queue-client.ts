@@ -6,7 +6,7 @@
  * doesn't fake on `client.queue`.
  */
 import type { EnqueueTaskRequest, EnqueueTaskResponse, QueueImagesResponse, QueueResolvedPromptResponse, QueueSummarizeRequest, QueueSummarizeResponse, QueueTaskResponse, QueueHistoryResponse, QueueListResponse, QueueMoveResponse, QueuePauseMarkerResponse, QueuePauseScope, QueueReposResponse, QueueStatsResponse, QueueStatus, QueueTaskMutationResponse, QueueTaskDelayRequest, QueueTaskDelayResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type QueryPrimitive, type RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import { encodePathSegment, HttpTransport, type CocClient, type CocRequestOptions, type QueryPrimitive, type RequestAdapter } from '../../src/react/api/coc-client';
 
 export interface QueueQuery {
   workspace?: string;

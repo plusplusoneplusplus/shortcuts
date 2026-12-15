@@ -7,7 +7,7 @@
 
 import { ConnectError } from '@connectrpc/connect';
 import { ChatService, ChatState, type Chat } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 import { getApiBase } from '../utils/config';
 import { lookupCloneBaseUrl } from '../repos/cloneRegistry';

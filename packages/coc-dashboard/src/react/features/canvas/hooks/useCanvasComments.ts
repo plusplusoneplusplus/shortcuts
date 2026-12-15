@@ -10,7 +10,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../api/coc-client';
 import type { Canvas, CanvasComment, UpdateCanvasCommentRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildAskAiPrompt, buildCommentsMessage } from '../canvas-panel-model';
 import { commentsApi } from '../../../api/comments';

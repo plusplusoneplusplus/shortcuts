@@ -4,7 +4,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { CocNetworkError } from '@plusplusoneplusplus/coc-client';
+import { CocNetworkError } from '../../api/coc-client';
 import { useCocClient } from '../../repos/cloneRouting';
 import { chatReads } from '../../api/chatReads';
 

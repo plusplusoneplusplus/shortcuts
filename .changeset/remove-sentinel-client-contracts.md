@@ -1,5 +1,4 @@
 ---
-"@plusplusoneplusplus/coc-client": major
 "@plusplusoneplusplus/coc": patch
 ---
 

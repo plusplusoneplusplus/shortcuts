@@ -6,7 +6,7 @@
  */
 
 import { ProjectService, createWorkspacesFacade, type WorkspacesFacade } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import { createRpcClient } from './rpc';
 
 export type { WorkspacesFacade as WorkspacesApi, WorkspaceJson } from '@plusplusoneplusplus/coc-api';

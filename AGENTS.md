@@ -32,6 +32,6 @@ For CoC, architecture, convention, or build/test/release work, load [coc-knowled
 ## Workflow
 
 - Node.js >= 24, npm workspaces. `npm run build` builds all packages; `npm run test` runs all tests.
-- Focus on CoC packages (`packages/coc`, `coc-client`, `coc-agent-sdk`, `forge`) unless told otherwise.
+- Focus on CoC packages (`packages/coc`, `coc-api`, `coc-shared`, `coc-agent-sdk`, `forge`) unless told otherwise.
 - Exploration subagents: `claude-haiku-4.5` for simple tasks, `claude-sonnet-4.6` for complex ones.
 - CI has two tiers (`.github/workflows/ci.yml`, decided by `scripts/ci/changes.sh`). A draft pull request runs only the fast Linux checks on each push. Marking it ready runs the full matrix (Windows, macOS where relevant, e2e, smokes, desktop, docker), and later pushes repeat it. Open pull requests as drafts while iterating, and mark them ready when the change is done. On a pull request, a macOS job GitHub never found a runner for (cancelled with no runner) drops out instead of failing: its Linux and Windows consumers still run and the gate passes (`scripts/ci/stranded.mjs`); nightly main still requires macOS.

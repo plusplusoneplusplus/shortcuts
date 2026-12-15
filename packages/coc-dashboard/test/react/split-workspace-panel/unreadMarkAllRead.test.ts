@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../src/react/api/coc-client';
 import { markGroupRowRead, markGroupUnreadRead, markNativeTaskRead, markNativeUnreadRead } from '../../../src/react/features/chat/unreadMarkAllRead';
 
 const patch = vi.hoisted(() => vi.fn());

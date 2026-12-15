@@ -9,7 +9,7 @@
  * nothing and stay unavailable.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import type { GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { readWorkspaceGitInfo, workspaceReadSource } from '../../api/workspaceReads';
 import { useReposOptional } from '../../contexts/ReposContext';

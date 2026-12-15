@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { normalizeApiBasePath } from '@plusplusoneplusplus/coc-client';
+import { normalizeApiBasePath } from '../../api/coc-client';
 import { DASHBOARD_CONFIG_UPDATED_EVENT, isChatStyleSelectorEnabled } from '../../utils/config';
 import { fetchRuntimeConfig } from '../../api/runtimeConfig';
 

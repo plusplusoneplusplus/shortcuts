@@ -1,4 +1,4 @@
-import type { ProcessWebSocketConnection } from '@plusplusoneplusplus/coc-client';
+import type { ProcessWebSocketConnection } from '../../api/coc-client';
 import type { DashboardChatRequest, DashboardVisibleWorkspace, DashboardWorkspaceRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { getDashboardTopology, subscribeDashboardTopology } from './topology';
 import { searchDashboardChats } from './chat-search';

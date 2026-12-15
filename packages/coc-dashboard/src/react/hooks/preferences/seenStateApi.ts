@@ -2,7 +2,7 @@
  * Seen State API — read/unread tracking over ProjectService (api/chatList).
  */
 
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import type { SeenStateEntry, SeenStateMap } from '@plusplusoneplusplus/coc-shared/coc';
 import { lookupCloneBaseUrl } from '../../repos/cloneRegistry';
 import { getCocClientFor } from '../../api/cocClient';

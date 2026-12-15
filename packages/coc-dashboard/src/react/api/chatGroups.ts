@@ -7,7 +7,7 @@
 
 import { timestampDate, type Timestamp } from '@bufbuild/protobuf/wkt';
 import { ChatService, type ChatGroup } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from './coc-client';
 import type { TaskGroupStatus, TaskGroupSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import { targetOf } from './notesGit';
 import { createRpcClient } from './rpc';

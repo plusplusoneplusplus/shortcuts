@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { renderHook, act, waitFor } from '@testing-library/react';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../../src/react/api/coc-client';
 
 import { useCanvasRecord } from '../../../../src/react/features/canvas/hooks/useCanvasRecord';
 import { readCachedCanvas, rememberCanvas } from '../../../../src/react/features/canvas/canvasRecordCache';

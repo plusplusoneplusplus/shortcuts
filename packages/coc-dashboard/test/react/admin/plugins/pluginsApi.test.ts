@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 vi.unmock('../../../../src/react/api/rpc');
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../../../src/react/api/coc-client';
 import { isPluginsOff, pluginsApi } from '../../../../src/react/admin/plugins/pluginsApi';
 import { Code, ConnectError } from '@connectrpc/connect';
 

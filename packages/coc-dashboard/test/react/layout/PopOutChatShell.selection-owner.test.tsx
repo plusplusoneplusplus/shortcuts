@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import type { ConnectEventsOptions } from '@plusplusoneplusplus/coc-client';
+import type { ConnectEventsOptions } from '../../../src/react/api/coc-client';
 
 vi.mock('../../../src/react/api/cocClient', async importOriginal => ({
     ...await importOriginal<typeof import('../../../src/react/api/cocClient')>(),

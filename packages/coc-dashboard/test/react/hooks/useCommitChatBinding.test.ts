@@ -7,7 +7,7 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { CocRequestOptions, RequestAdapter } from '@plusplusoneplusplus/coc-client';
+import type { CocRequestOptions, RequestAdapter } from '../../../src/react/api/coc-client';
 import { RestGitClient } from '../../helpers/rest-git-client';
 
 interface RequestCall {

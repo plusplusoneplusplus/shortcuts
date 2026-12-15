@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import type { CocClient } from '@plusplusoneplusplus/coc-client';
+import type { CocClient } from '../../api/coc-client';
 import { Dialog } from '../../ui/Dialog';
 import { getSpaCocClientErrorMessage } from '../../api/cocClient';
 import type { BrowserDemoSnapshot } from './browser-bridge';

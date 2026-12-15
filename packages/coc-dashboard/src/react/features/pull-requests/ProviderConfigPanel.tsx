@@ -8,7 +8,7 @@
 
 import { useState } from 'react';
 import { ConnectError } from '@connectrpc/connect';
-import { CocApiError, CocNetworkError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError, CocNetworkError } from '../../api/coc-client';
 import { getSpaCocClient } from '../../api/cocClient';
 import { integrationCredentialsApi } from '../../api/integrations';
 import { accountsApi } from '../../admin/accounts/accountsApi';

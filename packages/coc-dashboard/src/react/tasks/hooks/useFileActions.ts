@@ -5,7 +5,7 @@
  */
 
 import { getSpaCocClient, getSpaCocClientErrorMessage } from '../../api/cocClient';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../api/coc-client';
 import { tasksFiles } from '../../api/tasksFiles';
 
 export interface FileActionsResult {

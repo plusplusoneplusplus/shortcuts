@@ -8,7 +8,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 import { render, screen, fireEvent, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { CocApiError } from '@plusplusoneplusplus/coc-client';
+import { CocApiError } from '../../../src/react/api/coc-client';
 import { CommitHashPicker, type CommitPickerOptions } from '../../../src/react/features/git/commits/CommitHashPicker';
 import type { GitCommitItem } from '../../../src/react/features/git/commits/commitListTypes';
 

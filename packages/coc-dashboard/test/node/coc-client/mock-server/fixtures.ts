@@ -1,4 +1,4 @@
-import type { AIProcess, ProcessDetailResponse, ProcessListResponse, QueuedTask, QueueListResponse, QueueStats, WorkItem, WorkItemListResponse, WorkspaceInfo, WorkspacesResponse } from '../../src';
+import type { AIProcess, ProcessDetailResponse, ProcessListResponse, QueuedTask, QueueListResponse, QueueStats, WorkItem, WorkItemListResponse, WorkspaceInfo, WorkspacesResponse } from '@plusplusoneplusplus/coc-shared/coc';
 
 const now = '2026-01-01T00:00:00.000Z';
 
