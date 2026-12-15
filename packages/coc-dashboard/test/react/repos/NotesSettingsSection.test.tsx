@@ -14,7 +14,6 @@ vi.mock('../../../src/react/contexts/ToastContext', () => ({
 }));
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
 }));

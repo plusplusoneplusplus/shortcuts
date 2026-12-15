@@ -1144,8 +1144,6 @@ timeout: 300
                 '    subscription: 22222222-2222-2222-2222-222222222222',
                 'LLMToolSystemOne:',
                 '  enabled: true',
-                'containerDefaultAgent:',
-                '  enabled: true',
                 'agentProviderRouting:',
                 '  auto:',
                 '    rules:',
@@ -1551,9 +1549,6 @@ timeout: 300
                     "backgroundCompaction": false,
                     "enabled": false,
                   },
-                  "containerDefaultAgent": {
-                    "enabled": false,
-                  },
                   "copilot": {
                     "transformTransport": "direct",
                   },
@@ -1825,7 +1820,6 @@ timeout: 300
                   "claude.enabled": "default",
                   "codex.backgroundCompaction": "default",
                   "codex.enabled": "default",
-                  "containerDefaultAgent.enabled": "default",
                   "copilot.transformTransport": "default",
                   "cron.enabled": "file",
                   "dangerousCommandGuard.enabled": "file",

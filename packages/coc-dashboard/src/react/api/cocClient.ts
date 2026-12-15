@@ -85,8 +85,7 @@ function normalizeBaseUrlKey(baseUrl: string): string {
  *   "active baseUrl"; remote routing is strictly per-call/opt-in.
  * - `baseUrl` present → a cached CocClient whose REST calls and `events`
  *   WebSocket target that origin (e.g. `http://127.0.0.1:4000`). Uses the
- *   default `/api` base + `/ws` path, matching the remote CoC server layout
- *   (remote servers are never in container mode, so no agent prefix applies).
+ *   default `/api` base + `/ws` path, matching the remote CoC server layout.
  */
 export function getCocClientFor(baseUrl?: string): CocClient {
     if (!baseUrl) {

@@ -3,7 +3,6 @@ import { noteCommentsApi, noteCommentToThread } from '../../../src/react/feature
 import { resetSpaCocClientForTests } from '../../../src/react/api/cocClient';
 
 vi.mock('../../../src/react/utils/config', () => ({
-    isContainerMode: () => false,
     getApiBase: () => '/api',
     isRalphEnabled: () => false,
     isCommitChatLensEnabled: () => false,

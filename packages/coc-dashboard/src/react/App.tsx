@@ -57,7 +57,6 @@ import { ErrorBoundary } from './ui/ErrorBoundary';
 import { resolveWorkItemOriginId } from './features/work-items/workItemOriginScope';
 import { useEnforceWindowLock } from './features/scope-window/useWindowLock';
 
-import { ContainerAgentProvider } from './contexts/ContainerAgentContext';
 import { useAdminDialogRoute } from './admin/useAdminDialogRoute';
 import { isAdminShellHash } from './admin/adminDialogRoute';
 import { workspacesApi } from './api/workspaces';
@@ -531,7 +530,6 @@ export function App() {
     return (
         <ErrorBoundary>
             <AppProvider>
-                <ContainerAgentProvider>
                 <QueueProvider>
                     <WorkItemProvider>
                     <NotificationProvider>
@@ -551,7 +549,6 @@ export function App() {
                     </NotificationProvider>
                     </WorkItemProvider>
                 </QueueProvider>
-                </ContainerAgentProvider>
             </AppProvider>
         </ErrorBoundary>
     );

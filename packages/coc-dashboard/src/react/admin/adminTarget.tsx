@@ -2,7 +2,7 @@
  * adminTarget — the machine whose server-owned settings Desktop Admin edits.
  *
  * Gated by `features.adminMachineSwitch` (on by default; an explicit false
- * opts out) in the desktop shell outside container mode,
+ * opts out) in the desktop shell,
  * `AdminTargetProvider` keeps an in-memory selection that starts on the
  * connected server every time the Admin dialog mounts. Server-owned Admin
  * code reads its transport from `useAdminServer()`; each selection gets its
@@ -11,7 +11,7 @@
  * `AdminTargetGate` remounts the Admin content per selection, so drafts,
  * polling and subscriptions never cross machines.
  *
- * Without the provider (flag set false, browser dashboard, container mode)
+ * Without the provider (flag set false, browser dashboard)
  * `useAdminServer()` returns the page-origin defaults, byte-for-byte the
  * previous behavior. Nothing here persists the selection or mutates the
  * shared SPA client.
@@ -41,7 +41,6 @@ import {
     getRawApiBase,
     getWsPath,
     isAdminMachineSwitchEnabled,
-    isContainerMode,
     isServersEnabled,
 } from '../utils/config';
 import { readEffortTierSettingsTarget } from './openConfiguration';
@@ -58,7 +57,7 @@ export interface AdminServerAccess {
     readonly isRemote: boolean;
     /** REST base for hand-built URLs (EventSource, raw fetch). */
     readonly apiBase: string;
-    /** Container-level REST base (connected server only). */
+    /** Page-origin REST base (connected server only). */
     readonly rawApiBase: string;
     /** Maps an origin-relative URL (`/api/...`) onto the target's origin. */
     resolveUrl(path: string): string;
@@ -348,7 +347,7 @@ function unavailableAccess(label: string): AdminServerAccess {
 export function AdminTargetProvider({ children }: { children: ReactNode }) {
     // Anchored to the connected server and read once per open, so selecting a
     // remote (or saving its features) cannot remove the selector mid-session.
-    const [enabled] = useState(() => isAdminMachineSwitchEnabled() && isDesktopShell() && !isContainerMode());
+    const [enabled] = useState(() => isAdminMachineSwitchEnabled() && isDesktopShell());
     if (!enabled) return readEffortTierSettingsTarget()?.baseUrl
         ? <div role="alert" className="p-4">Configure tiers on the owning server. Remote Admin is unavailable in this client.</div>
         : <>{children}</>;

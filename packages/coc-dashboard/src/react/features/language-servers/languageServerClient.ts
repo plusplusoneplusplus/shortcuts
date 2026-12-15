@@ -22,7 +22,7 @@
  * incremental edit on top of a fresh replay would corrupt the server's copy.
  */
 
-import { getWsPath, isContainerMode } from '../../utils/config';
+import { getWsPath } from '../../utils/config';
 import {
     cloneWsUrlForWorkspace,
     lookupCloneBaseUrl,
@@ -75,33 +75,15 @@ export interface LanguageServerUnavailableInfo {
     detail: string;
 }
 
-/**
- * The document is on a host this browser cannot open a language socket to: the
- * page is served through the container agent proxy, which forwards `/ws` and
- * `/ws/agent-link` and destroys every other upgrade.
- */
-export const CONTAINER_UNSUPPORTED_REASON = 'container-unsupported';
 export const REMOTE_ROUTE_UNAVAILABLE_REASON = 'remote-route-unavailable';
 
 /**
  * Whether a language socket can reach the host that owns `workspaceId`, and if
  * not, what to tell the user.
  *
- * Only one case says no today. In container mode the dashboard is reached
- * through an agent proxy that serves two websocket paths and nothing else, so
- * `/ws/language-server` is destroyed during the upgrade. Without this gate the
- * socket closes before it opens and the reconnect backoff runs forever, leaving
- * the badge on "connecting…" with no explanation.
- *
- * A routed remote clone is excluded deliberately: its socket goes straight to
- * that CoC server's own host, which is never in container mode, so the proxy
- * the page was served through has no say in it. A concrete remote clone whose
- * route is unresolved is unavailable; it must never fall through to the page
- * origin.
- *
- * This is a gate, not a redesign. The wire protocol and the socket code stay
- * exactly as they are, so a relay over the agent link can replace the gate
- * later without touching anything above the transport.
+ * A routed remote clone goes straight to that CoC server's own host. A concrete
+ * remote clone whose route is unresolved is unavailable; it must never fall
+ * through to the page origin.
  */
 export function detectLanguageTransportBlock(
     workspaceId: string | null | undefined,
@@ -116,13 +98,7 @@ export function detectLanguageTransportBlock(
             detail: 'The remote language-server endpoint is unavailable.',
         };
     }
-    if (!isContainerMode()) {
-        return null;
-    }
-    return {
-        reason: CONTAINER_UNSUPPORTED_REASON,
-        detail: 'Language support is not available while this workspace is open through the container agent.',
-    };
+    return null;
 }
 
 type ServerMessage =

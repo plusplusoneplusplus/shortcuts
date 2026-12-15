@@ -38,11 +38,8 @@ export function getRepoQueueAccessibleLabel(repoName: string, status: RepoQueueS
     return status === 'idle' ? repoName : `${repoName}, ${info.label}`;
 }
 
-/** Display name for a workspace: prefix agent name for container repos to disambiguate same-named repos across agents. */
+/** Display name for a workspace. */
 export function getRepoDisplayName(ws: any): string {
-    if (ws.agentName) {
-        return `${ws.agentName}:${ws.name}`;
-    }
     return ws.name;
 }
 
@@ -99,49 +96,6 @@ export function computeVisibleRepoIds(
             visible.delete(lastVisibleId);
         }
         visible.add(selectedRepoId);
-    }
-
-    return visible;
-}
-
-/**
- * Compute which agent group IDs are visible given a container width.
- * Works like computeVisibleRepoIds but for agent pill elements.
- * The agent containing the selected repo is always included.
- */
-export function computeVisibleAgentIds(
-    pillElements: HTMLElement[],
-    containerWidth: number,
-    selectedAgentId: string | null,
-): Set<string> {
-    if (containerWidth <= 0) {
-        if (selectedAgentId) return new Set([selectedAgentId]);
-        return new Set<string>();
-    }
-
-    const visible = new Set<string>();
-    let usedWidth = 0;
-    let lastVisibleId: string | null = null;
-
-    for (const el of pillElements) {
-        const id = el.getAttribute('data-agent-id');
-        if (!id) continue;
-        const width = el.offsetWidth + 2;
-        if (usedWidth + width <= containerWidth) {
-            visible.add(id);
-            usedWidth += width;
-            lastVisibleId = id;
-        } else {
-            break;
-        }
-    }
-
-    // Ensure agent with selected repo is always visible
-    if (selectedAgentId && !visible.has(selectedAgentId)) {
-        if (lastVisibleId && visible.size > 0) {
-            visible.delete(lastVisibleId);
-        }
-        visible.add(selectedAgentId);
     }
 
     return visible;

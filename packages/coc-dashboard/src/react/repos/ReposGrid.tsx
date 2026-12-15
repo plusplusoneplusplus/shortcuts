@@ -7,7 +7,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useApp } from '../contexts/AppContext';
 import { useQueue } from '../contexts/QueueContext';
-import { useContainerAgents } from '../contexts/ContainerAgentContext';
 import { FirstStepsCard } from '../welcome/FirstStepsCard';
 import { SHOW_WELCOME_TUTORIAL } from '../featureFlags';
 import { Button, cn } from '../ui';
@@ -16,11 +15,10 @@ import { RepoCard } from './RepoCard';
 import { AddRepoDialog } from './AddRepoDialog';
 import { AddFolderDialog } from './AddFolderDialog';
 import { CloneRepoDialog } from './CloneRepoDialog';
-import { groupReposByRemote, groupReposByAgent, applyGroupOrder, groupKey } from './repoGrouping';
+import { groupReposByRemote, applyGroupOrder, groupKey } from './repoGrouping';
 import type { RepoData, RepoGroup } from './repoGrouping';
 import { getRepoSelectionId, isRepoSelected } from './cloneIdentity';
 import { getGlobalPreferences, updateGlobalPreferences } from './repositoryService';
-import { isContainerMode, isContainerDefaultAgentEnabled } from '../utils/config';
 import { useWorkspaceNavigation } from '../hooks/useWorkspaceNavigation';
 
 const GROUP_DRAG_MIME = 'application/x-git-group-drag';
@@ -53,7 +51,6 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
     const { state, dispatch } = useApp();
     const { dispatch: queueDispatch } = useQueue();
     const { navigateToWorkspace } = useWorkspaceNavigation();
-    const containerAgentCtx = useContainerAgents();
     const [expandedState, setExpandedState] = useState<Record<string, boolean>>(loadGroupExpandedState);
     const [addOpen, setAddOpen] = useState(false);
     const [addFolderOpen, setAddFolderOpen] = useState(false);
@@ -97,25 +94,6 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
     const rawGroups = groupReposByRemote(repos, expandedState);
     const groups = applyGroupOrder(rawGroups, groupOrder);
 
-    // Container mode: agent-level grouping above remote groups
-    const agentGroups = (() => {
-        if (!isContainerMode()) return null;
-        const repoGroups = groupReposByAgent(repos, expandedState);
-        // Include agents with 0 repos
-        const seen = new Set(repoGroups.map(g => g.normalizedUrl));
-        for (const agent of containerAgentCtx.agents) {
-            if (!seen.has(agent.id)) {
-                repoGroups.push({
-                    normalizedUrl: agent.id,
-                    label: agent.name || agent.address,
-                    repos: [],
-                    expanded: true,
-                });
-            }
-        }
-        return repoGroups;
-    })();
-
     const toggleGroup = (url: string) => {
         setExpandedState(prev => {
             const next = { ...prev, [url]: prev[url] === false };
@@ -124,9 +102,8 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
         });
     };
 
-    const selectRepo = (repo: RepoData, agentId?: string | null) => {
+    const selectRepo = (repo: RepoData) => {
         const id = getRepoSelectionId(repo);
-        if (agentId) dispatch({ type: 'SET_CURRENT_AGENT', agentId });
         queueDispatch({ type: 'SELECT_QUEUE_TASK', id: null });
         navigateToWorkspace(id);
     };
@@ -281,7 +258,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                                     repo={repo}
                                     isSelected={isRepoSelected(repo, repos, state.selectedRepoId)}
                                     inGroup
-                                    onClick={() => selectRepo(repo, repo.workspace.agentId)}
+                                    onClick={() => selectRepo(repo)}
                                 />
                             ))}
                         </div>
@@ -308,7 +285,7 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                     <RepoCard
                         repo={repo}
                         isSelected={isRepoSelected(repo, repos, state.selectedRepoId)}
-                        onClick={() => selectRepo(repo, repo.workspace.agentId)}
+                        onClick={() => selectRepo(repo)}
                     />
                 </div>
                 {showBelow && repoIdx === group.repos.length - 1 && <div className={dropIndicatorClass} />}
@@ -387,63 +364,6 @@ export function ReposGrid({ repos, onRefresh }: ReposGridProps) {
                     ) : (
                         <ReposEmptyState onAddRepo={() => setAddOpen(true)} onCloneRepo={() => setCloneOpen(true)} />
                     )
-                ) : agentGroups ? (
-                    /* Container mode: agent sections wrapping remote groups */
-                    <>
-                        {/* Default container agent entry — pinned at top */}
-                        {isContainerDefaultAgentEnabled() && (
-                            <button
-                                data-testid="default-container-agent-entry"
-                                className={cn(
-                                    'flex items-center gap-2 w-full text-left px-3 py-2 rounded transition-colors mb-2',
-                                    state.selectedRepoId === '__container_default__'
-                                        ? 'bg-[#5b4bdb]/10 dark:bg-[#8577f5]/15 border border-[#5b4bdb]/40 dark:border-[#8577f5]/40'
-                                        : 'bg-[#f8f8f8] dark:bg-[#252526] hover:bg-[#e8e8e8] dark:hover:bg-[#2a2a2a] border border-[#e0e0e0] dark:border-[#3c3c3c]',
-                                )}
-                                onClick={() => {
-                                    dispatch({ type: 'SET_CURRENT_AGENT', agentId: null });
-                                    dispatch({ type: 'SET_SELECTED_REPO', id: '__container_default__' });
-                                    location.hash = '#container-session';
-                                }}
-                            >
-                                <span className="text-base">🌐</span>
-                                <span className="text-xs font-semibold text-[#1e1e1e] dark:text-[#cccccc]">Default</span>
-                                <span className="ml-auto text-[10px] text-[#848484] italic">smart routing</span>
-                            </button>
-                        )}
-                        {agentGroups.map((ag) => {
-                        const agentKey = ag.normalizedUrl ?? 'unknown';
-                        const isExpanded = expandedState[`agent:${agentKey}`] !== false;
-                        // Sub-group this agent's repos by remote
-                        const subGroups = groupReposByRemote(ag.repos, expandedState);
-                        const orderedSubGroups = applyGroupOrder(subGroups, groupOrder);
-                        return (
-                            <div key={`agent-${agentKey}`} className="mb-2">
-                                {/* Agent header */}
-                                <button
-                                    className="flex items-center gap-2 w-full text-left px-2 py-1.5 rounded bg-[#f3f3f3] dark:bg-[#2d2d2d] hover:bg-[#e8e8e8] dark:hover:bg-[#363636] transition-colors"
-                                    onClick={() => {
-                                        const key = `agent:${agentKey}`;
-                                        setExpandedState(prev => {
-                                            const next = { ...prev, [key]: prev[key] === false };
-                                            saveGroupExpandedState(next);
-                                            return next;
-                                        });
-                                    }}
-                                >
-                                    <span className="text-[11px]">{isExpanded ? '▾' : '▸'}</span>
-                                    <span className="text-xs font-semibold text-[#5b4bdb] dark:text-[#8577f5]">Agent: {ag.label}</span>
-                                    <span className="ml-auto text-[10px] bg-[#e0e0e0] dark:bg-[#3c3c3c] px-1.5 py-px rounded text-[#616161] dark:text-[#999]">{ag.repos.length}</span>
-                                </button>
-                                {isExpanded && (
-                                    <div className="flex flex-col gap-1 mt-1 pl-1 border-l-2 border-[#5b4bdb]/20 dark:border-[#8577f5]/20 ml-2">
-                                        {orderedSubGroups.map((group, idx) => renderGroup(group, idx))}
-                                    </div>
-                                )}
-                            </div>
-                        );
-                    })}
-                    </>
                 ) : (
                     groups.map((group, idx) => renderGroup(group, idx))
                 )}

@@ -516,7 +516,7 @@ target: with no `baseUrl` it reads live dashboard config and subscribes to
 `DASHBOARD_CONFIG_UPDATED_EVENT`; with one — the clone's raw server root from
 `useResolveCloneBaseUrl` / `sourceRemoteInfo`, the shape sibling hooks like
 `useAgentProviders` take — it appends the configured api base path itself (mirroring
-`cloneApiBase`; remote servers are never container-mode) and fetches
+`cloneApiBase`) and fetches
 its runtime config with `fetchRuntimeConfig({ apiBase: root + apiBasePath })`, cached per root, treating unreachable or older
 servers as unsupported.
 

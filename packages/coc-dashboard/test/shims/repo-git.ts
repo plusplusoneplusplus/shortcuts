@@ -4,7 +4,7 @@ import { vi } from 'vitest';
 // tests fake them the REST-era way: as `client.workspaces.gitInfo` /
 // `gitInfoBatch` on the client they hand in, or as fetches to
 // `/api/workspaces/:id/git-info` and `/api/git-info/batch`. Route
-// `repoGitApi(client)` / `repoGitApiAt(apiBase)` to those fakes; a client with
+// `repoGitApi(client)` to those fakes; a client with
 // neither uses the real RPC facade. Tests of api/repoGit itself call
 // `vi.unmock` on this module.
 vi.mock('../../src/react/api/repoGit', async (importOriginal) => {
@@ -16,21 +16,6 @@ vi.mock('../../src/react/api/repoGit', async (importOriginal) => {
         options?: never;
     };
     const enc = encodeURIComponent;
-    const viaFetch = (apiBase: string) => ({
-        async gitInfo(id: string, o: Opts = {}) {
-            const res = await fetch(`${apiBase}/workspaces/${enc(id)}/git-info${o.refresh ? '?refresh=true' : ''}`, { signal: o.signal });
-            if (!res.ok) throw new Error(`API error: ${res.status}`);
-            return res.json();
-        },
-        async gitInfoBatch(ids: string[], o: Opts = {}) {
-            const res = await fetch(`${apiBase}/git-info/batch`, {
-                method: 'POST', headers: { 'Content-Type': 'application/json' }, signal: o.signal,
-                body: JSON.stringify({ workspaceIds: ids, ...(o.trigger ? { trigger: o.trigger } : {}), ...(o.refresh ? { refresh: true } : {}) }),
-            });
-            if (!res.ok) throw new Error(`API error: ${res.status}`);
-            return res.json();
-        },
-    });
     return {
         ...actual,
         repoGitApi: ((client: Fake) => {
@@ -53,6 +38,5 @@ vi.mock('../../src/react/api/repoGit', async (importOriginal) => {
             }
             return actual.repoGitApi(client as never);
         }) as typeof actual.repoGitApi,
-        repoGitApiAt: ((apiBase: string) => viaFetch(apiBase)) as unknown as typeof actual.repoGitApiAt,
     };
 });

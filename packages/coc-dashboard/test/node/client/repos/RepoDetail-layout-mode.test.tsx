@@ -137,7 +137,6 @@ vi.mock('../../../../src/react/layout/MobileTabBar', () => ({
 vi.mock('../../../../src/react/utils/config', async (importOriginal) => ({
     ...(await importOriginal<typeof import('../../../../src/react/utils/config')>()),
     getHostname: () => 'Local',
-    isContainerMode: () => false,
     getApiBase: () => '',
     isRalphEnabled: () => false,
     isTerminalEnabled: () => false,

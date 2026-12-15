@@ -5,14 +5,10 @@ import { getPathLeaf, joinBrowserPath, useRepositoryFolderBrowser } from '../../
 import { useRepositoryDialogSession } from '../../../src/react/repos/useRepositoryDialogSession';
 import type { ServerSelection } from '../../../src/react/repos/useServerSelection';
 
-const mocks = vi.hoisted(() => ({ browse: vi.fn(), setAgent: vi.fn() }));
+const mocks = vi.hoisted(() => ({ browse: vi.fn() }));
 vi.mock('../../../src/react/repos/repositoryService', () => ({
     browseWorkspaceFolders: mocks.browse,
     getRepositoryApiErrorMessage: (error: unknown, fallback: string) => error instanceof Error ? error.message : fallback,
-}));
-vi.mock('../../../src/react/utils/config', () => ({
-    getCurrentAgentId: () => 'previous-agent',
-    setCurrentAgentId: mocks.setAgent,
 }));
 
 const local = { id: 'local', label: 'Local' };
@@ -125,31 +121,6 @@ describe('repository folder browser', () => {
         expect(result.current.browserPath).toBe('/remote/current');
     });
 
-    it.each(['resolve', 'reject'] as const)('restarts the requested directory for a new container agent and ignores the old %s', async outcome => {
-        const old = deferred<{ path: string }>();
-        mocks.browse.mockReturnValueOnce(old.promise);
-        const onSelect = vi.fn();
-        const { result, rerender } = renderHook(({ agentId }) => useRepositoryFolderBrowser({
-            open: true, server: server(), agent: { id: agentId }, onSelect,
-        }), { initialProps: { agentId: 'agent-a' } });
-        let pending!: Promise<void>;
-        act(() => { pending = result.current.navigateTo('/requested'); });
-        rerender({ agentId: 'agent-b' });
-        await act(async () => {});
-        expect(mocks.browse).toHaveBeenNthCalledWith(2, '/requested', undefined);
-        expect(mocks.setAgent).toHaveBeenCalledWith('agent-b');
-        expect(result.current.browserPath).toBe('/root');
-        expect(result.current.browserLoading).toBe(false);
-        await act(async () => {
-            if (outcome === 'resolve') old.resolve({ path: '/old-agent' });
-            else old.reject(new Error('old agent failed'));
-            await pending;
-        });
-        expect(result.current.browserPath).toBe('/root');
-        expect(result.current.browserError).toBeNull();
-        expect(onSelect).toHaveBeenCalledTimes(1);
-    });
-
     it('retains the directory on error, clears stale entries and names the exact server', async () => {
         const { result } = renderHook(() => useRepositoryFolderBrowser({ open: true, server: server(remote) }));
         await act(async () => { await result.current.navigateTo('~'); });
@@ -161,63 +132,7 @@ describe('repository folder browser', () => {
         expect(result.current.browserLoading).toBe(false);
     });
 
-    it('restores a container agent and ignores auth messages after leaving its owner', async () => {
-        mocks.browse.mockRejectedValueOnce(Object.assign(new Error('Authentication required'), { status: 401 }));
-        const popup = { closed: false } as Window;
-        vi.spyOn(window, 'open').mockReturnValue(popup);
-        const onSelect = vi.fn();
-        const agent = { id: 'agent', address: 'https://agent.test' };
-        const { result, rerender, unmount } = renderHook(({ selected }) => useRepositoryFolderBrowser({ open: true, server: server(selected), agent, onSelect }), {
-            initialProps: { selected: local },
-        });
-        await act(async () => { await result.current.navigateTo('~'); });
-        expect(mocks.setAgent.mock.calls).toEqual([['agent'], ['previous-agent']]);
-        expect(result.current.browserError).toContain('Authenticating');
-        rerender({ selected: remote });
-        act(() => window.dispatchEvent(new MessageEvent('message', {
-            origin: agent.address, source: popup, data: { type: 'browse-result', data: { path: '/agent-only' } },
-        })));
-        expect(onSelect).not.toHaveBeenCalled();
-        unmount();
-    });
 
-    it.each([
-        null,
-        { type: 'browse-result', data: { path: 123 } },
-        { type: 'browse-result', data: { path: '/root', entries: [{ name: 12 }] } },
-        { type: 'browse-result', data: { path: '/root', browseRoots: [{ label: 'Home', path: false }] } },
-        { type: 'browse-error', error: { message: 'not a string' } },
-    ])('surfaces invalid auth popup data without applying it: %j', async payload => {
-        mocks.browse.mockRejectedValueOnce(Object.assign(new Error('Authentication required'), { status: 401 }));
-        const popup = { closed: false } as Window;
-        vi.spyOn(window, 'open').mockReturnValue(popup);
-        const onSelect = vi.fn();
-        const agent = { id: 'agent', address: 'https://agent.test' };
-        const { result } = renderHook(() => useRepositoryFolderBrowser({ open: true, server: server(), agent, onSelect }));
-        await act(async () => { await result.current.navigateTo('~'); });
-        act(() => window.dispatchEvent(new MessageEvent('message', { origin: agent.address, source: popup, data: payload })));
-        expect(result.current.browserError).toBe('Browse failed: Invalid browser response');
-        expect(result.current.browserLoading).toBe(false);
-        expect(onSelect).not.toHaveBeenCalled();
-    });
-
-    it('validates popup ownership and accepts a well-formed authenticated result once', async () => {
-        mocks.browse.mockRejectedValueOnce(Object.assign(new Error('Authentication required'), { status: 401 }));
-        const popup = { closed: false } as Window;
-        vi.spyOn(window, 'open').mockReturnValue(popup);
-        const onSelect = vi.fn();
-        const agent = { id: 'agent', address: 'https://agent.test' };
-        const { result } = renderHook(() => useRepositoryFolderBrowser({ open: true, server: server(), agent, onSelect }));
-        await act(async () => { await result.current.navigateTo('~'); });
-        const data = { type: 'browse-result', data: { path: '/authenticated', parent: null, entries: [{ name: 'repo', isGitRepo: true }] } };
-        act(() => window.dispatchEvent(new MessageEvent('message', { origin: 'https://other.test', source: popup, data })));
-        expect(onSelect).not.toHaveBeenCalled();
-        act(() => window.dispatchEvent(new MessageEvent('message', { origin: agent.address, source: popup, data })));
-        act(() => window.dispatchEvent(new MessageEvent('message', { origin: agent.address, source: popup, data })));
-        expect(result.current.browserPath).toBe('/authenticated');
-        expect(result.current.browserError).toBeNull();
-        expect(onSelect).toHaveBeenCalledTimes(1);
-    });
 });
 
 describe('repository dialog session', () => {

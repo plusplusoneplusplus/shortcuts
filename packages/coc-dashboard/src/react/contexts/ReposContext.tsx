@@ -20,8 +20,6 @@ import { fetchUnseenCount, SEEN_STATE_CHANGED_EVENT, type SeenStateChange } from
 import { publishDashboardTopology } from '../shared/dashboard-discovery/topology';
 import { useWebSocket } from '../hooks/useWebSocket';
 import { countTasks } from '../repos/repoGrouping';
-import { isContainerMode } from '../utils/config';
-import { getAgentApiBase } from '../hooks/useApi';
 import { fetchBadgeCounts } from '../api/badgeCounts';
 import {
     getWorkspaceGitInfo,
@@ -63,7 +61,7 @@ import { isRepoGroupWorkspaceId } from '../repos/virtualWorkspaceIds';
 import type { RepoData } from '../repos/repoGrouping';
 import type { AggregatedRemoteWorkspaces, RemoteSourceFailure, RemoteWorkspaceInfo } from '../repos/remoteWorkspaceAggregation';
 import { ralphSessions } from '../api/ralphSessions';
-import { repoGitApi, repoGitApiAt } from '../api/repoGit';
+import { repoGitApi } from '../api/repoGit';
 
 type GitInfoBatchTrigger = 'initial-topology-load' | 'topology-change' | 'reconnect' | 'manual-refresh';
 
@@ -479,38 +477,6 @@ export function ReposProvider({ children }: { children: ReactNode }) {
 
             const wsIds = enriched.map(r => r.workspace.id);
 
-            if (isContainerMode()) {
-                // In container mode, split batch by agent and proxy each
-                const byAgent = new Map<string, string[]>();
-                for (const r of enriched) {
-                    const aid = r.workspace.agentId as string | undefined;
-                    if (!aid) continue;
-                    if (!byAgent.has(aid)) byAgent.set(aid, []);
-                    byAgent.get(aid)!.push(r.workspace.id);
-                }
-                Promise.all(
-                    [...byAgent.entries()].map(([agentId, ids]) =>
-                        repoGitApiAt(getAgentApiBase(agentId)).gitInfoBatch(ids, { trigger, signal: abortController.signal })
-                            .catch(() => ({ results: {} }))
-                    )
-                ).then((responses) => {
-                    if (abortController.signal.aborted) return;
-                    const merged: Record<string, any> = {};
-                    for (const data of responses) Object.assign(merged, data?.results || {});
-                    setRepos(prev => prev.map(r => (
-                        // Remote rows are resolved by the per-server batch; leave them untouched.
-                        isRemoteWorkspace(r.workspace) ? r : {
-                            ...r,
-                            // Preserve Phase 1 gitInfo (has isGitRepo) when batch result is absent
-                            gitInfo: merged[r.workspace.id] || r.gitInfo || undefined,
-                            gitInfoLoading: false,
-                        }
-                    )));
-                }).catch((err: unknown) => {
-                    if (err instanceof Error && err.name === 'AbortError') return;
-                    setRepos(prev => prev.map(r => ({ ...r, gitInfoLoading: false })));
-                });
-            } else {
             getWorkspaceGitInfoBatch(wsIds, abortController.signal, trigger).then((data: any) => {
                 if (abortController.signal.aborted) return;
                 const results = data?.results || {};
@@ -526,7 +492,6 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 if (err instanceof Error && err.name === 'AbortError') return;
                 setRepos(prev => prev.map(r => ({ ...r, gitInfoLoading: false })));
             });
-            }
         } catch {
             setRepos([]);
             setRemoteWarnings([]);
