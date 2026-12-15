@@ -15,6 +15,9 @@
  * localStorage, so the next page load batches from its first request), and
  * one that doesn't, or a batch the server refuses, turns it off. Writes,
  * streams and every other request pass straight through.
+ *
+ * `globalThis.__COC_RPC_BATCH__ = false` turns batching off for the page:
+ * end-to-end tests that fake single RPCs with request routes set it.
  */
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
@@ -37,6 +40,7 @@ function storage(): Storage | undefined {
 
 /** Whether batches go to the server at `rpcBase` (`''` = this page's server). */
 export function batchReadsSupported(rpcBase: string): boolean {
+    if ((globalThis as { __COC_RPC_BATCH__?: boolean }).__COC_RPC_BATCH__ === false) {return false;}
     const known = supported.get(rpcBase);
     if (known !== undefined) {return known;}
     const stored = storage()?.getItem(STORAGE_PREFIX + rpcBase) === '1';
