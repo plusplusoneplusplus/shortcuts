@@ -33,6 +33,7 @@ import { openLink } from '../../../utils/link-handler';
 import { getLinkHandlersConfig } from '../../../hooks/useLinkHandlers';
 import type { ToolGroupCategory, GroupContentItem, GroupOrderedItem } from './tool-calls/toolGroupUtils';
 import { groupConsecutiveToolChunks, filterWhisperChunks } from './tool-calls/toolGroupUtils';
+import { getLatestProgressNote } from './latestProgressNote';
 import type { WhisperGroupChunk } from './tool-calls/toolGroupUtils';
 import { ToolCallGroupView } from './tool-calls/ToolCallGroupView';
 import { normalizeToolForDisplay } from './tool-calls/toolNormalization';
@@ -1766,6 +1767,12 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
         }
         return grouped;
     }, [assistantRender, toolCompactness, groupSingleLineMessages]);
+    // While the reply runs, its newest note between tool calls stands in for
+    // the bare "Responding…" (one-line notes otherwise fold into the tool row).
+    const latestProgressNote = useMemo(
+        () => turn.streaming && assistantRender ? getLatestProgressNote(assistantRender.chunks, displayChunks) : null,
+        [turn.streaming, assistantRender, displayChunks],
+    );
     const commitsByToolCallId = useMemo(
         () => assistantRender ? buildCommitsByToolCallId(assistantRender.toolById) : new Map<string, DetectedCommit[]>(),
         [assistantRender],
@@ -2483,9 +2490,20 @@ function TurnBubble({ turn, logicalTurn = turn, taskId, onRetry, onContinueInter
                         />
                     )}
                     {!isUser && turn.streaming && (
-                        <div className="streaming-indicator inline-flex select-none items-center gap-1.5 text-[11.5px] text-[#848484]" role="status">
-                            <span aria-hidden="true" className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" />
-                            Responding…
+                        <div className="streaming-indicator flex min-w-0 select-none items-start gap-1.5 text-[11.5px] leading-4 text-[#848484]" role="status">
+                            <span aria-hidden="true" className="mt-[5px] h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-[#5b4bdb] dark:bg-[#8577f5]" />
+                            {latestProgressNote ? (
+                                <span
+                                    key={latestProgressNote.key}
+                                    className="streaming-progress-note line-clamp-2 min-w-0 break-words"
+                                    data-testid="streaming-progress-note"
+                                    title={latestProgressNote.text}
+                                >
+                                    {latestProgressNote.text}
+                                </span>
+                            ) : (
+                                <span>Responding…</span>
+                            )}
                         </div>
                     )}
                     </>)}
