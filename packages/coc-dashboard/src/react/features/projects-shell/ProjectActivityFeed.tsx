@@ -1,16 +1,19 @@
 /**
- * ProjectActivityFeed — reports whether a project has chats running or
- * queued, so its sidebar row can say "Running" like the Claude app. Reads the
- * group's chat feed counts (one row per page), which stay live through the
- * owning server's process and queue events. Renders nothing.
+ * ProjectActivityFeed — reports a project's status from its chat feed: chats
+ * running, queued or waiting on the user, latest activity and member repos.
+ * The sidebar row says "Running" from it and the Projects page card shows it.
+ * Reads the group's chat feed (one history row per page), which stays live
+ * through the owning server's process and queue events. While the server is
+ * offline the feed is off and the last report stands. Renders nothing.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useRepoGroupChatFeed } from '../../repos/useRepoGroupChatFeed';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
 import type { ShellProject } from './projectsModel';
+import { feedProjectStatus, type ProjectStatus } from './projectStatus';
 
-export function ProjectActivityFeed({ project, onChange }: { project: ShellProject; onChange: (selectionId: string, running: boolean) => void }) {
+export function ProjectActivityFeed({ project, onChange }: { project: ShellProject; onChange: (selectionId: string, status: ProjectStatus | undefined) => void }) {
     const feed = useRepoGroupChatFeed({
         groupId: project.workspaceId,
         serverKey: parseRemoteCloneKey(project.selectionId)?.serverId ?? 'local',
@@ -19,9 +22,10 @@ export function ProjectActivityFeed({ project, onChange }: { project: ShellProje
         enabled: project.kind === 'group' && !project.offline,
         pageSize: 1,
     });
-    const counts = feed.model?.counts;
-    const running = !!counts && counts.running + counts.queued > 0;
-    useEffect(() => { onChange(project.selectionId, running); }, [project.selectionId, running, onChange]);
-    useEffect(() => () => onChange(project.selectionId, false), [project.selectionId, onChange]);
+    const status = useMemo(() => feed.model ? feedProjectStatus(feed.model) : null, [feed.model]);
+    const key = status ? JSON.stringify(status) : null;
+    // Only a read updates the report: an offline project keeps its last one.
+    useEffect(() => { if (status) {onChange(project.selectionId, status);} }, [project.selectionId, key, onChange]); // eslint-disable-line react-hooks/exhaustive-deps
+    useEffect(() => () => onChange(project.selectionId, undefined), [project.selectionId, onChange]);
     return null;
 }

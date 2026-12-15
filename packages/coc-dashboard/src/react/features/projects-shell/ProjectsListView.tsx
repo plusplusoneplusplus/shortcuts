@@ -8,6 +8,7 @@ import { projectHash, type ProjectSection, type ShellProject } from './projectsM
 import { ProjectIcon } from './projectAppearance';
 import { RemoteStatusDot } from '../remote-shell/RemoteStatusDot';
 import { RemoteSectionError } from './RemoteSectionError';
+import { projectStatusParts, repoCountLabel, type ProjectStatus } from './projectStatus';
 
 /** The location line a project card shows under its name. */
 export function projectLocationLabel(project: ShellProject): string {
@@ -32,8 +33,28 @@ export function filterProjectSections(sections: readonly ProjectSection[], query
         .filter(section => section.projects.length > 0 || section.error);
 }
 
-export function ProjectsListView({ projectSections, onNewProject, onRetry, loading = false }: {
+/** A card's status line: working and needs-you counts, then time since the last activity. */
+function ProjectCardStatus({ status }: { status: ProjectStatus | undefined }) {
+    const parts = projectStatusParts(status);
+    if (parts.length === 0) {return null;}
+    return (
+        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-status">
+            {parts.map((part, i) => (
+                <span key={part.key} className="flex items-center gap-1.5 whitespace-nowrap" data-testid={`projects-list-card-${part.key}`}>
+                    {i > 0 && <span aria-hidden="true">·</span>}
+                    {part.key === 'working' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#5b4bdb]" />}
+                    {part.key === 'needs-you' && <span aria-hidden="true" className="h-2 w-2 rounded-full bg-[#c27c0e]" />}
+                    <span className={part.key === 'needs-you' ? 'font-semibold text-[#9a5b00] dark:text-[#e0a040]' : undefined}>{part.text}</span>
+                </span>
+            ))}
+        </span>
+    );
+}
+
+export function ProjectsListView({ projectSections, statuses, onNewProject, onRetry, loading = false }: {
     projectSections: ProjectSection[];
+    /** Each project's status by selection id, from data the shell already reads. Missing projects show no status line. */
+    statuses?: ReadonlyMap<string, ProjectStatus>;
     onNewProject: () => void;
     /** Reload the project lists (Retry on a remote server whose list failed to load). */
     onRetry?: () => void | Promise<void>;
@@ -82,7 +103,10 @@ export function ProjectsListView({ projectSections, onNewProject, onRetry, loadi
                                 <a key={project.selectionId} href={projectHash(project.selectionId)} data-testid="projects-list-card"
                                     className="flex min-h-[96px] flex-col gap-1 rounded-xl border border-[#e0e0e0] p-4 text-[#1e1e1e] no-underline hover:border-[#a0a0a0] hover:shadow-sm dark:border-[#3c3c3c] dark:text-[#e0e0e0]">
                                     <span className="flex items-center gap-2"><ProjectIcon icon={project.icon} color={project.color} /><span className="truncate text-[14px] font-semibold">{project.name}</span></span>
-                                    <span className="text-[12px] text-[#616161] dark:text-[#a0a0a0]">{projectLocationLabel(project)}</span>
+                                    <span className="truncate text-[12px] text-[#616161] dark:text-[#a0a0a0]" data-testid="projects-list-card-location">
+                                        {[projectLocationLabel(project), repoCountLabel(statuses?.get(project.selectionId)?.repoCount)].filter(Boolean).join(' · ')}
+                                    </span>
+                                    <ProjectCardStatus status={statuses?.get(project.selectionId)} />
                                 </a>
                             ))}
                         </div>
