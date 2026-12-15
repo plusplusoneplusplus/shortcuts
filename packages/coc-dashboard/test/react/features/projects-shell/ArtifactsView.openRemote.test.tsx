@@ -15,17 +15,22 @@ vi.mock('../../../../src/react/features/repo-detail/explorer/MonacoFileEditor', 
     MonacoFileEditor: () => <textarea data-testid="mock-monaco" />,
 }));
 
+const listServers = vi.hoisted(() => vi.fn());
+vi.mock('../../../../src/react/utils/serverRegistry', async orig => ({ ...(await orig<object>()), fetchRemoteServers: listServers }));
+
 import { ArtifactsView } from '../../../../src/react/features/projects-shell/ArtifactsView';
 import { registerCloneBaseUrls, resetCloneRegistryForTests } from '../../../../src/react/repos/cloneRegistry';
 import { REMOTE_SERVER_WAIT_MS } from '../../../../src/react/features/canvas/components/RemoteServerPending';
 
-const open = { selectionId: 'remote:arm:sandbox-s1', artifactId: 'a1' };
-const armProject = { workspaceId: 'group-a', serverId: 'arm', baseUrl: 'http://arm:4000', cloneKey: 'remote:arm:group-a' };
+const SERVER = '57daa059-b035-4c1e-9a52-0f3f6d1c2b7e';
+const open = { selectionId: `remote:${SERVER}:sandbox-s1`, artifactId: 'a1' };
+const armProject = { workspaceId: 'group-a', serverId: SERVER, baseUrl: 'http://arm:4000', cloneKey: `remote:${SERVER}:group-a` };
 const fetched: string[] = [];
 
 beforeEach(() => {
     resetCloneRegistryForTests();
     fetched.length = 0;
+    listServers.mockReset().mockResolvedValue([{ id: SERVER, label: 'ubuntu-arm', kind: 'url', url: 'http://arm:4000' }]);
     vi.stubGlobal('fetch', vi.fn(async (input: unknown) => {
         fetched.push(String(typeof input === 'object' && input && 'url' in input ? (input as { url: string }).url : input));
         throw new Error('offline');
@@ -43,7 +48,9 @@ describe('Artifacts page — opening a sandbox artifact on a connected server', 
 
     it('never reads from this machine while the server is unknown, and loads once it is there', async () => {
         render(<ArtifactsView sources={[]} open={open} />);
-        expect(screen.getByTestId('canvas-remote-pending').textContent).toContain('arm');
+        expect(screen.getByTestId('canvas-remote-pending').textContent).toContain('the server');
+        await waitFor(() => expect(screen.getByTestId('canvas-remote-pending').textContent).toBe('Loading from ubuntu-arm…'));
+        expect(screen.getByTestId('canvas-remote-pending').textContent).not.toContain(SERVER);
         await new Promise(resolve => setTimeout(resolve, 50));
         expect(fetched).toEqual([]);
 
@@ -53,11 +60,19 @@ describe('Artifacts page — opening a sandbox artifact on a connected server', 
         expect(fetched.every(url => url.startsWith('http://arm:4000'))).toBe(true);
     });
 
-    it('says the server cannot be reached when it stays unknown', () => {
+    it('names the server by its label when it stays unknown', async () => {
         vi.useFakeTimers();
         render(<ArtifactsView sources={[]} open={open} />);
-        act(() => { vi.advanceTimersByTime(REMOTE_SERVER_WAIT_MS + 1); });
-        expect(screen.getByTestId('canvas-remote-pending').textContent).toBe("arm can't be reached.");
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_SERVER_WAIT_MS + 1); });
+        expect(screen.getByTestId('canvas-remote-pending').textContent).toBe("ubuntu-arm can't be reached.");
         expect(fetched).toEqual([]);
+    });
+
+    it('says "the server" when its name is not known, never the id', async () => {
+        listServers.mockResolvedValue([]);
+        vi.useFakeTimers();
+        render(<ArtifactsView sources={[]} open={open} />);
+        await act(async () => { await vi.advanceTimersByTimeAsync(REMOTE_SERVER_WAIT_MS + 1); });
+        expect(screen.getByTestId('canvas-remote-pending').textContent).toBe("The server can't be reached.");
     });
 });
