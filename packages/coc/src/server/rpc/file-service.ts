@@ -387,7 +387,13 @@ export function createFileService(deps: FileServiceDeps): ServiceImpl<typeof Fil
                 return { file: page(path, note.mtime, Buffer.byteLength(note.content)), content: note.content, binary: false, mimeType: 'text/markdown' };
             },
             async create(path, isDir, content, binary) {
-                if (binary) {throw new ConnectError('notes are written as text', Code.InvalidArgument);}
+                // Binary content is an attachment (image or PDF): stored under the
+                // root's attachment folder with a fresh name; the answer says where.
+                if (binary) {
+                    if (isDir) {throw new ConnectError('an attachment is a file', Code.InvalidArgument);}
+                    const saved = await notesCall(() => notes.saveAttachment(id, path, Buffer.from(content, 'base64'), root));
+                    return file({ path: saved.path, name: nameOf(saved.path), size: BigInt(Buffer.from(content, 'base64').length) });
+                }
                 const type = isDir ? (path.includes('/') ? 'section' : 'notebook') : 'page';
                 const created = await notesCall(() => notes.create(id, path, type, root), Code.AlreadyExists);
                 if (isDir) {return file({ path: created.path, name: nameOf(created.path), isDir: true });}

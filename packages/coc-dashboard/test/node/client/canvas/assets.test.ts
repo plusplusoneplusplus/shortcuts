@@ -43,7 +43,7 @@ function makeResp(
 
 describe('collectImageRefs', () => {
     it('collects a same-origin proxy URL from an <img> src', () => {
-        const ref = '/api/workspaces/ws1/files/image?path=%2Fhome%2Fu%2Fa.png';
+        const ref = '/api/raw?root=repo&id=ws1&path=%2Fhome%2Fu%2Fa.png';
         expect(collectImageRefs(`<p><img src="${ref}" alt="a"></p>`)).toEqual([ref]);
     });
 
@@ -58,8 +58,8 @@ describe('collectImageRefs', () => {
     });
 
     it('prefers a local src over data-local-path when both are present', () => {
-        const html = '<img src="/api/workspaces/ws/files/image?path=x" data-local-path="/home/u/x.png">';
-        expect(collectImageRefs(html)).toEqual(['/api/workspaces/ws/files/image?path=x']);
+        const html = '<img src="/api/raw?root=repo&id=ws&path=x" data-local-path="/home/u/x.png">';
+        expect(collectImageRefs(html)).toEqual(['/api/raw?root=repo&id=ws&path=x']);
     });
 
     it('ignores remote http(s) and protocol-relative images (v1 leaves them external)', () => {
@@ -78,8 +78,8 @@ describe('collectImageRefs', () => {
     });
 
     it('de-dupes repeated references, keeping first-seen order', () => {
-        const a = '/api/workspaces/ws/files/image?path=a';
-        const b = '/api/workspaces/ws/files/image?path=b';
+        const a = '/api/raw?root=repo&id=ws&path=a';
+        const b = '/api/raw?root=repo&id=ws&path=b';
         const html = `<img src="${a}"><img src="${b}"><img src="${a}">`;
         expect(collectImageRefs(html)).toEqual([a, b]);
     });
@@ -92,7 +92,7 @@ describe('collectImageRefs', () => {
 
 describe('resolveAssets — inlining', () => {
     it('inlines a fetched ref as base64 with the mime from the content-type header', async () => {
-        const ref = '/api/workspaces/ws/files/image?path=a';
+        const ref = '/api/raw?root=repo&id=ws&path=a';
         const bytes = [137, 80, 78, 71, 13, 10];
         const fetchFn: AssetFetchFn = async () => makeResp(bytes, { contentType: 'image/png' });
         const { assets, warnings } = await resolveAssets([ref], fetchFn);
@@ -101,7 +101,7 @@ describe('resolveAssets — inlining', () => {
     });
 
     it('strips content-type parameters (charset) down to a bare mime', async () => {
-        const ref = '/api/workspaces/ws/files/image?path=a';
+        const ref = '/api/raw?root=repo&id=ws&path=a';
         const bytes = [1, 2, 3];
         const fetchFn: AssetFetchFn = async () => makeResp(bytes, { contentType: 'image/svg+xml; charset=utf-8' });
         const { assets } = await resolveAssets([ref], fetchFn);
@@ -117,7 +117,7 @@ describe('resolveAssets — inlining', () => {
     });
 
     it('derives the extension from a proxy URL path= query when no content-type', async () => {
-        const ref = '/api/workspaces/ws/files/image?path=' + encodeURIComponent('/home/u/photo.jpeg');
+        const ref = '/api/raw?root=repo&id=ws&path=' + encodeURIComponent('/home/u/photo.jpeg');
         const bytes = [4, 5, 6];
         const fetchFn: AssetFetchFn = async () => makeResp(bytes);
         const { assets } = await resolveAssets([ref], fetchFn);
@@ -125,7 +125,7 @@ describe('resolveAssets — inlining', () => {
     });
 
     it('falls back to the blob type when neither header nor extension is available', async () => {
-        const ref = '/api/workspaces/ws/files/image?path=noext';
+        const ref = '/api/raw?root=repo&id=ws&path=noext';
         const bytes = [2, 4, 6];
         const fetchFn: AssetFetchFn = async () => makeResp(bytes, { blobType: 'image/webp' });
         const { assets } = await resolveAssets([ref], fetchFn);
@@ -133,7 +133,7 @@ describe('resolveAssets — inlining', () => {
     });
 
     it('uses application/octet-stream when the mime is entirely unknown', async () => {
-        const ref = '/api/workspaces/ws/files/image?path=mystery';
+        const ref = '/api/raw?root=repo&id=ws&path=mystery';
         const bytes = [0, 255];
         const fetchFn: AssetFetchFn = async () => makeResp(bytes);
         const { assets } = await resolveAssets([ref], fetchFn);
@@ -141,7 +141,7 @@ describe('resolveAssets — inlining', () => {
     });
 
     it('fetches each unique ref exactly once even when passed duplicates', async () => {
-        const ref = '/api/workspaces/ws/files/image?path=a';
+        const ref = '/api/raw?root=repo&id=ws&path=a';
         const fetchFn = vi.fn(async () => makeResp([1, 2], { contentType: 'image/png' }));
         const { assets } = await resolveAssets([ref, ref, ref], fetchFn);
         expect(fetchFn).toHaveBeenCalledTimes(1);
@@ -150,7 +150,7 @@ describe('resolveAssets — inlining', () => {
     });
 
     it('keys the map by the exact ref so Layer A can look it up', async () => {
-        const refs = ['/api/workspaces/ws/files/image?path=a', '.attachments/b.png'];
+        const refs = ['/api/raw?root=repo&id=ws&path=a', '.attachments/b.png'];
         const fetchFn: AssetFetchFn = async () => makeResp([1], { contentType: 'image/png' });
         const { assets } = await resolveAssets(refs, fetchFn);
         expect([...assets.keys()]).toEqual(refs);
@@ -159,7 +159,7 @@ describe('resolveAssets — inlining', () => {
 
 describe('resolveAssets — failures never throw', () => {
     it('records a warning and omits a ref when fetch rejects', async () => {
-        const ref = '/api/workspaces/ws/files/image?path=a';
+        const ref = '/api/raw?root=repo&id=ws&path=a';
         const fetchFn: AssetFetchFn = async () => {
             throw new Error('network down');
         };
@@ -171,7 +171,7 @@ describe('resolveAssets — failures never throw', () => {
     });
 
     it('records a warning and omits a ref when the response is not ok', async () => {
-        const ref = '/api/workspaces/ws/files/image?path=a';
+        const ref = '/api/raw?root=repo&id=ws&path=a';
         const fetchFn: AssetFetchFn = async () => makeResp([1, 2], { ok: false, contentType: 'image/png' });
         const { assets, warnings } = await resolveAssets([ref], fetchFn);
         expect(assets.has(ref)).toBe(false);
@@ -180,7 +180,7 @@ describe('resolveAssets — failures never throw', () => {
     });
 
     it('records a warning for an empty response body', async () => {
-        const ref = '/api/workspaces/ws/files/image?path=a';
+        const ref = '/api/raw?root=repo&id=ws&path=a';
         const fetchFn: AssetFetchFn = async () => makeResp([], { contentType: 'image/png' });
         const { assets, warnings } = await resolveAssets([ref], fetchFn);
         expect(assets.has(ref)).toBe(false);
@@ -189,8 +189,8 @@ describe('resolveAssets — failures never throw', () => {
     });
 
     it('inlines the successes and warns only for the failures in a mixed batch', async () => {
-        const good = '/api/workspaces/ws/files/image?path=good';
-        const bad = '/api/workspaces/ws/files/image?path=bad';
+        const good = '/api/raw?root=repo&id=ws&path=good';
+        const bad = '/api/raw?root=repo&id=ws&path=bad';
         const fetchFn: AssetFetchFn = async (ref) =>
             ref === good ? makeResp([1, 2], { contentType: 'image/png' }) : makeResp([], { ok: false });
         const { assets, warnings } = await resolveAssets([good, bad], fetchFn);

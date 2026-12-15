@@ -541,6 +541,24 @@ export function projectHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/project`;
 }
 
+/**
+ * Where a link to a project's own chat lands in the Projects look: the project
+ * page, which shows that chat. The link's `?…` params (a panel thread, a turn
+ * to jump to) carry over.
+ */
+export function projectOwnChatHash(selectionId: string, linkHash: string): string {
+    const at = linkHash.indexOf('?');
+    return projectHash(selectionId) + (at < 0 ? '' : linkHash.slice(at));
+}
+
+/** The `?turnIndex=` (or `?turn=`) a chat link asks to jump to, or undefined. */
+export function turnIndexFromHash(hash: string): number | undefined {
+    const query = hash.split('?')[1];
+    const params = new URLSearchParams(query ?? '');
+    const raw = params.get('turnIndex') ?? params.get('turn');
+    return raw !== null && /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : undefined;
+}
+
 export function newChatHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/chats`;
 }
@@ -671,11 +689,23 @@ export function applyProjectOverrides(sections: readonly ProjectSection[], overr
 
 /**
  * Places for a dragged list: the projects keep the sort_order values they
- * hold, handed out in the new order (as the server's ReorderProjects does).
+ * hold, handed out in the new order (as the server's UpdateProject
+ * sort_order moves do).
  */
 export function reorderedSortOrders(projects: readonly ShellProject[], newOrder: readonly string[]): Record<string, number> {
     const slots = projects.map(p => p.sortOrder ?? 0).sort((a, b) => a - b);
     return Object.fromEntries(newOrder.map((selectionId, i) => [selectionId, slots[i] ?? 0]));
+}
+
+/** The one id that moved between two orders of the same ids (a drag), or null. */
+export function movedId(before: readonly string[], after: readonly string[]): string | null {
+    if (before.length !== after.length) {return null;}
+    for (const id of before) {
+        const a = before.filter(x => x !== id);
+        const b = after.filter(x => x !== id);
+        if (before.indexOf(id) !== after.indexOf(id) && a.every((x, i) => x === b[i])) {return id;}
+    }
+    return null;
 }
 
 /**

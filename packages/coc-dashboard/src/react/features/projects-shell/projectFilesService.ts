@@ -1,9 +1,10 @@
 /**
  * Client for a project's shared files (FileService's PROJECT_FILES root; raw
- * bytes from `/api/repo-groups/:id/files/content`): the
+ * bytes from `/api/raw?root=project-files`): the
  * project's `files/` folder that every chat can read and write, and the files
  * pinned into every chat's context. Remote projects go to their own server.
  */
+import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { getCocClientFor } from '../../api/cocClient';
 import { projectFiles } from '../../api/files';
 import { getApiBase } from '../../utils/config';
@@ -57,7 +58,7 @@ export function deleteProjectFile(groupId: string, filePath: string, baseUrl?: s
 /** Where the browser opens (or, with `download`, saves) a project file. */
 export function projectFileUrl(groupId: string, filePath: string, baseUrl?: string, download = false): string {
     const api = baseUrl ? `${baseUrl.replace(/\/+$/, '')}/api` : getApiBase();
-    return `${api}/repo-groups/${encodeURIComponent(groupId)}/files/content?path=${encodeURIComponent(filePath)}${download ? '&download=1' : ''}`;
+    return `${api}${rawFilePath({ root: 'project-files', id: groupId, download, path: filePath })}`;
 }
 
 function readBase64(file: Blob): Promise<string> {

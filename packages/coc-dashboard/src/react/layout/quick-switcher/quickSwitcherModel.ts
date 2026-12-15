@@ -50,6 +50,8 @@ export interface QuickSwitcherBuildOptions {
     /** Name of the machine this dashboard's server runs on; defaults to `This machine`. */
     localMachine?: string;
     projectsShell?: boolean;
+    /** Local project workspace id → that project's own chat id (its orchestrator). */
+    projectChats?: ReadonlyMap<string, string>;
 }
 
 export interface QuickSwitcherChatInput {
@@ -98,6 +100,27 @@ export function chatHash(workspaceId: string, processId: string): string {
     return repoHashBase(workspaceId) + '/chats/' + encodeURIComponent(processId);
 }
 
+/**
+ * A project's own chat shows as the project: its name, `Project chat` below,
+ * and (in the Projects look) it opens the project page, where that chat lives.
+ * Other chats come back unchanged.
+ */
+export function asProjectChat(
+    item: QuickSwitcherItem,
+    workspaceId: string,
+    projectChats: ReadonlyMap<string, string> | undefined,
+    projectName: string | undefined,
+    projectsShell: boolean | undefined,
+): QuickSwitcherItem {
+    if (!projectChats || projectChats.get(workspaceId) !== item.key.slice('chat:'.length)) return item;
+    return {
+        ...item,
+        label: projectName || item.label,
+        detail: 'Project chat',
+        ...(projectsShell ? { hash: repoHashBase(workspaceId) + '/project' } : {}),
+    };
+}
+
 export function buildQuickSwitcherItems(
     workspaces: readonly QuickSwitcherWorkspaceInput[],
     chats: readonly QuickSwitcherChatInput[],
@@ -128,7 +151,7 @@ export function buildQuickSwitcherItems(
     for (const chat of chats) {
         if (!chat || !chat.id || !chat.workspaceId || chat.archived || chat.parentProcessId) continue;
         const label = chatDisplayTitle(chat) || 'Untitled chat';
-        add({
+        add(asProjectChat({
             key: `chat:${chat.id}`,
             kind: 'chat',
             label,
@@ -137,7 +160,7 @@ export function buildQuickSwitcherItems(
             recency: toMs(chat.activityAt) ?? toMs(chat.lastEventAt) ?? toMs(chat.startTime),
             attention: (chat.pendingAskUserCount ?? 0) > 0 ? 'Waiting for your answer'
                 : chat.status === 'failed' ? 'Failed' : undefined,
-        });
+        }, chat.workspaceId, options.projectChats, localNames.get(chat.workspaceId), options.projectsShell));
     }
     const pages = options.projectsShell ? [
         { id: 'repos/global-workspace-00/chats', label: 'New chat', detail: 'Start a global chat' },

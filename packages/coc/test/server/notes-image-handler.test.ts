@@ -13,6 +13,7 @@ import { SqliteProcessStore, getRepoDataPath } from '@plusplusoneplusplus/forge'
 import type { ExecutionServer } from '../../src/server/types';
 import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { uploadNoteImage } from '../helpers/note-attachment-rpc';
 
 // ============================================================================
 // Helpers
@@ -129,15 +130,15 @@ describe('Notes Image Handler', () => {
     }
 
     // ========================================================================
-    // POST /api/workspaces/:id/notes/image — Upload
+    // FileService.CreateFile (binary, NOTES root) — Upload
     // ========================================================================
 
-    describe('POST /api/workspaces/:id/notes/image — Upload', () => {
+    describe('CreateFile binary on a NOTES root — Upload', () => {
         it('should upload a PNG image and return relative path', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'screenshot.png',
                 data: TINY_PNG_DATA_URL,
             });
@@ -156,7 +157,7 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'photo.jpg',
                 data: TINY_JPEG_DATA_URL,
             });
@@ -166,23 +167,11 @@ describe('Notes Image Handler', () => {
             expect(body.path).toMatch(/^\.attachments\/[0-9a-f-]+\.jpg$/);
         });
 
-        it('should reject missing fileName', async () => {
-            const srv = await startServer();
-            await registerWorkspace(srv, workspaceDir);
-
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
-                data: TINY_PNG_DATA_URL,
-            });
-
-            expect(res.status).toBe(400);
-            expect(res.body).toContain('fileName');
-        });
-
         it('should reject missing data', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'test.png',
             });
 
@@ -194,7 +183,7 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'test.png',
                 data: 'not-a-valid-data-url',
             });
@@ -207,7 +196,7 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'malicious.exe',
                 data: 'data:image/bmp;base64,' + TINY_PNG_BASE64,
             });
@@ -219,7 +208,7 @@ describe('Notes Image Handler', () => {
         it('should return 404 for unknown workspace', async () => {
             const srv = await startServer();
 
-            const res = await postJSON(`${srv.url}/api/workspaces/nonexistent/notes/image`, {
+            const res = await uploadNoteImage(srv.url, 'nonexistent', {
                 fileName: 'test.png',
                 data: TINY_PNG_DATA_URL,
             });
@@ -231,11 +220,11 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res1 = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res1 = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'same.png',
                 data: TINY_PNG_DATA_URL,
             });
-            const res2 = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res2 = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'same.png',
                 data: TINY_PNG_DATA_URL,
             });
@@ -249,16 +238,16 @@ describe('Notes Image Handler', () => {
     });
 
     // ========================================================================
-    // GET /api/workspaces/:id/notes/image — Serve
+    // GET /api/raw?root=notes — Serve
     // ========================================================================
 
-    describe('GET /api/workspaces/:id/notes/image — Serve', () => {
+    describe('GET /api/raw?root=notes — Serve', () => {
         it('should serve an uploaded image', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
             // Upload
-            const uploadRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const uploadRes = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'test.png',
                 data: TINY_PNG_DATA_URL,
             });
@@ -266,7 +255,7 @@ describe('Notes Image Handler', () => {
 
             // Serve
             const serveRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(imgPath)}`
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(imgPath)}`
             );
 
             expect(serveRes.status).toBe(200);
@@ -279,7 +268,7 @@ describe('Notes Image Handler', () => {
             await registerWorkspace(srv, workspaceDir);
 
             const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent('.attachments/nonexistent.png')}`
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent('.attachments/nonexistent.png')}`
             );
 
             expect(res.status).toBe(404);
@@ -289,7 +278,7 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/image`);
+            const res = await request(`${srv.url}/api/raw?root=notes&id=${wsId}`);
 
             expect(res.status).toBe(400);
             expect(res.body).toContain('path');
@@ -300,7 +289,7 @@ describe('Notes Image Handler', () => {
             await registerWorkspace(srv, workspaceDir);
 
             const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent('../../etc/passwd')}`
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent('../../etc/passwd')}`
             );
 
             expect(res.status).toBe(403);
@@ -316,7 +305,7 @@ describe('Notes Image Handler', () => {
             fs.writeFileSync(path.join(notesDir, 'secret.md'), 'secret content');
 
             const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent('secret.md')}`
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent('secret.md')}`
             );
 
             expect(res.status).toBe(403);
@@ -326,14 +315,14 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const uploadRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const uploadRes = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'cached.png',
                 data: TINY_PNG_DATA_URL,
             });
             const { path: imgPath } = JSON.parse(uploadRes.body);
 
             const serveRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(imgPath)}`
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(imgPath)}`
             );
 
             expect(serveRes.status).toBe(200);
@@ -344,14 +333,14 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const uploadRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const uploadRes = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'photo.jpg',
                 data: TINY_JPEG_DATA_URL,
             });
             const { path: imgPath } = JSON.parse(uploadRes.body);
 
             const serveRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(imgPath)}`
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(imgPath)}`
             );
 
             expect(serveRes.status).toBe(200);
@@ -368,7 +357,7 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'report.pdf',
                 data: TINY_PDF_DATA_URL,
             });
@@ -385,7 +374,7 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'report.pdf',
                 data: 'data:application/pdf;notbase64',
             });
@@ -398,14 +387,14 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const uploadRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const uploadRes = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'report.pdf',
                 data: TINY_PDF_DATA_URL,
             });
             const { path: pdfPath } = JSON.parse(uploadRes.body);
 
             const serveRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(pdfPath)}`
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(pdfPath)}`
             );
 
             expect(serveRes.status).toBe(200);
@@ -421,7 +410,7 @@ describe('Notes Image Handler', () => {
             // A PDF-typed upload of this size must be accepted, proving the handler
             // applies the higher PDF cap rather than the image cap.
             const bigPdf = Buffer.concat([TINY_PDF_BYTES, Buffer.alloc(11 * 1024 * 1024)]);
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'large.pdf',
                 data: `data:application/pdf;base64,${bigPdf.toString('base64')}`,
             });
@@ -440,7 +429,7 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const uploadRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const uploadRes = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'roundtrip.png',
                 data: TINY_PNG_DATA_URL,
             });
@@ -448,7 +437,7 @@ describe('Notes Image Handler', () => {
             const { path: imgPath } = JSON.parse(uploadRes.body);
 
             const serveRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(imgPath)}`
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(imgPath)}`
             );
             expect(serveRes.status).toBe(200);
 
@@ -459,10 +448,10 @@ describe('Notes Image Handler', () => {
     });
 
     // ========================================================================
-    // GET /api/workspaces/:id/notes/local-image — Serve local images
+    // GET /api/raw?root=repo — Serve local images
     // ========================================================================
 
-    describe('GET /api/workspaces/:id/notes/local-image — Serve', () => {
+    describe('GET /api/raw?root=repo — Serve', () => {
         it('should serve an image file within the workspace root', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
@@ -473,7 +462,7 @@ describe('Notes Image Handler', () => {
             fs.writeFileSync(imgPath, imgBuffer);
 
             const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/local-image?path=${encodeURIComponent(imgPath)}`
+                `${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`
             );
 
             expect(res.status).toBe(200);
@@ -491,25 +480,25 @@ describe('Notes Image Handler', () => {
             fs.writeFileSync(imgPath, Buffer.from(TINY_PNG_BASE64, 'base64'));
 
             const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/local-image?path=${encodeURIComponent(imgPath)}`
+                `${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`
             );
 
             expect(res.status).toBe(200);
             expect(res.headers['content-type']).toBe('image/png');
         });
 
-        it('should reject paths outside workspace root', async () => {
+        it('should reject a PDF outside the workspace root', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            // Create a file outside the workspace
+            // Images may come from anywhere a chat names; PDFs must sit in the repo.
             const outsideDir = fs.mkdtempSync(path.join(os.tmpdir(), 'outside-'));
-            const outsidePath = path.join(outsideDir, 'secret.png');
-            fs.writeFileSync(outsidePath, Buffer.from(TINY_PNG_BASE64, 'base64'));
+            const outsidePath = path.join(outsideDir, 'secret.pdf');
+            fs.writeFileSync(outsidePath, '%PDF-1.4');
 
             try {
                 const res = await request(
-                    `${srv.url}/api/workspaces/${wsId}/notes/local-image?path=${encodeURIComponent(outsidePath)}`
+                    `${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(outsidePath)}`
                 );
                 expect(res.status).toBe(403);
                 expect(res.body).toContain('outside workspace root');
@@ -518,15 +507,15 @@ describe('Notes Image Handler', () => {
             }
         });
 
-        it('should reject path traversal attempts', async () => {
+        it('should reject a traversal to a non-image file', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
             const traversalPath = path.join(workspaceDir, '..', '..', 'etc', 'passwd');
             const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/local-image?path=${encodeURIComponent(traversalPath)}`
+                `${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(traversalPath)}`
             );
-            expect(res.status).toBe(403);
+            expect(res.status).toBe(415);
         });
 
         it('should reject disallowed file extensions', async () => {
@@ -537,17 +526,17 @@ describe('Notes Image Handler', () => {
             fs.writeFileSync(txtPath, 'hello');
 
             const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/local-image?path=${encodeURIComponent(txtPath)}`
+                `${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(txtPath)}`
             );
-            expect(res.status).toBe(403);
-            expect(res.body).toContain('not allowed');
+            expect(res.status).toBe(415);
+            expect(res.body).toContain('Unsupported image type');
         });
 
         it('should return 400 for missing path query param', async () => {
             const srv = await startServer();
             await registerWorkspace(srv, workspaceDir);
 
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/notes/local-image`);
+            const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}`);
             expect(res.status).toBe(400);
             expect(res.body).toContain('path');
         });
@@ -558,7 +547,7 @@ describe('Notes Image Handler', () => {
 
             const missingPath = path.join(workspaceDir, 'no-such-file.png');
             const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/local-image?path=${encodeURIComponent(missingPath)}`
+                `${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(missingPath)}`
             );
             expect(res.status).toBe(404);
         });
@@ -567,7 +556,7 @@ describe('Notes Image Handler', () => {
             const srv = await startServer();
 
             const res = await request(
-                `${srv.url}/api/workspaces/nonexistent/notes/local-image?path=${encodeURIComponent('/some/path.png')}`
+                `${srv.url}/api/raw?root=repo&id=nonexistent&path=${encodeURIComponent('/some/path.png')}`
             );
             expect(res.status).toBe(404);
         });
@@ -580,7 +569,7 @@ describe('Notes Image Handler', () => {
             fs.writeFileSync(imgPath, Buffer.from(TINY_JPEG_BASE64, 'base64'));
 
             const res = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/local-image?path=${encodeURIComponent(imgPath)}`
+                `${srv.url}/api/raw?root=repo&id=${wsId}&path=${encodeURIComponent(imgPath)}`
             );
 
             expect(res.status).toBe(200);
@@ -598,7 +587,7 @@ describe('Notes Image Handler', () => {
             await registerWorkspace(srv, workspaceDir);
 
             // Upload an image to create .attachments dir
-            await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            await uploadNoteImage(srv.url, wsId, {
                 fileName: 'test.png',
                 data: TINY_PNG_DATA_URL,
             });

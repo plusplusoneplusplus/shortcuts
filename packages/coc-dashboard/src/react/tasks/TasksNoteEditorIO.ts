@@ -12,6 +12,8 @@
  * the default page-origin client, unchanged.
  */
 
+import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
+import { notesFiles } from '../api/notesFiles';
 import { CocApiError } from '../api/coc-client';
 import { translateSpaCocClientError } from '../api/cocClient';
 import { getCocClientForWorkspace, remoteCloneApiBase } from '../repos/cloneRegistry';
@@ -81,20 +83,20 @@ export function createTasksNoteEditorIO(routingRef?: string | null): NoteEditorI
             return { path: res.path, updated: res.updated, mtime: res.mtime };
         },
 
-        async uploadImage(workspaceId, fileName, dataUrl) {
-            // Reuse the notes image endpoint for V1; images land in .attachments/.
+        async uploadImage(workspaceId, _fileName, dataUrl) {
+            // Images land in the default notes root's .attachments/.
             const res = await withSpaErrors(
-                client(workspaceId).notes.uploadImage(workspaceId, fileName, dataUrl),
+                notesFiles(client(workspaceId)).uploadAttachment(workspaceId, dataUrl),
             );
             return { path: res.path };
         },
 
         imageApiUrl(workspaceId, relativePath) {
-            return `${apiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/image?path=${encodeURIComponent(relativePath)}`;
+            return `${apiBase(workspaceId)}${rawFilePath({ root: 'notes', id: workspaceId, path: relativePath })}`;
         },
 
         localImageApiUrl(workspaceId, absolutePath) {
-            return `${apiBase(workspaceId)}/workspaces/${encodeURIComponent(workspaceId)}/notes/local-image?path=${encodeURIComponent(absolutePath)}`;
+            return `${apiBase(workspaceId)}${rawFilePath({ root: 'repo', id: workspaceId, path: absolutePath })}`;
         },
     };
 }

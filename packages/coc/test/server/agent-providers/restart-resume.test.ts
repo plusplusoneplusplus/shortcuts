@@ -126,6 +126,15 @@ describe('RestartResumeService', () => {
         expect(enqueued).toHaveLength(0);
     });
 
+    it('resumes a chat listed twice (sweep and restart intent) once, and never an archived chat', async () => {
+        const { service } = setup(chat());
+        expect(await service.scheduleInterrupted(['p1', 'p1'])).toBe(1);
+        expect(enqueued).toHaveLength(1);
+        expect(cancelled).toEqual([]);
+        expect(await setup(chat({ archived: true } as Partial<AIProcess>)).service.scheduleInterrupted(['p1'])).toBe(0);
+        expect(enqueued).toHaveLength(1);
+    });
+
     it('skips turns idle for more than 24 hours, judged by the last turn', async () => {
         const old = chat({ startTime: new Date(NOW - 30 * HOUR), endTime: undefined });
         expect(await setup(old, [{ timestamp: new Date(NOW - 25 * HOUR) }]).service.scheduleInterrupted(['p1'])).toBe(0);

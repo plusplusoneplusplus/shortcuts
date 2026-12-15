@@ -185,7 +185,7 @@ describe('canvas HTML export — full pipeline (Layer G)', () => {
         // --- Portability contract (path-separator agnostic). ---
         // 2) No external references: no proxy URL / api path / attachments ref.
         expect(html).not.toContain('/api/');
-        expect(html).not.toContain('files/image');
+        expect(html).not.toContain('/raw?root=repo&');
         expect(html).not.toContain('/api/workspaces');
         expect(html).not.toContain('.attachments/');
         // App-only image attributes are stripped so no local path/proxy leaks via them.
@@ -209,7 +209,7 @@ describe('canvas HTML export — full pipeline (Layer G)', () => {
         // The image was fetched exactly once, via the same-origin workspace proxy.
         expect(fetchSpy).toHaveBeenCalledTimes(1);
         expect(fetchSpy.mock.calls[0][0]).toMatch(
-            /^\/api\/workspaces\/ws-int\/files\/image\?path=/,
+            /^\/api\/raw\?root=repo&id=ws-int&path=/,
         );
 
         // Download triggered with the slugified filename and the built document.

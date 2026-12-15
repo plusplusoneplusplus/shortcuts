@@ -5,7 +5,7 @@
  * Two functions, split so the pure part and the I/O part test independently:
  *   - `collectImageRefs(html)` — pure, no DOM/fetch. Scans rendered body HTML
  *     for the local image references the exported file must inline: same-origin
- *     proxy URLs (`/api/workspaces/:id/files/image?path=…`), `data-local-path`
+ *     proxy URLs (`/api/raw?root=repo&id=…&path=…`), `data-local-path`
  *     values (present when markdown is rendered without a workspace id), and
  *     relative `.attachments/…` / other local `src` paths. Remote `http(s)`
  *     images and already-inlined `data:` URIs are left as-is (documented v1

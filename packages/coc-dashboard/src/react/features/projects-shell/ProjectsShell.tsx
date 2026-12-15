@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
+import { startProjectNotifications } from './projectNotifications';
 import { RemoteConnectionPoller } from '../remote-shell/RemoteConnectionPoller';
 import { setProjectRouteForRouting } from '../../repos/cloneRegistry';
 import { isRemoteRepo } from '../../repos/repoGrouping';
@@ -28,7 +29,7 @@ import { NewProjectDialog } from './ProjectDialogs';
 import { DeleteProjectDialog, ProjectAppearanceDialog, type ProjectMenuAction } from './ProjectMenu';
 import { ProjectSettingsDialog } from './ProjectSettingsDialog';
 import { ProjectInstructionsOpenerProvider } from '../chat/conversation/tool-calls/ProjectInstructionsLine';
-import { deleteProject, renameProject, reorderProjects, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
+import { deleteProject, moveProject, renameProject, saveProjectAppearance, setProjectArchived, setProjectPinned } from './projectActions';
 import { ContextTab, ProjectView, type ChatScope } from './ProjectView';
 import { ProjectsListView } from './ProjectsListView';
 import { InboxView, useInbox } from './InboxView';
@@ -55,6 +56,7 @@ import {
     pinKey,
     projectHash,
     readPinned,
+    movedId,
     reorderedSortOrders,
     splitProjects,
     togglePinned,
@@ -89,6 +91,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const { isMobile } = useBreakpoint();
     const [drawerOpen, setDrawerOpen] = useState(false);
+    // Project notifications (browser only; the desktop app shows its own).
+    useEffect(() => startProjectNotifications(), []);
     // macOS desktop app: no native title bar (hiddenInset), so this shell must
     // supply the drag area that moves the window and zooms it on double-click.
     // Like the Claude app, there is no blank title strip: the real headers
@@ -169,9 +173,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         const moved = newOrder.map(id => byId.get(id)).filter((p): p is ShellProject => !!p);
         const baseUrl = moved[0]?.baseUrl;
         if (moved.length === 0 || moved.some(p => p.baseUrl !== baseUrl)) {return;}
-        setOverrides(prev => ({ pinned: prev.pinned, sortOrder: { ...prev.sortOrder, ...reorderedSortOrders(moved, newOrder) } }));
+        const dragged = byId.get(movedId(projects.map(p => p.selectionId), newOrder) ?? '');
+        if (!dragged) {return;}
+        const sortOrders = reorderedSortOrders(moved, newOrder);
+        setOverrides(prev => ({ pinned: prev.pinned, sortOrder: { ...prev.sortOrder, ...sortOrders } }));
         setMenuError(null);
-        reorderProjects(moved.map(p => p.workspaceId), baseUrl)
+        moveProject(dragged.workspaceId, sortOrders[dragged.selectionId] ?? 0, baseUrl)
             .catch(err => setMenuError(getSpaCocClientErrorMessage(err, 'Could not save the project order.')))
             .finally(refreshProjectsRef.current);
     }, []);

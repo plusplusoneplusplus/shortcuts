@@ -19,6 +19,7 @@
  * the export still completes. Deterministic — no `Date.now()` / `Math.random()`.
  */
 
+import { rawFilePath } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildCanvasHtmlDocument } from './buildCanvasHtmlDocument';
 import { errorMessage } from '../../../utils/errorMessage';
 import { collectImageRefs, resolveAssets } from './assets';
@@ -116,7 +117,7 @@ export function htmlExportFilename(canvas: { title: string }): string {
 export function refToUrl(ref: string, workspaceId: string): string {
     if (/^(data:|blob:)/i.test(ref) || /^(https?:)?\/\//i.test(ref)) return ref;
     if (ref.startsWith('/')) return ref;
-    return `/api/workspaces/${encodeURIComponent(workspaceId)}/files/image?path=${encodeURIComponent(ref)}`;
+    return `/api${rawFilePath({ root: 'repo', id: workspaceId, path: ref })}`;
 }
 
 /**

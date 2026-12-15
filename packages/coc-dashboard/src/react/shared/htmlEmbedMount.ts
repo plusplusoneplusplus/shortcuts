@@ -38,7 +38,7 @@ function setStoredHeight(wsId: string, href: string, height: number): void {
 }
 
 function proxyUrl(wsId: string, href: string): string {
-    return getSpaApiUrl(`/workspaces/${encodeURIComponent(wsId)}/files/html`, { path: href });
+    return getSpaApiUrl('/raw', { root: 'repo', id: wsId, as: 'html', path: href });
 }
 
 function showError(container: HTMLElement, url: string): void {

@@ -10,7 +10,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { ModelChoiceSchema, type ModelChoice } from './gen/coc/v1/common_pb';
 import {
-    ProjectSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
+    ProjectNotificationSettingsSchema, ProjectSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
     type Project, type ProjectService, type Repo,
 } from './gen/coc/v1/project_pb';
 
@@ -58,6 +58,15 @@ export interface RepoGroupDetailsJson {
     pausedAt?: string;
     /** Chats the pause stopped mid-turn. */
     pausedChatIds?: string[];
+    /** Notification switches that were set; absent = defaults. */
+    notifications?: RepoGroupNotificationsJson;
+}
+
+/** Project notification switches; a missing one keeps its default (needsInput, projectChat on; threads off). */
+export interface RepoGroupNotificationsJson {
+    needsInput?: boolean;
+    projectChat?: boolean;
+    threads?: boolean;
 }
 
 export interface RepoGroupCreateJson {
@@ -83,6 +92,7 @@ export interface RepoGroupUpdateJson {
     usageLimitAutoRetry?: boolean | null;
     memberChatsInRepos?: boolean;
     environmentId?: string | null;
+    notifications?: RepoGroupNotificationsJson;
 }
 
 export interface RepoGroupWriterConflictJson {
@@ -161,6 +171,17 @@ export function repoGroupDetailsJson(p: Project): RepoGroupDetailsJson {
         ...(p.savedEnvironmentId ? { environmentId: p.savedEnvironmentId } : {}),
         ...(p.pausedAt ? { pausedAt: iso(p.pausedAt) } : {}),
         ...(p.pausedChatIds.length ? { pausedChatIds: p.pausedChatIds } : {}),
+        ...(notificationsJson(p) ? { notifications: notificationsJson(p) } : {}),
+    };
+}
+
+function notificationsJson(p: Project): RepoGroupNotificationsJson | undefined {
+    const n = p.notifications;
+    if (!n || (n.needsInput === undefined && n.projectChat === undefined && n.threads === undefined)) {return undefined;}
+    return {
+        ...(n.needsInput !== undefined ? { needsInput: n.needsInput } : {}),
+        ...(n.projectChat !== undefined ? { projectChat: n.projectChat } : {}),
+        ...(n.threads !== undefined ? { threads: n.threads } : {}),
     };
 }
 
@@ -211,6 +232,7 @@ export function createRepoGroupsFacade(rpc: Client<typeof ProjectService>) {
         }
         if (updates.memberChatsInRepos !== undefined) { paths.push('member_chats_in_repos'); project.memberChatsInRepos = updates.memberChatsInRepos; }
         if (updates.environmentId !== undefined) { paths.push('saved_environment_id'); project.savedEnvironmentId = updates.environmentId ?? ''; }
+        if (updates.notifications !== undefined) { paths.push('notifications'); project.notifications = create(ProjectNotificationSettingsSchema, updates.notifications); }
         if (paths.length === 0) {return get(groupId);}
         const res = await rpc.updateProject({ project, updateMask: { paths } });
         return repoGroupDetailsJson(res.project!);
@@ -254,10 +276,10 @@ export function createRepoGroupsFacade(rpc: Client<typeof ProjectService>) {
         },
 
         async access(groupId?: string, options: { signal?: AbortSignal } = {}): Promise<RepoGroupAccessJson> {
-            const res = await rpc.listRepoAccess({ projectId: groupId ?? '' }, { signal: options.signal });
+            const res = await rpc.listRepos({ access: true, accessProjectId: groupId ?? '' }, { signal: options.signal });
             return {
-                enabled: res.enabled,
-                members: res.repos.map(r => ({
+                enabled: res.exclusiveWriter,
+                members: res.repos.flatMap(repo => repo.access ? [repo.access] : []).map(r => ({
                     workspaceId: r.repoId,
                     shared: r.shared,
                     unresolved: r.unresolved,

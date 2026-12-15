@@ -1,5 +1,6 @@
 import { sendError } from '../core/api-handler';
 import type { Route } from '../types';
+import { registerRawRoot } from '../raw/raw-route';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
 import type { ProcessWebSocketServer } from '../streaming/websocket';
 import { CanvasStore, isValidCanvasId } from './canvas-store';
@@ -11,7 +12,8 @@ import type { OwnerScriptRunner } from '../executors/owner-script-runner';
 /**
  * Artifact and canvas records are read and written over DocumentService
  * (`rpc/document-service.ts`) through the mutation service built here; the
- * only REST route left serves an artifact's content as a file by URL.
+ * only HTTP read left serves an artifact's content as a file by URL
+ * (`/api/raw?root=artifact`).
  */
 export function registerCanvasRoutes(
     routes: Route[],
@@ -39,20 +41,16 @@ export function registerCanvasRoutes(
 
     // The artifact's content as a file: images decoded, HTML and SVG sandboxed.
     // `?download=1` adds an attachment disposition.
-    routes.push({
-        method: 'GET',
-        pattern: /^\/api\/workspaces\/([^/]+)\/artifacts\/([^/]+)\/raw$/,
-        handler: async (req, res, match) => {
-            const wsId = decodeURIComponent(match![1]);
-            const artifactId = decodeURIComponent(match![2]);
-            if (!isValidCanvasId(artifactId)) return sendError(res, 400, 'Invalid canvas ID');
-            const record = store.getCanvas(wsId, artifactId);
-            const download = new URL(req.url!, 'http://x').searchParams.get('download') === '1';
-            const raw = record ? artifactRawResponse(record, download) : null;
-            if (!raw) return sendError(res, 404, 'Artifact not found');
-            res.writeHead(200, raw.headers);
-            res.end(raw.body);
-        },
+    // `GET /api/raw?root=artifact&id=<workspace>&name=<artifact>`.
+    registerRawRoot(routes, 'artifact', (_req, res, query) => {
+        const wsId = query.get('id') ?? '';
+        const artifactId = query.get('name') ?? '';
+        if (!isValidCanvasId(artifactId)) return sendError(res, 400, 'Invalid canvas ID');
+        const record = store.getCanvas(wsId, artifactId);
+        const raw = record ? artifactRawResponse(record, query.get('download') === '1') : null;
+        if (!raw) return sendError(res, 404, 'Artifact not found');
+        res.writeHead(200, raw.headers);
+        res.end(raw.body);
     });
 
     return mutations;

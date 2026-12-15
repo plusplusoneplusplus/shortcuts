@@ -606,11 +606,14 @@ describe('registerAllRoutes', () => {
         }
     });
 
-    it('populates the routes array with a large set of routes', () => {
+    it('registers only the routes that must stay HTTP', () => {
         const routes: Route[] = [];
         registerAllRoutes(routes, makeOpts());
-        // Most REST routes moved to RPC; the rest still register (over 10)
-        expect(routes.length).toBeGreaterThan(10);
+        // Everything else is RPC: file bytes, admin export/import and the schedule webhook.
+        expect(routes.map(r => `${r.method} ${String(r.pattern)}`)).toEqual(expect.arrayContaining([
+            'GET /api/raw', 'GET /api/admin/export', 'POST /api/admin/import',
+        ]));
+        expect(routes.some(r => r.method === 'POST' && String(r.pattern).includes('fire'))).toBe(true);
     });
 
     it.each([

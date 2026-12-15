@@ -15,16 +15,11 @@ service ProjectService {
   rpc UpdateProject(UpdateProjectRequest) returns (UpdateProjectResponse);
   // DeleteProject removes the project. Its chats stay, as chats with no project.
   rpc DeleteProject(DeleteProjectRequest) returns (DeleteProjectResponse);
-  // ReorderProjects saves the user's project order (sidebar drag and drop).
-  // The given projects take the places they hold now, in the given order;
-  // every other project keeps its place. Send a whole section (the pinned
-  // projects, or the rest) in its new order. Pinned projects always list
-  // first: reordering doesn't pin or unpin. Unknown ids are skipped;
-  // INVALID_ARGUMENT when an id repeats.
-  rpc ReorderProjects(ReorderProjectsRequest) returns (ReorderProjectsResponse);
   // ListRepos returns the repos and folders this server knows, for adding
   // context to a project; with git, each repo's cached git summary (branch,
-  // dirty, ahead/behind), for repo lists and switchers.
+  // dirty, ahead/behind), for repo lists and switchers. Its request also
+  // finds new git repos in a server folder (discover_path), fills each
+  // repo's exclusive-writer sharing (access) and its list badges (badges).
   rpc ListRepos(ListReposRequest) returns (ListReposResponse);
   // CreateRepo makes a folder on the server known as a repo; the server picks
   // its id. A folder that is already known answers its existing repo.
@@ -34,19 +29,9 @@ service ProjectService {
   rpc UpdateRepo(UpdateRepoRequest) returns (UpdateRepoResponse);
   // DeleteRepo forgets a repo. Its folder and its chats stay.
   rpc DeleteRepo(DeleteRepoRequest) returns (DeleteRepoResponse);
-  // DiscoverRepos lists git repos in a server folder (the folder itself and
-  // its direct children) that aren't known repos yet, for bulk adding.
-  // INVALID_ARGUMENT when the path is blank, missing or not a folder.
-  rpc DiscoverRepos(DiscoverReposRequest) returns (DiscoverReposResponse);
   // ReportActiveRepo records which repo a dashboard client has open, so the
   // server refreshes that repo's git state in the background.
   rpc ReportActiveRepo(ReportActiveRepoRequest) returns (ReportActiveRepoResponse);
-  // ListRepoAccess says which repos other projects already write (the
-  // exclusive-writer setting), for the project dialog's read-only defaults.
-  // Advisory: CreateProject and UpdateProject check again when they save.
-  // With project_id, that project's members are listed too, and it doesn't
-  // count as sharing them. NOT_FOUND for an unknown project.
-  rpc ListRepoAccess(ListRepoAccessRequest) returns (ListRepoAccessResponse);
   // ListEnvironments returns where a project's chats can run.
   rpc ListEnvironments(ListEnvironmentsRequest) returns (ListEnvironmentsResponse);
 
@@ -57,12 +42,13 @@ service ProjectService {
   // skipped; one already cloned on this server is linked to that clone.
   // Folders are added with UpdateProject `repos`.
   rpc CreateContextItems(CreateContextItemsRequest) returns (CreateContextItemsResponse);
+  // UpdateContextItem with "checkout" in the mask and item.checkout
+  // CHECKOUT_STATE_CLONING starts cloning a repo with no checkout here (or
+  // one whose clone failed) and answers once the clone started; the item's
+  // checkout shows how it ends.
   rpc UpdateContextItem(UpdateContextItemRequest) returns (UpdateContextItemResponse);
   // DeleteContextItem takes the item out of the project. Clones stay on disk.
   rpc DeleteContextItem(DeleteContextItemRequest) returns (DeleteContextItemResponse);
-  // CloneContextItem starts cloning a repo with no checkout here and answers
-  // once the clone started; the item's checkout shows how it ends.
-  rpc CloneContextItem(CloneContextItemRequest) returns (CloneContextItemResponse);
   // ListRemoteRepos lists what a connected account can reach, for the Add
   // context pickers. FAILED_PRECONDITION when no account is signed in.
   rpc ListRemoteRepos(ListRemoteReposRequest) returns (ListRemoteReposResponse);
@@ -85,10 +71,6 @@ service ProjectService {
   rpc GetChatList(GetChatListRequest) returns (GetChatListResponse);
   // UpdateChatList reorders the Pinned section or records chats as read.
   rpc UpdateChatList(UpdateChatListRequest) returns (UpdateChatListResponse);
-  // GetBadgeCounts returns list badge counts for many repos or projects in
-  // one call: each scope's unread chat count (as GetChatList) and its Ralph
-  // sessions awaiting input. Unknown scopes count 0. At most 500 scope_ids.
-  rpc GetBadgeCounts(GetBadgeCountsRequest) returns (GetBadgeCountsResponse);
   // Stop the project chat's turn and close its warm provider process: its
   // next turn starts a new process on the same session.
   rpc RestartProjectChat(RestartProjectChatRequest) returns (RestartProjectChatResponse);
@@ -134,7 +116,10 @@ message Project {
   // Place in the user's project order, from 0: project lists sort by it.
   // Pinned projects come before the rest. Projects created since the last
   // reorder come first, by name. Counts archived projects too, so values can
-  // skip numbers.
+  // skip numbers. UpdateProject with "sort_order" in the mask moves the
+  // project to that place in the whole order (drag and drop); the projects
+  // between shift by one. Pinned projects always list first: moving doesn't
+  // pin or unpin.
   int32 sort_order = 17;
   // When the project was first shown in the Projects look: chats that
   // finished before it count as resolved threads. UpdateProject with
@@ -158,6 +143,9 @@ message Project {
   google.protobuf.Timestamp paused_at = 23;
   // Chats the pause stopped mid-turn; Resume tells each to continue.
   repeated string paused_chat_ids = 24;
+  // Which of this project's events notify the user; "notifications" in the
+  // UpdateProject mask writes all three. Unset switches keep their defaults.
+  ProjectNotificationSettings notifications = 25;
 }
 
 // A thread's Resolve / Reopen mark, or a reminder that sets it aside.
@@ -217,12 +205,19 @@ message Repo {
   string project_color = 15;
   google.protobuf.Timestamp archived_at = 16;
   // ListRepos `all`, project rows only: pinned in the sidebar, and the place
-  // in the user's project order (ReorderProjects). Unset on repo rows.
+  // in the user's project order (Project.sort_order). Unset on repo rows.
   optional bool project_pinned = 17;
   optional int32 project_sort_order = 18;
   // Why a project repo is missing: "workspace-removed" (no longer registered)
   // or "path-missing" (its folder is gone). Empty otherwise.
   string missing_reason = 19;
+  // Only when ListReposRequest.access is set and the exclusive-writer
+  // setting is on: which other projects already write this folder.
+  RepoAccess access = 20;
+  // Only when ListReposRequest.badges is set: chats with activity after they
+  // were last read (as GetChatList), and Ralph sessions waiting for input.
+  int32 unread_count = 21;
+  int32 ralph_awaiting_input = 22;
 }
 
 message RepoWsl {
@@ -295,16 +290,6 @@ message DeleteProjectRequest {
 
 message DeleteProjectResponse {}
 
-message ReorderProjectsRequest {
-  // Project ids in their new order; at most 1000.
-  repeated string project_ids = 1;
-}
-
-message ReorderProjectsResponse {
-  // Every project that isn't archived, in the new order (as the projects watch lists them).
-  repeated Project projects = 1;
-}
-
 message WatchProjectsRequest {
   bool include_archived = 1;
 }
@@ -336,11 +321,28 @@ message ListReposRequest {
   // Every workspace this server knows (projects' own workspaces, Global and
   // the built-in ones too), with the display fields filled.
   bool all = 5;
+  // Instead of the known repos: the git repos in this absolute server folder
+  // (the folder itself and its direct children) that aren't known repos yet,
+  // for bulk adding. Those repos have no id, only name and root_path.
+  // INVALID_ARGUMENT when the path is blank, missing or not a folder.
+  string discover_path = 6;
+  // Fill Repo.access (advisory: CreateProject and UpdateProject check again
+  // when they save). With access_project_id, that project's members are
+  // listed too (even with ids set), and it doesn't count as sharing them.
+  // NOT_FOUND for an unknown project.
+  bool access = 7;
+  string access_project_id = 8;
+  // Fill Repo.unread_count and Repo.ralph_awaiting_input. ids may name
+  // projects too (their own workspaces); at most 500 ids.
+  bool badges = 9;
 }
 
 message ListReposResponse {
-  // By name.
+  // By name (or in the order of ids).
   repeated Repo repos = 1;
+  // With access: whether the exclusive-writer setting is on. When off, no
+  // repo has access filled.
+  bool exclusive_writer = 2;
 }
 
 message CreateRepoRequest {
@@ -366,20 +368,6 @@ message UpdateRepoRequest {
 
 message UpdateRepoResponse {
   Repo repo = 1;
-}
-
-message DiscoverReposRequest {
-  // Absolute folder on the server.
-  string path = 1;
-}
-
-message DiscoverReposResponse {
-  repeated DiscoveredRepo repos = 1;
-}
-
-message DiscoveredRepo {
-  string path = 1;
-  string name = 2;
 }
 
 message ReportActiveRepoRequest {
@@ -497,8 +485,9 @@ message UpdateContextItemRequest {
   reserved "item_id";
   // id plus the fields to change.
   ContextItem item = 3;
-  // "branch", "read_only", "note" or "pinned_files" (the whole list; a file
-  // in a checkout here must exist).
+  // "branch", "read_only", "note", "pinned_files" (the whole list; a file
+  // in a checkout here must exist) or "checkout" (only CHECKOUT_STATE_CLONING:
+  // start the clone).
   google.protobuf.FieldMask update_mask = 4;
 }
 
@@ -512,15 +501,6 @@ message DeleteContextItemRequest {
 }
 
 message DeleteContextItemResponse {
-  repeated ContextItem items = 1;
-}
-
-message CloneContextItemRequest {
-  string project_id = 1;
-  string item_id = 2;
-}
-
-message CloneContextItemResponse {
   repeated ContextItem items = 1;
 }
 
@@ -688,22 +668,6 @@ message GetChatListResponse {
   ChatList chat_list = 1;
 }
 
-message GetBadgeCountsRequest {
-  repeated string scope_ids = 1;
-}
-
-message BadgeCount {
-  // Chats with activity after they were last read.
-  int32 unread_count = 1;
-  // Ralph sessions waiting for the user's input.
-  int32 ralph_awaiting_input = 2;
-}
-
-message GetBadgeCountsResponse {
-  // Scope id -> its counts; every requested scope is present.
-  map<string, BadgeCount> counts = 1;
-}
-
 message UpdateChatListRequest {
   string scope_id = 1;
   // "pin_order": restamp pins so the Pinned section shows pin_order top
@@ -722,16 +686,8 @@ message UpdateChatListResponse {
   repeated PinnedItem pinned = 2;
 }
 
-message ListRepoAccessRequest {
-  string project_id = 1;
-}
-
-message ListRepoAccessResponse {
-  // False when the exclusive-writer setting is off; repos is then empty.
-  bool enabled = 1;
-  repeated RepoAccess repos = 2;
-}
-
+// A repo's exclusive-writer sharing, and the error detail on a CreateProject
+// or UpdateProject that would add a second writer.
 message RepoAccess {
   string repo_id = 1;
   // Another project's membership shares this folder.
@@ -790,6 +746,13 @@ message ProjectUsageThread {
   // The sandbox thread link the chat belongs to; empty for chats in the
   // project folder.
   string link_id = 11;
+  // Of pull_requests, the ones merged (as far as this server last read).
+  int32 merged_pull_requests = 12;
+  // Lines added and removed by the chat's PRs (GitHub only; 0 when unknown).
+  int32 lines_added = 13;
+  int32 lines_removed = 14;
+  // Artifacts the chat published.
+  int32 artifacts = 15;
 }
 
 message GetProjectUsageResponse {
@@ -808,4 +771,43 @@ message GetProjectUsageResponse {
   int32 file_count = 7;
   int64 file_bytes = 8;
   google.protobuf.Timestamp generated_at = 9;
+  // Sums over threads.
+  int32 merged_pull_requests = 10;
+  int32 lines_added = 11;
+  int32 lines_removed = 12;
+  int32 artifacts = 13;
+}
+
+message ProjectNotificationSettings {
+  // A thread or the project chat waits for the user (a question, a decision
+  // card), fails, or comes back from a reminder. Default on.
+  optional bool needs_input = 1;
+  // The project chat finishes a turn. Default on.
+  optional bool project_chat = 2;
+  // Any thread finishes a turn. Default off.
+  optional bool threads = 3;
+}
+
+// EventService "notifications" subscription: this server's project
+// notifications, already filtered by each project's switches.
+message ProjectNotificationsRequest {}
+
+message ProjectNotification {
+  string project_id = 1;
+  string project_name = 2;
+  // The chat to open.
+  string chat_id = 3;
+  // "needs_input", "project_chat" or "thread".
+  string kind = 4;
+  // The chat title.
+  string title = 5;
+  // One line: the question, the decision, the first line of the reply.
+  string body = 6;
+  // The project chat itself (open it in the center, threads in the panel).
+  bool project_chat = 7;
+  // The project panel's thread id for the chat: the chat id, or
+  // "sandbox:<link>" (a sandbox thread's chat) / "sandbox:<link>:<chat>"
+  // (another chat in that sandbox).
+  string thread_id = 8;
+  google.protobuf.Timestamp at = 9;
 }

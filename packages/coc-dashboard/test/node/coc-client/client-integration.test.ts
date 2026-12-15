@@ -110,13 +110,11 @@ describe('CocClient integration wiring', () => {
     expect(readPrivateProperty<unknown>(client.events, 'options')).toBe(client.options);
 
     await client.request('/health');
-    await client.notes.uploadImage('repo-a', 'a.png', '');
     await client.request('/workspaces');
     await client.request('/direct', { query: { source: 'client' } });
 
     expect(requestSpy.mock.calls.map(call => call[0])).toEqual([
       '/health',
-      '/workspaces/repo-a/notes/image',
       '/workspaces',
       '/direct',
     ]);

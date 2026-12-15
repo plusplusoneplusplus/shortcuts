@@ -1,6 +1,6 @@
 /**
  * ProjectService repo registration: CreateRepo / ListRepos / UpdateRepo /
- * DeleteRepo, plus DiscoverRepos and ReportActiveRepo.
+ * DeleteRepo, plus ListRepos discover_path / badges and ReportActiveRepo.
  * Every check makes its own temp folder and forgets it again, so it also
  * runs against a shared server.
  */
@@ -103,18 +103,30 @@ describe.each(conformanceTargets())('ProjectService repos ($name)', (factory) =>
         await expectCode(client().updateRepo({ repo: { id: 'no-such-repo', name: 'x' }, updateMask: { paths: ['name'] } }), Code.NotFound);
     });
 
-    it('answers invalid_argument for DiscoverRepos with a blank or missing path', async () => {
-        await expectCode(client().discoverRepos({ path: ' ' }), Code.InvalidArgument);
-        await expectCode(client().discoverRepos({ path: 'relative/no-such-folder' }), Code.InvalidArgument);
+    it('answers invalid_argument for ListRepos discover_path with a blank or missing path', async () => {
+        await expectCode(client().listRepos({ discoverPath: ' ' }), Code.InvalidArgument);
+        await expectCode(client().listRepos({ discoverPath: 'relative/no-such-folder' }), Code.InvalidArgument);
     });
 
-    it('lists only unregistered repos from DiscoverRepos', async () => {
-        const { repos } = await client().discoverRepos({ path: dir });
+    it('lists only unregistered repos from ListRepos discover_path', async () => {
+        const { repos } = await client().listRepos({ discoverPath: dir });
         const known = new Set((await client().listRepos({})).repos.map(r => r.rootPath));
         for (const found of repos) {
-            expect(found.path).toBeTruthy();
+            expect(found.id).toBe('');
+            expect(found.rootPath).toBeTruthy();
             expect(found.name).toBeTruthy();
-            expect(known.has(found.path)).toBe(false);
+            expect(known.has(found.rootPath)).toBe(false);
+        }
+    });
+
+    it('fills list badges with ListRepos badges', async () => {
+        const { repo } = await client().createRepo({ rootPath: dir, name: uniqueLabel('conformance-badges') });
+        try {
+            const { repos } = await client().listRepos({ ids: [repo!.id, 'no-such-repo'], badges: true });
+            expect(repos.map(r => r.id)).toEqual([repo!.id]);
+            expect(repos[0]).toMatchObject({ unreadCount: 0, ralphAwaitingInput: 0 });
+        } finally {
+            await client().deleteRepo({ id: repo!.id });
         }
     });
 

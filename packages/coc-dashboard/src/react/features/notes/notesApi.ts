@@ -25,7 +25,6 @@ async function withSpaErrors<T>(request: Promise<T>): Promise<T> {
  */
 /** Notes calls aimed at the clone-aware client `client(wsId)` returns; notes git goes over `GitService`. */
 export const createNotesApi = (client: (wsId: string) => CocClient) => {
-    const notesClient = (wsId: string) => client(wsId).notes;
     const git = (wsId: string) => notesGit(client(wsId));
     const files = (wsId: string) => notesFiles(client(wsId));
     return {
@@ -73,8 +72,8 @@ export const createNotesApi = (client: (wsId: string) => CocClient) => {
             return withSpaErrors(files(wsId).search(wsId, query, root));
         },
 
-        uploadImage(wsId: string, fileName: string, data: string, root?: string): Promise<UploadNoteImageResponse> {
-            return withSpaErrors(notesClient(wsId).uploadImage(wsId, fileName, data, root));
+        uploadImage(wsId: string, _fileName: string, data: string, root?: string): Promise<UploadNoteImageResponse> {
+            return withSpaErrors(files(wsId).uploadAttachment(wsId, data, root));
         },
 
         getFilePreview(wsId: string, filePath: string): Promise<NoteFilePreviewResponse> {

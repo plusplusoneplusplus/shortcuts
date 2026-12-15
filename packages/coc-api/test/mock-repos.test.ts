@@ -37,6 +37,16 @@ describe('mock repos (started from the package index)', () => {
         }
     });
 
+    it('ListRepos discovers new repos in a folder and fills badges', async () => {
+        const projects = client(ProjectService);
+        expect((await projects.listRepos({ discoverPath: '/tmp/somewhere' })).repos.map(r => [r.id, r.name, r.rootPath])).toEqual([['', 'new-repo', '/tmp/somewhere/new-repo']]);
+        expect((await projects.listRepos({ discoverPath: '/tmp/empty' })).repos).toEqual([]);
+        await expect(projects.listRepos({ discoverPath: 'rel' })).rejects.toMatchObject({ code: Code.InvalidArgument });
+        const { repos } = await projects.listRepos({ badges: true });
+        expect(repos.every(r => typeof r.unreadCount === 'number' && r.ralphAwaitingInput === 0)).toBe(true);
+        expect((await projects.listRepos({ access: true })).exclusiveWriter).toBe(false);
+    });
+
     it('creates and deletes a repo that GitService then serves', async () => {
         const { repo } = await client(ProjectService).createRepo({ rootPath: '/tmp/mock-made/' });
         expect(repo).toMatchObject({ name: 'mock-made', rootPath: '/tmp/mock-made' });

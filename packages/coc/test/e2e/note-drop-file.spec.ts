@@ -231,7 +231,7 @@ test.describe('Notes page — drag-and-drop file insertion', () => {
                 .toBeGreaterThanOrEqual(1);
 
             // The image node renders as an <img> pointing at the notes image API.
-            const img = page.locator('.ProseMirror img[src*="/notes/image"]');
+            const img = page.locator('.ProseMirror img[src*="/api/raw?root=notes"]');
             await expect(img.first()).toBeVisible({ timeout: 10_000 });
 
             expect(errors).toHaveLength(0);

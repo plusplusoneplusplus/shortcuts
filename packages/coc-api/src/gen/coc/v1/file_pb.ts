@@ -479,7 +479,10 @@ export type CreateFileRequest = Message<"coc.v1.CreateFileRequest"> & {
   isDir: boolean;
 
   /**
-   * Files: UTF-8 text, or base64 when binary is set.
+   * Files: UTF-8 text, or base64 when binary is set. On a notes root, binary
+   * content is an attachment (an image or PDF a note embeds): only path's
+   * extension is used, the file lands under the root's attachment folder with
+   * a fresh name, and the response's file.path is the path to reference.
    *
    * @generated from field: string content = 4;
    */
