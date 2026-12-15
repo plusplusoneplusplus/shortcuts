@@ -7,7 +7,7 @@ import { create } from '@bufbuild/protobuf';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import { VoiceModelSchema, VoiceSchema, type ServerService, type Voice } from '../gen/coc/v1/server_pb';
 
-type VoiceRpcs = Pick<ServiceImpl<typeof ServerService>, 'getVoice' | 'installVoice' | 'deleteVoiceModel' | 'transcribeVoice'>;
+type VoiceRpcs = Pick<ServiceImpl<typeof ServerService>, 'installVoice' | 'deleteVoiceModel' | 'transcribeVoice'> & { voice(): Voice };
 
 const CATALOG = [
     { id: 'tiny.en', sizeMb: 75, englishOnly: true, note: 'Fastest', recommended: false },
@@ -26,7 +26,7 @@ export function createMockVoice(): VoiceRpcs {
         if (!CATALOG.some(m => m.id === model)) {throw new ConnectError(`unknown model ${model}`, Code.InvalidArgument);}
     };
     return {
-        getVoice: () => ({ voice: voice() }),
+        voice,
         installVoice: (req) => {
             if (!req.model) {throw new ConnectError('whisper.cpp is already installed', Code.AlreadyExists);}
             known(req.model);

@@ -92,7 +92,7 @@ import {
     linkedChatProcessId,
     projectThreadIdForChat,
 } from './projectsModel';
-import { chatSettings } from '../../api/chatSettings';
+import { chatRpc } from '../../api/chatRpc';
 
 // Moved helpers, re-exported for existing importers.
 export { prLabel, timeAgo } from './projectsModel';
@@ -644,7 +644,7 @@ export function ThreadsPane({ scope, chats, chatsTruncated = false, chatsLoad, t
             onMark: (id: string, resolved: boolean) => (id.startsWith('sandbox:') ? markThread(id, resolved) : markChat(id, resolved)),
             onPopOut: (id: string) => openChatPopOut({ taskId: id, workspaceId: taskWorkspaceId(chats, id, scopeWorkspace(scope)), sourceSelectionId: selection, markPoppedOut, addToast: toast?.addToast }),
             onRename: async (id: string, title: string) => {
-                await chatSettings(getSpaCocClient()).update(id, { customTitle: title });
+                await chatRpc(getSpaCocClient()).updateChat({ chat: { id, title }, updateMask: { paths: ['title'] } });
                 setTitles(prev => ({ ...prev, [id]: title }));
             },
             onArchive: (ids: string[]) => {

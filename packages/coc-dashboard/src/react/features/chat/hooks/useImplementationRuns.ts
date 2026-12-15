@@ -11,7 +11,8 @@ import type { QueueContextState } from '../../../contexts/QueueContext';
 import type { ImplementationRecord, ExistingRun, RunLiveStatus } from '../ImplementPlanCard';
 import { mergeImplementationPrAnnotations, parseImplementationPrAnnotation } from '../implementation-pr-sync';
 import { chatReads } from '../../../api/chatReads';
-import { chatSettings } from '../../../api/chatSettings';
+import { chatRpc } from '../../../api/chatRpc';
+import type { JsonObject } from '@bufbuild/protobuf';
 
 export interface UseImplementationRunsOptions {
     client: CocClient;
@@ -71,13 +72,14 @@ export function useImplementationRuns({ client, processId, taskId, task, setTask
                 const updated = mergeImplementationPrAnnotations(current, byProcessId);
                 if (updated === current || cancelled) return;
 
-                const response = await chatSettings(client).patchMetadata(processId, {
-                    set: { implementations: updated },
+                const response = await chatRpc(client).updateChat({
+                    chat: { id: processId, metadata: { implementations: updated } as unknown as JsonObject },
+                    updateMask: { paths: ['metadata'] },
                 });
                 if (!cancelled) {
                     setTask((prev: any) => prev ? {
                         ...prev,
-                        metadata: response?.process?.metadata ?? {
+                        metadata: response.chat?.metadata ?? {
                             ...prev.metadata,
                             implementations: updated,
                         },

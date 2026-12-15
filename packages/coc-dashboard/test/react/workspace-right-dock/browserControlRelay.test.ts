@@ -17,8 +17,8 @@ const clients = vi.hoisted(() => ({
     remoteConfig: vi.fn(async (_workspace?: string) => ({ tools: [{ name: 'browser' }], disabledLlmTools: [] as string[] })),
 }));
 vi.mock('../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ processes: { cancel: clients.cancel }, preferences: { getLlmToolsConfig: clients.config } }),
-    getCocClientFor: () => ({ processes: { cancel: clients.remoteCancel }, preferences: { getLlmToolsConfig: clients.remoteConfig } }),
+    getSpaCocClient: () => ({ chatRpc: { stopChat: (req: { id: string }) => clients.cancel(req.id) }, preferences: { getLlmToolsConfig: clients.config } }),
+    getCocClientFor: () => ({ chatRpc: { stopChat: (req: { id: string }) => clients.remoteCancel(req.id) }, preferences: { getLlmToolsConfig: clients.remoteConfig } }),
 }));
 
 afterEach(() => {
@@ -346,7 +346,7 @@ describe('SPA browser socket relay', () => {
         h.stop({ ...event, turnId: 'old' });
         expect(clients.remoteCancel).not.toHaveBeenCalled();
         h.stop(event); await tick();
-        expect(clients.remoteCancel).toHaveBeenCalledExactlyOnceWith('p', { workspace: 'w' });
+        expect(clients.remoteCancel).toHaveBeenCalledExactlyOnceWith('p');
         expect(clients.cancel).not.toHaveBeenCalled();
         expect(h.control.finish).toHaveBeenCalledWith('native-turn');
         h.relay.dispose();
@@ -884,7 +884,7 @@ describe('SPA browser socket relay', () => {
                 const [notice] = getBrowserControlNotices();
                 expect(notice.routingRef).toBe('remote:server:w');
                 await notice.stop();
-                expect(clients.remoteCancel).toHaveBeenCalledWith('p', { workspace: 'w' });
+                expect(clients.remoteCancel).toHaveBeenCalledWith('p');
                 expect(clients.cancel).not.toHaveBeenCalled();
                 notice.switchBack();
                 expect(window.location.hash).toBe(`#repos/${encodeURIComponent('remote:server:w')}/chats/p`);

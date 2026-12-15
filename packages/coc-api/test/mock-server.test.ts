@@ -805,9 +805,10 @@ describe('mock CoC server', () => {
         const sbx = client(SandboxService);
         expect((await sbx.listSandboxes({})).sandboxes.map(s => s.id)).toEqual(['sbx-1', 'sbx-2']);
         expect(await sbx.getSandboxCapacity({})).toMatchObject({ state: SandboxCapacityState.OK, max: 4, active: 1, parked: 1 });
-        expect((await sbx.restoreSandbox({ id: 'sbx-2' })).sandbox?.state).toBe(SandboxState.READY);
-        await expect(sbx.restoreSandbox({ id: 'sbx-2' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
-        expect((await sbx.addSandboxRepo({ id: 'sbx-2', repo: 'shortcuts' })).sandbox?.repos).toEqual(['coc-ios', 'shortcuts']);
+        const restore = () => sbx.updateSandbox({ sandbox: { id: 'sbx-2', state: SandboxState.READY }, updateMask: { paths: ['state'] } });
+        expect((await restore()).sandbox?.state).toBe(SandboxState.READY);
+        await expect(restore()).rejects.toMatchObject({ code: Code.FailedPrecondition });
+        expect((await sbx.updateSandbox({ sandbox: { id: 'sbx-2', repos: ['coc-ios', 'shortcuts'] }, updateMask: { paths: ['repos'] } })).sandbox?.repos).toEqual(['coc-ios', 'shortcuts']);
         const prs = await sbx.createSandboxPullRequests({ id: 'sbx-2' });
         expect(prs.results.map(r => [r.repo, r.outcome])).toEqual([['coc-ios', SandboxPullRequestOutcome.EXISTING], ['shortcuts', SandboxPullRequestOutcome.CREATED]]);
         await expect(sbx.deleteSandbox({ id: 'sbx-1' })).rejects.toMatchObject({ code: Code.FailedPrecondition });
@@ -1008,6 +1009,17 @@ describe('mock CoC server: chat parity features', () => {
         const call = messages.flatMap(m => m.parts).find(p => p.kind.case === 'toolCall' && p.kind.value.name === 'start_thread');
         expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.output)).toEqual({ thread: 'chat-coc-api' });
         expect(call?.kind.case === 'toolCall' && JSON.parse(call.kind.value.inputJson)).toMatchObject({ title: 'Move the API to Protobuf' });
+    });
+
+    it('retries a photo-only message with empty text', async () => {
+        const made = await chats().createChat({ text: '', attachments: [{ name: 'p.png', mimeType: 'image/png', data: new Uint8Array([1]) }] });
+        const id = made.chat!.id;
+        await idle(id);
+        const { messages } = await chats().listMessages({ chatId: id });
+        await expect(chats().updateMessage({ message: { id: messages[1].id, chatId: id }, updateMask: { paths: ['text'] } }))
+            .rejects.toMatchObject({ code: Code.InvalidArgument });
+        const retried = await chats().updateMessage({ message: { id: messages[0].id, chatId: id }, updateMask: { paths: ['text'] } });
+        expect(retried.message?.attachments.map(a => a.name)).toEqual(['p.png']);
     });
 
     it('retries, edits with a removal event, and forks at a message', async () => {

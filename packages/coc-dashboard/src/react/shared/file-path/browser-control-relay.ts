@@ -15,7 +15,7 @@ import { clearBrowserControlNotice, setBrowserControlNotice } from './browser-co
 import { setBrowserTakeover, clearBrowserTakeover } from './browser-takeover';
 import { clearBrowserNavigationPrompt, setBrowserNavigationPrompt } from './browser-navigation-prompts';
 import { llmToolsApi } from '../../api/llmTools';
-import { chatSettings } from '../../api/chatSettings';
+import { chatRpc } from '../../api/chatRpc';
 
 /**
  * One relay on the existing socket; only the socket owning the selected clone advertises.
@@ -72,7 +72,7 @@ export function createBrowserSocketRelay(connection: Pick<ProcessWebSocketConnec
                 const scope = panelScopes.get(ref) ?? ref;
                 window.location.hash = `#repos/${encodeURIComponent(scope)}/chats/${encodeURIComponent(request.processId)}`;
             },
-            stop: async () => { await chatSettings(ownerClient()).cancel(request.processId, { workspace: request.workspaceId }); },
+            stop: async () => { await chatRpc(ownerClient()).stopChat({ id: request.processId }); },
         });
     };
     /** Rejects (when `error` is set) and forgets a waiting request. */
@@ -247,7 +247,7 @@ export function createBrowserSocketRelay(connection: Pick<ProcessWebSocketConnec
         if (controlled.get(JSON.stringify([event.workspaceId, event.processId]))?.turnId !== event.turnId) return;
         stopping.add(event.turnId);
         const client = baseUrl ? getCocClientFor(baseUrl) : getSpaCocClient();
-        void chatSettings(client).cancel(event.processId, { workspace: event.workspaceId }).then(() => {
+        void chatRpc(client).stopChat({ id: event.processId }).then(() => {
             control.finish?.(event.turnId);
             finishBrowserControlActivity(event.workspaceId, event.processId, baseUrl, event.turnId);
         }, () => console.warn('Could not stop browser control. Try again.')).finally(() => stopping.delete(event.turnId));

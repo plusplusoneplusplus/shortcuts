@@ -104,7 +104,7 @@ import { buildChatListContextMenuItems, type ChatListContextMenuState, type Grou
 import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/useChatListSectionVisibility';
 import { SnippetText } from '../../layout/quick-switcher/SnippetText';
 import { queueApi } from '../../api/queue';
-import { chatSettings } from '../../api/chatSettings';
+import { chatRpc } from '../../api/chatRpc';
 export { TASK_TYPE_LABELS, SESSION_CATEGORY_LABELS, isAutomationTask, isScheduledTask, taskInScope, taskMatchesSearch, getTaskTypeIcon, getTaskModeKey, getTaskModeLabel, getTaskPromptPreview } from './chat-list-task-utils';
 export type { ActivityScope } from './chat-list-task-utils';
 export { RALPH_SESSION_RANGE_ID_PREFIX, getRalphSessionRangeId, getRalphSessionSubIds, resolveGroupSelectionState, buildHistoryRangeRows, resolveHistoryRangeSelection } from './chat-list-history-range';
@@ -1945,7 +1945,7 @@ export function ChatListPane({
         const processId = ensureQueueProcessId(renameTarget.taskId);
         setRenameTarget(null);
         try {
-            await chatSettings(cloneClient).update(processId, { customTitle: newTitle });
+            await chatRpc(cloneClient).updateChat({ chat: { id: processId, title: newTitle }, updateMask: { paths: ['title'] } });
             fetchQueue();
         } catch { /* WS will sync eventually */ }
     }, [renameTarget, fetchQueue, cloneClient]);

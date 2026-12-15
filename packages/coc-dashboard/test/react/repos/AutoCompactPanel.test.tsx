@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { act, cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { useState } from 'react';
+import { create } from '@bufbuild/protobuf';
+import { ChatSchema } from '@plusplusoneplusplus/coc-api';
 import { CocClient } from '../../../src/react/api/coc-client';
 import { type ProcessAutoCompactState } from '@plusplusoneplusplus/coc-shared/coc';
 import { ComposerMetaStrip } from '../../../src/react/features/chat/ComposerMetaStrip';
@@ -10,11 +12,36 @@ import { formatThresholdInput, parseThresholdInput } from '../../../src/react/ut
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
+/** The Chat's auto_compact field for a panel state. */
+function toAutoCompact(state: ProcessAutoCompactState) {
+    return {
+        enabled: state.enabled,
+        thresholdTokens: BigInt(state.thresholdTokens),
+        pausedReason: state.paused?.reason ?? '',
+        lastOutcome: state.lastResult?.outcome ?? '',
+        lastError: state.lastResult?.error ?? '',
+    };
+}
+
+/**
+ * A client whose ChatService UpdateChat answers through two spies:
+ * `updateAutoCompact(id, settings)` for mask "auto_compact" and
+ * `resumeAutoCompact(id)` for "auto_compact.paused", each resolving `{ autoCompact }`.
+ */
 function makeClient() {
     const client = new CocClient({ baseUrl: 'https://owner.example.test' });
     ((client.processes as any).updateAutoCompact = vi.fn()).mockImplementation(async (_id, settings) =>
         ({ autoCompact: { ...settings, consecutiveFailures: 0 } }));
     ((client.processes as any).resumeAutoCompact = vi.fn()).mockResolvedValue({ autoCompact: { enabled: true, thresholdTokens: 700_000, consecutiveFailures: 0 } });
+    const fakes = client.processes as any;
+    (client as any).chatRpc = {
+        updateChat: async (req: { chat: { id: string; autoCompact?: { enabled: boolean; thresholdTokens: bigint } }; updateMask: { paths: string[] } }) => {
+            const { autoCompact } = req.updateMask.paths[0] === 'auto_compact.paused'
+                ? await fakes.resumeAutoCompact(req.chat.id)
+                : await fakes.updateAutoCompact(req.chat.id, { enabled: req.chat.autoCompact!.enabled, thresholdTokens: Number(req.chat.autoCompact!.thresholdTokens) });
+            return { chat: create(ChatSchema, { id: req.chat.id, autoCompact: toAutoCompact(autoCompact) }) };
+        },
+    };
     return client;
 }
 
@@ -123,7 +150,7 @@ describe('approved chat auto-compact popover', () => {
         expect(client.processes.updateAutoCompact).not.toHaveBeenCalled();
         fireEvent.click(screen.getByRole('switch'));
         await waitFor(() => expect(status().textContent).toMatch(/Saved/));
-        expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', enabled, { workspace: 'ws-remote' });
+        expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', enabled);
         expect(screen.getByTestId('composer-ctx-fuel').getAttribute('aria-label')).toContain('at 700k tokens');
     });
 
@@ -137,7 +164,7 @@ describe('approved chat auto-compact popover', () => {
         fireEvent.keyDown(input(), { key: 'Enter' });
         fireEvent.blur(input());
         expect(client.processes.updateAutoCompact).toHaveBeenCalledOnce();
-        expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', { enabled: true, thresholdTokens: 850_125 }, { workspace: 'ws-remote' });
+        expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', { enabled: true, thresholdTokens: 850_125 });
         await act(async () => pending.resolve({ autoCompact: { enabled: true, thresholdTokens: 850_125 } }));
         expect(client.processes.updateAutoCompact).toHaveBeenCalledOnce();
         expect(input().value).toBe('850.125');
@@ -166,7 +193,7 @@ describe('approved chat auto-compact popover', () => {
         expect(input().value).toBe('9007199254740.991');
         fireEvent.click(screen.getByRole('switch'));
         await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s',
-            { enabled: false, thresholdTokens: Number.MAX_SAFE_INTEGER }, { workspace: 'ws-remote' }));
+            { enabled: false, thresholdTokens: Number.MAX_SAFE_INTEGER }));
     });
 
     it('retains invalid drafts across close, shows errors, and never writes invalid tokens', () => {
@@ -214,7 +241,7 @@ describe('approved chat auto-compact popover', () => {
         expect(client.processes.updateAutoCompact).toHaveBeenCalledOnce();
         await act(async () => pending.resolve({ autoCompact: { enabled: true, thresholdTokens: 800_000 } }));
         await waitFor(() => expect(status().textContent).toMatch(/Saved/));
-        expect(client.processes.updateAutoCompact).toHaveBeenNthCalledWith(2, 'queue_s', { enabled: true, thresholdTokens: 850_000 }, { workspace: 'ws-remote' });
+        expect(client.processes.updateAutoCompact).toHaveBeenNthCalledWith(2, 'queue_s', { enabled: true, thresholdTokens: 850_000 });
         expect(input().value).toBe('850');
     });
 
@@ -232,7 +259,7 @@ describe('approved chat auto-compact popover', () => {
         await waitFor(() => expect(status().textContent).toMatch(/Saved/));
         expect(client.processes.updateAutoCompact).toHaveBeenCalledTimes(2);
         expect(client.processes.updateAutoCompact).toHaveBeenNthCalledWith(2, 'queue_s',
-            { enabled: true, thresholdTokens: 850_000 }, { workspace: 'ws-remote' });
+            { enabled: true, thresholdTokens: 850_000 });
         expect(input().value).toBe('850');
     });
 
@@ -257,7 +284,7 @@ describe('approved chat auto-compact popover', () => {
         openPopover();
         fireEvent.change(input(), { target: { value: '' } });
         fireEvent.click(screen.getByRole('switch'));
-        await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', { enabled: false, thresholdTokens: 700_000 }, { workspace: 'ws-remote' }));
+        await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', { enabled: false, thresholdTokens: 700_000 }));
         expect(input().value).toBe('');
         expect(input().disabled).toBe(true);
     });
@@ -303,7 +330,7 @@ describe('approved chat auto-compact popover', () => {
         expect(status().textContent).toMatch(/Paused after 2/);
         fireEvent.click(screen.getByTestId('auto-compact-resume'));
         await waitFor(() => expect(screen.queryByTestId('auto-compact-resume')).toBeNull());
-        expect(client.processes.resumeAutoCompact).toHaveBeenCalledWith('queue_s', { workspace: 'ws-remote' });
+        expect(client.processes.resumeAutoCompact).toHaveBeenCalledWith('queue_s');
         expect(input().value).toBe('700');
     });
 
@@ -355,7 +382,7 @@ describe('approved chat auto-compact popover', () => {
             fireEvent.click(screen.getByRole('switch'));
             fireEvent.mouseLeave(container());
             expect(panel()).not.toBeNull();
-            await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', enabled, { workspace: 'ws-remote' }));
+            await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', enabled));
         });
 
         it('keeps a hover preview open while the threshold is edited and saved', async () => {
@@ -368,7 +395,7 @@ describe('approved chat auto-compact popover', () => {
             fireEvent.change(input(), { target: { value: '850' } });
             fireEvent.keyDown(input(), { key: 'Enter' });
             expect(panel()).not.toBeNull();
-            await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', { enabled: true, thresholdTokens: 850_000 }, { workspace: 'ws-remote' }));
+            await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_s', { enabled: true, thresholdTokens: 850_000 }));
         });
 
         it('click/tap pins, a second trigger tap closes despite synthetic hover, and outside press dismisses', () => {
@@ -479,7 +506,7 @@ describe('auto-compact across chat types', () => {
         fireEvent.change(input(), { target: { value: '123.457' } });
         fireEvent.keyDown(input(), { key: 'Enter' });
         await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenLastCalledWith('queue_ask',
-            { enabled: true, thresholdTokens: 123_457 }, { workspace: 'ws-a' }));
+            { enabled: true, thresholdTokens: 123_457 }));
     });
 
     it('shows a Refrain job chat setting read-only and never writes it, while Resume stays available', async () => {
@@ -500,7 +527,7 @@ describe('auto-compact across chat types', () => {
         render(<Harness client={client} jobManaged initial={{ enabled: true, thresholdTokens: 100_000, paused: { reason: 'failures', at: '' } }} processId="queue_job2" />);
         openPopover();
         fireEvent.click(screen.getByTestId('auto-compact-resume'));
-        await waitFor(() => expect(client.processes.resumeAutoCompact).toHaveBeenCalledWith('queue_job2', { workspace: 'ws-remote' }));
+        await waitFor(() => expect(client.processes.resumeAutoCompact).toHaveBeenCalledWith('queue_job2'));
     });
 
     it('never writes, resumes or cancels from a read-only or owner-unresolved view', () => {
@@ -547,7 +574,7 @@ describe('auto-compact across chat types', () => {
         expect(status().textContent).toBe('This provider does not support compaction.');
         fireEvent.click(toggle);
         await waitFor(() => expect(client.processes.updateAutoCompact).toHaveBeenCalledWith('queue_on',
-            { enabled: false, thresholdTokens: 700_000 }, { workspace: 'ws-remote' }));
+            { enabled: false, thresholdTokens: 700_000 }));
     });
 
     it('recognises only owner-matching Ask/Autopilot job chats as job-managed', () => {

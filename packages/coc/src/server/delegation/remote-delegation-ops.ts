@@ -54,7 +54,7 @@ export interface RemoteDelegationOps {
 /**
  * Sender-polling admission: the destination never registers, connects to or calls the
  * origin. No capability is advertised until the complete result lifecycle is composed.
- * Served as ServerService.GetDelegationCapabilities / AdmitDelegation / GetDelegationReceipt.
+ * Served as Server.delegation (ServerService.GetServer) / AdmitDelegation / GetDelegationReceipt.
  */
 export function createRemoteDelegationOps(options: {
     admissions: RemoteDelegationAdmissionStore;

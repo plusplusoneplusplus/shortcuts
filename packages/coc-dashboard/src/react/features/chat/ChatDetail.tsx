@@ -45,7 +45,7 @@ import { scanTurnsForCreatedFiles } from '../../utils/conversationScan';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
-import { composerTextAfterStop, stopRestoreNotice } from './stopRestore';
+import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from './stopRestore';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
 import { isCompactionFailureSuperseded } from '../../utils/compactionFailureNotice';
 import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
@@ -147,7 +147,7 @@ import { useChatHistoryPagingEnabled } from './hooks/useChatHistoryPagingEnabled
 import { ObsoleteChatReadError, scrollToTurnElement, useChatHistoryPaging } from './hooks/useChatHistoryPaging';
 import { skillsApi } from '../../api/skills';
 import { queueApi } from '../../api/queue';
-import { chatSettings } from '../../api/chatSettings';
+import { chatRpc } from '../../api/chatRpc';
 
 const CACHE_TTL_MS = 60 * 60 * 1000;
 /** How often, and how many times, a chat still settling a Stop is re-read. */
@@ -1100,9 +1100,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (planPatchedRef.current) return;
         if (!detectedPlanFile || planPath || task?.metadata?.planFilePath || !processId) return;
         planPatchedRef.current = true;
-        chatSettings(client).patchMetadata(processId, { set: { planFilePath: detectedPlanFile } })
-            .then((data: any) => {
-                if (data?.process) setTask((prev: any) => prev ? { ...prev, metadata: data.process.metadata } : prev);
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { planFilePath: detectedPlanFile } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) setTask((prev: any) => prev ? { ...prev, metadata: chat.metadata } : prev);
             })
             .catch(() => { /* best-effort persist */ });
     }, [detectedPlanFile, planPath, task?.metadata?.planFilePath, processId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1114,11 +1114,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (planCanvasPatchedRef.current) return;
         if (!detectedPlanCanvas || detectedPlanFile || planPath || task?.metadata?.planCanvasId || !processId) return;
         planCanvasPatchedRef.current = true;
-        chatSettings(client).patchMetadata(processId, {
-            set: { planCanvasId: detectedPlanCanvas.canvasId, planFilePath: detectedPlanCanvas.title },
-        })
-            .then((data: any) => {
-                if (data?.process) setTask((prev: any) => prev ? { ...prev, metadata: data.process.metadata } : prev);
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { planCanvasId: detectedPlanCanvas.canvasId, planFilePath: detectedPlanCanvas.title } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) setTask((prev: any) => prev ? { ...prev, metadata: chat.metadata } : prev);
             })
             .catch(() => { /* best-effort persist */ });
     }, [detectedPlanCanvas, detectedPlanFile, planPath, task?.metadata?.planCanvasId, processId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1129,9 +1127,9 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (goalPatchedRef.current) return;
         if (!detectedGoalFile || task?.metadata?.goalFilePath || !processId) return;
         goalPatchedRef.current = true;
-        chatSettings(client).patchMetadata(processId, { set: { goalFilePath: detectedGoalFile } })
-            .then((data: any) => {
-                if (data?.process) setTask((prev: any) => prev ? { ...prev, metadata: data.process.metadata } : prev);
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { goalFilePath: detectedGoalFile } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) setTask((prev: any) => prev ? { ...prev, metadata: chat.metadata } : prev);
             })
             .catch(() => { /* best-effort persist */ });
     }, [detectedGoalFile, task?.metadata?.goalFilePath, processId]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -1337,10 +1335,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         setFollowUpCustomModelEffort(null);
         setSelectedFollowUpEffortTier(tier);
         if (!processId) return;
-        chatSettings(client).patchMetadata(processId, { set: { afterEffortTier: tier }, ...(hadCustom ? { unset: ['afterCustomModelEffort'] } : {}) })
-            .then((data: any) => {
-                if (data?.process) {
-                    setProcessDetails((prev: any) => (prev ? { ...prev, metadata: data.process.metadata } : prev));
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { afterEffortTier: tier, ...(hadCustom ? { afterCustomModelEffort: null } : {}) } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) {
+                    setProcessDetails((prev: any) => (prev ? { ...prev, metadata: chat.metadata } : prev));
                 }
             })
             .catch((err: unknown) => {
@@ -1352,10 +1350,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         afterTierInitializedRef.current = true;
         setFollowUpCustomModelEffort(custom);
         if (!processId) return;
-        chatSettings(client).patchMetadata(processId, custom ? { set: { afterCustomModelEffort: { ...custom } } } : { unset: ['afterCustomModelEffort'] })
-            .then((data: any) => {
-                if (data?.process) {
-                    setProcessDetails((prev: any) => (prev ? { ...prev, metadata: data.process.metadata } : prev));
+        chatRpc(client).updateChat({ chat: { id: processId, metadata: { afterCustomModelEffort: custom ? { ...custom } : null } }, updateMask: { paths: ['metadata'] } })
+            .then(({ chat }) => {
+                if (chat) {
+                    setProcessDetails((prev: any) => (prev ? { ...prev, metadata: chat.metadata } : prev));
                 }
             })
             .catch((err: unknown) => {
@@ -1564,7 +1562,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, []);
     const cancelQueuedAutoCompaction = useCallback(async () => {
         if (!processId) return;
-        await chatSettings(client).cancelCompaction(processId, owningWorkspaceId ? { workspace: owningWorkspaceId } : undefined);
+        await chatRpc(client).compactChat({ chatId: processId, cancel: true });
         await refreshConversation(processId);
     }, [client, processId, owningWorkspaceId, refreshConversation]);
 
@@ -2468,7 +2466,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (!processId) return;
         let restored: string[] = [];
         try {
-            restored = (await chatSettings(client).cancel(processId)).restoredMessages ?? [];
+            restored = await stopChatAndCollectRestored(chatRpc(client), processId);
         } catch { /* best-effort: SSE will reflect the actual state */ }
         // Stop drops the messages the user queued; put their text back in
         // the composer (after any draft) so nothing the user typed is lost.
@@ -2707,7 +2705,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         <UsageLimitRetryBanner
             state={usageLimitRetry}
             onRetryNow={() => retryUsageLimitNow(processId, chatTargetForClient(client))}
-            onCancel={() => chatSettings(client).cancelUsageLimitRetry(processId)}
+            onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['usage_limit'] } })}
         />
     ) : null;
 
@@ -2715,8 +2713,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const restartResumeBanner = restartResume && !readOnly ? (
         <RestartResumeBanner
             state={restartResume}
-            onResumeNow={() => chatSettings(client).resumeAfterRestartNow(processId)}
-            onCancel={() => chatSettings(client).cancelRestartResume(processId)}
+            onResumeNow={() => chatRpc(client).retryNow({ chatId: processId })}
+            onCancel={() => chatRpc(client).updateChat({ chat: { id: processId }, updateMask: { paths: ['restart_resume'] } })}
         />
     ) : null;
 
@@ -2976,8 +2974,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                         onDismissCompactionError={dismissCompactionError}
                         onCancelCompaction={() => {
                             if (!processId) return;
-                            void chatSettings(client).cancelCompaction(processId,
-                                workspaceId ? { workspace: workspaceId } : undefined)
+                            void chatRpc(client).compactChat({ chatId: processId, cancel: true })
                                 .then(() => refreshConversation(processId))
                                 .catch(error => addToast(getSpaCocClientErrorMessage(error, 'Failed to cancel compaction.'), 'error'));
                         }}
@@ -3221,7 +3218,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     setRenameOpen(false);
                     if (!processId) return;
                     try {
-                        await chatSettings(client).update(processId, { customTitle: newTitle });
+                        await chatRpc(client).updateChat({ chat: { id: processId, title: newTitle }, updateMask: { paths: ['title'] } });
                     } catch { /* WS will sync eventually */ }
                 }}
             />

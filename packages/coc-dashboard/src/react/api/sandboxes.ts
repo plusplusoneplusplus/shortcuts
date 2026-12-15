@@ -13,7 +13,7 @@
 import { ConnectError } from '@connectrpc/connect';
 import {
     applyModeMessage, applyResultJson, capacityJson, closeCheckJson, pullRequestResultJson, sandboxJson, sandboxThreadJson,
-    SandboxService,
+    SandboxService, SandboxState,
 } from '@plusplusoneplusplus/coc-api';
 import type { RemoteProjectChat, SandboxApplyResult, SandboxCloseCheck, SandboxInfo, SandboxManagerStatus, SandboxPullRequestResult, SandboxRepo, StartRemoteProjectChatRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { createRpcClient, rpcTargetForBaseUrl } from './rpc';
@@ -50,13 +50,17 @@ export function sandboxesApi(target: RpcTarget | string | undefined = undefined)
         applyThread: (projectId: string, id: string, mode: 'squash' | 'merge' = 'squash') => call(async () =>
             (await rpc.applySandboxThread({ projectId, id, mode: applyModeMessage(mode) })).results.map(r => applyResultJson(r) as SandboxApplyResult)),
 
-        restore: (id: string) => call(async () => sandboxJson((await rpc.restoreSandbox({ id })).sandbox!) as SandboxInfo),
+        restore: (id: string) => call(async () => sandboxJson((await rpc.updateSandbox({
+            sandbox: { id, state: SandboxState.READY }, updateMask: { paths: ['state'] },
+        })).sandbox!) as SandboxInfo),
         /** Push each writable repo's branch and open its pull request. */
         createPullRequests: (id: string) => call(async () =>
             (await rpc.createSandboxPullRequests({ id })).results.map(r => pullRequestResultJson(r) as SandboxPullRequestResult)),
         /** Check out one more of the project's repos; answers that repo. */
         addRepo: (id: string, repo: string) => call(async () => {
-            const sandbox = sandboxJson((await rpc.addSandboxRepo({ id, repo })).sandbox!) as SandboxInfo;
+            const { sandbox: current } = await rpc.getSandbox({ id });
+            const repos = [...new Set([...(current?.repos ?? []), repo])];
+            const sandbox = sandboxJson((await rpc.updateSandbox({ sandbox: { id, repos }, updateMask: { paths: ['repos'] } })).sandbox!) as SandboxInfo;
             const added = sandbox.repos.find(r => r.name === repo || r.url === repo);
             return { sandbox, repo: (added ?? { name: repo }) as SandboxRepo };
         }),
@@ -65,7 +69,9 @@ export function sandboxesApi(target: RpcTarget | string | undefined = undefined)
             const { closeCheck } = await rpc.getSandbox({ id, closeCheck: true });
             return closeCheck ? closeCheckJson(closeCheck) as SandboxCloseCheck : null;
         }),
-        park: (id: string, stopChats = false) => call(async () => sandboxJson((await rpc.parkSandbox({ id, stopChats })).sandbox!) as SandboxInfo),
+        park: (id: string, stopChats = false) => call(async () => sandboxJson((await rpc.updateSandbox({
+            sandbox: { id, state: SandboxState.PARKED }, updateMask: { paths: ['state'] }, stopChats,
+        })).sandbox!) as SandboxInfo),
         /** Capacity, disk, warm cache and Git sign-ins. */
         status: () => call(async () => capacityJson(await rpc.getSandboxCapacity({})) as SandboxManagerStatus),
     };

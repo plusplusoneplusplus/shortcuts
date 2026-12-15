@@ -1,5 +1,7 @@
-import { describe, it, expect } from 'vitest';
-import { composerTextAfterStop, stopRestoreNotice } from '../../../../src/react/features/chat/stopRestore';
+import { describe, it, expect, vi } from 'vitest';
+import { create } from '@bufbuild/protobuf';
+import { ChatSchema, ChatState, StopChatResponseSchema } from '@plusplusoneplusplus/coc-api';
+import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from '../../../../src/react/features/chat/stopRestore';
 
 describe('Stop restores queued messages to the composer', () => {
     it('puts queued text after the current draft, oldest first', () => {
@@ -13,5 +15,15 @@ describe('Stop restores queued messages to the composer', () => {
     it('says how many messages came back', () => {
         expect(stopRestoreNotice(1)).toBe('Stopped. Your queued message is back in the message box.');
         expect(stopRestoreNotice(2)).toBe('Stopped. Your 2 queued messages are back in the message box.');
+    });
+
+    it('stops over ChatService and returns the queued text StopChat dropped', async () => {
+        const stopChat = vi.fn()
+            .mockResolvedValueOnce(create(StopChatResponseSchema, { chat: create(ChatSchema, { id: 'c1', state: ChatState.IDLE }), restoredMessages: ['fix the docs', 'run lint'] }))
+            .mockResolvedValueOnce(create(StopChatResponseSchema, { chat: create(ChatSchema, { id: 'c2', state: ChatState.IDLE }) }));
+        expect(await stopChatAndCollectRestored({ stopChat } as never, 'c1')).toEqual(['fix the docs', 'run lint']);
+        expect(stopChat).toHaveBeenCalledWith({ id: 'c1' });
+        // Nothing the user typed was queued (or only CoC's own messages were): nothing comes back.
+        expect(await stopChatAndCollectRestored({ stopChat } as never, 'c2')).toEqual([]);
     });
 });
