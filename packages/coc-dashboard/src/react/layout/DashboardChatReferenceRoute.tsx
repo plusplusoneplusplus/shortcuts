@@ -8,10 +8,13 @@ import { WORKSPACE_PREVIEW_PREFIX } from '../shared/file-viewer/workspacePreview
 export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
     const [attempt, setAttempt] = useState(0);
     const [checking, setChecking] = useState(true);
+    // The chat's server is connected but lists no such workspace (a closed sandbox, say): waiting won't help.
+    const [goneFrom, setGoneFrom] = useState<string | null>(null);
 
     useEffect(() => {
         const reference = parseDashboardChatReference(hash);
         setChecking(true);
+        setGoneFrom(null);
         let stopped = false;
         let controller: AbortController | undefined;
         const stop = () => {
@@ -33,7 +36,9 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
                 row.serverIdentity === reference.serverIdentity && row.workspaceId === reference.workspaceId);
             if (!matches.some(({ row }) => row.online)) {
                 // Initial topology/identity observations may still be loading.
-                if (matches.length) fail();
+                if (matches.length) { fail(); return; }
+                const server = getDashboardTopology().servers.find(s => s.serverIdentity === reference.serverIdentity && s.online);
+                if (server) { setGoneFrom(server.serverLabel); fail(); }
                 return;
             }
             const current = new AbortController();
@@ -70,7 +75,10 @@ export function DashboardChatReferenceRoute({ hash }: { hash: string }) {
     }, [hash, attempt]);
 
     return <div role="status" aria-live="polite">
-        {checking ? 'Checking referenced chat or artifact…' : <>
+        {checking ? 'Checking referenced chat or artifact…' : goneFrom !== null ? <>
+            <p data-testid="chat-reference-gone">This chat's workspace is no longer on {goneFrom}. Its sandbox may have been closed. Threads of a project open from the project's Threads tab.</p>
+            <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button>
+        </> : <>
             <p>Referenced chat or artifact unavailable. Reconnect its server and try again.</p>
             <button type="button" onClick={() => setAttempt(value => value + 1)}>Retry</button>
         </>}
