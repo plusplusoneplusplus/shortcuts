@@ -12,7 +12,11 @@
 import { createCocClient, createCocTransport, EventService, type ChangeFeed } from '@plusplusoneplusplus/coc-api';
 import type { BackgroundScheduler } from '../schedule/background-scheduler';
 
-/** How often the relay re-reads the remote server list, and signals for remotes without change signals. */
+/**
+ * How often the relay re-reads the remote server list (which also keeps the
+ * remotes' background health probes running, so status changes reach
+ * dashboards as `servers` signals), and signals for remotes without change signals.
+ */
 export const RELAY_RECONCILE_MS = 15_000;
 /** First reconnect delay; doubles up to a minute. */
 export const RELAY_RETRY_MS = 5_000;

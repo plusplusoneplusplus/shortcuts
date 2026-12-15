@@ -110,7 +110,8 @@ export type ChangesRequest = Message<"coc.v1.ChangesRequest"> & {
    * Topics to signal: "chats" (any chat added, changed or removed),
    * "projects" (the project list or a project's fields) and "sandboxes"
    * (sandboxes or their threads, here or on a remote server this one relays
-   * for). Empty = all.
+   * for) and "servers" (the remote server list, or a remote's status or
+   * identity). Empty = all.
    *
    * @generated from field: repeated string topics = 1;
    */

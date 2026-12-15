@@ -15,6 +15,6 @@ export const serverChangesFake = {
 };
 
 /** Fire a server change signal for `topic` (in `workspaceIds`; none = any) on every subscribed list. */
-export function emitServerChange(topic: 'chats' | 'projects' | 'sandboxes', workspaceIds: string[] = []): void {
+export function emitServerChange(topic: 'chats' | 'projects' | 'sandboxes' | 'servers', workspaceIds: string[] = []): void {
     for (const listener of [...(serverChangesFake.listeners.get(topic) ?? [])]) listener(workspaceIds);
 }
