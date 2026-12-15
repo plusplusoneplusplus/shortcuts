@@ -11,9 +11,15 @@ import { createCanvasUpdateNotifier } from '../../../src/server/canvas/canvas-up
 import { CanvasExtensionHost } from '../../../src/server/canvas-extensions/extension-host';
 import { CanvasExtensionHostRegistry } from '../../../src/server/canvas-extensions/host-registry';
 import { loadCanvasExtensionInstances, readCanvasExtensionInstance } from '../../../src/server/canvas-extensions/instance-records';
-import { registerCanvasExtensionRoutes } from '../../../src/server/canvas-extensions/routes';
+import { createCanvasExtensionOps } from '../../../src/server/canvas-extensions/canvas-extension-ops';
 import { createCanvasExtensionTools } from '../../../src/server/llm-tools/canvas-extension-tools';
-import { createRouter, type Route } from '../../../src/server/shared/router';
+import { parseDocumentId, recordDocumentId } from '@plusplusoneplusplus/coc-api';
+import type { CanvasMutationService } from '../../../src/server/canvas/canvas-mutation-service';
+import type { NotesFileOps } from '../../../src/server/notes/notes-file-ops';
+import { registerDocumentService } from '../../../src/server/rpc/document-service';
+import { registerExtensionService } from '../../../src/server/rpc/extension-service';
+import { createRpcHandler } from '../../../src/server/rpc/rpc-handler';
+import type { SkillOps } from '../../../src/server/skills/skill-ops';
 import { createRepoGroup } from '../../../src/server/workspaces/repo-group-workspace';
 
 vi.mock('os', async importOriginal => {
@@ -23,7 +29,22 @@ vi.mock('os', async importOriginal => {
 
 const owner = { workspaceId: 'repo-a', processId: 'chat-a' };
 
-describe('persisted canvas extension reopening routes', () => {
+/** Connect error codes as the old route statuses, so the scenarios read as before. */
+const STATUS: Record<string, number> = { not_found: 404, invalid_argument: 400, failed_precondition: 422 };
+
+/** A Connect JSON call, answered in the old REST shape: `{ success, canvasId, ... }` or `{ success: false, error }`. */
+async function rpc(url: string, body: unknown, signal?: AbortSignal) {
+    const response = await fetch(url, {
+        method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' }, ...(signal ? { signal } : {}),
+    });
+    const json = await response.json() as Record<string, any>;
+    if (!response.ok) {
+        return { status: STATUS[json.code] ?? response.status, json: async () => ({ success: false, error: { message: json.message } }) };
+    }
+    return { status: 200, json: async () => json };
+}
+
+describe('persisted canvas extension reopening over DocumentService.OpenDocument', () => {
     let root: string, repo: string, enabled: boolean, baseUrl: string;
     let processStore: SqliteProcessStore, canvasStore: CanvasStore, hosts: CanvasExtensionHostRegistry, server: Server;
     let startHost: ReturnType<typeof vi.fn<typeof CanvasExtensionHost.start>>;
@@ -53,10 +74,16 @@ describe('persisted canvas extension reopening routes', () => {
             }),
         });
     }
-    function post(canvasId: string, workspaceId = owner.workspaceId, body?: unknown, action = 'open') {
-        return fetch(`${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/canvases/${encodeURIComponent(canvasId)}/copilot-extension/${action}`, {
-            method: 'POST', ...(body ? { body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } } : {}),
-        });
+    const opened = (json: Record<string, any>) => json.document ? {
+        success: true, canvasId: (parseDocumentId(json.document.id) as { artifactId: string }).artifactId,
+        instanceId: json.instanceId, title: json.document.title, url: json.url, embed: json.embed, extensionKey: json.extensionKey,
+    } : json;
+    /** Reopens a saved canvas; `action` 'reload' restarts the extension. Extra body fields are ignored, as before. */
+    async function post(canvasId: string, workspaceId = owner.workspaceId, _body?: unknown, action = 'open', signal?: AbortSignal) {
+        const response = await rpc(`${baseUrl}/rpc/coc.v1.DocumentService/OpenDocument`, {
+            id: recordDocumentId(workspaceId, canvasId), ...(action === 'reload' ? { reload: true } : {}),
+        }, signal);
+        return { status: response.status, json: async () => opened(await response.json()) };
     }
     beforeEach(async () => {
         enabled = true;
@@ -73,12 +100,17 @@ describe('persisted canvas extension reopening routes', () => {
         canvasStore = new CanvasStore(root);
         startHost = vi.fn(CanvasExtensionHost.start);
         hosts = registry();
-        const routes: Route[] = [];
         // The accessor resolves the replacement registry in the restart test.
-        registerCanvasExtensionRoutes(routes, {
+        const canvasExtensions = createCanvasExtensionOps({
             dataDir: root, processStore, runtime: { ...runtime(), get hosts() { return hosts; } },
         });
-        server = createServer(createRouter({ routes, spaHtml: '' }));
+        const handler = createRpcHandler(router => {
+            registerDocumentService(router, {
+                store: processStore, canvases: {} as CanvasMutationService, notes: {} as NotesFileOps, canvasExtensions,
+            });
+            registerExtensionService(router, { dataDir: root, isEnabled: () => false, skills: {} as SkillOps, canvasExtensions });
+        });
+        server = createServer((req, res) => { if (!handler(req, res)) { res.writeHead(404); res.end(); } });
         server.listen(0, '127.0.0.1');
         await once(server, 'listening');
         const address = server.address();
@@ -99,7 +131,6 @@ describe('persisted canvas extension reopening routes', () => {
             processId: 'another-chat', extensionKey: 'global:other', instanceId: 'other', input: { count: 999 },
         });
         expect(response.status).toBe(200);
-        expect(response.headers.get('cache-control')).toBe('no-store');
         const opened = await response.json();
         expect(opened).toMatchObject({
             success: true, canvasId: canvas.id, instanceId: 'saved-instance', extensionKey: 'repo-a:counter', title: 'Counter',
@@ -177,9 +208,7 @@ describe('persisted canvas extension reopening routes', () => {
         const disconnected = new Promise<void>(resolve => { closed = resolve; });
         server.once('request', (_req, res) => res.once('close', closed));
         const controller = new AbortController();
-        const request = fetch(`${baseUrl}/api/workspaces/${owner.workspaceId}/canvases/${canvas.id}/copilot-extension/reload`, {
-            method: 'POST', signal: controller.signal,
-        });
+        const request = post(canvas.id, owner.workspaceId, undefined, 'reload', controller.signal);
         const outcome = request.catch(error => error);
         try {
             await vi.waitFor(() => expect(opening).toHaveBeenCalledOnce());
@@ -331,6 +360,7 @@ describe('persisted canvas extension reopening routes', () => {
         const canvas = saved();
         const markdown = canvasStore.createCanvas({ ...owner, title: 'Document', content: 'hello' });
         expect((await post('../escape')).status).toBe(400);
+        expect((await rpc(`${baseUrl}/rpc/coc.v1.DocumentService/OpenDocument`, { id: 'not-an-id' })).status).toBe(404);
         expect((await post('missing')).status).toBe(404);
         expect((await post(canvas.id, 'repo-b')).status).toBe(404);
         expect((await post(markdown.id)).status).toBe(404);
@@ -345,7 +375,7 @@ describe('persisted canvas extension reopening routes', () => {
         const response = await post(canvas.id);
         expect(response.status).toBe(422);
         expect(await response.json()).toMatchObject({ success: false, error: {
-            code: 'canvas-extension-error', message: expect.stringContaining('conversation'),
+            message: expect.stringContaining('conversation'),
         } });
         expect(startHost).not.toHaveBeenCalled();
     });
@@ -360,12 +390,10 @@ describe('persisted canvas extension reopening routes', () => {
         expect(emit).not.toHaveBeenCalled();
     });
 
-    it('rejects records without an owner and does not reopen on a GET', async () => {
+    it('rejects records without an owner', async () => {
         const canvas = canvasStore.createCanvas({ workspaceId: owner.workspaceId,
             type: 'copilot-extension', title: 'Unowned', content: '{}' });
         expect((await post(canvas.id)).status).toBe(422);
-        const response = await fetch(`${baseUrl}/api/workspaces/${owner.workspaceId}/canvases/${saved().id}/copilot-extension/open`);
-        expect(response.status).toBe(404);
         expect(startHost).not.toHaveBeenCalled();
     });
 
@@ -386,29 +414,39 @@ describe('persisted canvas extension reopening routes', () => {
         expect(canvasStore.getCanvas(owner.workspaceId, canvas.id)).toBeNull();
     });
 
-    it('preserves structured CanvasError codes for HTTP callers', async () => {
+    it('passes a structured CanvasError message through as FailedPrecondition', async () => {
         const canvas = saved();
         vi.spyOn(hosts, 'open').mockRejectedValue({ data: { code: 'open_failed', message: 'Cannot open counter' } });
         const response = await post(canvas.id);
         expect(response.status).toBe(422);
-        expect(await response.json()).toEqual({ success: false, error: { code: 'open_failed', message: 'Cannot open counter' } });
+        expect(await response.json()).toEqual({ success: false, error: { message: 'Cannot open counter' } });
         expect(emit).not.toHaveBeenCalled();
     });
 
-    describe('"+" menu list and open-by-key', () => {
-        const list = (workspaceId = owner.workspaceId) =>
-            fetch(`${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/canvas-extensions`);
-        const openByKey = (body: unknown, workspaceId = owner.workspaceId) =>
-            fetch(`${baseUrl}/api/workspaces/${encodeURIComponent(workspaceId)}/canvas-extensions/open`, {
-                method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' },
+    describe('"+" menu list (ExtensionService) and open-by-key (OpenDocument)', () => {
+        const list = async (workspaceId = owner.workspaceId) => {
+            const response = await rpc(`${baseUrl}/rpc/coc.v1.ExtensionService/ListExtensions`, {
+                kinds: ['EXTENSION_KIND_CANVAS_EXTENSION'], repoId: workspaceId,
             });
+            return { status: response.status, json: async () => {
+                const { extensions = [] } = await response.json() as { extensions?: Array<Record<string, string>> };
+                return { extensions: extensions.map(e => ({
+                    extensionKey: e.id.replace(/^canvas-extension:/, ''), name: e.name, ...(e.description ? { description: e.description } : {}),
+                })) };
+            } };
+        };
+        const openByKey = async (body: { processId?: string; extensionKey?: string }) => {
+            const response = await rpc(`${baseUrl}/rpc/coc.v1.DocumentService/OpenDocument`, {
+                ...(body.processId ? { chatId: body.processId } : {}), ...(body.extensionKey ? { extensionKey: body.extensionKey } : {}),
+            });
+            return { status: response.status, json: async () => opened(await response.json()) };
+        };
 
         it('lists discovered extensions from discovery alone, and nothing while disabled', async () => {
             fs.writeFileSync(path.join(repo, '.github', 'extensions', 'counter', 'package.json'),
                 JSON.stringify({ description: 'A counter' }));
             const response = await list();
             expect(response.status).toBe(200);
-            expect(response.headers.get('cache-control')).toBe('no-store');
             expect(await response.json()).toEqual({ extensions: [
                 { extensionKey: 'repo-a:counter', name: 'counter', description: 'A counter' },
             ] });
@@ -422,7 +460,6 @@ describe('persisted canvas extension reopening routes', () => {
         it('opens the first declared canvas in the chat and reuses its instance on the next pick', async () => {
             const response = await openByKey({ processId: owner.processId, extensionKey: 'repo-a:counter' });
             expect(response.status).toBe(200);
-            expect(response.headers.get('cache-control')).toBe('no-store');
             const opened = await response.json();
             expect(opened).toMatchObject({ success: true, title: 'Counter', extensionKey: 'repo-a:counter' });
             expect(await (await fetch(opened.url)).json()).toEqual({ count: 0 });
@@ -449,12 +486,10 @@ describe('persisted canvas extension reopening routes', () => {
         it('rejects bad bodies, unknown extensions and foreign chats without startup', async () => {
             expect((await openByKey({ extensionKey: 'repo-a:counter' })).status).toBe(400);
             expect((await openByKey({ processId: owner.processId })).status).toBe(400);
-            expect((await fetch(`${baseUrl}/api/workspaces/${owner.workspaceId}/canvas-extensions/open`,
-                { method: 'POST', body: 'not json' })).status).toBe(400);
             const unknown = await openByKey({ processId: owner.processId, extensionKey: 'repo-a:missing' });
             expect(unknown.status).toBe(422);
             expect(await unknown.json()).toMatchObject({ success: false, error: { message: expect.stringContaining('unavailable') } });
-            expect((await openByKey({ processId: 'no-such-chat', extensionKey: 'repo-a:counter' })).status).toBe(422);
+            expect((await openByKey({ processId: 'no-such-chat', extensionKey: 'repo-a:counter' })).status).toBe(404);
             expect(startHost).not.toHaveBeenCalled();
             enabled = false;
             expect((await openByKey({ processId: owner.processId, extensionKey: 'repo-a:counter' })).status).toBe(404);
