@@ -90,7 +90,8 @@ describe('Settings concrete owner', () => {
         await notes.listRoots(WS);
         await notes.enableAutoCommit(WS, 60000);
         await client.sync.getStatus(WS);
-        expect(network).toHaveBeenCalledTimes(10);
+        // enableAutoCommit reads the notesGit setting before writing it: two calls.
+        expect(network).toHaveBeenCalledTimes(11);
         expect(network.mock.calls.every(([url]) => String(url).startsWith(`${BASE}/api/`) || String(url).startsWith(`${BASE}/rpc/`))).toBe(true);
         expect(network.mock.calls.some(([url]) => String(url).includes(encodeURIComponent(REMOTE)))).toBe(false);
     });

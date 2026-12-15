@@ -123,6 +123,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     registerFileService(router, {
         getLocalBaseUrl: ctx.getLocalBaseUrl,
         notes: ctx.notes,
+        notesRoots: deps.notesRoots,
         projectFiles: deps.projectFiles,
         repos: deps.repoFiles,
         tasks: deps.tasks,

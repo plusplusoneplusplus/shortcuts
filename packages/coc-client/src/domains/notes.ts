@@ -1,79 +1,26 @@
 import type {
   CreateNoteChatRequest,
   CreateNoteChatResponse,
-  CreateNoteNodeResponse,
   NoteChatBindingResponse,
   NoteChatBindingsResponse,
-  NoteContentResponse,
-  NoteFilePreviewResponse,
-  NoteSearchResponse,
-  NotesGitAutoCommitStatus,
-  NotesRootEntry,
-  NotesRootsResponse,
-  NoteTreeResponse,
-  NoteNodeType,
-  RenameNoteNodeResponse,
-  ReorderNotesResponse,
   SetProcessNoteRequest,
   SetProcessNoteResponse,
-  SaveNoteContentResponse,
   UploadNoteImageResponse,
 } from '../contracts';
-import type { CocRequestOptions, QueryPrimitive, RequestAdapter } from '../types';
+import type { RequestAdapter } from '../types';
 import { encodePathSegment } from '../url';
-
-const DEFAULT_AUTO_COMMIT_INTERVAL_MS = 1_800_000;
 
 function workspaceNotesPath(workspaceId: string, suffix = ''): string {
   return `/workspaces/${encodePathSegment(workspaceId)}/notes${suffix}`;
 }
 
-function notesGitPath(workspaceId: string, suffix = ''): string {
-  return workspaceNotesPath(workspaceId, `/git${suffix}`);
-}
-
-function compactQuery(query: Record<string, QueryPrimitive | undefined>): CocRequestOptions['query'] {
-  return query;
-}
-
 export class NotesClient {
   constructor(private readonly transport: RequestAdapter) {}
-
-  listRoots(workspaceId: string): Promise<NotesRootsResponse> {
-    return this.transport.request<NotesRootsResponse>(workspaceNotesPath(workspaceId, '/roots'));
-  }
-
-  addRoot(workspaceId: string, rootPath: string): Promise<NotesRootEntry> {
-    return this.transport.request<NotesRootEntry>(workspaceNotesPath(workspaceId, '/roots'), {
-      method: 'POST',
-      body: { rootPath },
-    });
-  }
-
-  removeRoot(workspaceId: string, rootPath: string): Promise<{ removed: string }> {
-    return this.transport.request<{ removed: string }>(workspaceNotesPath(workspaceId, '/roots'), {
-      method: 'DELETE',
-      body: { rootPath },
-    });
-  }
-
-
-
-
-
-
-
 
   uploadImage(workspaceId: string, fileName: string, data: string, root?: string): Promise<UploadNoteImageResponse> {
     return this.transport.request<UploadNoteImageResponse>(workspaceNotesPath(workspaceId, '/image'), {
       method: 'POST',
       body: { fileName, data, ...(root ? { root } : {}) },
-    });
-  }
-
-  previewFile(workspaceId: string, filePath: string): Promise<NoteFilePreviewResponse> {
-    return this.transport.request<NoteFilePreviewResponse>(workspaceNotesPath(workspaceId, '/file-preview'), {
-      query: { path: filePath },
     });
   }
 
@@ -124,7 +71,6 @@ export class NotesClient {
     });
   }
 
-
   /**
    * Retarget an existing Notes chat at a different note. Rewrites the process's
    * `notePath` / `noteTitle` metadata so the chat's *next* turn reads and diffs
@@ -136,7 +82,6 @@ export class NotesClient {
       { method: 'POST', body: { ...request } },
     );
   }
-
 
   // ──────────────────────────────────────────────────────────────────────
   // Per-note chat bindings
@@ -172,27 +117,6 @@ export class NotesClient {
       workspaceNotesPath(workspaceId, '/chat-bindings/by-path'),
       { method: 'DELETE', query: { path: notePath } },
     );
-  }
-
-  getAutoCommitStatus(workspaceId: string): Promise<NotesGitAutoCommitStatus> {
-    return this.transport.request<NotesGitAutoCommitStatus>(notesGitPath(workspaceId, '/auto-commit/status'));
-  }
-
-  enableAutoCommit(workspaceId: string, intervalMs = DEFAULT_AUTO_COMMIT_INTERVAL_MS): Promise<{ enabled: boolean; intervalMs: number }> {
-    return this.transport.request<{ enabled: boolean; intervalMs: number }>(notesGitPath(workspaceId, '/auto-commit'), {
-      method: 'POST',
-      body: { intervalMs },
-    });
-  }
-
-  disableAutoCommit(workspaceId: string): Promise<{ deleted: boolean }> {
-    return this.transport.request<{ deleted: boolean }>(notesGitPath(workspaceId, '/auto-commit'), {
-      method: 'DELETE',
-    });
-  }
-
-  updateAutoCommitInterval(workspaceId: string, intervalMs: number): Promise<{ enabled: boolean; intervalMs: number }> {
-    return this.enableAutoCommit(workspaceId, intervalMs);
   }
 
 }
