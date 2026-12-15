@@ -156,17 +156,25 @@ function applyTaskCall(tasks: Task[], call: ChecklistToolCall): boolean {
     return false;
 }
 
+/** Whether a call's arguments say anything (not missing, `{}` or `"{}"`). */
+function hasArgs(args: unknown): boolean {
+    if (typeof args === 'string') return args.trim() !== '' && args.trim() !== '{}';
+    return !!args && typeof args === 'object' && Object.keys(args).length > 0;
+}
+
 function calls(turn: ChecklistTurn): ChecklistToolCall[] {
     const timelineCalls = (turn.timeline ?? []).map(item => item?.toolCall).filter((c): c is ChecklistToolCall => !!c);
     const list = timelineCalls.length > 0 ? timelineCalls : (turn.toolCalls ?? []);
     // Timeline items repeat a call as it progresses: keep each call once, at
-    // its first position, in its latest state.
+    // its first position, in its latest state. Copilot's finished rows carry
+    // no arguments, so a call keeps the ones it started with.
     const latest = new Map<string, ChecklistToolCall>();
     const order: string[] = [];
     list.forEach((c, i) => {
         const key = c.id || `#${i}`;
-        if (!latest.has(key)) order.push(key);
-        latest.set(key, c);
+        const previous = latest.get(key);
+        if (!previous) order.push(key);
+        latest.set(key, previous && !hasArgs(c.args) && hasArgs(previous.args) ? { ...c, args: previous.args } : c);
     });
     return order.map(key => latest.get(key)!);
 }
