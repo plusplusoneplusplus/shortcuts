@@ -1,5 +1,8 @@
 import * as fs from 'fs';
+import { createContainerMethods } from './container-rpc';
 import { createDelegationMethods } from './delegation-rpc';
+import type { ContainerLinkOps } from '../container-link/container-link-ops';
+import type { ContainerSessionOps } from '../container-sessions/container-session-ops';
 import type { RemoteDelegationOps } from '../delegation/remote-delegation-ops';
 import * as path from 'path';
 import { create, fromJson, type MessageInitShape } from '@bufbuild/protobuf';
@@ -42,6 +45,10 @@ export interface ServerServiceDeps {
     terminals?: TerminalOps;
     /** Voice dictation (voice/voice-ops.ts); the voice RPCs are Unimplemented without it. */
     voice?: VoiceOps;
+    /** This server's link to a CoC container. */
+    containerLink?: ContainerLinkOps;
+    /** Container sessions, while containerDefaultAgent is on. */
+    containerSessions?: () => ContainerSessionOps | undefined;
 }
 
 /** The commit this build was made from ("dev" when build-info.ts was not generated). */
@@ -124,6 +131,7 @@ export function toTurnPerformanceResponse(r: TurnPerformanceStatsResponse): Mess
 
 export function registerServerService(router: ConnectRouter, deps: ServerServiceDeps): void {
     router.service(ServerService, {
+        ...createContainerMethods({ link: deps.containerLink, sessions: deps.containerSessions }),
         ...createDelegationMethods(deps.delegation),
         async getServer() {
             const chatCount = await deps.chatCount?.() ?? 0;

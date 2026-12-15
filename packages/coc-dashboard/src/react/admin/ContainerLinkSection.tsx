@@ -8,13 +8,7 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Spinner } from '../ui';
 import { useAdminServer } from './adminTarget';
-
-interface ContainerLinkStatus {
-    status: 'disconnected' | 'connecting' | 'connected' | 'registered';
-    containerUrl: string | null;
-    agentId: string | null;
-    agentName: string | null;
-}
+import { containerLinkApi, type ContainerLinkJson as ContainerLinkStatus } from '../api/container';
 
 const STATUS_LABELS: Record<ContainerLinkStatus['status'], string> = {
     disconnected: 'Disconnected',
@@ -39,7 +33,7 @@ export function ContainerLinkSection({ onError }: { onError?: (msg: string) => v
     const [nameInput, setNameInput] = useState('');
 
     // Use a ref so fetchStatus doesn't need onError as a dep — prevents a
-    // re-render cascade that causes an infinite GET /api/config/container loop
+    // re-render cascade that causes an infinite GetContainerLink loop
     // when the server is restarting and every failed fetch triggers a toast,
     // which re-renders AdminPanel, produces a new onError reference, which
     // invalidates fetchStatus, which re-fires the effect, and so on.
@@ -48,9 +42,7 @@ export function ContainerLinkSection({ onError }: { onError?: (msg: string) => v
 
     const fetchStatus = useCallback(async (silent = false) => {
         try {
-            const res = await adminServer.fetch(adminServer.resolveUrl('/api/config/container'));
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data: ContainerLinkStatus = await res.json();
+            const data: ContainerLinkStatus = await containerLinkApi({ apiBase: adminServer.apiBase, fetch: adminServer.fetch }).get();
             setStatus(data);
             if (data.containerUrl) setUrlInput(data.containerUrl);
             if (data.agentName) setNameInput(data.agentName);
@@ -81,16 +73,8 @@ export function ContainerLinkSection({ onError }: { onError?: (msg: string) => v
         }
         setSaving(true);
         try {
-            const res = await adminServer.fetch(adminServer.resolveUrl('/api/config/container'), {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    containerUrl: urlInput.trim(),
-                    agentName: nameInput.trim() || undefined,
-                }),
-            });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data: ContainerLinkStatus = await res.json();
+            const data: ContainerLinkStatus = await containerLinkApi({ apiBase: adminServer.apiBase, fetch: adminServer.fetch })
+                .update(urlInput.trim(), nameInput.trim() || undefined);
             setStatus(data);
         } catch (err) {
             onError?.(`Failed to connect: ${(err as Error).message}`);
@@ -102,13 +86,7 @@ export function ContainerLinkSection({ onError }: { onError?: (msg: string) => v
     const handleDisconnect = async () => {
         setSaving(true);
         try {
-            const res = await adminServer.fetch(adminServer.resolveUrl('/api/config/container'), {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ containerUrl: null }),
-            });
-            if (!res.ok) throw new Error(`HTTP ${res.status}`);
-            const data: ContainerLinkStatus = await res.json();
+            const data: ContainerLinkStatus = await containerLinkApi({ apiBase: adminServer.apiBase, fetch: adminServer.fetch }).update(null);
             setStatus(data);
             setUrlInput('');
             setNameInput('');
