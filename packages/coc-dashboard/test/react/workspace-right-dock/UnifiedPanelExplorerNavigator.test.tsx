@@ -145,6 +145,18 @@ afterEach(() => {
 });
 
 describe('unified panel — the tree column as a navigator', () => {
+    it('sends no tree or watch request while the panel is collapsed, and loads the tree when it opens', async () => {
+        writeUnifiedTreeState(WS, { open: true, width: 220 });
+        const closed = { ...dockStub(), isOpen: false };
+        const { rerender } = render(<UnifiedRightPanel workspaceId={WS} chatId={CHAT} dock={closed} />);
+        await new Promise(resolve => setTimeout(resolve, 50));
+        expect(treeSpy).not.toHaveBeenCalled();
+        expect(screen.queryByTestId('tree-node-a.ts')).toBeNull();
+
+        rerender(<UnifiedRightPanel workspaceId={WS} chatId={CHAT} dock={{ ...closed, isOpen: true }} />);
+        await waitFor(() => expect(screen.getByTestId('tree-node-a.ts')).toBeInTheDocument());
+    });
+
     it('opens a tree selection as an editable file tab in the panel strip', async () => {
         await renderWithExplorer();
 

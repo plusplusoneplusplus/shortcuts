@@ -6,8 +6,12 @@
  * provider, five GetServer, ListChats twice with the same page...). A unary
  * Get* / List* call whose URL and JSON body match one already in flight
  * reuses that response (each caller reads its own clone) instead of sending
- * another request. Only concurrent calls are merged: once the response
- * arrives, the next call goes to the server again, so nothing is cached.
+ * another request. A successful response also stays shareable for
+ * {@link READ_REUSE_MS}, so the staggered repeats of one page load (the same
+ * read asked again a few hundred ms later by another component) cost nothing.
+ * Any unary write, any server change signal ({@link invalidateRpcReads}) and a
+ * body that asks for `refresh`/`force` ends that reuse, so a read that follows
+ * a change always reaches the server.
  */
 
 type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
@@ -15,8 +19,29 @@ type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 /** `/rpc/<package>.<Service>/<Get|List>Xyz` (unary reads). */
 const READ_METHOD = /\/rpc\/[\w.]+\/(Get|List)[A-Z]\w*$/;
 
-/** In-flight reads per underlying fetch, by URL and body. */
-const inFlightByFetch = new WeakMap<object, Map<string, Promise<Response>>>();
+/** How long a successful read stays shareable after it arrives. */
+export const READ_REUSE_MS = 1_000;
+
+interface Shared {
+    response: Promise<Response>;
+    /** Set when the response arrived: the time after which it is no longer shared. */
+    reusableUntil?: number;
+    generation: number;
+}
+
+/** In-flight and just-arrived reads per underlying fetch, by URL and body. */
+const sharedByFetch = new WeakMap<object, Map<string, Shared>>();
+let generation = 0;
+
+/** Ends all sharing: reads started after this call reach the server. Call when the server says something changed. */
+export function invalidateRpcReads(): void {
+    generation++;
+}
+
+/** Unary calls that do not change server state (they only look or report). */
+const NON_MUTATING = /\/rpc\/[\w.]+\/(Report|Compare|Search|Check|Preview|Resolve|Validate|Find|Count|Diff)[A-Z]\w*$/;
+
+const FORCES_FRESH = /"(?:refresh|force)"\s*:\s*true/;
 
 function bodyKey(body: RequestInit['body']): string | undefined {
     if (body == null) {return '';}
@@ -56,27 +81,42 @@ export function dedupeRpcReads(base?: FetchFn): FetchFn {
         const fetchImpl: FetchFn = base ?? ((i, o) => globalThis.fetch(i, o));
         const url = String(input);
         const body = bodyKey(init?.body);
-        if ((init?.method ?? 'GET').toUpperCase() !== 'POST' || !READ_METHOD.test(url.split('?')[0]) || body === undefined || !isUnaryJson(init)) {
+        const unaryPost = (init?.method ?? 'GET').toUpperCase() === 'POST' && body !== undefined && isUnaryJson(init);
+        if (!unaryPost || !READ_METHOD.test(url.split('?')[0])) {
+            if (unaryPost && url.includes('/rpc/') && !NON_MUTATING.test(url.split('?')[0])) {
+                // Reads that overlap the write may have seen either side of it.
+                invalidateRpcReads();
+                const written = fetchImpl(input, init);
+                written.then(invalidateRpcReads, invalidateRpcReads);
+                return written;
+            }
             return fetchImpl(input, init);
         }
         const owner: object = base ?? globalThis.fetch;
-        let inFlight = inFlightByFetch.get(owner);
-        if (!inFlight) {
-            inFlight = new Map();
-            inFlightByFetch.set(owner, inFlight);
+        let shares = sharedByFetch.get(owner);
+        if (!shares) {
+            shares = new Map();
+            sharedByFetch.set(owner, shares);
         }
         const key = `${url}\n${body}`;
-        let shared = inFlight.get(key);
+        let shared = shares.get(key);
+        if (shared && (shared.generation !== generation
+            || (shared.reusableUntil !== undefined && (shared.reusableUntil <= Date.now() || FORCES_FRESH.test(body))))) {
+            shared = undefined;
+        }
         if (!shared) {
             // The shared request runs without any one caller's signal, so a caller
             // that gives up doesn't cancel it for the others.
             const { signal: _signal, ...rest } = init ?? {};
-            shared = fetchImpl(input, rest);
-            const map = inFlight;
-            const done = () => { if (map.get(key) === shared) {map.delete(key);} };
-            shared.then(done, done);
-            inFlight.set(key, shared);
+            const created: Shared = { response: fetchImpl(input, rest), generation };
+            shared = created;
+            const map = shares;
+            const drop = () => { if (map.get(key) === created) {map.delete(key);} };
+            created.response.then(res => {
+                if (res.ok && created.generation === generation) {created.reusableUntil = Date.now() + READ_REUSE_MS;} else {drop();}
+            }, drop);
+            shares.set(key, created);
         }
-        return cloneFor(shared, init?.signal);
+        return cloneFor(shared.response, init?.signal);
     };
 }
