@@ -1141,7 +1141,7 @@ fn read_transactions_do_not_wait_for_another_threads_writer() {
     use std::time::{Duration, Instant};
 
     let directory = tempdir().unwrap();
-    let database = Database::open(&directory.path().join("read-tx.db"), false).unwrap();
+    let database = Database::open(directory.path().join("read-tx.db"), false).unwrap();
     database
         .exec(
             "PRAGMA journal_mode=WAL; CREATE TABLE items (id INTEGER PRIMARY KEY, name TEXT);

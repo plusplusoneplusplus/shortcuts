@@ -1030,9 +1030,8 @@ describe('RepoGitTab', () => {
             expect(source).toContain('useMemo');
         });
 
-        it('fetches skills from /workspaces/:id/skills endpoint', () => {
-            expect(source).toContain('/skills');
-            expect(source).toContain('data.skills');
+        it('lists the workspace skills over the skills API', () => {
+            expect(source).toContain('skillsApi(cloneClient).listWorkspace(workspaceId)');
         });
 
         it('tracks skills state', () => {

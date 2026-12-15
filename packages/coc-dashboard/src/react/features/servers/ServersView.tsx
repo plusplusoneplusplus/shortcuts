@@ -31,6 +31,10 @@ interface UnifiedHealth extends ServerCardHealth {
 
 const LOCAL_POLL_INTERVAL_MS = 30_000;
 const FETCH_TIMEOUT_MS = 5_000;
+/** Wait before the second local check that decides "offline". */
+const LOCAL_RETRY_DELAY_MS = 2_000;
+/** While this server looks offline, check again this often. */
+const LOCAL_OFFLINE_POLL_MS = 5_000;
 // Upper bound on the optimistic "Restarting…" indicator. Normally it clears once
 // polling observes the server go offline and come back online; this backstop
 // guarantees it never sticks if the restart blip is missed between poll cycles.
@@ -701,14 +705,26 @@ export function ServersView() {
     useEffect(() => {
         let cancelled = false;
 
-        const poll = async () => {
+        const check = async () => {
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
             try {
-                const client = adminServer.client;
-                const health = await getServerInfo(client, { signal: controller.signal });
+                return await getServerInfo(adminServer.client, { signal: controller.signal });
+            } finally {
                 clearTimeout(timer);
-                if (cancelled) { return; }
+            }
+        };
+        const poll = async () => {
+            try {
+                // The page answering this request is this server, so one slow or
+                // dropped check (a busy moment, a restart) is not "offline":
+                // check again before saying so.
+                const health = await check().catch(async () => {
+                    await new Promise(resolve => setTimeout(resolve, LOCAL_RETRY_DELAY_MS));
+                    if (cancelled) { throw new Error('cancelled'); }
+                    return check();
+                });
+                if (cancelled) { return true; }
                 setLocalHealth(prev => ({
                     ...prev,
                     status: 'online',
@@ -718,19 +734,25 @@ export function ServersView() {
                     lastChecked: Date.now(),
                     error: undefined,
                 }));
+                return true;
             } catch (e) {
-                clearTimeout(timer);
-                if (cancelled) { return; }
+                if (cancelled) { return false; }
                 setLocalHealth(prev => ({
                     ...prev, status: 'offline', lastChecked: Date.now(),
                     error: e instanceof Error ? e.message : 'Unknown error',
                 }));
+                return false;
             }
         };
 
-        void poll();
-        const id = setInterval(() => { void poll(); }, LOCAL_POLL_INTERVAL_MS);
-        return () => { cancelled = true; clearInterval(id); };
+        // Check again soon while offline (a restart takes seconds), else every 30 s.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const loop = async () => {
+            const online = await poll();
+            if (!cancelled) { timer = setTimeout(() => { void loop(); }, online ? LOCAL_POLL_INTERVAL_MS : LOCAL_OFFLINE_POLL_MS); }
+        };
+        void loop();
+        return () => { cancelled = true; clearTimeout(timer); };
     }, [adminServer]);
 
     const localUnified: UnifiedHealth = useMemo(() => ({

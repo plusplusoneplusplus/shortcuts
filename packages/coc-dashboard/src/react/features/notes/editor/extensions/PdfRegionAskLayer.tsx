@@ -9,7 +9,7 @@
  *
  *   1. cropped from the page's `<canvas>` to a PNG data URL ({@link captureRegion}),
  *   2. sent — with an optional question — to the same stateless
- *      `POST /api/quick-ask/answer` endpoint, which routes an `{image}` body to a
+ *      ChatService QuickAsk RPC, which routes an `{image}` body to a
  *      vision-capable model (Goal 4 AC-01 server half).
  *
  * It reuses the shared {@link QuickAskInput} (optional question) and
@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import ReactDOM from 'react-dom';
-import { requestForWorkspace } from '../../../../repos/cloneRegistry';
+import { quickAskApi } from '../../../../api/quickAsk';
 import { useQuickAskSidenotesEnabled } from '../../../../hooks/feature-flags/useQuickAskSidenotesEnabled';
 import { QuickAskInput } from '../../../chat/quick-ask/QuickAskInput';
 import { QuickAskSidenotePopover } from '../../../chat/quick-ask/QuickAskSidenotePopover';
@@ -91,18 +91,13 @@ export function PdfRegionAskLayer({ containerRef, workspaceId }: PdfRegionAskLay
         noteId: string,
     ) => {
         if (!workspaceId) {return;}
-        const path = `/api/quick-ask/answer?workspace=${encodeURIComponent(workspaceId)}`;
-        requestForWorkspace<{ answer?: string; model?: string }>(workspaceId, path, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                image: capture.image,
-                question,
-                // Loose grounding: the selectable text on the region's page, if any.
-                contextBefore: capture.pageText || undefined,
-            }),
+        quickAskApi(workspaceId).answer({
+            image: capture.image,
+            question,
+            // Loose grounding: the selectable text on the region's page, if any.
+            contextBefore: capture.pageText || undefined,
         })
-            .then(data => {
+            .then((data: { answer?: string; model?: string }) => {
                 const answer = typeof data?.answer === 'string' ? data.answer : '';
                 if (!answer) {throw new Error('Malformed response');}
                 setOpen(prev => (prev && prev.note.id === noteId

@@ -476,20 +476,22 @@ describe('ServersView', () => {
         });
     });
 
-    it('local card shows offline when the local poll fails', async () => {
+    it('local card shows offline only after a second failed check', async () => {
         vi.unstubAllGlobals();
-        vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new Error('boom')));
+        const fetchMock = vi.fn().mockRejectedValue(new Error('boom'));
+        vi.stubGlobal('fetch', fetchMock);
         render(<ServersView />);
         switchToGrid();
         const localCard = screen.getAllByTestId('server-card')[0];
-        await waitFor(() => {
-            const dot = localCard.querySelector('[data-testid="server-status-dot"]');
-            expect(dot?.getAttribute('data-status')).toBe('offline');
-        });
+        const status = () => localCard.querySelector('[data-testid="server-status-dot"]')?.getAttribute('data-status');
+        await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+        // One failed check (a busy moment or a restart) is not offline yet.
+        expect(status()).not.toBe('offline');
+        await waitFor(() => expect(status()).toBe('offline'), { timeout: 5000 });
     });
 
-    it('clears the local poll interval on unmount', async () => {
-        const clearSpy = vi.spyOn(global, 'clearInterval');
+    it('clears the local poll timer on unmount', async () => {
+        const clearSpy = vi.spyOn(global, 'clearTimeout');
         const { unmount } = render(<ServersView />);
         switchToGrid();
         await waitFor(() => {

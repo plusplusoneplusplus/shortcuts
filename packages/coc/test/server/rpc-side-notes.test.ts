@@ -1,12 +1,10 @@
-import * as http from 'http';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { ProcessStore } from '@plusplusoneplusplus/forge';
-import { createRouter } from '../../src/server/shared/router';
-import type { Route } from '../../src/server/types';
-import { registerChatSidenotesRoutes, type SideNoteAIInvoke } from '../../src/server/processes/chat-sidenotes/chat-sidenotes-handler';
+import type { SideNoteAIInvoke } from '../../src/server/processes/chat-sidenotes/side-note-ops';
+import { sideNoteRestOverRpc, type SideNoteRestRequest } from '../helpers/side-note-rest-over-rpc';
 import { MAX_TURNS_PER_SIDENOTE } from '../../src/server/processes/chat-sidenotes/chat-sidenotes-manager';
 
 const KNOWN_PROCESS = 'queue_p1';
@@ -17,45 +15,39 @@ function makeStore(knownIds: string[] = [KNOWN_PROCESS, 'p1']): ProcessStore {
     } as unknown as ProcessStore;
 }
 
+const requests = new Map<string, SideNoteRestRequest>();
+let serverSeq = 0;
+
 async function startServer(opts: {
     enabled?: boolean;
     invokeAI?: SideNoteAIInvoke;
     store?: ProcessStore;
 }): Promise<{ baseUrl: string; dataDir: string; close: () => Promise<void> }> {
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-sidenote-routes-'));
-    const routes: Route[] = [];
-    registerChatSidenotesRoutes({
-        routes,
+    const request = sideNoteRestOverRpc({
         store: opts.store ?? makeStore(),
         dataDir,
         getEnabled: () => opts.enabled ?? true,
         invokeAI: opts.invokeAI ?? (async () => ({ success: true, response: 'answer text' })),
     });
-    const server = http.createServer(createRouter({ routes, spaHtml: '' }));
-    await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-    const address = server.address();
-    if (!address || typeof address === 'string') throw new Error('no address');
+    const baseUrl = `rpc-${++serverSeq}`;
+    requests.set(baseUrl, request);
     return {
-        baseUrl: `http://127.0.0.1:${address.port}`,
+        baseUrl,
         dataDir,
-        close: () => new Promise<void>((resolve, reject) => server.close(err => {
+        close: async () => {
+            requests.delete(baseUrl);
             fs.rmSync(dataDir, { recursive: true, force: true });
-            err ? reject(err) : resolve();
-        })),
+        },
     };
 }
 
-async function req(baseUrl: string, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
-    const res = await fetch(`${baseUrl}${path}`, {
-        method,
-        headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-    const text = await res.text();
-    return { status: res.status, body: text ? JSON.parse(text) : undefined };
+/** The old REST wire, answered through the ChatService side-note RPCs. */
+function req(baseUrl: string, method: string, path: string, body?: unknown): Promise<{ status: number; body: any }> {
+    return requests.get(baseUrl)!(method, path, body);
 }
 
-describe('chat side-notes routes', () => {
+describe('ChatService side-notes (old REST wire over RPC)', () => {
     const servers: Array<{ close: () => Promise<void> }> = [];
     afterEach(async () => { await Promise.all(servers.splice(0).map(s => s.close())); });
 
