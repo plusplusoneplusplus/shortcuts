@@ -150,6 +150,8 @@ describe('Connect RPC: ChatService', () => {
     let searchedFor: string[] = [];
     const skillsByRepo: Record<string, Extension[]> = {};
     let turns: Map<string, ConversationTurn[]>;
+    /** Read state per chat id, as the store's seen map keeps it. */
+    let seenMap: Record<string, string> = {};
     let rest: { method: string; url: string; body: unknown }[];
     let queueCalls: unknown[][] = [];
     /** Task bodies CreateChat enqueued. */
@@ -196,6 +198,7 @@ describe('Connect RPC: ChatService', () => {
             return { entries: list, total: list.length };
         },
         getProcess: async (id: string) => processes.get(id),
+        getSeenMap: (workspaceId: string) => Object.fromEntries(Object.entries(seenMap).filter(([id]) => entries.some(e => e.id === id && e.workspaceId === workspaceId))),
         getProcessHistory: async (id: string, _ws: string | undefined, options: { limit?: number; beforeTurnIndex?: number } = {}) => {
             const process = processes.get(id);
             if (!process) {return undefined;}
@@ -219,6 +222,7 @@ describe('Connect RPC: ChatService', () => {
 
     beforeEach(async () => {
         searchedFor = [];
+        seenMap = {};
         tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-rpc-chats-'));
         entries = [];
         processes = new Map();
@@ -388,6 +392,20 @@ describe('Connect RPC: ChatService', () => {
             ['g1', ChatKind.CHAT, ChatState.IDLE, 'Trip plan'],
             ['g2', ChatKind.CHAT, ChatState.FAILED, 'Failing'],
         ]);
+    });
+
+    it('marks finished chats unread until their end time is stored as seen', async () => {
+        addProcess({ id: 'u1', workspaceId: GLOBAL, status: 'completed', endTime: '2026-12-12T21:30:00.000Z' }, { endTime: new Date('2026-12-12T21:30:00.000Z') });
+        addProcess({ id: 'u2', workspaceId: GLOBAL, status: 'failed', endTime: '2026-12-12T21:40:00.000Z' }, { endTime: new Date('2026-12-12T21:40:00.000Z') });
+        addProcess({ id: 'u3', workspaceId: GLOBAL, status: 'running' });
+        seenMap = { u2: '2026-12-12T21:40:00.000Z' };
+        const unread = async () => Object.fromEntries((await chats().listChats({})).chats.filter(c => c.id.startsWith('u')).map(c => [c.id, c.unread]));
+        expect(await unread()).toEqual({ u1: true, u2: false, u3: false });
+        // Seen before it ended (an older turn) is still unread.
+        seenMap = { u1: '2026-12-12T21:00:00.000Z', u2: '2026-12-12T21:40:00.000Z' };
+        expect(await unread()).toEqual({ u1: true, u2: false, u3: false });
+        expect((await chats().getChat({ id: 'u2' })).chat?.unread).toBe(false);
+        expect((await chats().getChat({ id: 'u1' })).chat?.unread).toBe(true);
     });
 
     it('lists a project chat and its threads with states, hiding resolved ones unless asked', async () => {
