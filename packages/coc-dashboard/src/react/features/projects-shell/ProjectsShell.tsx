@@ -287,6 +287,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         main = <ProjectView scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={route.kind === 'chat' ? route.taskId : null} choices={choices}
             remoteChatId={route.kind === 'remote-chat' ? route.linkId : null}
             remoteChatProcessId={route.kind === 'remote-chat' ? route.processId ?? null : null}
+            status={project ? projectStatuses.get(project.selectionId) : undefined}
             projectMenu={project && projectKey ? {
                 pinned: pinned.includes(projectKey),
                 // The header has no inline rename field: Rename opens Settings, which edits the name.

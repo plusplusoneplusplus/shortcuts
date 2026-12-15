@@ -537,6 +537,51 @@ export function projectThreadIdForChat(
     return threads.find(t => t.linkId && t.processId === chatId)?.id ?? null;
 }
 
+/** A project sandbox chat link, as `projectThreadPageHash` reads it. */
+export interface SandboxThreadLink {
+    id: string;
+    processId?: string;
+    workspaceId?: string;
+    sandboxId?: string;
+    sandboxChats?: readonly { processId: string }[];
+}
+
+/**
+ * The full page of a project's thread, where narrow screens open it (the
+ * Threads panel is hidden there): a chat in one of the project's sandboxes
+ * opens the way the Inbox opens it (`#repos/<project>/remote-chats/<link>`),
+ * any other listed chat as a project chat page. `href` is the clicked link;
+ * a `#chat-references/…/sandbox-<id>/…` one names the sandbox even when its
+ * chat is not listed yet. Null when the project lists no such chat.
+ */
+export function projectThreadPageHash(
+    selectionId: string,
+    chatId: string,
+    chats: readonly ShellChat[],
+    sandboxLinks: readonly SandboxThreadLink[],
+    href?: string | null,
+): string | null {
+    for (const link of sandboxLinks) {
+        if (link.processId === chatId) {return remoteChatHash(selectionId, link.id);}
+        if (link.sandboxChats?.some(c => c.processId === chatId)) {return remoteChatHash(selectionId, link.id, chatId);}
+    }
+    const reference = href?.startsWith('#chat-references/') ? parseDashboardChatReference(href) : null;
+    const workspace = reference?.workspaceId ?? '';
+    if (workspace.startsWith('sandbox-')) {
+        const link = sandboxLinks.find(l => l.workspaceId === workspace || l.sandboxId === workspace.slice('sandbox-'.length));
+        if (link) {return remoteChatHash(selectionId, link.id, chatId);}
+    }
+    return findChatForTask(chats, chatId) ? chatHash(selectionId, chatId) : null;
+}
+
+/** The full page of a Threads panel row id (`<chat>`, `sandbox:<link>` or `sandbox:<link>:<process>`). */
+export function panelThreadPageHash(selectionId: string, threadId: string): string {
+    if (!threadId.startsWith('sandbox:')) {return chatHash(selectionId, threadId);}
+    const rest = threadId.slice('sandbox:'.length);
+    const at = rest.indexOf(':');
+    return at < 0 ? remoteChatHash(selectionId, rest) : remoteChatHash(selectionId, rest.slice(0, at), rest.slice(at + 1));
+}
+
 export function projectHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/project`;
 }

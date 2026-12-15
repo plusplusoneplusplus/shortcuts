@@ -90,8 +90,11 @@ import {
     type ShellProject,
     withPanelThread,
     linkedChatProcessId,
+    panelThreadPageHash,
     projectThreadIdForChat,
+    projectThreadPageHash,
 } from './projectsModel';
+import type { ProjectStatus } from './projectStatus';
 import { chatRpc } from '../../api/chatRpc';
 
 // Moved helpers, re-exported for existing importers.
@@ -834,6 +837,26 @@ function ResourcePanel({ scope, chats, chatsTruncated, chatsLoad, taskId, choice
     );
 }
 
+const WIDE_QUERY = '(min-width: 1024px)';
+
+/** Whether the window is wide enough (1024px, Tailwind's `lg`) to show the Threads panel beside the chat. */
+function isWideLayout(): boolean {
+    return !!window.matchMedia?.(WIDE_QUERY)?.matches;
+}
+
+function useWideLayout(): boolean {
+    const [wide, setWide] = useState(isWideLayout);
+    useEffect(() => {
+        const query = window.matchMedia?.(WIDE_QUERY);
+        if (!query) return undefined;
+        const sync = () => setWide(query.matches);
+        sync();
+        query.addEventListener?.('change', sync);
+        return () => query.removeEventListener?.('change', sync);
+    }, []);
+    return wide;
+}
+
 function readPanelOpen(): boolean {
     try { return window.localStorage.getItem(SIDE_PANEL_OPEN_KEY) !== '0'; } catch { return true; }
 }
@@ -1026,7 +1049,33 @@ export const ORCHESTRATOR_SUGGESTIONS: readonly string[] = [
 ];
 
 /** The project chat header: the project's icon and name, its ⋯ menu, and Settings on the right. */
-function ProjectChatHeader({ project, menu, extra }: { project: ShellProject; menu?: ProjectHeaderMenu; extra?: ProjectMenuExtra }) {
+/** Below 1024px, where the Threads panel is hidden: the project's threads open full width from here. */
+export interface NarrowThreadsEntry { status?: ProjectStatus; onOpen: () => void }
+
+/** The header's Threads button on narrow screens, with how many threads work now and need the user. */
+export function NarrowThreadsButton({ status, onOpen }: NarrowThreadsEntry) {
+    const working = status?.working ?? 0;
+    const needsYou = status?.needsYou ?? 0;
+    const label = ['Threads', working > 0 ? `${working} working` : '', needsYou > 0 ? `${needsYou} need${needsYou === 1 ? 's' : ''} you` : ''].filter(Boolean).join(', ');
+    return (
+        <button type="button" onClick={onOpen} aria-label={label} title={label} data-testid="projects-narrow-threads-open"
+            className="flex h-8 flex-none items-center gap-1.5 rounded-full border border-[#d4d4d4] bg-white px-2.5 text-[12px] text-[#333] hover:border-[#a0a0a0] lg:hidden dark:border-[#3c3c3c] dark:bg-[#252526] dark:text-[#d0d0d0]">
+            <span>Threads</span>
+            {working > 0 && (
+                <span className="flex items-center gap-1" data-testid="projects-narrow-threads-working">
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#5b4bdb]" />{working}
+                </span>
+            )}
+            {needsYou > 0 && (
+                <span className="flex items-center gap-1 font-semibold text-[#9a3412] dark:text-[#fdba74]" data-testid="projects-narrow-threads-needs-you">
+                    <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-[#c2410c]" />{needsYou}
+                </span>
+            )}
+        </button>
+    );
+}
+
+function ProjectChatHeader({ project, menu, extra, threads }: { project: ShellProject; menu?: ProjectHeaderMenu; extra?: ProjectMenuExtra; threads?: NarrowThreadsEntry }) {
     return (
         <div className="flex h-[52px] flex-none items-center gap-2.5 border-b border-[#e5e5e5] px-3.5 dark:border-[#2b2b2b]" data-testid="projects-orchestrator-header">
             <ProjectIcon icon={project.icon} color={project.color} size="lg" />
@@ -1034,6 +1083,7 @@ function ProjectChatHeader({ project, menu, extra }: { project: ShellProject; me
             {menu && <ProjectMenuButton project={project} pinned={menu.pinned} onAction={menu.onAction} placement="header" extra={extra} />}
             <RunLocationIcon location={projectRunLocation(project)} size={14} focusable testId="projects-orchestrator-location" />
             <span className="flex-1" />
+            {threads && <NarrowThreadsButton {...threads} />}
             {menu && (
                 <button type="button" onClick={() => menu.onAction('settings')} aria-label="Project settings" title="Project settings"
                     data-testid="projects-orchestrator-settings"
@@ -1107,7 +1157,7 @@ export function ProjectPausedBanner({ paused, busy, onResume }: { paused: Projec
     );
 }
 
-export function OrchestratorPane({ project, menu }: { project: ShellProject; menu?: ProjectHeaderMenu }) {
+export function OrchestratorPane({ project, menu, threads }: { project: ShellProject; menu?: ProjectHeaderMenu; threads?: NarrowThreadsEntry }) {
     const { members, orchestratorId, models, paused, error, reload } = useGroupMembers(project);
     const controls = useProjectRunControls(project, paused, !!orchestratorId, reload);
     let body: JSX.Element;
@@ -1160,7 +1210,7 @@ export function OrchestratorPane({ project, menu }: { project: ShellProject; men
     }
     return (
         <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col" data-testid="projects-orchestrator">
-            <ProjectChatHeader project={project} menu={menu} extra={members !== null ? controls.extra : undefined} />
+            <ProjectChatHeader project={project} menu={menu} extra={members !== null ? controls.extra : undefined} threads={threads} />
             {paused && <ProjectPausedBanner paused={paused} busy={controls.busy === 'resume'} onResume={() => controls.run('resume')} />}
             {controls.note && (
                 <div role={controls.note.error ? 'alert' : 'status'} data-testid="projects-run-note"
@@ -1191,9 +1241,11 @@ export interface ProjectViewProps {
     remoteChatProcessId?: string | null;
     /** The project ⋯ menu in the orchestrator header. */
     projectMenu?: ProjectHeaderMenu;
+    /** The project's working / needs-you counts, for the narrow-screen Threads button. */
+    status?: ProjectStatus;
 }
 
-export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: linkedTaskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu }: ProjectViewProps) {
+export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: linkedTaskId, choices, remoteChatId = null, remoteChatProcessId = null, projectMenu, status }: ProjectViewProps) {
     const [panelOpen, setPanelOpen] = usePanelOpen();
     const selection = scopeSelection(scope);
     const workspaceId = scopeWorkspace(scope);
@@ -1254,15 +1306,22 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const panelThreadFor = (chatId: string): string | null => threadLookupRef.current?.(chatId)
         ?? (findChatForTask(chats, chatId) ? chatId : null)
         ?? projectThreadIdForChat(chatId, [], sandboxLinks ?? []);
-    /** Opens a chat in the side panel (the orchestrator: the project chat); false when it can't, so the link opens the chat itself. */
-    const openChatInPanel = (chatId: string): boolean => {
+    /**
+     * Opens a chat in the side panel (the orchestrator: the project chat); false when it can't, so the link opens the chat itself.
+     * The panel is hidden on narrow screens: there the thread's full page opens, as from the Inbox, and its bar leads back here.
+     */
+    const openChatInPanel = (chatId: string, href?: string | null): boolean => {
         if (!hasThreads) return false;
         if (orchestratorId && chatId === orchestratorId) {
             window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
             return true;
         }
-        // The panel is hidden on narrow screens: the link opens the chat itself there.
-        if (!window.matchMedia?.('(min-width: 1024px)')?.matches) return false;
+        if (!isWideLayout()) {
+            const page = projectThreadPageHash(selection, chatId, chats, sandboxLinks ?? [], href);
+            if (!page) return false;
+            window.location.hash = page;
+            return true;
+        }
         const threadId = panelThreadFor(chatId);
         if (!threadId) return false;
         setPanelOpen(true);
@@ -1278,7 +1337,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         const href = anchor?.getAttribute('href') ?? null;
         if (!anchor || !href || !(href.startsWith('#chat-references/') || anchor.matches('[data-testid="relay-view-link"]'))) return;
         const chatId = linkedChatProcessId(href);
-        if (chatId && openChatInPanel(chatId)) event.preventDefault();
+        if (chatId && openChatInPanel(chatId, href)) event.preventDefault();
     };
     // Relay row thread chips ("Sent to ‹thread›", "Result from ‹thread›"): named from the project's
     // threads when the message didn't carry a title, and opened in the panel like a Threads row.
@@ -1297,9 +1356,31 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         },
         open: ({ chatId, href }) => {
             const id = chatId ?? linkedChatProcessId(href);
-            return !!id && openChatInPanel(id);
+            return !!id && openChatInPanel(id, href);
         },
     } : null;
+    // Narrow screens hide the Threads panel: a `?thread=` link (a shared link, a
+    // narrow Threads list row) opens that thread's full page instead.
+    const wide = useWideLayout();
+    const [narrowThreadsOpen, setNarrowThreadsOpen] = useState(false);
+    useEffect(() => {
+        if (!groupProject || showsThread || wide) return undefined;
+        const follow = () => {
+            const threadId = panelThreadFromHash(window.location.hash);
+            if (threadId) window.location.replace(panelThreadPageHash(selection, threadId));
+        };
+        follow();
+        window.addEventListener('hashchange', follow);
+        return () => window.removeEventListener('hashchange', follow);
+    }, [groupProject, showsThread, wide, selection]);
+    // Leaving the page (a row opened, Back) closes the full-width list.
+    useEffect(() => {
+        if (!narrowThreadsOpen) return undefined;
+        const close = () => setNarrowThreadsOpen(false);
+        window.addEventListener('hashchange', close);
+        return () => window.removeEventListener('hashchange', close);
+    }, [narrowThreadsOpen]);
+    const narrowThreads = useMemo<NarrowThreadsEntry | undefined>(() => (groupProject ? { status, onOpen: () => setNarrowThreadsOpen(true) } : undefined), [groupProject, status]);
     const headerActions = useMemo<ChatHeaderExtraActions | null>(() => (hasThreads || baseUrl || !canMove ? null : id => [
         { key: 'move-to-project', label: 'Move to project…', icon: <MoveIcon />, onClick: () => setMovingId(id) },
     ]), [hasThreads, baseUrl, canMove]);
@@ -1322,11 +1403,30 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
                             </ChatHeaderAccessoryProvider>
                           </>
                         : scope.kind === 'project' && scope.project.kind === 'group'
-                        ? <OrchestratorPane project={scope.project} menu={projectMenu} />
+                        ? <OrchestratorPane project={scope.project} menu={projectMenu} threads={narrowThreads} />
                         : <NewChatPane scope={scope} chats={chats} choices={choices} />}
                 </div>
                 {showPanel && <ResourcePanel scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} panelChatId={panelChatId} choices={choices} open={panelOpen} onClose={() => setPanelOpen(false)} layoutWidth={rowWidth || undefined}
                     threadLookupRef={threadLookupRef} threadsRequest={threadsRequest} />}
+                {groupProject && narrowThreadsOpen && !wide && (
+                    <div className="absolute inset-0 z-20 flex min-h-0 flex-col bg-white dark:bg-[#1e1e1e]" data-testid="projects-narrow-threads"
+                        onKeyDown={event => backOnEscape(event, () => setNarrowThreadsOpen(false))}>
+                        <nav aria-label="Threads" className="flex h-[52px] flex-none items-center gap-1.5 border-b border-[#e5e5e5] px-2.5 text-[13px] dark:border-[#2b2b2b]">
+                            <button type="button" onClick={() => setNarrowThreadsOpen(false)} aria-label={`Back to ${groupProject.name} chat`} title={`Back to ${groupProject.name} chat (Esc)`}
+                                data-testid="projects-narrow-threads-back"
+                                className="flex h-8 w-8 flex-none items-center justify-center rounded-md text-[#555] hover:bg-[#eaeaea] dark:text-[#b0b0b0] dark:hover:bg-[#2f2f2f]">
+                                <svg aria-hidden="true" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M13 8H3.5M7.5 3.5 3 8l4.5 4.5" /></svg>
+                            </button>
+                            <ProjectIcon icon={groupProject.icon} color={groupProject.color} size="sm" />
+                            <span className="min-w-0 truncate text-[#616161] dark:text-[#a0a0a0]">{groupProject.name}</span>
+                            <span aria-hidden="true" className="flex-none text-[#9a9a9a]">›</span>
+                            <h2 className="m-0 flex-none text-[14px] font-medium text-[#1e1e1e] dark:text-[#e0e0e0]">Threads</h2>
+                        </nav>
+                        <div className="flex min-h-0 flex-1 flex-col">
+                            <ThreadsPane scope={scope} chats={chats} chatsTruncated={chatsTruncated} chatsLoad={chatsLoad} taskId={taskId} />
+                        </div>
+                    </div>
+                )}
                 {hasThreads && !panelOpen && (
                     <button type="button" onClick={() => setPanelOpen(true)} data-testid="projects-panel-open"
                         className="absolute right-3 top-14 z-10 hidden rounded-full border border-[#d4d4d4] bg-white px-3 py-1 text-[12px] shadow-sm hover:border-[#a0a0a0] lg:block dark:border-[#3c3c3c] dark:bg-[#252526]">
