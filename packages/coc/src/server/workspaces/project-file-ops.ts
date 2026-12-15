@@ -2,7 +2,7 @@
  * Project files operations: a project's shared `files/` folder and its pinned
  * files, as FileService's PROJECT_FILES root serves them. Pins live in
  * `group.json` and follow moves and deletes; `onPinsChanged` tells dashboards
- * when they change. The raw bytes route (`GET /api/repo-groups/:id/files/content`)
+ * when they change. The raw bytes route (`GET /api/raw?root=project-files`)
  * stays REST so the browser can open and download files by URL.
  */
 

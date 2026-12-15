@@ -183,7 +183,7 @@ attribute-free `<br>`, `<br/>`, `<br />` through; documents use `safeHtml`), mer
   elements with their content); raw HTML blocks sit in a stamped `div.md-html-block`.
   Relative images (Markdown and HTML) load through the host's `resolveImage`
   (`workspaceImageResolver` in `file-viewer/workspacePreview.ts`, the
-  `/workspaces/:id/files/image` route, relative paths resolved against the workspace
+  `/api/raw?root=repo` route, relative paths resolved against the workspace
   root). Hosts add `md-document` next to `markdown-body` for the semantic element styles.
 - Safe (`shared/markdown/safeMarkdown.ts`: Ask User questions, pull request descriptions):
   URLs limited to http(s), mailto, anchors and relative paths, plain code, `breaks`

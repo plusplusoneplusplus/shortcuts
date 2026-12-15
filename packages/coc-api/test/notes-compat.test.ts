@@ -45,6 +45,15 @@ describe('notes facade over FileService', () => {
         await expect(notes().getContent('repo-shortcuts', 'Journal/monday.md')).rejects.toMatchObject({ code: expect.any(Number) });
     });
 
+    it('stores an image or PDF data URL as an attachment and refuses other data', async () => {
+        const png = await notes().uploadAttachment('repo-shortcuts', 'data:image/png;base64,iVBO');
+        expect(png.path).toMatch(/^\.attachments\/[^/]+\.png$/);
+        const jpeg = await notes().uploadAttachment('repo-shortcuts', 'data:image/jpeg;base64,/9j/');
+        expect(jpeg.path).toMatch(/\.jpg$/);
+        expect((await notes().uploadAttachment('repo-shortcuts', 'data:application/pdf;base64,JVBE')).path).toMatch(/\.pdf$/);
+        await expect(notes().uploadAttachment('repo-shortcuts', 'data:text/plain;base64,aGk=')).rejects.toThrow(/Invalid data URL format/);
+    });
+
     it('lists, adds and removes notes roots in the old roots shape', async () => {
         expect(await notes().listRoots('repo-shortcuts')).toEqual({
             roots: [{ rootId: 'default', label: 'Notes', isDefault: true }],

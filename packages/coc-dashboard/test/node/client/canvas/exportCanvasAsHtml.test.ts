@@ -48,7 +48,7 @@ function makeDeps(over: Partial<ExportCanvasAsHtmlDeps> = {}): ExportCanvasAsHtm
     };
 }
 
-const PROXY_IMG = '/api/workspaces/ws1/files/image?path=%2Ftmp%2Fa.png';
+const PROXY_IMG = '/api/raw?root=repo&id=ws1&path=%2Ftmp%2Fa.png';
 
 /** Markdown render output with a local image, a mermaid block, and a code block. */
 const RENDERED_MARKDOWN =
@@ -84,7 +84,7 @@ describe('exportCanvasAsHtml — markdown', () => {
         const deps = makeDeps({ renderMarkdown: () => RENDERED_MARKDOWN });
         const { html = '' } = await exportCanvasAsHtml(mdCanvas(), deps);
         expect(html).not.toContain('/api/workspaces');
-        expect(html).not.toContain('files/image');
+        expect(html).not.toContain('/raw?root=repo&');
         expect(html).not.toMatch(/\/tmp\//);
     });
 
@@ -221,17 +221,17 @@ describe('exportCanvasAsHtml — download + failure', () => {
 
 describe('refToUrl', () => {
     it('returns an origin-relative proxy URL as-is', () => {
-        expect(refToUrl('/api/workspaces/ws/files/image?path=x', 'ws')).toBe(
-            '/api/workspaces/ws/files/image?path=x',
+        expect(refToUrl('/api/raw?root=repo&id=ws&path=x', 'ws')).toBe(
+            '/api/raw?root=repo&id=ws&path=x',
         );
     });
 
     it('wraps a local path / relative attachment ref in the workspace proxy URL', () => {
         expect(refToUrl('.attachments/abc.png', 'ws1')).toBe(
-            '/api/workspaces/ws1/files/image?path=.attachments%2Fabc.png',
+            '/api/raw?root=repo&id=ws1&path=.attachments%2Fabc.png',
         );
         expect(refToUrl('/home/u/a.png'.replace(/^\//, ''), 'ws1')).toContain(
-            '/api/workspaces/ws1/files/image?path=',
+            '/api/raw?root=repo&id=ws1&path=',
         );
     });
 

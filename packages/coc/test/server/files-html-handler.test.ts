@@ -77,7 +77,7 @@ function mkdtempOutsideAllowedRoots(prefix: string, disallowedRoots: string[]): 
     return undefined;
 }
 
-describe('GET /api/workspaces/:id/files/html', () => {
+describe('GET /api/raw?root=repo&as=html', () => {
     let server: ExecutionServer | undefined;
     let dataDir: string;
     let workspaceDir: string;
@@ -115,7 +115,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
         const filePath = path.join(workspaceDir, 'chart.html');
         fs.writeFileSync(filePath, '<html><body>chart</body></html>', 'utf-8');
 
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent('chart.html')}`);
+        const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent('chart.html')}`);
 
         expect(res.status).toBe(200);
         expect(res.body).toContain('chart');
@@ -130,7 +130,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
         const srv = await startServer();
         fs.writeFileSync(path.join(workspaceDir, 'chart.png'), 'not html', 'utf-8');
 
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent('chart.png')}`);
+        const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent('chart.png')}`);
 
         expect(res.status).toBe(415);
     });
@@ -138,7 +138,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
     it('rejects relative traversal outside the workspace', async () => {
         const srv = await startServer();
 
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent('../outside.html')}`);
+        const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent('../outside.html')}`);
 
         expect(res.status).toBe(403);
     });
@@ -146,7 +146,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
     it('returns 404 for missing HTML files', async () => {
         const srv = await startServer();
 
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent('missing.html')}`);
+        const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent('missing.html')}`);
 
         expect(res.status).toBe(404);
     });
@@ -155,7 +155,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
         const srv = await startServer();
         fs.writeFileSync(path.join(workspaceDir, 'large.html'), 'x'.repeat(4 * 1024 * 1024 + 1), 'utf-8');
 
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent('large.html')}`);
+        const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent('large.html')}`);
 
         expect(res.status).toBe(413);
     });
@@ -167,7 +167,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
         const outputPath = path.join(outputsDir, 'dashboard.html');
         fs.writeFileSync(outputPath, '<html><body>dashboard</body></html>', 'utf-8');
 
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent(outputPath)}`);
+        const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent(outputPath)}`);
 
         expect(res.status).toBe(200);
         expect(res.body).toContain('dashboard');
@@ -180,7 +180,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
             const tempPath = path.join(tempDir, 'animation.html');
             fs.writeFileSync(tempPath, '<html><body>animation</body></html>', 'utf-8');
 
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent(tempPath)}`);
+            const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent(tempPath)}`);
 
             expect(res.status).toBe(200);
             expect(res.body).toContain('animation');
@@ -197,7 +197,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
             fs.writeFileSync(tempPath, '<html><body>temp file url</body></html>', 'utf-8');
 
             const fileUrl = pathToFileURL(tempPath).href;
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent(fileUrl)}`);
+            const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent(fileUrl)}`);
 
             expect(res.status).toBe(200);
             expect(res.body).toContain('temp file url');
@@ -212,7 +212,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
         fs.writeFileSync(filePath, '<html><body>workspace file url</body></html>', 'utf-8');
 
         const fileUrl = pathToFileURL(filePath).href;
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent(fileUrl)}`);
+        const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent(fileUrl)}`);
 
         expect(res.status).toBe(200);
         expect(res.body).toContain('workspace file url');
@@ -229,7 +229,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
                 const filePath = path.join(sessionDir, 'session-output.html');
                 fs.writeFileSync(filePath, '<html><body>provider session</body></html>', 'utf-8');
 
-                const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent(filePath)}`);
+                const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent(filePath)}`);
 
                 expect(res.status).toBe(200);
                 expect(res.body).toContain('provider session');
@@ -273,7 +273,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
             const outsideFile = path.join(outsideDir, 'outside.html');
             fs.writeFileSync(outsideFile, '<html><body>outside</body></html>', 'utf-8');
 
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent(outsideFile)}`);
+            const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent(outsideFile)}`);
 
             expect(res.status).toBe(403);
             expect(res.body).toContain('outside allowed HTML roots');
@@ -285,7 +285,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
     it('returns 400 for malformed file URLs', async () => {
         const srv = await startServer();
 
-        const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent('file://%00')}`);
+        const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent('file://%00')}`);
 
         expect(res.status).toBe(400);
         expect(res.body).toContain('Invalid path');
@@ -313,7 +313,7 @@ describe('GET /api/workspaces/:id/files/html', () => {
                 return;
             }
 
-            const res = await request(`${srv.url}/api/workspaces/${wsId}/files/html?path=${encodeURIComponent('linked.html')}`);
+            const res = await request(`${srv.url}/api/raw?root=repo&id=${wsId}&as=html&path=${encodeURIComponent('linked.html')}`);
 
             expect(res.status).toBe(403);
         } finally {

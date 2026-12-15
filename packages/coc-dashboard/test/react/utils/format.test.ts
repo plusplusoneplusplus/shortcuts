@@ -445,7 +445,7 @@ describe('imageSrcToDataUri', () => {
     it('returns a base64 data URI for a fetchable same-origin proxy image', async () => {
         const blob = new Blob(['PNGBYTES'], { type: 'image/png' });
         globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => blob }) as any;
-        const uri = await imageSrcToDataUri('/api/workspaces/ws-1/files/image?path=a.png');
+        const uri = await imageSrcToDataUri('/api/raw?root=repo&id=ws-1&path=a.png');
         expect(uri).toMatch(/^data:image\/png;base64,/);
     });
 
@@ -477,7 +477,7 @@ describe('enrichSelectionHtmlWithInlineImages', () => {
         const blob = new Blob(['PNGBYTES'], { type: 'image/png' });
         globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => blob }) as any;
         const frag = makeImageFragment({
-            src: '/api/workspaces/ws-1/files/image?path=a.png',
+            src: '/api/raw?root=repo&id=ws-1&path=a.png',
             loading: 'lazy',
             onerror: 'boom()',
             'data-local-path': 'a.png',
@@ -568,7 +568,7 @@ describe('copySelectionWithInlineImages', () => {
     it('prevents default, writes a sync fallback, then upgrades to inlined data-URI HTML', async () => {
         const { write, items } = installClipboard();
         globalThis.fetch = vi.fn().mockResolvedValue({ ok: true, blob: async () => new Blob(['P'], { type: 'image/png' }) }) as any;
-        const frag = makeImageFragment({ src: '/api/workspaces/ws-1/files/image?path=a.png' });
+        const frag = makeImageFragment({ src: '/api/raw?root=repo&id=ws-1&path=a.png' });
         const setData = vi.fn();
         const preventDefault = vi.fn();
 
@@ -582,7 +582,7 @@ describe('copySelectionWithInlineImages', () => {
 
         // Synchronous best-effort fallback: original (un-inlined) HTML + text.
         const htmlCall = setData.mock.calls.find(c => c[0] === 'text/html');
-        expect(htmlCall?.[1]).toContain('/api/workspaces');
+        expect(htmlCall?.[1]).toContain('/api/raw');
         expect(setData).toHaveBeenCalledWith('text/plain', 'before  after');
 
         await result;
@@ -591,7 +591,7 @@ describe('copySelectionWithInlineImages', () => {
         expect(write).toHaveBeenCalledTimes(1);
         const upgradedHtml = await readBlobText(items[0].payload['text/html']);
         expect(upgradedHtml).toContain('data:image/png;base64,');
-        expect(upgradedHtml).not.toContain('/api/workspaces');
+        expect(upgradedHtml).not.toContain('/api/raw');
     });
 
     it('rejects the returned promise when the async clipboard write fails (caller catches)', async () => {

@@ -95,6 +95,19 @@ export function createNotesFilesFacade(rpc: Client<typeof FileService>) {
             return { path: res.file?.path ?? path, type };
         },
 
+        /**
+         * Stores an image or PDF given as a base64 `data:` URL in the root's
+         * attachment folder; answers the root-relative path to reference.
+         */
+        async uploadAttachment(ws: string, dataUrl: string, rootName?: string) {
+            const match = /^data:(image\/([\w+.-]+)|application\/pdf);base64,(.+)$/s.exec(dataUrl);
+            if (!match) {throw new Error('Invalid data URL format — expected data:image/<type>;base64,... or data:application/pdf;base64,...');}
+            const subtype = (match[2] ?? 'pdf').toLowerCase();
+            const ext = subtype === 'jpeg' ? 'jpg' : subtype === 'svg+xml' ? 'svg' : subtype;
+            const res = await rpc.createFile({ root: root(ws, rootName), path: `attachment.${ext}`, content: match[3], binary: true });
+            return { path: res.file?.path ?? '' };
+        },
+
         async renameNode(ws: string, oldPath: string, newPath: string, rootName?: string) {
             const res = await rpc.updateFile({ root: root(ws, rootName), path: oldPath, file: { path: newPath }, updateMask: { paths: ['path'] } });
             return { oldPath, newPath: res.file?.path ?? newPath };

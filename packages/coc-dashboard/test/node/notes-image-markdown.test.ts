@@ -20,7 +20,7 @@ describe('Image URL rewriting', () => {
             const html = '<p>Hello</p><img src=".attachments/abc-123.png" alt="screenshot">';
             const result = rewriteImageSrcToApi(html, 'my-ws');
             expect(result).toContain(
-                'src="/api/workspaces/my-ws/notes/image?path=.attachments%2Fabc-123.png"'
+                'src="/api/raw?root=notes&id=my-ws&path=.attachments%2Fabc-123.png"'
             );
             expect(result).toContain('alt="screenshot"');
         });
@@ -51,7 +51,7 @@ describe('Image URL rewriting', () => {
         it('should encode workspace IDs with special characters', () => {
             const html = '<img src=".attachments/test.png">';
             const result = rewriteImageSrcToApi(html, 'ws/special');
-            expect(result).toContain('/api/workspaces/ws%2Fspecial/notes/image');
+            expect(result).toContain('/api/raw?root=notes&id=ws%2Fspecial');
         });
     });
 
@@ -61,13 +61,13 @@ describe('Image URL rewriting', () => {
 
     describe('rewriteImageSrcToRelative', () => {
         it('should rewrite API URLs back to relative paths', () => {
-            const md = '![screenshot](/api/workspaces/my-ws/notes/image?path=.attachments%2Fabc-123.png)';
+            const md = '![screenshot](/api/raw?root=notes&id=my-ws&path=.attachments%2Fabc-123.png)';
             const result = rewriteImageSrcToRelative(md);
             expect(result).toBe('![screenshot](.attachments/abc-123.png)');
         });
 
         it('should handle multiple image references', () => {
-            const md = '![a](/api/workspaces/ws/notes/image?path=.attachments%2Fa.png)\n\n![b](/api/workspaces/ws/notes/image?path=.attachments%2Fb.jpg)';
+            const md = '![a](/api/raw?root=notes&id=ws&path=.attachments%2Fa.png)\n\n![b](/api/raw?root=notes&id=ws&path=.attachments%2Fb.jpg)';
             const result = rewriteImageSrcToRelative(md);
             expect(result).toContain('![a](.attachments/a.png)');
             expect(result).toContain('![b](.attachments/b.jpg)');
@@ -84,7 +84,7 @@ describe('Image URL rewriting', () => {
         });
 
         it('should handle empty alt text', () => {
-            const md = '![](/api/workspaces/ws/notes/image?path=.attachments%2Ftest.png)';
+            const md = '![](/api/raw?root=notes&id=ws&path=.attachments%2Ftest.png)';
             const result = rewriteImageSrcToRelative(md);
             expect(result).toBe('![](.attachments/test.png)');
         });
@@ -98,7 +98,7 @@ describe('Image URL rewriting', () => {
         it('should rewrite Windows absolute path to local-image API URL', () => {
             const html = '<img src="C:\\src\\repo\\chart.png" alt="chart">';
             const result = rewriteImageSrcToApi(html, 'my-ws');
-            expect(result).toContain('/api/workspaces/my-ws/notes/local-image?path=');
+            expect(result).toContain('/api/raw?root=repo&id=my-ws&path=');
             expect(result).toContain(encodeURIComponent('C:\\src\\repo\\chart.png'));
             expect(result).toContain('alt="chart"');
         });
@@ -106,19 +106,19 @@ describe('Image URL rewriting', () => {
         it('should rewrite Windows forward-slash path', () => {
             const html = '<img src="C:/src/repo/chart.png">';
             const result = rewriteImageSrcToApi(html, 'ws-1');
-            expect(result).toContain('/api/workspaces/ws-1/notes/local-image?path=');
+            expect(result).toContain('/api/raw?root=repo&id=ws-1&path=');
             expect(result).toContain(encodeURIComponent('C:/src/repo/chart.png'));
         });
 
         it('should rewrite Unix absolute path to local-image API URL', () => {
             const html = '<img src="/home/user/repo/chart.png">';
             const result = rewriteImageSrcToApi(html, 'ws-1');
-            expect(result).toContain('/api/workspaces/ws-1/notes/local-image?path=');
+            expect(result).toContain('/api/raw?root=repo&id=ws-1&path=');
             expect(result).toContain(encodeURIComponent('/home/user/repo/chart.png'));
         });
 
         it('should not double-rewrite /api/ paths', () => {
-            const html = '<img src="/api/workspaces/ws/notes/image?path=.attachments%2Ftest.png">';
+            const html = '<img src="/api/raw?root=notes&id=ws&path=.attachments%2Ftest.png">';
             const result = rewriteImageSrcToApi(html, 'ws');
             // Should remain unchanged — /api/ prefix guard prevents double-rewrite
             expect(result).toBe(html);
@@ -127,8 +127,8 @@ describe('Image URL rewriting', () => {
         it('should handle mixed .attachments and absolute paths', () => {
             const html = '<img src=".attachments/a.png"><img src="C:\\repo\\b.png">';
             const result = rewriteImageSrcToApi(html, 'ws');
-            expect(result).toContain('/notes/image?path=');
-            expect(result).toContain('/notes/local-image?path=');
+            expect(result).toContain('/raw?root=notes&');
+            expect(result).toContain('/raw?root=repo&');
         });
 
         it('should still pass through external URLs unchanged', () => {
@@ -144,19 +144,19 @@ describe('Image URL rewriting', () => {
 
     describe('rewriteImageSrcToRelative — local-image URLs', () => {
         it('should rewrite local-image API URL back to Windows absolute path', () => {
-            const md = `![chart](/api/workspaces/ws/notes/local-image?path=${encodeURIComponent('C:\\src\\repo\\chart.png')})`;
+            const md = `![chart](/api/raw?root=repo&id=ws&path=${encodeURIComponent('C:\\src\\repo\\chart.png')})`;
             const result = rewriteImageSrcToRelative(md);
             expect(result).toBe('![chart](C:\\src\\repo\\chart.png)');
         });
 
         it('should rewrite local-image API URL back to Unix absolute path', () => {
-            const md = `![chart](/api/workspaces/ws/notes/local-image?path=${encodeURIComponent('/home/user/chart.png')})`;
+            const md = `![chart](/api/raw?root=repo&id=ws&path=${encodeURIComponent('/home/user/chart.png')})`;
             const result = rewriteImageSrcToRelative(md);
             expect(result).toBe('![chart](/home/user/chart.png)');
         });
 
         it('should rewrite local-image HTML img tags back to absolute paths', () => {
-            const md = `<img src="/api/workspaces/ws/notes/local-image?path=${encodeURIComponent('C:\\repo\\img.png')}" width="300" />`;
+            const md = `<img src="/api/raw?root=repo&id=ws&path=${encodeURIComponent('C:\\repo\\img.png')}" width="300" />`;
             const result = rewriteImageSrcToRelative(md);
             expect(result).toContain('src="C:\\repo\\img.png"');
             expect(result).toContain('width="300"');
@@ -164,8 +164,8 @@ describe('Image URL rewriting', () => {
 
         it('should handle mixed .attachments and local-image URLs', () => {
             const md = [
-                '![a](/api/workspaces/ws/notes/image?path=.attachments%2Fa.png)',
-                `![b](/api/workspaces/ws/notes/local-image?path=${encodeURIComponent('C:\\repo\\b.png')})`,
+                '![a](/api/raw?root=notes&id=ws&path=.attachments%2Fa.png)',
+                `![b](/api/raw?root=repo&id=ws&path=${encodeURIComponent('C:\\repo\\b.png')})`,
             ].join('\n');
             const result = rewriteImageSrcToRelative(md);
             expect(result).toContain('![a](.attachments/a.png)');
@@ -173,7 +173,7 @@ describe('Image URL rewriting', () => {
         });
 
         it('should handle empty alt text for local-image', () => {
-            const md = `![](/api/workspaces/ws/notes/local-image?path=${encodeURIComponent('/opt/img.png')})`;
+            const md = `![](/api/raw?root=repo&id=ws&path=${encodeURIComponent('/opt/img.png')})`;
             const result = rewriteImageSrcToRelative(md);
             expect(result).toBe('![](/opt/img.png)');
         });
@@ -191,7 +191,7 @@ describe('Image URL rewriting', () => {
             expect(html).toContain('<img');
 
             const rewrittenHtml = rewriteImageSrcToApi(html, 'test-ws');
-            expect(rewrittenHtml).toContain('/api/workspaces/test-ws/notes/local-image');
+            expect(rewrittenHtml).toContain('/api/raw?root=repo&id=test-ws');
 
             let savedMd = htmlToMarkdown(rewrittenHtml);
             savedMd = rewriteImageSrcToRelative(savedMd);
@@ -238,7 +238,7 @@ describe('Image URL rewriting', () => {
             expect(html).toContain('data-pdf-url=".attachments/sample.pdf"');
 
             const rewrittenHtml = rewriteImageSrcToApi(html, 'test-ws');
-            expect(rewrittenHtml).toContain('data-pdf-url="/api/workspaces/test-ws/notes/image?path=');
+            expect(rewrittenHtml).toContain('data-pdf-url="/api/raw?root=notes&id=test-ws&path=');
 
             let savedMd = htmlToMarkdown(rewrittenHtml);
             savedMd = rewriteImageSrcToRelative(savedMd);

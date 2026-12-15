@@ -62,12 +62,12 @@ describe('NoteEditorIO', () => {
 
         it('imageApiUrl produces the notes endpoint URL', () => {
             const url = defaultNoteEditorIO.imageApiUrl('ws1', '.attachments/uuid.png');
-            expect(url).toBe('/api/workspaces/ws1/notes/image?path=.attachments%2Fuuid.png');
+            expect(url).toBe('/api/raw?root=notes&id=ws1&path=.attachments%2Fuuid.png');
         });
 
         it('imageApiUrl encodes special characters in workspaceId', () => {
             const url = defaultNoteEditorIO.imageApiUrl('ws/special', '.attachments/img.png');
-            expect(url).toBe('/api/workspaces/ws%2Fspecial/notes/image?path=.attachments%2Fimg.png');
+            expect(url).toBe('/api/raw?root=notes&id=ws%2Fspecial&path=.attachments%2Fimg.png');
         });
     });
 
@@ -80,7 +80,7 @@ describe('NoteEditorIO', () => {
             const html = '<img src=".attachments/uuid.png" alt="pic">';
             const result = rewriteHtmlImageSrc(html, notesIo, 'ws1');
             expect(result).toBe(
-                '<img src="/api/workspaces/ws1/notes/image?path=.attachments%2Fuuid.png" alt="pic">',
+                '<img src="/api/raw?root=notes&id=ws1&path=.attachments%2Fuuid.png" alt="pic">',
             );
         });
 
@@ -116,16 +116,16 @@ describe('NoteEditorIO', () => {
         it('rewrites data-pdf-url .attachments/ paths to API URLs', () => {
             const html = '<div class="md-pdf-embed" data-pdf-url=".attachments/doc.pdf" data-pdf-label="Doc"></div>';
             const result = rewriteHtmlImageSrc(html, notesIo, 'ws1');
-            expect(result).toContain('data-pdf-url="/api/workspaces/ws1/notes/image?path=.attachments%2Fdoc.pdf"');
+            expect(result).toContain('data-pdf-url="/api/raw?root=notes&id=ws1&path=.attachments%2Fdoc.pdf"');
         });
 
         it('rewrites data-pdf-url .images/ paths and leaves already-API pdf urls untouched', () => {
             const relative = '<div class="md-pdf-embed" data-pdf-url=".images/doc.pdf"></div>';
             expect(rewriteHtmlImageSrc(relative, notesIo, 'ws1')).toContain(
-                'data-pdf-url="/api/workspaces/ws1/notes/image?path=.images%2Fdoc.pdf"',
+                'data-pdf-url="/api/raw?root=notes&id=ws1&path=.images%2Fdoc.pdf"',
             );
 
-            const alreadyApi = '<div class="md-pdf-embed" data-pdf-url="/api/workspaces/ws1/notes/image?path=.attachments%2Fdoc.pdf"></div>';
+            const alreadyApi = '<div class="md-pdf-embed" data-pdf-url="/api/raw?root=notes&id=ws1&path=.attachments%2Fdoc.pdf"></div>';
             expect(rewriteHtmlImageSrc(alreadyApi, notesIo, 'ws1')).toBe(alreadyApi);
         });
     });

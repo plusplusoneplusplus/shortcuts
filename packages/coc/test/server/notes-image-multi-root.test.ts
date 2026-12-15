@@ -21,6 +21,7 @@ import { writeRepoPreferences } from '../../src/server/preferences-handler';
 import { safeRm } from '../helpers/safe-rm';
 import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 import { isNotesFileUrl, notesRequest } from '../helpers/notes-rpc-request';
+import { uploadNoteImage } from '../helpers/note-attachment-rpc';
 
 // ============================================================================
 // HTTP helpers
@@ -136,11 +137,11 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
     // ========================================================================
 
     describe('POST — default root', () => {
-        it('stores image in .attachments/ and returns rootId=default', async () => {
+        it('stores image in .attachments/ of the default root', async () => {
             const srv = await startServer();
             await registerWorkspace(srv);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'shot.png',
                 data: TINY_PNG_DATA_URL,
             });
@@ -148,7 +149,6 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.path).toMatch(/^\.attachments\/[0-9a-f-]+\.png$/);
-            expect(body.rootId).toBe('default');
 
             // Verify file exists in managed area
             const notesRoot = getRepoDataPath(dataDir, wsId, 'notes');
@@ -159,7 +159,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             const srv = await startServer();
             await registerWorkspace(srv);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'shot.png',
                 data: TINY_PNG_DATA_URL,
                 root: 'default',
@@ -168,7 +168,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.path).toMatch(/^\.attachments\//);
-            expect(body.rootId).toBe('default');
+            expect(fs.existsSync(path.join(getRepoDataPath(dataDir, wsId, 'notes'), body.path))).toBe(true);
         });
     });
 
@@ -186,7 +186,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             fs.mkdirSync(path.join(workspaceDir, repoRoot), { recursive: true });
             configureRoots([repoRoot]);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'diagram.png',
                 data: TINY_PNG_DATA_URL,
                 root: repoRoot,
@@ -195,7 +195,6 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             expect(res.status).toBe(201);
             const body = JSON.parse(res.body);
             expect(body.path).toMatch(/^\.images\/[0-9a-f-]+\.png$/);
-            expect(body.rootId).toBe(repoRoot);
 
             // Verify file is co-located in the workspace repo
             const absPath = path.join(workspaceDir, repoRoot, body.path);
@@ -210,7 +209,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             const srv = await startServer();
             await registerWorkspace(srv);
 
-            const res = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const res = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'shot.png',
                 data: TINY_PNG_DATA_URL,
                 root: 'not-configured',
@@ -239,7 +238,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             const rootId = JSON.parse(rootsRes.body).roots.find((root: any) => root.label === 'Task Plans')?.rootId;
             expect(rootId).toMatch(/^task:[a-f0-9]{64}$/);
 
-            const uploadRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const uploadRes = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'diagram.png',
                 data: TINY_PNG_DATA_URL,
                 root: rootId,
@@ -247,13 +246,13 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             expect(uploadRes.status).toBe(403);
 
             const symlinkRead = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent('.images/secret.png')}&root=${encodeURIComponent(rootId)}`,
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent('.images/secret.png')}&name=${encodeURIComponent(rootId)}`,
             );
             expect(symlinkRead.status).toBe(403);
 
             for (const invalidPath of ['C:\\outside\\secret.png', '\\\\server\\share\\secret.png']) {
                 const response = await request(
-                    `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(invalidPath)}&root=${encodeURIComponent(rootId)}`,
+                    `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(invalidPath)}&name=${encodeURIComponent(rootId)}`,
                 );
                 expect(response.status, invalidPath).toBe(403);
             }
@@ -297,25 +296,24 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             for (const [index, entry] of entries.entries()) {
                 const rootQuery = encodeURIComponent(entry.rootId);
                 const seededRes = await request(
-                    `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent('.images/shared.png')}&root=${rootQuery}`,
+                    `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent('.images/shared.png')}&name=${rootQuery}`,
                 );
                 expect(seededRes.status).toBe(200);
                 expect(seededRes.rawBody).toEqual(seededImages[index]);
 
                 const uploadedImage = Buffer.concat([basePng, Buffer.from(`uploaded-root-${index}`)]);
-                const uploadRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+                const uploadRes = await uploadNoteImage(srv.url, wsId, {
                     fileName: 'diagram.png',
                     data: `data:image/png;base64,${uploadedImage.toString('base64')}`,
                     root: entry.rootId,
                 });
                 expect(uploadRes.status).toBe(201);
                 const upload = JSON.parse(uploadRes.body);
-                expect(upload.rootId).toBe(entry.rootId);
                 expect(upload.path).toMatch(/^\.images\/[0-9a-f-]+\.png$/);
                 expect(fs.readFileSync(path.join(entry.directory, upload.path))).toEqual(uploadedImage);
 
                 const reloadRes = await request(
-                    `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(upload.path)}&root=${rootQuery}`,
+                    `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(upload.path)}&name=${rootQuery}`,
                 );
                 expect(reloadRes.status).toBe(200);
                 expect(reloadRes.rawBody).toEqual(uploadedImage);
@@ -340,7 +338,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             await registerWorkspace(srv);
 
             // Upload first
-            const uploadRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const uploadRes = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'shot.png',
                 data: TINY_PNG_DATA_URL,
             });
@@ -349,7 +347,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
 
             // Serve
             const getRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(imgPath)}`,
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(imgPath)}`,
             );
             expect(getRes.status).toBe(200);
         });
@@ -369,7 +367,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             configureRoots([repoRoot]);
 
             // Upload
-            const uploadRes = await postJSON(`${srv.url}/api/workspaces/${wsId}/notes/image`, {
+            const uploadRes = await uploadNoteImage(srv.url, wsId, {
                 fileName: 'diagram.png',
                 data: TINY_PNG_DATA_URL,
                 root: repoRoot,
@@ -379,7 +377,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
 
             // Serve with root param
             const getRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=${encodeURIComponent(imgPath)}&root=${encodeURIComponent(repoRoot)}`,
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=${encodeURIComponent(imgPath)}&name=${encodeURIComponent(repoRoot)}`,
             );
             expect(getRes.status).toBe(200);
         });
@@ -389,7 +387,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             await registerWorkspace(srv);
 
             const getRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=.images/test.png&root=unconfigured`,
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=.images/test.png&name=unconfigured`,
             );
             expect(getRes.status).toBe(400);
             expect(getRes.body).toContain('not configured');
@@ -405,7 +403,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
 
             // Try to escape .images/ directory
             const getRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=../../../etc/passwd&root=${encodeURIComponent(repoRoot)}`,
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=../../../etc/passwd&name=${encodeURIComponent(repoRoot)}`,
             );
             expect(getRes.status).toBe(403);
         });
@@ -421,7 +419,7 @@ describe('Notes Image Handler — Multi-Root', { timeout: 30_000 }, () => {
             configureRoots([repoRoot]);
 
             const getRes = await request(
-                `${srv.url}/api/workspaces/${wsId}/notes/image?path=secret.txt&root=${encodeURIComponent(repoRoot)}`,
+                `${srv.url}/api/raw?root=notes&id=${wsId}&path=secret.txt&name=${encodeURIComponent(repoRoot)}`,
             );
             expect(getRes.status).toBe(403);
         });

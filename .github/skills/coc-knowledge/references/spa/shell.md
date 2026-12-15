@@ -1050,10 +1050,10 @@ the notes image API.
 `.pdf` embeds (`![label](x.pdf)`) round-trip through the `pdfBlock` Tiptap node
 (tiptap-embeds `createPdfBlock`, configured in
 `react/features/notes/editor/extensions/pdfBlock.tsx`). Its `pdfBlockUrl` policy renders
-only exact same-origin Notes `image`/`local-image` PDF routes in an unsandboxed
+only exact same-origin `/api/raw` PDF URLs (`root=notes` or `root=repo`) in an unsandboxed
 browser-native iframe, keeps other HTTP(S) PDFs link-only, and exposes no active URL for
 unsafe values. External-open wording reads the preload-backed `isDesktopShell()`
-capability; Insert PDF uploads through the notes image endpoint.
+capability; Insert PDF uploads as a notes attachment (FileService `CreateFile`, binary).
 
 ## Chat load performance (per-conversation request budget)
 

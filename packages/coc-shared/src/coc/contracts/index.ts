@@ -8,6 +8,7 @@ export * from './explorer';
 export * from './git';
 export * from './language-servers';
 export * from './notes';
+export * from './raw';
 export * from './preferences';
 export * from './repo-groups';
 export * from './processes';

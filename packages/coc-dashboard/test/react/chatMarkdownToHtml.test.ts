@@ -478,7 +478,7 @@ describe('chatMarkdownToHtml — Windows paths with spaces in links', () => {
             'ws1',
         );
         expect(html).toContain('<img');
-        expect(html).toContain('src="/api/workspaces/ws1/files/image?path=');
+        expect(html).toContain('src="/api/raw?root=repo&id=ws1&path=');
         expect(html).toContain(encodeURIComponent('C:/Users/Yiheng Tao/.copilot/screenshot.png'));
     });
 
@@ -492,7 +492,7 @@ describe('chatMarkdownToHtml — Windows paths with spaces in links', () => {
     it('renders image with Windows path without spaces (unchanged behavior)', () => {
         const html = chatMarkdownToHtml('![img](C:\\Users\\Bob\\file.png)', 'ws1');
         expect(html).toContain('<img');
-        expect(html).toContain('src="/api/workspaces/ws1/files/image?path=');
+        expect(html).toContain('src="/api/raw?root=repo&id=ws1&path=');
         expect(html).toContain(encodeURIComponent('C:/Users/Bob/file.png'));
     });
 
@@ -553,7 +553,7 @@ describe('chatMarkdownToHtml — image rendering', () => {
 
     it('rewrites local path to proxy URL when wsId is provided', () => {
         const html = chatMarkdownToHtml('![screenshot](/tmp/screenshot.png)', 'my-workspace');
-        expect(html).toContain('src="/api/workspaces/my-workspace/files/image?path=');
+        expect(html).toContain('src="/api/raw?root=repo&id=my-workspace&path=');
         expect(html).not.toContain('data-local-path=');
     });
 
@@ -562,7 +562,7 @@ describe('chatMarkdownToHtml — image rendering', () => {
         'C:/data/browser screenshots/chart.jpg',
     ])('renders angle-bracket screenshot paths with spaces: %s', imagePath => {
         const html = chatMarkdownToHtml(`![screenshot](<${imagePath}>)`, 'ws1');
-        expect(html).toContain(`src="/api/workspaces/ws1/files/image?path=${encodeURIComponent(imagePath)}"`);
+        expect(html).toContain(`src="/api/raw?root=repo&id=ws1&path=${encodeURIComponent(imagePath)}"`);
         expect(html).toContain('alt="screenshot"');
         expect(html).not.toContain('data-local-path=');
     });
@@ -574,7 +574,7 @@ describe('chatMarkdownToHtml — image rendering', () => {
 
     it('URL-encodes wsId in proxy URL', () => {
         const html = chatMarkdownToHtml('![img](/tmp/img.png)', 'my ws/id');
-        expect(html).toContain('/api/workspaces/' + encodeURIComponent('my ws/id') + '/files/image');
+        expect(html).toContain('/api/raw?root=repo&id=' + encodeURIComponent('my ws/id') + '&path=');
     });
 
     it('includes onerror fallback on rewritten local image', () => {
@@ -586,7 +586,7 @@ describe('chatMarkdownToHtml — image rendering', () => {
     it('does not rewrite external https images even when wsId provided', () => {
         const html = chatMarkdownToHtml('![pic](https://example.com/img.png)', 'ws1');
         expect(html).toContain('src="https://example.com/img.png"');
-        expect(html).not.toContain('/files/image');
+        expect(html).not.toContain('/raw?root=repo&');
     });
 });
 

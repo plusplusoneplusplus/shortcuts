@@ -138,7 +138,7 @@ function blobToDataUri(blob: Blob): Promise<string> {
 /**
  * Fetch an image `src` and return it as a base64 `data:` URI, or `null` when it
  * cannot be inlined. Same-origin proxy URLs
- * (`/api/workspaces/:id/files/image?path=…`) inline reliably; cross-origin
+ * (`/api/raw?root=repo&id=…&path=…`) inline reliably; cross-origin
  * remote URLs may reject the fetch (CORS), in which case the caller keeps the
  * original URL. Never throws. A `src` that is already a `data:` URI is returned
  * unchanged.

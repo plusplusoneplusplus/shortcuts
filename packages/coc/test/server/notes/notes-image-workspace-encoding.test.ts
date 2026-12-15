@@ -1,9 +1,9 @@
 /**
- * An encoded slash in a workspace id stays inside one route segment.
+ * A workspace id with a slash in it is looked up as one id.
  *
- * The dashboard client encodes workspace ids with `encodePathSegment`, so
- * `repo/a` reaches the server as `repo%2Fa`. The notes image route must match
- * it as one id (a 404 about the workspace), not miss the route entirely.
+ * `/api/raw` names the workspace in the query (`id=repo%2Fa`), so a slash
+ * inside it is part of the id: a request for an unknown one is a 404 about
+ * the workspace.
  */
 import * as fs from 'fs';
 import * as os from 'os';
@@ -27,7 +27,7 @@ describe('notes image route workspace encoding', () => {
         store = undefined;
     });
 
-    it('keeps slashes inside encoded workspace ids as one route segment', async () => {
+    it('looks up a workspace id with a slash as one id', async () => {
         dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'coc-notes-encoding-'));
         const processStore = createProcessStore(dataDir, 'sqlite');
         store = processStore as { close?: () => void };
@@ -45,11 +45,8 @@ describe('notes image route workspace encoding', () => {
             },
         } as Parameters<typeof createExecutionServer>[0]);
 
-        const response = await fetch(`${server.url}/api/workspaces/${encodeURIComponent('repo/a')}/notes/image`, {
-            method: 'POST',
-            headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ fileName: 'a.png', data: 'aGk=' }),
-        });
+        const query = new URLSearchParams({ root: 'notes', id: 'repo/a', path: '.attachments/a.png' });
+        const response = await fetch(`${server.url}/api/raw?${query}`);
         expect(response.status).toBe(404);
         expect(JSON.stringify(await response.json())).toContain('Workspace');
     });
