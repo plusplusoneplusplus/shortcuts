@@ -13,13 +13,8 @@ import * as os from 'os';
 import * as path from 'path';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { Code, ConnectError, createClient, createRouterTransport } from '@connectrpc/connect';
-import { ChatService, GitService } from '@plusplusoneplusplus/coc-api';
-import { createProjectActivityFacade } from '../helpers/project-activity-facade';
-import {
-    createProjectActivityOps,
-    PROJECT_PULL_ALL_CONCURRENCY,
-    type ProjectPullResult,
-} from '../../src/server/workspaces/project-activity-ops';
+import { GitService } from '@plusplusoneplusplus/coc-api';
+import { createProjectActivityOps, PROJECT_PULL_ALL_CONCURRENCY } from '../../src/server/workspaces/project-activity-ops';
 import { registerGitService } from '../../src/server/rpc/git-service';
 import { createSafePullDepsFactory, type SafePullDepsFactory } from '../../src/server/git/safe-pull';
 import { createRepoGroup } from '../../src/server/workspaces/repo-group-workspace';
@@ -29,19 +24,14 @@ function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', args, { cwd, encoding: 'utf-8' }).trim();
 }
 
-/** Pull all over an in-process GitService, answered in the old route's `{ status, body }` shape. */
-async function pullAll(store: SqliteProcessStore, dataDir: string, safePullDeps: SafePullDepsFactory, projectId: string): Promise<{ status: number; body: any }> {
+/** GitService.Run `pull_all` for a project, over an in-process GitService: the member pulls, in member order. */
+async function pullAll(store: SqliteProcessStore, dataDir: string, safePullDeps: SafePullDepsFactory, projectId: string) {
     const transport = createRouterTransport(router => registerGitService(router, {
         store,
         projectActivity: createProjectActivityOps({ store, dataDir, safePullDeps }),
     }));
-    const facade = createProjectActivityFacade({ chats: createClient(ChatService, transport), git: createClient(GitService, transport) });
-    try {
-        return { status: 200, body: await facade.pullAll(projectId) };
-    } catch (err) {
-        if (err instanceof ConnectError && err.code === Code.NotFound) {return { status: 404, body: { error: err.rawMessage } };}
-        throw err;
-    }
+    const res = await createClient(GitService, transport).run({ repoId: projectId, op: { case: 'pullAll', value: {} } });
+    return res.memberPulls;
 }
 
 describe('project Pull all (GitService.Run pull_all)', { timeout: 120_000 }, () => {
@@ -108,11 +98,9 @@ describe('project Pull all (GitService.Run pull_all)', { timeout: 120_000 }, () 
     it('pulls clean members, skips dirty and stale ones, and reports in member order', async () => {
         const behindHeadBefore = git(path.join(tmpDir, 'behind'), 'rev-parse', 'HEAD');
 
-        const res = await pullAll(store, dataDir, factory, 'group-pulled');
+        const results = await pullAll(store, dataDir, factory, 'group-pulled');
 
-        expect(res.status).toBe(200);
-        const results = res.body.results as ProjectPullResult[];
-        expect(results.map(r => [r.workspaceId, r.outcome])).toEqual([
+        expect(results.map(r => [r.repoId, r.outcome])).toEqual([
             ['gone', 'skipped-stale'],
             ['behind', 'success'],
             ['dirty', 'skipped-dirty'],
@@ -132,8 +120,9 @@ describe('project Pull all (GitService.Run pull_all)', { timeout: 120_000 }, () 
     });
 
     it('answers NOT_FOUND for an unknown project', async () => {
-        const res = await pullAll(store, dataDir, factory, 'group-nope');
-        expect(res.status).toBe(404);
+        const failure = await pullAll(store, dataDir, factory, 'group-nope').catch(err => ConnectError.from(err));
+        expect(failure).toBeInstanceOf(ConnectError);
+        expect((failure as ConnectError).code).toBe(Code.NotFound);
     });
 });
 
@@ -173,10 +162,9 @@ describe('project Pull all concurrency', () => {
             pull: async () => ({ success: true }),
             runner: undefined as never,
         });
-        const res = await pullAll(store, dataDir, factory, 'group-many');
+        const results = await pullAll(store, dataDir, factory, 'group-many');
 
-        expect(res.status).toBe(200);
-        expect(res.body.results.map((r: ProjectPullResult) => r.outcome))
+        expect(results.map(r => r.outcome))
             .toEqual(ids.map(() => 'skipped-in-flight'));
         expect(peak).toBe(PROJECT_PULL_ALL_CONCURRENCY);
     });
