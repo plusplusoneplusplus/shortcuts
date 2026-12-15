@@ -138,6 +138,18 @@ describe('ProjectUsageSection', () => {
         expect(names.get('z')).toBe('Unique');
     });
 
+    it('adds the time when rows share both name and date', () => {
+        const at = (iso: string) => ({ seconds: BigInt(Date.parse(iso) / 1000), nanos: 0 });
+        const names = usageThreadNames([
+            { chatId: 'a', title: 'Reviewed to-dos', projectChat: false, startedAt: at('2026-11-29T09:05:00') },
+            { chatId: 'b', title: 'Reviewed to-dos', projectChat: false, startedAt: at('2026-11-29T15:40:00') },
+            { chatId: 'c', title: 'Reviewed to-dos', projectChat: false, startedAt: at('2026-11-30T10:00:00') },
+        ] as never);
+        expect(names.get('a')).toBe('Reviewed to-dos \u00b7 Nov 29, 9:05 AM');
+        expect(names.get('b')).toBe('Reviewed to-dos \u00b7 Nov 29, 3:40 PM');
+        expect(names.get('c')).toBe('Reviewed to-dos \u00b7 Nov 30');
+    });
+
     it('counts unpriced tokens from rows without a cost', () => {
         expect(unpricedTokens([{ usage: tokens(10, 1) as never }, { usage: tokens(25) as never }, { usage: tokens(5) as never }])).toBe(30);
     });

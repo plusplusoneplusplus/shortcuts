@@ -49,25 +49,30 @@ export function formatShare(part: number, whole: number): string {
 }
 
 const DATE = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric' });
+const DATE_TIME = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
-/** "Dec 3" for a usage row's start; "" when unknown. */
-export function formatStartDate(seconds: bigint | undefined): string {
-    return seconds ? DATE.format(new Date(Number(seconds) * 1000)) : '';
+/** "Dec 3" (or "Dec 3, 2:05 PM" with `withTime`) for a usage row's start; "" when unknown. */
+export function formatStartDate(seconds: bigint | undefined, withTime = false): string {
+    return seconds ? (withTime ? DATE_TIME : DATE).format(new Date(Number(seconds) * 1000)) : '';
 }
 
 /**
  * The name each usage row shows. The project chat reads "Project chat"; a row
- * whose name another row also uses gets its start date, so they can be told
- * apart.
+ * whose name another row also uses gets its start date (and time, when the
+ * date is shared too), so they can be told apart.
  */
 export function usageThreadNames(threads: ReadonlyArray<Pick<ProjectUsageThread, 'chatId' | 'title' | 'projectChat' | 'startedAt'>>): Map<string, string> {
     const base = (t: Pick<ProjectUsageThread, 'title' | 'projectChat'>) => (t.projectChat ? 'Project chat' : t.title);
-    const seen = new Map<string, number>();
-    for (const t of threads) seen.set(base(t), (seen.get(base(t)) ?? 0) + 1);
+    const count = (keys: string[]) => keys.reduce((m, k) => m.set(k, (m.get(k) ?? 0) + 1), new Map<string, number>());
+    const byName = count(threads.map(base));
+    const byNameAndDate = count(threads.map(t => `${base(t)}\n${formatStartDate(t.startedAt?.seconds)}`));
     return new Map(threads.map(t => {
-        const date = formatStartDate(t.startedAt?.seconds);
         const name = base(t);
-        return [t.chatId, (t.projectChat || (seen.get(name) ?? 0) > 1) && date ? `${name} \u00b7 ${date}` : name];
+        if (!t.projectChat && (byName.get(name) ?? 0) < 2) return [t.chatId, name];
+        const date = formatStartDate(t.startedAt?.seconds);
+        const sameDay = (byNameAndDate.get(`${name}\n${date}`) ?? 0) > 1;
+        const when = formatStartDate(t.startedAt?.seconds, sameDay);
+        return [t.chatId, when ? `${name} \u00b7 ${when}` : name];
     }));
 }
 
