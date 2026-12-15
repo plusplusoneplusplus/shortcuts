@@ -10,7 +10,6 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CocClient } from '../../api/coc-client';
-import type { GitInfoResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { readWorkspaceGitInfo, workspaceReadSource } from '../../api/workspaceReads';
 import { useReposOptional } from '../../contexts/ReposContext';
 import { parseRemoteCloneKey } from '../../repos/cloneIdentity';
@@ -23,7 +22,7 @@ import {
     type RailGitRead,
     type RepoRailGitInput,
 } from './railGitModel';
-import { repoGitApi } from '../../api/repoGit';
+import { listRepoGit, type RepoGit } from '../../repos/repoGitRead';
 import { gitApi } from '../../api/git';
 
 const IDLE: RailGitRead<never> = { loading: true, failed: false };
@@ -96,7 +95,7 @@ export function useRepoRailGit({ client, routingRef, enabled, workspaceId }: Own
             setState(prev => prev.key !== ownerKey ? prev : {
                 key: ownerKey,
                 value: {
-                    info: settle(prev.value.info, info, (data: GitInfoResponse) => data),
+                    info: settle(prev.value.info, info, (data: RepoGit) => data),
                     tree: settle(prev.value.tree, tree, summarizeWorkingTree),
                 },
             });
@@ -120,7 +119,7 @@ export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerO
     const liveIds = useMemo(() => (members ?? []).filter(m => !m.stale).map(m => m.workspaceId), [members]);
     const idsKey = liveIds.join('\u0000');
     const ownerKey = `${routingRef}\u0000${workspaceReadSource(client)}\u0000${idsKey}`;
-    const initial = { read: IDLE as RailGitRead<Record<string, GitInfoResponse | null>> };
+    const initial = { read: IDLE as RailGitRead<Record<string, RepoGit | null>> };
     const { value, setState, generation } = useOwnerRead(ownerKey, initial, { read: UNAVAILABLE }, unresolved);
     const version = useOwnerGitInfoVersion(liveIds, baseUrl);
 
@@ -138,13 +137,13 @@ export function useGroupRailGit({ client, routingRef, enabled, members }: OwnerO
         }
         setState(prev => ({ key: ownerKey, value: { read: { ...(prev.key === ownerKey ? prev.value.read : IDLE), loading: true } } }));
         const [batch] = await Promise.allSettled([reportErrors
-            ? repoGitApi(client).gitInfoBatch(ids, { refresh: true, trigger: 'manual-refresh' })
-            : repoGitApi(client).gitInfoBatch(ids)]);
-        const failed = batch.status === 'fulfilled' ? ids.filter(id => !batch.value.results?.[id]) : ids;
+            ? listRepoGit(client, ids, { refresh: true, trigger: 'manual-refresh' })
+            : listRepoGit(client, ids)]);
+        const failed = batch.status === 'fulfilled' ? ids.filter(id => !batch.value[id]) : ids;
         if (current === generation.current) {
             setState(prev => prev.key !== ownerKey ? prev : {
                 key: ownerKey,
-                value: { read: settle(prev.value.read, batch, data => data.results) },
+                value: { read: settle(prev.value.read, batch, data => data) },
             });
         }
         if (reportErrors) {

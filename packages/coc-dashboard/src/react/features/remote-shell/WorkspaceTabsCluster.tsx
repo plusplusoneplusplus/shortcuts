@@ -476,7 +476,7 @@ export function WorkspaceTabsCluster({ repo, repos }: WorkspaceTabsClusterProps)
                         </div>
                         <div className="flex flex-col gap-0.5">
                             <span className="text-[10px] font-bold uppercase tracking-wide text-[#848484] dark:text-[#777]">Branch</span>
-                            <span className="font-mono text-[12px]" data-testid="clone-info-branch">{infoRepo.gitInfo?.branch ?? '-'}</span>
+                            <span className="font-mono text-[12px]" data-testid="clone-info-branch">{infoRepo.gitInfo?.branch || '-'}</span>
                         </div>
                         {(infoRepo.workspace.remoteUrl || infoRepo.gitInfo?.remoteUrl) && (
                             <div className="flex flex-col gap-0.5">

@@ -39,7 +39,7 @@ import {
     SettingsShell,
 } from './SettingsShell';
 import { tasksFiles } from '../../tasks/tasksRpc';
-import { repoGitApi } from '../../api/repoGit';
+import { getRepoGit } from '../../repos/repoGitRead';
 import { repoInstructionsApi } from '../../api/integrations';
 
 interface RepoSettingsTabProps {
@@ -252,7 +252,7 @@ export function RepoSettingsTab({ workspaceId, repo, dockStatusFooter = false, n
     useEffect(() => {
         if (refreshNonce === 0) return;
         let cancelled = false;
-        repoGitApi(client).gitInfo(workspaceId, { refresh: true })
+        getRepoGit(client, workspaceId, { refresh: true })
             .then(info => { if (!cancelled) setGitOverride({ nonce: refreshNonce, info }); })
             .catch(() => {});
         return () => { cancelled = true; };
