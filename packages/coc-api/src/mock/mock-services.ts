@@ -13,6 +13,7 @@ import { DocumentKind, DocumentService, DocumentSchema, type Document } from '..
 import { EffortTierSchema, ModelSchema, ProviderQuotaSchema, ProviderSchema, ProviderService, type EffortTier } from '../gen/coc/v1/provider_pb';
 import { AutomationRunSchema, AutomationRunStatus, AutomationSchema, AutomationService, AutomationState, type Automation, type AutomationRun } from '../gen/coc/v1/automation_pb';
 import { snippetAround } from '../search';
+import { parseDocumentId } from '../document-ids';
 import { encodePairingQr } from '../pairing';
 import { MAX_REORDER_PROJECTS, ProjectReorderError, applyProjectReorder, moveProjectToFront, sortProjectsByOrder } from '../project-order';
 import { ServerSchema, ServerService } from '../gen/coc/v1/server_pb';
@@ -1014,8 +1015,12 @@ export function createMockServices(options: MockServiceOptions = {}) {
         },
     };
 
-    const documentEntry = (id: string) => {
-        const entry = store.data.documents.find(d => d.document.id === id);
+    /** By document id, or by a bare record id (an `artifact://<id>` link), the chat's own record first. */
+    const documentEntry = (id: string, chatId = '') => {
+        const recordId = (d: Document) => { const ref = parseDocumentId(d.id); return ref?.kind === 'artifact' ? ref.artifactId : undefined; };
+        const byRecord = store.data.documents.filter(d => recordId(d.document) === id);
+        const entry = store.data.documents.find(d => d.document.id === id)
+            ?? byRecord.find(d => chatId && d.document.chatId === chatId) ?? byRecord[0];
         if (!entry) {throw new ConnectError(`document ${id} not found`, Code.NotFound);}
         return entry;
     };
@@ -1029,7 +1034,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
         listDocuments: (req) => {
             // The mock keeps no history: a document's only version is its latest.
             if (req.versionsOf) {
-                const entry = documentEntry(req.versionsOf);
+                const entry = documentEntry(req.versionsOf, req.chatId);
                 if (entry.document.kind === DocumentKind.NOTE) {throw new ConnectError('notes have no saved versions', Code.InvalidArgument);}
                 return { documents: [entry.document] };
             }
@@ -1041,7 +1046,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
             };
         },
         getDocument: (req) => {
-            const entry = documentEntry(req.id);
+            const entry = documentEntry(req.id, req.chatId);
             if (req.revision && req.revision !== entry.document.revision) {throw new ConnectError(`version ${req.revision} not found`, Code.NotFound);}
             return { document: entry.document, content: entry.content };
         },

@@ -117,6 +117,7 @@ import { createRemoteDelegationLaunch } from '../delegation/remote-delegation-la
 import type { GitServiceDeps } from '../rpc/git-service';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
+import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
 import { createServerList } from '../servers/server-list';
@@ -782,6 +783,11 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
     });
     const chatFolderStore = taskGroupService.getChatFolderStore();
     const groupFolderStore = new GroupFolderStore(store.getDatabase(), dataDir);
+    // Set-aside project threads come back (unread) when their reminder is due.
+    opts.backgroundScheduler?.register(threadReminderJob({
+        dataDir, store: store as unknown as Parameters<typeof threadReminderJob>[0]['store'],
+        onDue: projectId => getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId: projectId, action: 'updated', timestamp: Date.now() }),
+    }));
     const chatListOps = createChatListOps({ store: store as unknown as ChatListStore, dataDir, folders: chatFolderStore, groupFolders: groupFolderStore });
     const chatUpdates = createChatUpdates({ store: store as unknown as ChatUpdateStore, folders: chatFolderStore, getWsServer });
     let usageLimitRetryForActions: { retryNow(processId: string): Promise<boolean>; cancel(processId: string): Promise<boolean> } | undefined;

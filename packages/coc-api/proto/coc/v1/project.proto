@@ -145,11 +145,15 @@ message Project {
   repeated string pinned_files = 22;
 }
 
-// A thread's Resolve / Reopen mark.
+// A thread's Resolve / Reopen mark, or a reminder that sets it aside.
 message ThreadMark {
   bool resolved = 1;
   // Later activity in a resolved thread opens it again.
   google.protobuf.Timestamp marked_at = 2;
+  // When a set-aside (open) thread comes back; unset = no reminder. Activity
+  // after marked_at cancels it; the server clears it when it is due and marks
+  // the thread unread.
+  google.protobuf.Timestamp remind_at = 3;
 }
 
 // How one repo's fresh sandbox is prepared.

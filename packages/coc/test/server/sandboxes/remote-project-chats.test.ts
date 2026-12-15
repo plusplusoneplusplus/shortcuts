@@ -321,6 +321,17 @@ describe('remote project chats', () => {
         expect(startRemoteChat).not.toHaveBeenCalled();
     });
 
+    it('names the host a started thread\'s chat lives on, by its host chat id or link id, while the host is reachable', async () => {
+        const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
+        expect(chats.remoteChatHost('queue_task-1')).toBeUndefined();
+        await settle(created.sandboxId);
+        expect(chats.remoteChatHost('queue_task-1')).toEqual({ baseUrl: remote.url, chatId: 'queue_task-1' });
+        expect(chats.remoteChatHost(created.id)).toEqual({ baseUrl: remote.url, chatId: 'queue_task-1' });
+        expect(chats.remoteChatHost('other-chat')).toBeUndefined();
+        remoteOnline = false;
+        expect(chats.remoteChatHost('queue_task-1')).toBeUndefined();
+    });
+
     it('keeps last-known links when the remote is offline', async () => {
         const created = (await call(local.url, `/api/repo-groups/${groupId}/remote-chats`, 'POST', { content: 'Go' })).json().chat;
         await settle(created.sandboxId);

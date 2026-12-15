@@ -50,23 +50,11 @@ export interface RouterOptions {
 // ============================================================================
 
 /**
- * Create a request handler (listener) for the HTTP server.
- *
- * Routes:
- *   OPTIONS *        → 204 (CORS preflight)
- *   GET /api/health  → health JSON
- *   GET/POST /api/*  → route table match or 404 JSON
- *   GET /static/*    → static files from staticDir
- *   GET /*           → SPA fallback (client-side routing)
+ * Routes every request handler serves ahead of the caller's table: health.
  */
-export function createRequestHandler(
-    options: RouterOptions
-): (req: http.IncomingMessage, res: http.ServerResponse) => void {
-    const { spaHtml, staticDir, store, spaETag, getIconSvg } = options;
-    const corsPolicy = options.corsPolicy ?? getDefaultCorsPolicy();
-
-    // Prepend the built-in health route
-    const routes: Route[] = [
+export function builtinRoutes(options: Pick<RouterOptions, 'store' | 'serverIdentity'>): Route[] {
+    const { store } = options;
+    return [
         {
             method: 'GET',
             pattern: '/api/health',
@@ -92,8 +80,25 @@ export function createRequestHandler(
                 });
             },
         },
-        ...options.routes,
     ];
+}
+
+/**
+ * Create a request handler (listener) for the HTTP server.
+ *
+ * Routes:
+ *   OPTIONS *        → 204 (CORS preflight)
+ *   GET /api/health  → health JSON
+ *   GET/POST /api/*  → route table match or 404 JSON
+ *   GET /static/*    → static files from staticDir
+ *   GET /*           → SPA fallback (client-side routing)
+ */
+export function createRequestHandler(
+    options: RouterOptions
+): (req: http.IncomingMessage, res: http.ServerResponse) => void {
+    const { spaHtml, staticDir, spaETag, getIconSvg } = options;
+    const corsPolicy = options.corsPolicy ?? getDefaultCorsPolicy();
+    const routes: Route[] = [...builtinRoutes(options), ...options.routes];
 
     const staticHandlers = [];
 

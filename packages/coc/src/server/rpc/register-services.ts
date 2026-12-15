@@ -115,6 +115,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         canvases: ctx.canvases,
         canvasExtensions: ctx.canvasExtensions,
         notes: ctx.notes,
+        remoteChats: { remoteChatHost: chatId => deps.sandboxes.threads?.remoteChatHost(chatId) },
     });
 
     registerEnvironmentService(router, {
