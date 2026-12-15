@@ -41,6 +41,9 @@ message Subscription {
     // Change signals only: no data, just which lists changed. Clients
     // re-read their own lists on them instead of polling.
     ChangesRequest changes = 6;
+    // Project notifications (a chat needs the user, a turn finished),
+    // filtered by each project's notification switches.
+    ProjectNotificationsRequest notifications = 7;
   }
 }
 
@@ -97,6 +100,8 @@ message WatchResponse {
     ChatActivity activity = 13;
     // A changes subscription's signal. The subscription first sends synced.
     Changed changed = 14;
+    // A notifications subscription's notification.
+    ProjectNotification notification = 15;
   }
 }
 

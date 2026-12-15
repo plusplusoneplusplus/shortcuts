@@ -158,6 +158,9 @@ message Project {
   google.protobuf.Timestamp paused_at = 23;
   // Chats the pause stopped mid-turn; Resume tells each to continue.
   repeated string paused_chat_ids = 24;
+  // Which of this project's events notify the user; "notifications" in the
+  // UpdateProject mask writes all three. Unset switches keep their defaults.
+  ProjectNotificationSettings notifications = 25;
 }
 
 // A thread's Resolve / Reopen mark, or a reminder that sets it aside.
@@ -808,4 +811,38 @@ message GetProjectUsageResponse {
   int32 file_count = 7;
   int64 file_bytes = 8;
   google.protobuf.Timestamp generated_at = 9;
+}
+
+message ProjectNotificationSettings {
+  // A thread or the project chat waits for the user (a question, a decision
+  // card), fails, or comes back from a reminder. Default on.
+  optional bool needs_input = 1;
+  // The project chat finishes a turn. Default on.
+  optional bool project_chat = 2;
+  // Any thread finishes a turn. Default off.
+  optional bool threads = 3;
+}
+
+// EventService "notifications" subscription: this server's project
+// notifications, already filtered by each project's switches.
+message ProjectNotificationsRequest {}
+
+message ProjectNotification {
+  string project_id = 1;
+  string project_name = 2;
+  // The chat to open.
+  string chat_id = 3;
+  // "needs_input", "project_chat" or "thread".
+  string kind = 4;
+  // The chat title.
+  string title = 5;
+  // One line: the question, the decision, the first line of the reply.
+  string body = 6;
+  // The project chat itself (open it in the center, threads in the panel).
+  bool project_chat = 7;
+  // The project panel's thread id for the chat: the chat id, or
+  // "sandbox:<link>" (a sandbox thread's chat) / "sandbox:<link>:<chat>"
+  // (another chat in that sandbox).
+  string thread_id = 8;
+  google.protobuf.Timestamp at = 9;
 }

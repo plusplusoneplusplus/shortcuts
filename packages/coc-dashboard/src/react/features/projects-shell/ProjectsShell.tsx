@@ -14,6 +14,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '../../contexts/AppContext';
 import { useRepos } from '../../contexts/ReposContext';
+import { startProjectNotifications } from './projectNotifications';
 import { RemoteConnectionPoller } from '../remote-shell/RemoteConnectionPoller';
 import { setProjectRouteForRouting } from '../../repos/cloneRegistry';
 import { isRemoteRepo } from '../../repos/repoGrouping';
@@ -89,6 +90,8 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const [newProjectOpen, setNewProjectOpen] = useState(false);
     const { isMobile } = useBreakpoint();
     const [drawerOpen, setDrawerOpen] = useState(false);
+    // Project notifications (browser only; the desktop app shows its own).
+    useEffect(() => startProjectNotifications(), []);
     // macOS desktop app: no native title bar (hiddenInset), so this shell must
     // supply the drag area that moves the window and zooms it on double-click.
     // Like the Claude app, there is no blank title strip: the real headers

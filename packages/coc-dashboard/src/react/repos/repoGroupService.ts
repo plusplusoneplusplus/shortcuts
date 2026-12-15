@@ -78,7 +78,18 @@ export interface RepoGroupDetails {
     pausedAt?: string;
     /** Chats the pause stopped mid-turn; they continue on Resume. */
     pausedChatIds?: string[];
+    /** Notification switches that were set; a missing one keeps its default. */
+    notifications?: ProjectNotificationSwitches;
 }
+
+/** Which project events notify: needsInput and projectChat default on, threads off. */
+export interface ProjectNotificationSwitches {
+    needsInput?: boolean;
+    projectChat?: boolean;
+    threads?: boolean;
+}
+
+export const DEFAULT_PROJECT_NOTIFICATIONS: Required<ProjectNotificationSwitches> = { needsInput: true, projectChat: true, threads: false };
 
 /** Longest project instructions, mirrored from the server. */
 export const PROJECT_INSTRUCTIONS_MAX_LENGTH = 16_000;
@@ -254,6 +265,8 @@ export function updateRepoGroup(groupId: string, updates: {
     memberChatsInRepos?: boolean;
     /** Saved environment id; `null` detaches it. */
     environmentId?: string | null;
+    /** All three switches. */
+    notifications?: ProjectNotificationSwitches;
 }, baseUrl?: string, client = getCocClientFor(baseUrl)): Promise<RepoGroupDetails> {
     return repoGroupsApi(client).update(groupId, updates) as Promise<RepoGroupDetails>;
 }

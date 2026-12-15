@@ -90,6 +90,8 @@ export interface RepoGroupFile {
     pausedAt?: string;
     /** Chats whose turn the pause stopped mid-run; Resume tells each to continue. */
     pausedChats?: string[];
+    /** Notification switches that were set; a missing one keeps its default (see `project-notifications.ts`). */
+    notifications?: ProjectNotificationSwitches;
     /**
      * True keeps member repos' chats in their repos. Absent: chats of a repo
      * that is in this project only belong to the project (see
@@ -199,6 +201,24 @@ export function projectAppearance(file: Pick<RepoGroupFile, 'icon' | 'color' | '
         ...(file.color ? { projectColor: file.color } : {}),
         ...(file.archivedAt ? { archivedAt: file.archivedAt } : {}),
     };
+}
+
+/** A project's notification switches. */
+export interface ProjectNotificationSwitches {
+    needsInput?: boolean;
+    projectChat?: boolean;
+    threads?: boolean;
+}
+
+function parseNotificationSwitches(raw: unknown): ProjectNotificationSwitches | undefined {
+    if (!raw || typeof raw !== 'object') return undefined;
+    const r = raw as Record<string, unknown>;
+    const out: ProjectNotificationSwitches = {
+        ...(typeof r.needsInput === 'boolean' ? { needsInput: r.needsInput } : {}),
+        ...(typeof r.projectChat === 'boolean' ? { projectChat: r.projectChat } : {}),
+        ...(typeof r.threads === 'boolean' ? { threads: r.threads } : {}),
+    };
+    return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** Project settings fields for the single-project API responses. */
@@ -440,6 +460,7 @@ function writeGroupFile(dataDir: string, groupId: string, file: RepoGroupFile): 
         ...(typeof file.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: file.usageLimitAutoRetry } : {}),
         ...(file.pausedAt ? { pausedAt: file.pausedAt } : {}),
         ...(file.pausedAt && file.pausedChats?.length ? { pausedChats: file.pausedChats } : {}),
+        ...(parseNotificationSwitches(file.notifications) ? { notifications: parseNotificationSwitches(file.notifications) } : {}),
         ...(file.memberChatsInRepos ? { memberChatsInRepos: true } : {}),
         ...(file.environmentId ? { environmentId: file.environmentId } : {}),
         ...(remoteRepos ? { remoteRepos } : {}),
@@ -675,6 +696,7 @@ export function readRepoGroup(
             ...(typeof parsed.usageLimitAutoRetry === 'boolean' ? { usageLimitAutoRetry: parsed.usageLimitAutoRetry } : {}),
             ...(pausedAt ? { pausedAt } : {}),
             ...(pausedChats.length ? { pausedChats } : {}),
+            ...(parseNotificationSwitches(parsed.notifications) ? { notifications: parseNotificationSwitches(parsed.notifications) } : {}),
             ...(parsed.memberChatsInRepos === true ? { memberChatsInRepos: true } : {}),
             ...(isEnvironmentId(parsed.environmentId) ? { environmentId: parsed.environmentId } : {}),
             ...(remoteRepos ? { remoteRepos } : {}),
@@ -771,6 +793,8 @@ export interface RepoGroupSettingsUpdate {
     memberChatsInRepos?: boolean;
     /** `null` (or empty) detaches the environment. */
     environmentId?: string | null;
+    /** All three switches at once; `null` restores the defaults. */
+    notifications?: ProjectNotificationSwitches | null;
 }
 
 /** Environment ids are `env_` + hex (see `environments/environment-store.ts`). */
@@ -855,6 +879,9 @@ async function updateRepoGroupUnlocked(
         memberChatsInRepos: updates.memberChatsInRepos === undefined ? current.memberChatsInRepos
             : updates.memberChatsInRepos || undefined,
         environmentId: updates.environmentId === undefined ? current.environmentId : checkEnvironmentId(updates.environmentId),
+        pausedAt: current.pausedAt,
+        pausedChats: current.pausedChats,
+        notifications: updates.notifications === undefined ? current.notifications : parseNotificationSwitches(updates.notifications),
         remoteRepos: current.remoteRepos,
         repoPins: current.repoPins,
     };
