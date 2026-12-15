@@ -34,7 +34,7 @@ export function computeMessagePreview(content: string | undefined | null, maxLen
 }
 
 /** Report section labels a reply leads with ("Outcome:", "**Summary**:"); the row shows what follows. */
-const REPLY_LABEL = /^(?:\*\*|__)?(?:outcome|summary|result|results|findings|finding|answer|status|tl;dr|done)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*/i;
+const REPLY_LABEL = /^(?:\*\*|__)?(?:outcome|summary|result|results|findings|finding|answer|status|tl;dr)(?:\*\*|__)?\s*:\s*(?:\*\*|__)?\s*/i;
 /** A line that is only a label: "Outcome:", "**Findings:**". */
 const LABEL_LINE = /^(?:\*\*|__)?[\p{L}][\p{L}\p{N} ()/&'-]{0,40}:(?:\*\*|__)?$/u;
 
