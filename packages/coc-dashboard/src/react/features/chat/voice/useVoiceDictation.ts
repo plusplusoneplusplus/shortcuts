@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { getVoice, transcribeVoice } from '../../../api/voice';
 import { downsample, encodeWav16 } from './wav-encoder';
 import { PhraseSegmenter, chunkLevels } from './live-dictation';
+import { START_CUE_GUARD_MS, playDictationCue } from './dictation-sounds';
 
 export type VoiceDictationState = 'idle' | 'recording' | 'transcribing';
 
@@ -34,6 +35,8 @@ interface Recorder {
     previewInFlight: boolean;
     /** A phrase was sent during this recording. */
     sentAny: boolean;
+    /** Microphone audio before this time (performance.now) may hold the start tone: treated as silence. */
+    guardUntil: number;
 }
 
 /** How often the phrase being spoken is re-transcribed for the live preview. */
@@ -142,6 +145,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
                 if (generation !== generationRef.current) return;
                 cbRef.current.onPartial?.('');
                 setError(err instanceof Error ? err.message : String(err));
+                playDictationCue('error');
                 abortRef.current();
             } finally {
                 polling = false;
@@ -175,7 +179,10 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         recorderRef.current = null;
         release(rec);
         if (discard) cbRef.current.onPartial?.('');
-        else commit(rec, true);
+        else {
+            playDictationCue('stop');
+            commit(rec, true);
+        }
         if (pendingRef.current > 0) {
             setState('transcribing');
             await chainRef.current;
@@ -193,7 +200,10 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         generationRef.current++;
         const rec = recorderRef.current;
         recorderRef.current = null;
-        if (rec) release(rec);
+        if (rec) {
+            release(rec);
+            playDictationCue('stop');
+        }
         setDownloadPercent(null);
         setState('idle');
     }, [release]);
@@ -203,6 +213,7 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
         setError(null);
         if (!navigator.mediaDevices?.getUserMedia) {
             setError('Microphone access is not available here.');
+            playDictationCue('error');
             return;
         }
         let stream: MediaStream;
@@ -210,21 +221,27 @@ export function useVoiceDictation(callbacks: VoiceDictationCallbacks | ((text: s
             stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true } });
         } catch {
             setError('Microphone access was denied. Allow it in your system settings, then try again.');
+            playDictationCue('error');
             return;
         }
         const context = new AudioContext();
         const source = context.createMediaStreamSource(stream);
         const processor = context.createScriptProcessor(4096, 1, 1);
         const timer = setTimeout(() => { void stop(); }, MAX_RECORDING_MS);
+        // The mic is open: tell the user it is listening.
+        const cued = playDictationCue('start');
         const rec: Recorder = {
             stream, context, source, processor, timer,
             segmenter: new PhraseSegmenter(context.sampleRate),
             phrase: 0,
             previewInFlight: false,
             sentAny: false,
+            guardUntil: cued ? performance.now() + START_CUE_GUARD_MS : 0,
         };
         processor.onaudioprocess = (e) => {
             const chunk = new Float32Array(e.inputBuffer.getChannelData(0));
+            // The start tone may come back through the mic: never take it for speech.
+            if (performance.now() < rec.guardUntil) chunk.fill(0);
             if (levelListenersRef.current.size) {
                 const levels = chunkLevels(chunk);
                 levelListenersRef.current.forEach(l => l(levels));

@@ -1059,6 +1059,7 @@ describe('feature toggle settings-tab placement', () => {
         'sandboxes.minFreeGb': 'sandboxes',
         // Voice — its own Admin page
         'voice.enabled': 'voice',
+        'voice.sounds': 'voice',
         'voice.engine': 'voice',
         'features.adminMachineSwitch': 'features',
         'features.repoGroupExclusiveWriter': 'features',
@@ -1104,7 +1105,7 @@ describe('feature toggle settings-tab placement', () => {
     // Voice dictation has its own Admin → Voice page; the model is picked by
     // that page's download list, not a registry select.
     it('puts the voice toggles on the Voice page', () => {
-        expect(uiDefs.filter(d => getFeatureSettingTab(d) === 'voice').map(d => d.key)).toEqual(['voice.enabled', 'voice.engine']);
+        expect(uiDefs.filter(d => getFeatureSettingTab(d) === 'voice').map(d => d.key)).toEqual(['voice.enabled', 'voice.sounds', 'voice.engine']);
         expect(getAdminSettingDefinition('voice.model')?.ui).toBeUndefined();
     });
 
