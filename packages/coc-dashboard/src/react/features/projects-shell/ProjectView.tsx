@@ -1287,7 +1287,7 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
     const groupProject = scope.kind === 'project' && scope.project.kind === 'group' ? scope.project : null;
     const showsThread = !!groupProject && (taskId ? taskId !== orchestratorId : remoteChatId !== null);
     // Relay chips in the project chat name and open sandbox threads too, so the listing follows the whole project.
-    const { chats: sandboxLinks } = useRemoteProjectChats(groupProject ? groupProject.workspaceId : null, groupProject?.baseUrl);
+    const { chats: sandboxLinks, error: sandboxLinksError } = useRemoteProjectChats(groupProject ? groupProject.workspaceId : null, groupProject?.baseUrl);
     const centerThreadTitle = useMemo(() => {
         if (!showsThread) return null;
         if (taskId) {
@@ -1316,14 +1316,15 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
             window.location.hash = withPanelThread(projectHash(selection), panelThreadFromHash(window.location.hash));
             return true;
         }
-        if (!isWideLayout()) {
-            const page = projectThreadPageHash(selection, chatId, chats, sandboxLinks ?? [], href);
-            if (!page) return false;
-            window.location.hash = page;
+        const threadId = isWideLayout() ? panelThreadFor(chatId) : null;
+        if (!threadId) {
+            // Narrow, or a sandbox chat the panel doesn't list: its full page. A raw
+            // `#chat-references/…/sandbox-<id>/…` link can't resolve a sandbox workspace.
+            const target = projectThreadPageHash(selection, chatId, chats, sandboxLinks ?? [], href);
+            if (!target) return false;
+            window.location.hash = target;
             return true;
         }
-        const threadId = panelThreadFor(chatId);
-        if (!threadId) return false;
         setPanelOpen(true);
         setThreadsRequest(n => n + 1);
         window.location.hash = withPanelThread(window.location.hash, threadId);
@@ -1367,12 +1368,17 @@ export function ProjectView({ scope, chats, chatsTruncated, chatsLoad, taskId: l
         if (!groupProject || showsThread || wide) return undefined;
         const follow = () => {
             const threadId = panelThreadFromHash(window.location.hash);
-            if (threadId) window.location.replace(panelThreadPageHash(selection, threadId));
+            if (!threadId) return;
+            // A chat id (an older link) may name a sandbox chat: wait for the sandbox links before deciding.
+            const page = threadId.startsWith('sandbox:') ? panelThreadPageHash(selection, threadId)
+                : projectThreadPageHash(selection, threadId, chats, sandboxLinks ?? [])
+                    ?? (sandboxLinks || sandboxLinksError ? panelThreadPageHash(selection, threadId) : null);
+            if (page) window.location.replace(page);
         };
         follow();
         window.addEventListener('hashchange', follow);
         return () => window.removeEventListener('hashchange', follow);
-    }, [groupProject, showsThread, wide, selection]);
+    }, [groupProject, showsThread, wide, selection, chats, sandboxLinks, sandboxLinksError]);
     // Leaving the page (a row opened, Back) closes the full-width list.
     useEffect(() => {
         if (!narrowThreadsOpen) return undefined;
