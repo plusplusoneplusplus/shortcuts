@@ -13,7 +13,7 @@ vi.mock('../../../../src/react/features/projects-shell/downscaleImage', () => ({
 }));
 
 import { ArtifactThumbnail, clearThumbnailCacheForTests } from '../../../../src/react/features/projects-shell/ArtifactThumbnail';
-import { loadImageThumbnail, imageThumbnailCacheSize } from '../../../../src/react/features/projects-shell/imageThumbnail';
+import { loadImageThumbnail, imageThumbnailCacheSize, imageThumbnailCacheChars, copyWidthFor } from '../../../../src/react/features/projects-shell/imageThumbnail';
 
 function show(kind: string | undefined, content: string, revision?: number) {
     getCanvas.mockResolvedValue({ content, document: { format: kind ?? 'markdown' } });
@@ -29,6 +29,14 @@ describe('ArtifactThumbnail', () => {
         show('markdown', '# Plan\n\nHello');
         await waitFor(() => expect(screen.getByTestId('artifact-thumbnail-doc').querySelector('h1')?.textContent).toBe('Plan'));
         expect(getCanvas).toHaveBeenCalledWith(expect.anything(), 'ws', 'a1');
+    });
+
+    it('scales a document preview by the real width of a card that fills it', async () => {
+        vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 320, height: 96 } as DOMRect);
+        getCanvas.mockResolvedValue({ content: '# Plan', document: { format: 'markdown' } });
+        render(<ArtifactThumbnail artifact={{ id: 'a1', title: 'A', kind: 'markdown' }} workspaceId="ws" width="fill" height={96} fallback={<i />} />);
+        expect((await screen.findByTestId('artifact-thumbnail-doc')).style.transform).toBe('scale(0.5)');
+        vi.restoreAllMocks();
     });
 
     it('renders a page in a sandboxed frame without same-origin access', async () => {
@@ -152,6 +160,32 @@ describe('ArtifactThumbnail', () => {
             fetchMock.mockImplementation(async () => bytes());
             for (let i = 0; i < 130; i++) await loadImageThumbnail({ id: `a${i}`, title: '', kind: 'image', revision: 1 }, 'ws');
             expect(imageThumbnailCacheSize()).toBeLessThanOrEqual(100);
+        });
+
+        it('keeps the kept copies under a total size', async () => {
+            fetchMock.mockImplementation(async () => bytes());
+            downscaleImage.mockImplementation(async () => 'x'.repeat(1_000_000));
+            for (let i = 0; i < 8; i++) await loadImageThumbnail({ id: `big${i}`, title: '', kind: 'image', revision: 1 }, 'ws');
+            expect(imageThumbnailCacheChars()).toBeLessThanOrEqual(4_000_000);
+            expect(imageThumbnailCacheSize()).toBeGreaterThan(0);
+        });
+
+        it('sizes the copy for the tile times the pixel ratio, up to 640', () => {
+            expect(copyWidthFor(84, 1)).toBe(160);
+            expect(copyWidthFor(84, 2)).toBe(320);
+            expect(copyWidthFor(196, 2)).toBe(640);
+            expect(copyWidthFor(900, 2)).toBe(640);
+        });
+
+        it('asks for a copy wide enough for a card that fills its width', async () => {
+            fetchMock.mockImplementation(async () => bytes());
+            vi.stubGlobal('devicePixelRatio', 2);
+            vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 400, height: 96 } as DOMRect);
+            render(<ArtifactThumbnail artifact={{ id: 'img1', title: 'Shot', kind: 'image', revision: 1 }} workspaceId="ws" width="fill" height={96} fallback={<i />} />);
+            await screen.findByTestId('artifact-thumbnail-image');
+            expect(downscaleImage.mock.calls[0][1]).toBe(640);
+            expect((screen.getByTestId('artifact-thumbnail') as HTMLElement).style.width).toBe('100%');
+            vi.restoreAllMocks();
         });
     });
 });

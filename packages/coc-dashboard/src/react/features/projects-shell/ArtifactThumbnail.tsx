@@ -7,18 +7,19 @@
  * loads only once the thumbnail is on screen and is cached per artifact revision.
  */
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { getCocClientFor } from '../../api/cocClient';
 import { canvasTypeOf, getCanvas } from '../canvas/canvasRecords';
 import { withArtifactCsp } from '../canvas/HtmlArtifactView';
 import { renderMarkdown } from '../../../shared/markdown/renderMarkdown';
 import type { ThreadArtifact } from './ThreadList';
-import { clearImageThumbnailCache, loadImageThumbnail } from './imageThumbnail';
+import { clearImageThumbnailCache, copyWidthFor, loadImageThumbnail } from './imageThumbnail';
 
 /** The page width a thumbnail lays out at before it is scaled down. */
 const PAGE_WIDTH = 640;
 /** Only the start of an artifact can show, so only that much is rendered. */
 const MAX_CHARS = 6000;
+const FALLBACK_FILL_WIDTH = 196;
 
 interface Loaded { kind: string; content: string }
 
@@ -65,6 +66,22 @@ function useSeen(ref: React.RefObject<HTMLElement | null>): boolean {
     return seen;
 }
 
+/** The element's width in px, live (0 until measured); used by tiles that fill their card. */
+function useWidth(ref: React.RefObject<HTMLElement | null>, enabled: boolean): number {
+    const [width, setWidth] = useState(0);
+    useLayoutEffect(() => {
+        const el = ref.current;
+        if (!enabled || !el) return;
+        const read = () => setWidth(Math.round(el.getBoundingClientRect().width));
+        read();
+        if (typeof ResizeObserver === 'undefined') return;
+        const ro = new ResizeObserver(read);
+        ro.observe(el);
+        return () => ro.disconnect();
+    }, [ref, enabled]);
+    return width;
+}
+
 const isSvg = (kind: string, content: string) => kind === 'svg' || /^\s*<svg[\s>]/i.test(content);
 
 /** Whether a thumbnail can draw this content (else it keeps its icon). */
@@ -100,7 +117,8 @@ export interface ArtifactThumbnailProps {
     artifact: ThreadArtifact;
     /** The workspace the artifact is stored in when it names no source of its own. */
     workspaceId?: string;
-    width: number;
+    /** Pixels, or 'fill' to take the card's full width (documents and pages scale to it). */
+    width: number | 'fill';
     height: number;
     /** Shown while loading and for kinds with no preview. */
     fallback: React.ReactNode;
@@ -109,6 +127,10 @@ export interface ArtifactThumbnailProps {
 export function ArtifactThumbnail({ artifact, workspaceId, width, height, fallback }: ArtifactThumbnailProps) {
     const ref = useRef<HTMLDivElement>(null);
     const seen = useSeen(ref);
+    const fill = width === 'fill';
+    const measured = useWidth(ref, fill);
+    // Where nothing can be measured (no layout), a fill tile assumes a card's usual width.
+    const tileWidth = fill ? measured || FALLBACK_FILL_WIDTH : width;
     const ws = artifact.source?.workspaceId ?? workspaceId ?? '';
     const [loaded, setLoaded] = useState<Loaded | null>(null);
     const [image, setImage] = useState<string | null>(null);
@@ -119,20 +141,20 @@ export function ArtifactThumbnail({ artifact, workspaceId, width, height, fallba
         setLoaded(null);
         setImage(null);
         if (isImage) {
-            loadImageThumbnail(artifact, ws).then(src => { if (!cancelled) setImage(src); }, () => {});
+            loadImageThumbnail(artifact, ws, tileWidth).then(src => { if (!cancelled) setImage(src); }, () => {});
             return () => { cancelled = true; };
         }
         loadThumbnailContent(artifact, ws).then(l => { if (!cancelled) setLoaded(l); }, () => {});
         return () => { cancelled = true; };
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [seen, ws, isImage, artifact.id, artifact.revision, artifact.source?.baseUrl]);
+    }, [seen, ws, isImage, artifact.id, artifact.revision, artifact.source?.baseUrl, isImage ? copyWidthFor(tileWidth) : 0]);
     const body = image
         ? <img alt="" data-testid="artifact-thumbnail-image" className="h-full w-full object-cover object-top" src={image} />
-        : loaded && hasPreview(loaded) ? <ThumbnailBody {...loaded} scale={width / PAGE_WIDTH} /> : null;
+        : loaded && hasPreview(loaded) ? <ThumbnailBody {...loaded} scale={tileWidth / PAGE_WIDTH} /> : null;
     return (
         <div ref={ref} aria-hidden="true" data-testid="artifact-thumbnail"
             className="relative flex-none overflow-hidden rounded-md border border-[#e0e0e0] bg-white dark:border-[#3c3c3c] dark:bg-[#1e1e1e]"
-            style={{ width, height }}>
+            style={{ width: fill ? '100%' : width, height }}>
             {body || <span className="flex h-full w-full items-center justify-center text-[#9a9a9a]">{fallback}</span>}
         </div>
     );

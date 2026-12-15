@@ -277,7 +277,7 @@ export function ArtifactsView({ sources, unreachable = [], open = null }: {
                                     className={cn('flex min-h-[88px] min-w-0 flex-col gap-1 rounded-xl border p-3 text-left hover:border-[#a0a0a0] dark:text-[#e0e0e0]',
                                         active ? 'border-[#5b4bdb] dark:border-[#8577f5]' : 'border-[#e0e0e0] dark:border-[#3c3c3c]')}>
                                     <ArtifactThumbnail artifact={thumbnailArtifactOf(artifact, { workspaceId: source.workspaceId, ...(source.baseUrl ? { baseUrl: source.baseUrl } : {}) })}
-                                        width={196} height={96} fallback={artifactIcon(artifactKindOf(artifact))} />
+                                        width="fill" height={96} fallback={artifactIcon(artifactKindOf(artifact))} />
                                     <span className="line-clamp-2 text-[14px] font-semibold">{artifact.name || 'Untitled'}</span>
                                     <span className="mt-auto flex min-w-0 items-center gap-1.5 text-[12px] text-[#616161] dark:text-[#a0a0a0]">
                                         <span className="truncate">{artifactKindLabel(artifact)} · {source.name}</span>
