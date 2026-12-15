@@ -79,12 +79,17 @@ export function RelayRow({ items, wsId, defaultOpen = false }: { items: RelayIte
                 onClick={() => setOpen(value => !value)}
                 data-testid="relay-row-summary"
             >
-                {/* A lone message's label is one flex line: the verb stays whole and only the thread title truncates. */}
-                <span className={items.length === 1 ? 'flex min-w-0' : 'min-w-0'}>
-                    {items.length === 1 ? <ItemLabel item={items[0]} first /> : items.map((item, i) => (
-                        <span key={item.key}>
+                {/*
+                  * The labels wrap as whole units, each carrying its own comma, so a separator
+                  * never lands alone on a line. A label wider than the line takes the full width
+                  * and only its thread title truncates; a lone label is a single flex line, so the
+                  * verb stays whole and the preview below gives way first.
+                  */}
+                <span className="flex min-w-0 flex-wrap items-center gap-x-1" data-testid="relay-row-labels">
+                    {items.map((item, i) => (
+                        <span key={item.key} className="flex min-w-0 max-w-full items-center">
                             <ItemLabel item={item} first={i === 0} />
-                            {i < items.length - 1 && ', '}
+                            {i < items.length - 1 && <span className="flex-shrink-0">, </span>}
                         </span>
                     ))}
                 </span>

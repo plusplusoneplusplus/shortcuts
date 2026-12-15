@@ -13,7 +13,11 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const LONG_NAME = 'Keep relay thread names visible in narrow project orchestration chats';
+const OTHER_NAME = 'Add a regression test for collapsed multi-thread relay rows at narrow widths';
 const LONG_SUMMARY = 'Fix removed (duplicate) relay summary rows and keep thread names readable when the Threads panel is open';
+
+const CASES = 9;
+const MULTI = { pair: [LONG_NAME, OTHER_NAME], several: [LONG_NAME, 'Fix Safari export', OTHER_NAME, 'Bump deps'], shortPair: ['Fix Safari export', 'Bump deps'] };
 
 let script: string;
 let css: string;
@@ -36,6 +40,22 @@ test.beforeAll(async () => {
                         { key: 'f1', kind: 'sent', target: { orchestrator: true }, content: 'PR merged.' },
                         { key: 'f2', kind: 'sent', target: thread(${JSON.stringify(LONG_NAME)}), content: 'Rebase on main.' },
                     ],
+                    // One turn that sends to two threads.
+                    pair: [
+                        { key: 'p1', kind: 'sent', target: thread(${JSON.stringify(LONG_NAME)}), content: 'Go.' },
+                        { key: 'p2', kind: 'sent', target: thread(${JSON.stringify(OTHER_NAME)}), content: 'Go.' },
+                    ],
+                    several: [
+                        { key: 'v1', kind: 'sent', target: thread(${JSON.stringify(LONG_NAME)}), content: 'Go.' },
+                        { key: 'v2', kind: 'sent', target: thread('Fix Safari export'), content: 'Go.' },
+                        { key: 'v3', kind: 'sent', target: { orchestrator: true }, content: 'Done.' },
+                        { key: 'v4', kind: 'sent', target: thread(${JSON.stringify(OTHER_NAME)}), content: 'Go.' },
+                        { key: 'v5', kind: 'result', target: thread('Bump deps'), content: 'Merged.' },
+                    ],
+                    shortPair: [
+                        { key: 'q1', kind: 'sent', target: thread('Fix Safari export'), content: 'Go.' },
+                        { key: 'q2', kind: 'sent', target: thread('Bump deps'), content: 'Go.' },
+                    ],
                 };
                 createRoot(document.getElementById('fixture')).render(<>{Object.entries(rows).map(([id, items]) =>
                     <div key={id} data-case={id}><RelayRow items={items} wsId="ws" /></div>)}</>);
@@ -52,7 +72,7 @@ async function mount(page: Page, width: number) {
     await page.setContent(`<div id="fixture" style="width:${width}px"></div>`);
     await page.addStyleTag({ content: css });
     await page.addScriptTag({ content: script });
-    await expect(page.locator('[data-case]')).toHaveCount(6);
+    await expect(page.locator('[data-case]')).toHaveCount(CASES);
 }
 
 /** Widths of the parts of one row, and whether anything spills past the row. */
@@ -178,3 +198,86 @@ test('a wide chat column shows the thread name and the summary side by side', as
     expect(brief.previewTruncated).toBe(false);
     expect(brief.chevronGap).toBeLessThan(8);
 });
+
+/**
+ * Lines of a folded row, read from where each character actually lands, plus
+ * each thread chip's visible name width and whether a chip is clipped whole.
+ */
+function measureFolded(page: Page, id: string) {
+    return page.locator(`[data-case="${id}"]`).evaluate(root => {
+        const row = root.querySelector<HTMLElement>('[data-testid="relay-row"]')!;
+        const button = root.querySelector<HTMLElement>('[data-testid="relay-row-summary"]')!;
+        const lines = new Map<number, string>();
+        const walker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            const text = node.textContent ?? '';
+            for (let i = 0; i < text.length; i++) {
+                const range = document.createRange();
+                range.setStart(node, i);
+                range.setEnd(node, i + 1);
+                const box = range.getBoundingClientRect();
+                if (box.height === 0) continue;
+                const mid = Math.round((box.top + box.bottom) / 2);
+                const key = [...lines.keys()].find(k => Math.abs(k - mid) < 4) ?? mid;
+                lines.set(key, (lines.get(key) ?? '') + text[i]);
+            }
+        }
+        const rowBox = row.getBoundingClientRect();
+        const chips = [...button.querySelectorAll<HTMLElement>('[data-testid="relay-thread-chip"]')].map(chip => {
+            const name = chip.querySelector<HTMLElement>('[data-testid="relay-thread-name"]')!;
+            const box = chip.getBoundingClientRect();
+            let clipped = box.left < rowBox.left - 0.5 || box.right > rowBox.right + 0.5;
+            for (let p = chip.parentElement; p && p !== root; p = p.parentElement) {
+                if (getComputedStyle(p).overflowX === 'visible') continue;
+                const outer = p.getBoundingClientRect();
+                if (box.left < outer.left - 0.5 || box.right > outer.right + 0.5) clipped = true;
+            }
+            return { title: chip.getAttribute('title'), name: name.getBoundingClientRect().width, clipped };
+        });
+        const spills = [...button.querySelectorAll<HTMLElement>('*')].some(el => {
+            const box = el.getBoundingClientRect();
+            return box.width > 0 && (box.left < rowBox.left - 0.5 || box.right > rowBox.right + 0.5);
+        });
+        return {
+            lines: [...lines.entries()].sort((a, b) => a[0] - b[0]).map(([, text]) => text.trim()),
+            chips,
+            spills,
+            rowOverflow: row.scrollWidth - row.clientWidth,
+        };
+    });
+}
+
+for (const width of [270, 760]) {
+    test(`folded multi-thread rows never leave a separator alone on a line at ${width}px`, async ({ page }) => {
+        await mount(page, width);
+        for (const [id, names] of Object.entries(MULTI)) {
+            const m = await measureFolded(page, id);
+            expect(m.rowOverflow, id).toBeLessThanOrEqual(0);
+            expect(m.spills, id).toBe(false);
+            // Every line carries words; a ", " never wraps on its own.
+            for (const line of m.lines) expect(line, `${id}: ${JSON.stringify(m.lines)}`).toMatch(/[A-Za-z]/);
+            // No line starts with the separator that belongs to the line before it.
+            for (const line of m.lines) expect(line.startsWith(','), `${id}: ${JSON.stringify(m.lines)}`).toBe(false);
+            // Every thread is still there, whole as a chip, with enough of its name to tell which.
+            expect(m.chips.map(c => c.title), id).toEqual(names);
+            for (const chip of m.chips) {
+                expect(chip.clipped, `${id} ${chip.title}`).toBe(false);
+                expect(chip.name, `${id} ${chip.title}`).toBeGreaterThan(Math.min(60, chip.title!.length * 5));
+            }
+        }
+        if (width === 760) {
+            // Short names fit on one line when there is room.
+            expect((await measureFolded(page, 'shortPair')).lines).toHaveLength(1);
+        } else {
+            // At a narrow column each long name gets nearly the whole line.
+            const pair = await measureFolded(page, 'pair');
+            for (const chip of pair.chips) expect(chip.name).toBeGreaterThan(120);
+        }
+        // Opening still lists each message with its own link.
+        const several = page.locator('[data-case="several"]');
+        await several.getByTestId('relay-row-summary').click();
+        await expect(several.getByTestId('relay-item')).toHaveCount(5);
+        await expect(several.getByTestId('relay-view-link')).toHaveCount(4);
+        await expect(several.getByTestId('relay-view-link').first()).toHaveAttribute('href', `#repos/ws/chats/${encodeURIComponent(LONG_NAME)}`);
+    });
+}
