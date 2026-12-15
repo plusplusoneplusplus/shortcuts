@@ -15,6 +15,7 @@ import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';
 import { createChatListMethods } from './chat-list-service';
+import { countRalphAwaitingInput } from './ralph-rpc';
 import type { ChatListOps } from '../processes/chat-list-ops';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { EnvironmentStore } from '../environments/environment-store';
@@ -269,7 +270,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
 
     const impl: ServiceImpl<typeof ProjectService> = {
         ...createProjectContextMethods(deps),
-        ...createChatListMethods(deps.chatList),
+        ...createChatListMethods(deps.chatList, scopeId => countRalphAwaitingInput(deps.dataDir, scopeId)),
         async listProjects(req) {
             const projects = await listAll(req.includeArchived);
             const start = Number.parseInt(req.pageToken || '0', 10) || 0;

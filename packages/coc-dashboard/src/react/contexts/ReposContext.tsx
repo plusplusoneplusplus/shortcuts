@@ -22,6 +22,7 @@ import { useWebSocket } from '../hooks/useWebSocket';
 import { countTasks } from '../repos/repoGrouping';
 import { isContainerMode } from '../utils/config';
 import { getAgentApiBase } from '../hooks/useApi';
+import { fetchBadgeCounts } from '../api/badgeCounts';
 import {
     getWorkspaceGitInfo,
     getWorkspaceGitInfoBatch,
@@ -281,6 +282,46 @@ export function ReposProvider({ children }: { children: ReactNode }) {
         };
     }, [refreshUnseenCounts]);
 
+    // Page-load badges: one GetBadgeCounts per server instead of an unread
+    // and a Ralph request per repo; servers without it use the per-repo calls.
+    const refreshBadges = useCallback(async (targets: RepoData[]) => {
+        const byServer = new Map<string, RepoData[]>();
+        for (const repo of targets) {
+            const key = isRemoteWorkspace(repo.workspace) ? repo.workspace.baseUrl : '';
+            byServer.set(key, [...(byServer.get(key) ?? []), repo]);
+        }
+        await Promise.all([...byServer].map(async ([baseUrl, repos]) => {
+            const tokens = repos.map(repo => {
+                const key = getRepoSelectionId(repo);
+                const seen = (seenRequestsRef.current[key] ?? 0) + 1;
+                const attention = (attentionRequestsRef.current[key] ?? 0) + 1;
+                seenRequestsRef.current[key] = seen;
+                attentionRequestsRef.current[key] = attention;
+                return { repo, key, seen, attention };
+            });
+            let counts: Awaited<ReturnType<typeof fetchBadgeCounts>>;
+            try {
+                counts = await fetchBadgeCounts(baseUrl || undefined, repos.map(repo => repo.workspace.id));
+            } catch (error) {
+                console.warn('Could not load list badge counts', error);
+            }
+            if (!counts) {
+                await Promise.all([refreshUnseenCounts(repos.map(getRepoSelectionId)), refreshRalphAttention(repos)]);
+                return;
+            }
+            const unseen: Record<string, number> = {};
+            const attention: Record<string, number> = {};
+            for (const t of tokens) {
+                const c = counts.get(t.repo.workspace.id);
+                if (!c) continue;
+                if (seenRequestsRef.current[t.key] === t.seen) unseen[t.key] = c.unread;
+                if (attentionRequestsRef.current[t.key] === t.attention) attention[t.key] = c.ralphAwaitingInput;
+            }
+            setUnseenCounts(prev => ({ ...prev, ...unseen }));
+            setRalphAttentionCounts(prev => ({ ...prev, ...attention }));
+        }));
+    }, [refreshUnseenCounts, refreshRalphAttention]);
+
     const fetchRepos = useCallback(async (trigger: GitInfoBatchTrigger = 'manual-refresh') => {
         try {
             // Fetch local workspaces, process summaries, and remote-server
@@ -360,8 +401,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             // Seed per-repo queue stats for card badges
             seedRepoQueueStats(combined);
 
-            refreshUnseenCounts(combined.map(getRepoSelectionId));
-            void refreshRalphAttention(combined);
+            void refreshBadges(combined);
 
             // Clear selection if repo was removed.
             // Check against the full workspaces list (not enriched) so virtual
@@ -487,7 +527,7 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             setRemoteWarnings([]);
             setLoading(false);
         }
-    }, [dispatch, refreshUnseenCounts, refreshRalphAttention, seedRepoQueueStats]);
+    }, [dispatch, refreshBadges, seedRepoQueueStats]);
 
     // Process lifecycle events update AppContext directly. Derive card counts from
     // that live index instead of re-running workspace discovery or Git-info batches.
