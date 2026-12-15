@@ -11,7 +11,8 @@ import {
     AttachmentSchema, AutoCompactSchema, ChatNoteSchema, ChatPadSchema, CompactState, RestartResumeSchema, ChatKind, ChatMode, ChatSchema, ChatSearchResultSchema, ChatService, ChatState, DeliveryMode, MessageSchema, ModelChoiceSchema, PartSchema,
     PartUpdateSchema, QueuedMessageSchema, QuestionSchema, Role, ToolCallStatus, UsageLimitSchema, UsageSchema,
     snippetAround, snippetFromMarked, limitToolOutputs, limitPartToolOutput, withAttachmentRefs, findAttachment,
-    type Answer, type Attachment, type Chat, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
+    chatCompactionToProto, commandCompactionPart, isCompactionResultTurn, providerCompactionPart, sandboxRunLocation, serverRunLocation,
+    type Answer, type Attachment, type Chat, type RunLocation, type ChatSearchResult, type ListChatsRequest, type Message, type ModelChoice, type Part, type Question, type QueuedMessage, type UsageLimit,
     type WatchChatResponse, type WatchChatsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { HTTP_STATUS_HEADER, TURN_ACTION_ERROR_CODE_HEADER } from '@plusplusoneplusplus/coc-api';
@@ -24,7 +25,8 @@ import type { ChatPad as StoredPad } from '../pad/pad-store';
 import { APIError } from '../errors';
 import { getProcessInfo, isQueueProcessId, toQueueProcessId, toTaskId, type AIProcess, type ConversationTurn, type PendingAskUserQuestion, type ProcessHead, type ProcessIndexEntry, type ProcessStore, type ToolCall } from '@plusplusoneplusplus/forge';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
-import { isSandboxWorkspaceId } from '../sandboxes/sandbox-service';
+import { isSandboxWorkspaceId, readSandboxRecordByWorkspace, SANDBOX_WORKSPACE_PREFIX } from '../sandboxes/sandbox-service';
+import { serverMachineName } from '../sandboxes/machine-name';
 import { sandboxRepoIds } from '../sandboxes/sandbox-repo-ids';
 import { isRepoGroupWorkspaceId, readRepoGroup, type RepoGroupFile } from '../workspaces/repo-group-workspace';
 import type { ChatPullRequests } from './chat-pull-requests';
@@ -54,6 +56,8 @@ export interface ChatServiceDeps {
     searchWarmupMs?: number;
     dataDir: string;
     store: ProcessStore;
+    /** This server's name for Chat.run_location (its configured name or short host name). */
+    machineName?: () => string;
     /** This server's own origin (unused since sends run in process; kept for callers). */
     getLocalBaseUrl?: () => string;
     /** Least time between two re-reads of a watch stream, ms. Default 1000. */
@@ -346,6 +350,19 @@ function toolPart(call: ToolCall): Part {
     });
 }
 
+type Rec = Record<string, unknown>;
+const recordOf = (v: unknown): Rec | undefined => (v && typeof v === 'object' && !Array.isArray(v) ? v as Rec : undefined);
+
+/** The latest /compact run, from the process metadata or the summaries index. */
+function compactionRecordOf(entry: ProcessIndexEntry, process?: AIProcess): Rec | undefined {
+    return recordOf(recordOf(process?.metadata)?.compaction) ?? recordOf((entry as unknown as Rec).compaction);
+}
+
+/** Turns a transcript shows: real turns, plus /compact results (as compaction messages). */
+function shownAsMessage(turn: ConversationTurn): boolean {
+    return !turn.displayOnly || isCompactionResultTurn(turn);
+}
+
 /** A conversation turn as a message: text and tool calls in timeline order, with stable part ids. */
 export function turnToMessage(chatId: string, turn: ConversationTurn, questions: PendingAskUserQuestion[] = []): Message {
     const parts: Part[] = [];
@@ -365,6 +382,10 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
         for (const item of timeline) {
             if (item.type === 'content' && item.content) {
                 addText(item.content);
+            } else if (item.type === 'compaction' && item.compaction) {
+                const part = providerCompactionPart(item.compaction, item.timestamp);
+                const at = parts.findIndex(p => p.id === part.id);
+                if (at < 0) {parts.push(part);} else {parts[at] = part;}
             } else if (item.toolCall && (item.type === 'tool-start' || item.type === 'tool-complete' || item.type === 'tool-failed')) {
                 const at = toolIndex.get(item.toolCall.id);
                 // Copilot's finished rows carry no arguments: keep the ones the call started with.
@@ -381,6 +402,8 @@ export function turnToMessage(chatId: string, turn: ConversationTurn, questions:
                 }
             }
         }
+    } else if (isCompactionResultTurn(turn)) {
+        parts.push(commandCompactionPart(turn));
     } else {
         addText(turn.role === 'user' ? stripInjectedUserBlocks(turn.content ?? '') : turn.content ?? '');
     }
@@ -494,6 +517,22 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             queued: queuedOf(process),
             usageLimit: usageLimitOf(process),
             contextPercent: contextPercentOf(process),
+            runLocation: runLocationOf(entry.workspaceId),
+            compaction: chatCompactionToProto(compactionRecordOf(entry, process)),
+        });
+    }
+
+    /** Where a chat in this workspace runs: this server's folder, or a sandbox it hosts. */
+    function runLocationOf(workspaceId: string): RunLocation {
+        const machine = (deps.machineName ?? serverMachineName)();
+        if (!isSandboxWorkspaceId(workspaceId)) {return serverRunLocation(machine);}
+        const record = readSandboxRecordByWorkspace(store, workspaceId);
+        return sandboxRunLocation({
+            machine,
+            sandboxId: record?.id ?? workspaceId.slice(SANDBOX_WORKSPACE_PREFIX.length),
+            branch: record?.branch,
+            // No record left: the sandbox was deleted.
+            sandboxStatus: record?.status ?? 'removed',
         });
     }
 
@@ -643,7 +682,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         const history = await store.getProcessHistory(process.id, undefined, { limit, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         const turns = history?.page.turns ?? process.conversationTurns ?? [];
         const questions = process.pendingAskUser ?? [];
-        const messages = turns.filter(t => !t.displayOnly).map(t => turnToMessage(process.id, t, questions));
+        const messages = turns.filter(shownAsMessage).map(t => turnToMessage(process.id, t, questions));
         const next = history?.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
         return { messages, next };
     }
@@ -1033,7 +1072,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             });
             if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
             const questions = history.process.pendingAskUser ?? [];
-            const messages = history.page.turns.filter(t => !t.displayOnly).map(t => turnToMessage(req.chatId, t, questions));
+            const messages = history.page.turns.filter(shownAsMessage).map(t => turnToMessage(req.chatId, t, questions));
             const next = history.page.hasMore && history.page.oldestTurnIndex !== null ? String(history.page.oldestTurnIndex) : '';
             return { messages: messages.map(m => withAttachmentRefs(limitToolOutputs(m, req.toolOutputMaxBytes, req.keepToolNames), req.omitAttachmentData)), nextPageToken: next };
         },

@@ -441,6 +441,36 @@ message SandboxThread {
   // The project chat that started it, when one did.
   string parent_chat_id = 27;
   SandboxThreadReport report = 28;
+  // Where the thread runs, the same shape as Chat.run_location.
+  RunLocation run_location = 29;
+}
+
+// Where a chat runs, as the desktop's run-location icon shows it.
+message RunLocation {
+  RunLocationKind kind = 1;
+  // The machine's name: this server's short host name, or the remote
+  // server's label.
+  string machine = 2;
+  // Empty for this server; else the remote server's id.
+  string server_id = 3;
+  // Sandbox kinds only.
+  string sandbox_id = 4;
+  string branch = 5;
+  // Sandbox kinds only: PARKED (closed, work kept on its branch) or REMOVED
+  // (deleted) when the sandbox is gone; READY, PREPARING or FAILED otherwise.
+  SandboxState sandbox_state = 6;
+  // The remote host did not answer the last time this server asked.
+  bool unreachable = 7;
+}
+
+enum RunLocationKind {
+  RUN_LOCATION_KIND_UNSPECIFIED = 0;
+  // In the project's (or repo's) folder on this server.
+  RUN_LOCATION_KIND_SERVER = 1;
+  // In its own sandbox on this server.
+  RUN_LOCATION_KIND_SERVER_SANDBOX = 2;
+  // In its own sandbox on a remote server.
+  RUN_LOCATION_KIND_REMOTE_SANDBOX = 3;
 }
 
 message SandboxSetupFailure {

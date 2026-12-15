@@ -20,6 +20,8 @@ import {
     type Sandbox,
     type SandboxThread,
 } from '../gen/coc/v1/sandbox_pb';
+import { sandboxRunLocation } from '../run-location';
+import { MOCK_MACHINE } from './fixtures';
 
 const MAX_SANDBOXES = 4;
 
@@ -166,6 +168,7 @@ export function createMockSandboxService(sandboxes: Sandbox[], threads: SandboxT
                 id, projectId: req.projectId, serverId: 'local', serverLabel: 'This computer', sandboxId: `sbx${id}`,
                 workspaceId: `sandbox-sbx${id}`, title: req.title || req.content.slice(0, 60), state: SandboxThreadState.STARTED,
                 chatId: `chat-${id}`, createdAt: now, updatedAt: now, online: true, sandboxState: SandboxState.READY, chatStatus: 'running',
+                runLocation: sandboxRunLocation({ machine: MOCK_MACHINE, sandboxId: `sbx${id}`, sandboxStatus: 'ready' }),
             });
             threads.push(t);
             return { thread: clone(SandboxThreadSchema, t) };

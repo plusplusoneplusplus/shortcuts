@@ -82,6 +82,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     const chatRpc = registerChatService(router, {
         dataDir: ctx.dataDir,
         store: ctx.store,
+        machineName: ctx.server.getName,
         getLocalBaseUrl: ctx.getLocalBaseUrl,
         changes: ctx.changes,
         pullRequests: createChatPullRequests({ store: ctx.store, dataDir: ctx.dataDir }),
@@ -169,7 +170,7 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
         remoteServers: deps.remoteServers,
     });
 
-    registerSandboxService(router, deps.sandboxes);
+    registerSandboxService(router, deps.sandboxes, ctx.server.getName);
 
     registerServerService(router, {
         ...ctx.server,
