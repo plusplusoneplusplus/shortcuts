@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { computeMessagePreview } from '../../src/utils/message-preview';
+import { computeMessagePreview, computeReplyPreview } from '../../src/utils/message-preview';
 
 describe('computeMessagePreview', () => {
     it('returns undefined for empty/nullish input', () => {
@@ -44,5 +44,33 @@ describe('computeMessagePreview', () => {
         const long = 'x'.repeat(200);
         const out = computeMessagePreview(long, 50);
         expect(out?.length).toBe(50);
+    });
+});
+
+describe('computeReplyPreview', () => {
+    it('keeps inline code text', () => {
+        expect(computeReplyPreview('Fixed `useInbox` in `InboxView.tsx`.')).toBe('Fixed useInbox in InboxView.tsx.');
+    });
+
+    it('skips heading and label lines and a leading report label', () => {
+        expect(computeReplyPreview('## Outcome\n\nFound 3 stale plans.')).toBe('Found 3 stale plans.');
+        expect(computeReplyPreview('Outcome:\n- Found 3 stale plans.')).toBe('Found 3 stale plans.');
+        expect(computeReplyPreview('**Outcome:** Found 3 stale plans.')).toBe('Found 3 stale plans.');
+        expect(computeReplyPreview('Outcome: Found 3 stale plans.\n\nFindings:\n1. One')).toBe('Found 3 stale plans. One');
+    });
+
+    it('drops markdown marks and bare URLs but keeps link text', () => {
+        expect(computeReplyPreview('> **Note**: the _build_ passes. See https://github.com/o/r/pull/12 and [the PR](https://x/y).'))
+            .toBe('Note: the build passes. See and the PR.');
+        expect(computeReplyPreview('PR opened (https://github.com/o/r/pull/12).')).toBe('PR opened.');
+    });
+
+    it('keeps snake_case and table words', () => {
+        expect(computeReplyPreview('| file | change |\n|---|---|\n| a_b_c.ts | renamed |')).toBe('file change a_b_c.ts renamed');
+    });
+
+    it('falls back to the plain preview when only marks are left', () => {
+        expect(computeReplyPreview('https://github.com/o/r/pull/12')).toBe('https://github.com/o/r/pull/12');
+        expect(computeReplyPreview('')).toBeUndefined();
     });
 });
