@@ -180,7 +180,8 @@ export {
     type RelayRequestProjection,
 } from './relay-request-projection';
 
-export { SqliteProcessStore, SqliteProcessStoreOptions } from './sqlite-process-store';
+export { SqliteProcessStore, SqliteProcessStoreOptions, ToolOutputCompactionResult } from './sqlite-process-store';
+export { processResultText } from './tool-output-dedupe';
 export { SqliteQueueStore, SqliteQueueStoreOptions } from './sqlite-queue-store';
 export {
     SqliteTaskGroupStore,

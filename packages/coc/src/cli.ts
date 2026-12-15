@@ -174,6 +174,25 @@ export function createProgram(): Command {
             process.exit(exitCode);
         });
 
+    admin
+        .command('compact-db')
+        .description('Store tool output once per chat turn and optionally VACUUM processes.db (stop the server first)')
+        .option('--vacuum', 'Rebuild the database file without free pages afterwards', false)
+        .option('--batch-size <n>', 'Rows per write transaction', (v: string) => parseInt(v, 10))
+        .option('-d, --data-dir <path>', 'Data directory for process storage')
+        .option('--no-color', 'Disable colored output')
+        .action(async (opts: Record<string, unknown>) => {
+            const config = resolveConfig();
+            applyGlobalOptions(opts);
+            const { executeCompactDb } = await import('./commands/compact-db');
+            const exitCode = await executeCompactDb({
+                dataDir: (opts.dataDir as string | undefined) ?? config.serve?.dataDir,
+                vacuum: Boolean(opts.vacuum),
+                batchSize: opts.batchSize as number | undefined,
+            });
+            process.exit(exitCode);
+        });
+
     // ========================================================================
     // coc skills
     // ========================================================================

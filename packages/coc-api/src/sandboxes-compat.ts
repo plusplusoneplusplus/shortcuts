@@ -18,6 +18,7 @@ import {
     type CreateSandboxRequest, type GetSandboxCapacityResponse, type Sandbox, type SandboxApplyResult, type SandboxChat,
     type SandboxCloseCheck, type SandboxPullRequest, type SandboxPullRequestResult, type SandboxRepoSpec, type SandboxThread,
 } from './gen/coc/v1/sandbox_pb';
+import { LOCAL_RUN_SERVER_ID, sandboxRunLocation } from './run-location';
 
 // ── JSON shapes (structurally the coc-client contracts) ──────────────────────
 
@@ -247,7 +248,12 @@ export function applyResultMessage(r: SandboxApplyResultJson): SandboxApplyResul
     });
 }
 
-export function sandboxThreadMessage(t: RemoteProjectChatJson): SandboxThread {
+/**
+ * A project thread as a SandboxThread. `localMachine` names this server for
+ * a thread whose sandbox it hosts itself (its short host name).
+ */
+export function sandboxThreadMessage(t: RemoteProjectChatJson, localMachine = ''): SandboxThread {
+    const local = !t.serverId || t.serverId === LOCAL_RUN_SERVER_ID;
     return create(SandboxThreadSchema, {
         id: t.id, projectId: t.projectId, serverId: t.serverId, serverLabel: t.serverLabel ?? '', sandboxId: t.sandboxId,
         workspaceId: t.workspaceId, title: t.title, state: THREAD[t.state] ?? SandboxThreadState.UNSPECIFIED, chatId: t.processId ?? '',
@@ -265,6 +271,10 @@ export function sandboxThreadMessage(t: RemoteProjectChatJson): SandboxThread {
         report: t.report ? create(SandboxThreadReportSchema, {
             state: REPORT[t.report.state], reportedAt: time(t.report.reportedAt), reason: t.report.reason ?? '',
         }) : undefined,
+        runLocation: sandboxRunLocation({
+            serverId: t.serverId, machine: local ? localMachine : t.serverLabel || t.serverId,
+            sandboxId: t.sandboxId, branch: t.branch, sandboxStatus: t.sandboxStatus, online: t.online,
+        }),
     });
 }
 

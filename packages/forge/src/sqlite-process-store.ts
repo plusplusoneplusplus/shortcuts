@@ -50,6 +50,13 @@ const WAL_WATCH_MS = 5 * 60 * 1000;
 import { getLogger } from '@plusplusoneplusplus/coc-core/logger';
 import { computeMessagePreview, computeReplyPreview } from './utils/message-preview';
 import { buildPromptPreview, INJECTED_PROMPT_BLOCK_TAGS } from '@plusplusoneplusplus/coc-shared/chat/visible-prompt-text';
+import {
+    compactStoredProcessResult,
+    compactStoredTurn,
+    packTurnToolData,
+    restoreTimelineArgs,
+    restoreToolCalls,
+} from './tool-output-dedupe';
 
 const logger = getLogger();
 
@@ -115,6 +122,15 @@ interface ProcessRow {
     pinned_at: string | null;
     seen_at: string | null;
     last_event_at: string | null;
+}
+
+/** Counts from {@link SqliteProcessStore.compactStoredToolOutput}. Bytes are UTF-16 code units of the rewritten columns. */
+export interface ToolOutputCompactionResult {
+    turnsScanned: number;
+    turnsRewritten: number;
+    resultsRewritten: number;
+    bytesBefore: number;
+    bytesAfter: number;
 }
 
 interface TurnRow {
@@ -456,6 +472,15 @@ function rowToProcess(row: ProcessRow, turns?: ConversationTurn[]): AIProcess {
 // Turn ↔ Row conversion
 // ============================================================================
 
+/** A turn's `tool_calls` and `timeline` columns, each shared value stored once. */
+function packTurnToolColumns(turn: Pick<ConversationTurn, 'toolCalls' | 'timeline'>): { tool_calls: string | null; timeline: string } {
+    const packed = packTurnToolData(
+        (turn.timeline ?? []).map(serializeTimelineItem),
+        turn.toolCalls?.map(serializeToolCall),
+    );
+    return { tool_calls: packed.toolCalls, timeline: packed.timeline };
+}
+
 function turnToRow(turn: ConversationTurn, processId: string): Record<string, unknown> {
     return {
         process_id: processId,
@@ -466,8 +491,7 @@ function turnToRow(turn: ConversationTurn, processId: string): Record<string, un
         streaming: boolToInt(turn.streaming),
         interrupted: boolToInt(turn.interrupted),
         interruption_reason: turn.interruptionReason ?? null,
-        tool_calls: turn.toolCalls ? JSON.stringify(turn.toolCalls.map(serializeToolCall)) : null,
-        timeline: JSON.stringify((turn.timeline ?? []).map(serializeTimelineItem)),
+        ...packTurnToolColumns(turn),
         images: turn.images ? JSON.stringify(turn.images) : null,
         historical: boolToInt(turn.historical),
         suggestions: turn.suggestions ? JSON.stringify(turn.suggestions) : null,
@@ -493,6 +517,10 @@ function turnToRow(turn: ConversationTurn, processId: string): Record<string, un
 function rowToTurn(row: TurnRow): ConversationTurn {
     const rawToolCalls = jsonParse<Record<string, unknown>[]>(row.tool_calls);
     const rawTimeline = jsonParse<Record<string, unknown>[]>(row.timeline);
+    if (Array.isArray(rawTimeline)) {
+        restoreTimelineArgs(rawTimeline);
+        if (Array.isArray(rawToolCalls)) restoreToolCalls(rawToolCalls, rawTimeline);
+    }
 
     let toolCalls: ToolCall[] | undefined;
     if (rawToolCalls && Array.isArray(rawToolCalls)) {
@@ -1328,6 +1356,79 @@ export class SqliteProcessStore implements ProcessStore {
     // Conversation Turn Operations
     // ========================================================================
 
+    /**
+     * Rewrite stored turns and run results so each tool call's args and
+     * result are kept once (see tool-output-dedupe.ts). Meant for an offline
+     * maintenance run before VACUUM: it walks every row in batches, each in
+     * its own write transaction, and skips live (streaming) turns. Safe to
+     * run again; packed rows are skipped.
+     */
+    compactStoredToolOutput(options: {
+        batchSize?: number;
+        onProgress?: (progress: ToolOutputCompactionResult) => void;
+    } = {}): ToolOutputCompactionResult {
+        const batchSize = Math.max(1, options.batchSize ?? 500);
+        const totals: ToolOutputCompactionResult = {
+            turnsScanned: 0, turnsRewritten: 0, resultsRewritten: 0, bytesBefore: 0, bytesAfter: 0,
+        };
+
+        const turnBatch = this.db.prepare(
+            'SELECT id, tool_calls, timeline FROM conversation_turns WHERE id > ? AND streaming = 0 ORDER BY id LIMIT ?',
+        );
+        const updateTurn = this.db.prepare('UPDATE conversation_turns SET tool_calls = ?, timeline = ? WHERE id = ?');
+        let lastId = 0;
+        for (;;) {
+            const rows = turnBatch.all<{ id: number; tool_calls: string | null; timeline: string | null }>(lastId, batchSize);
+            if (rows.length === 0) break;
+            lastId = rows[rows.length - 1].id;
+            this.db.transaction(() => {
+                for (const row of rows) {
+                    totals.turnsScanned++;
+                    const packed = compactStoredTurn(row.tool_calls, row.timeline);
+                    if (!packed) continue;
+                    totals.bytesBefore += (row.tool_calls?.length ?? 0) + (row.timeline?.length ?? 0);
+                    totals.bytesAfter += (packed.toolCalls?.length ?? 0) + packed.timeline.length;
+                    updateTurn.run(packed.toolCalls, packed.timeline, row.id);
+                    totals.turnsRewritten++;
+                }
+            })();
+            options.onProgress?.({ ...totals });
+        }
+
+        const resultBatch = this.db.prepare(
+            'SELECT rowid AS rid, result FROM process_results WHERE rowid > ? ORDER BY rowid LIMIT ?',
+        );
+        const updateResult = this.db.prepare('UPDATE process_results SET result = ? WHERE rowid = ?');
+        let lastRowId = 0;
+        for (;;) {
+            const rows = resultBatch.all<{ rid: number; result: string | null }>(lastRowId, batchSize);
+            if (rows.length === 0) break;
+            lastRowId = rows[rows.length - 1].rid;
+            this.db.transaction(() => {
+                for (const row of rows) {
+                    const compacted = compactStoredProcessResult(row.result);
+                    if (compacted === undefined) continue;
+                    totals.bytesBefore += row.result?.length ?? 0;
+                    totals.bytesAfter += compacted.length;
+                    updateResult.run(compacted, row.rid);
+                    totals.resultsRewritten++;
+                }
+            })();
+            options.onProgress?.({ ...totals });
+        }
+        return totals;
+    }
+
+    /**
+     * Rebuild the database file without its free pages (`VACUUM`), then
+     * checkpoint and truncate the WAL. Offline maintenance only: it needs the
+     * server stopped and free disk about the size of the database.
+     */
+    vacuum(): void {
+        this.db.exec('VACUUM');
+        checkpointWal(this.db);
+    }
+
     async upsertStreamingTurn(
         processId: string,
         content: string,
@@ -1338,7 +1439,7 @@ export class SqliteProcessStore implements ProcessStore {
             processId,
             content,
             streaming,
-            JSON.stringify((timeline ?? []).map(serializeTimelineItem)),
+            packTurnToolColumns({ timeline: timeline ?? [] }).timeline,
             new Date().toISOString(),
         );
         this.onProcessChange?.({ type: 'process-updated' });

@@ -24,7 +24,7 @@ import { createEventService } from '../events';
 import { ServerChangeFeed, watchChanges } from '../change-feed';
 import { createMockMessagingService, MockMessaging } from './mock-messaging';
 import { taskChatRequest, taskQueue } from './mock-queue';
-import { defaultMockData, type MockData } from './fixtures';
+import { defaultMockData, MOCK_MACHINE, type MockData } from './fixtures';
 import { FileService } from '../gen/coc/v1/file_pb';
 import { createMockFileService } from './mock-files';
 import { mockProjectFeed } from './mock-project-activity';
@@ -62,6 +62,7 @@ import { createMockChatList } from './mock-chat-list';
 import { createMockSideNotes } from './mock-side-notes';
 import { QueueSchema, QueueStatsSchema } from '../gen/coc/v1/queue_pb';
 import type { Timestamp } from '@bufbuild/protobuf/wkt';
+import { serverRunLocation } from '../run-location';
 
 /** One mock queue's controls (the mock keeps no waiting chats). */
 class MockQueueControls {
@@ -617,7 +618,7 @@ export function createMockServices(options: MockServiceOptions = {}) {
                 id: store.id('chat'), kind, state: ChatState.IDLE, title: req.title || req.text.slice(0, 60) || req.attachments[0]?.name || 'Untitled chat',
                 projectId: req.projectId, repoId: req.repoId, model: req.model, mode: req.mode || ChatMode.AUTOPILOT,
                 parentChatId: kind === ChatKind.THREAD ? project?.projectChatId ?? '' : '',
-                preview: req.text.slice(0, 120), createdAt: now, updatedAt: now,
+                preview: req.text.slice(0, 120), createdAt: now, updatedAt: now, runLocation: serverRunLocation(MOCK_MACHINE),
             });
             if (task) {created.queue = taskQueue(created.id, task);}
             const attachments = keptAttachments(req.attachments);
