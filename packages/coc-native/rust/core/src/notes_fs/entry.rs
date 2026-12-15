@@ -309,7 +309,15 @@ pub fn create_entry(
                 fs::create_dir_all(parent)
                     .map_err(|error| EntryError::Io(IoStage::Create, error))?;
             }
-            fs::write(&resolved, "").map_err(|error| EntryError::Io(IoStage::Create, error))?;
+            // `create_new`: creating a page never overwrites one that exists.
+            fs::OpenOptions::new().write(true).create_new(true).open(&resolved).map_err(
+                |error| match error.kind() {
+                    io::ErrorKind::AlreadyExists => {
+                        EntryError::Conflict("A page already exists at this path".to_string())
+                    }
+                    _ => EntryError::Io(IoStage::Create, error),
+                },
+            )?;
             index_sync::file_changed(notes_root, &resolved);
         }
     }

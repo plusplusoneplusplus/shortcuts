@@ -346,6 +346,13 @@ export interface TaskExecutor<TResult = unknown> {
      * @param taskId ID of the task to cancel
      */
     cancel?(taskId: string): void;
+
+    /**
+     * Drop a cancel mark left for a task id that is admitted again (optional).
+     * The new task under that id must run.
+     * @param taskId ID of the newly admitted task
+     */
+    forgetCancelled?(taskId: string): void;
 }
 
 export interface QueueExecutorOptions {

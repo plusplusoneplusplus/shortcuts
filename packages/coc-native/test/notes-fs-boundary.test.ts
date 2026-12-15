@@ -181,6 +181,14 @@ describe('entry marshalling', () => {
         expect(fs.existsSync(path.join(root, 'Book/Sec/p.md'))).toBe(true);
     });
 
+    it('refuses to overwrite an existing page with a 409', async () => {
+        await notesFsAddon.createNotesEntry(root, 'Dup', 'page', SELECTED_ROOT);
+        write('Dup.md', 'kept');
+        const refused = await failure(notesFsAddon.createNotesEntry(root, 'Dup', 'page', SELECTED_ROOT));
+        expect(refused.statusCode).toBe(409);
+        expect(fs.readFileSync(path.join(root, 'Dup.md'), 'utf8')).toBe('kept');
+    });
+
     it('rejects an unknown kind synchronously as a 400', () => {
         expect(() => notesFsAddon.createNotesEntry(root, 'x', 'chapter', SELECTED_ROOT)).toThrow(
             /Invalid entry type: chapter/,

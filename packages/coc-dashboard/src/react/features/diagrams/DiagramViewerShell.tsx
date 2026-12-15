@@ -15,7 +15,8 @@ import React, { useEffect, useState, useCallback, useMemo, useRef } from 'react'
 import { Excalidraw } from '@excalidraw/excalidraw';
 import { ThemeProvider } from '../../layout/ThemeProvider';
 import { isExcalidrawEnabled, isCanvasEnabled } from '../../utils/config';
-import { canvasesApi, recordErrorStatus } from '../canvas/canvasRecords';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { getCanvas, recordErrorMessage } from '../canvas/canvasRecords';
 import { getSpaCocClient } from '../../api/cocClient';
 import { SHOW_EXCALIDRAW_DIAGRAMS } from '../../featureFlags';
 import { parseSceneContent, buildViewerInitialData, type ExcalidrawScene } from './diagram-scene';
@@ -104,16 +105,16 @@ function DiagramViewerContent({ params }: { params: DiagramViewerParams }) {
         let cancelled = false;
         setState('loading');
 
-        canvasesApi(getSpaCocClient()).get(params.workspaceId, params.canvasId)
+        getCanvas(getSpaCocClient(), params.workspaceId, params.canvasId)
             .then((canvas) => {
                 if (cancelled) return;
                 setSceneData(parseSceneContent(canvas.content));
-                setTitle(typeof canvas.title === 'string' ? canvas.title : '');
+                setTitle(canvas.name);
                 setState('loaded');
             })
             .catch((err) => {
                 if (cancelled) return;
-                setErrorMsg(recordErrorStatus(err) === 404 ? 'Diagram not found' : err?.message || 'Failed to load diagram');
+                setErrorMsg(err instanceof ConnectError && err.code === Code.NotFound ? 'Diagram not found' : recordErrorMessage(err, 'Failed to load diagram'));
                 setState('error');
             });
 

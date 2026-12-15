@@ -128,6 +128,7 @@ describe('ClaudeSDKService image attachments', () => {
                     ],
                 },
                 parent_tool_use_id: null,
+                uuid: expect.any(String),
             },
         ]);
     });

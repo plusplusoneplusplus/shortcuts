@@ -11,7 +11,8 @@
 import { useCallback, useRef, useState } from 'react';
 import type { AdminConfigResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { getSpaCocClientErrorMessage } from '../api/cocClient';
-import { adminApi } from '../api/server';
+import { ServerService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../api/rpc';
 import { useAdminServer } from './adminTarget';
 import { updateServerConfig } from '../api/settings';
 
@@ -70,14 +71,14 @@ export function useServerRuntime({ addToast, onSaved }: UseServerRuntimeOptions)
         setRestarting(true);
         setRestartStatus('Sending restart request…');
         try {
-            await adminApi(adminServer.client).restart();
+            await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).restartServer({});
             setRestartStatus('Server is restarting. Waiting for it to come back…');
             addToast('Restart initiated — rebuilding…', 'success');
             // Poll until the server comes back, then reload the page
             const poll = () => {
                 setTimeout(async () => {
                     try {
-                        await adminApi(adminServer.client).getDataStats({ signal: AbortSignal.timeout(2000) });
+                        await createRpcClient(ServerService, rpcTargetOf(adminServer.client)).getServer({}, { signal: AbortSignal.timeout(2000) });
                         setRestartStatus('Server is back!');
                         // Only the connected server's restart invalidates this page.
                         if (adminServer.isRemote) setRestarting(false);

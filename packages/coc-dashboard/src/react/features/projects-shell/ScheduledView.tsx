@@ -274,7 +274,7 @@ export function ScheduledView({ sources, unreachable = [], targets = [] }: {
         <div className="h-full overflow-y-auto" data-testid="projects-scheduled-view">
             <div className="mx-auto flex max-w-[960px] flex-col gap-4 px-4 py-6 md:px-8">
                 <div className="flex items-center justify-between gap-3 min-h-[36px]">
-                    <h1 className="m-0 text-[24px] font-semibold">Scheduled</h1>
+                    <h1 className="m-0 max-md:sr-only text-[24px] font-semibold">Scheduled</h1>
                     {!creating && (
                         <button type="button" disabled={targets.length === 0} title={targets.length === 0 ? 'Add a project or repo first' : undefined}
                             onClick={() => { setCreating(true); setNotice(null); }}

@@ -10,11 +10,9 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { getWsPath } from '../../../utils/config';
-import { cloneWsUrl } from '../../../api/wsUrl';
-import { useRealtime } from '../../../hooks/useRealtime';
+import { useServerChanges } from '../../../hooks/useServerChanges';
+import { changeConcerns } from '../../../api/serverChanges';
 import { useCocClient } from '../../../repos/cloneRouting';
-import { lookupCloneBaseUrl } from '../../../repos/cloneRegistry';
 import { getGitReviewClient } from '../diff/diffSource';
 import { copyToClipboard } from '../../../utils/format';
 import type { DiffComment } from '../../../../comments/diff-comment-types';
@@ -134,21 +132,10 @@ export function useReviewComments(wsId: string, scope: ReviewCommentScope | null
         await copyToClipboard(formatReviewCommentsPrompt(current, commentsRef.current));
     }, []);
 
-    // Owner events carry the comment (with its context) or only its id on delete.
-    const onOwnerMessage = useCallback((message: unknown) => {
-        const msg = message as {
-            type?: string; workspaceId?: string; commentId?: string;
-            comment?: { id?: string; context?: { oldRef?: string; newRef?: string } };
-        } | null;
-        if (!refs || !msg || msg.type !== 'diff-comment-updated' || msg.workspaceId !== wsId) return;
-        const id = msg.comment?.id ?? msg.commentId;
-        const known = !!id && commentsRef.current.some(c => c.id === id);
-        if (known || isReviewComment(refs, msg.comment?.context)) void fetchComments();
-    }, [fetchComments]); // eslint-disable-line react-hooks/exhaustive-deps
-    useRealtime(
-        reviewKey ? cloneWsUrl(getWsPath(), routingTarget === null ? undefined : lookupCloneBaseUrl(routingTarget ?? wsId)) : null,
-        onOwnerMessage,
-    );
+    // The owning server signalled a comment change in this workspace.
+    useServerChanges(reviewKey ? client : null, 'comments', workspaceIds => {
+        if (changeConcerns(workspaceIds, wsId)) void fetchComments();
+    });
 
     // Pop-out windows announce comment changes over a BroadcastChannel.
     useEffect(() => {

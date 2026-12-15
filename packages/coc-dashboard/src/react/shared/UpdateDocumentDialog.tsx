@@ -13,7 +13,7 @@ import type { EnqueueTaskRequest } from '@plusplusoneplusplus/coc-shared/coc';
 import { ModalJobAiControls, useModalJobAiSelection } from './ModalJobAiControls';
 import { mergeAutoProviderRoutingContext } from '../utils/providerSelection';
 import { tasksFiles } from '../tasks/tasksRpc';
-import { queueApi } from '../api/queue';
+import { enqueueTask } from '../queue/queueRpc';
 
 export interface UpdateDocumentDialogProps {
     wsId: string;
@@ -113,7 +113,7 @@ export function UpdateDocumentDialog({ wsId, taskPath, taskName, onClose }: Upda
                 body.config = config;
             }
 
-            await queueApi(getSpaCocClient()).enqueue(body);
+            await enqueueTask(getSpaCocClient(), body);
             addToast('Queued successfully', 'success');
             onClose();
         } catch (err) {

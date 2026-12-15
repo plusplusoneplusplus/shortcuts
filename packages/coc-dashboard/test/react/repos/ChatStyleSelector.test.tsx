@@ -33,9 +33,17 @@ describe('ChatStyleSelector', () => {
         expect(screen.getByTestId('chat-style-label').textContent).toBe('Direct');
     });
 
-    it('shows an S trigger glyph for the mobile tap target', () => {
-        render(<ChatStyleSelector selectedStyle="human" onChange={() => {}} mobileTapTarget />);
-        expect(screen.getByTestId('chat-style-trigger-btn').textContent).toContain('S');
+    it('shows the chosen style for the mobile tap target, hiding only the prefix below sm', () => {
+        render(<ChatStyleSelector selectedStyle="direct" onChange={() => {}} mobileTapTarget />);
+        const label = screen.getByTestId('chat-style-label');
+        expect(label.textContent).toBe('Style: Direct');
+        expect(label.className).not.toContain('hidden');
+        const prefix = Array.from(label.querySelectorAll('span')).find(span => span.textContent === 'Style: ') as HTMLElement;
+        expect(prefix.className).toContain('hidden');
+        expect(prefix.className).toContain('sm:inline');
+        const trigger = screen.getByTestId('chat-style-trigger-btn');
+        expect(trigger.className.split(/\s+/)).not.toContain('w-8');
+        expect(trigger.getAttribute('aria-label')).toBe('Style: Direct');
     });
 
     it('explains the selected style in the hover tip', async () => {

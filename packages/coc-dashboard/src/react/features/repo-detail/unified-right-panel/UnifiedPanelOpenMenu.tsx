@@ -42,7 +42,6 @@
  */
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import type { CanvasSummary } from '@plusplusoneplusplus/coc-shared/coc';
 import { cn } from '../../../ui/cn';
 import { getCocClientForWorkspace, resolveCloneRoute } from '../../../repos/cloneRegistry';
 import { isRepoGroupWorkspaceId } from '../../../repos/virtualWorkspaceIds';
@@ -72,7 +71,11 @@ import type { OpenUnifiedTabInput } from './unifiedPanelTabsModel';
 import { formatCocAddress, type CocAddress } from './unifiedPanelAddresses';
 import { isArtifactCanvasType } from '../../../shared/canvasLink';
 import { getRepoGit } from '../../../repos/repoGitRead';
-import { canvasesApi, extensionCanvasesApi } from '../../canvas/canvasRecords';
+import {
+    artifactsRoot, canvasIdOf, canvasTypeOf, createCanvas as createRecord, listCanvases, recordsRpc,
+} from '../../canvas/canvasRecords';
+import { ExtensionKind, ExtensionService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
 
 /** Results requested and rendered per query, matching QuickOpen. */
 const RESULT_LIMIT = 50;
@@ -275,10 +278,10 @@ export function UnifiedPanelOpenMenu({
             return;
         }
         let cancelled = false;
-        canvasesApi(getCocClientForWorkspace(workspaceId)).list(workspaceId, { processId: chatId })
-            .then((summaries: CanvasSummary[]) => {
+        listCanvases(getCocClientForWorkspace(workspaceId), workspaceId, chatId)
+            .then(files => {
                 if (cancelled) return;
-                setCanvases(summaries.map(summary => ({ id: summary.id, title: summary.title, type: summary.type })));
+                setCanvases(files.map(file => ({ id: canvasIdOf(file), title: file.name, type: canvasTypeOf(file) })));
             })
             .catch(() => {
                 if (!cancelled) setCanvases([]);
@@ -293,9 +296,15 @@ export function UnifiedPanelOpenMenu({
     useEffect(() => {
         let cancelled = false;
         Promise.resolve()
-            .then(() => extensionCanvasesApi(getCocClientForWorkspace(workspaceId)).listCopilotExtensions(workspaceId))
-            .then(list => {
-                if (!cancelled) setExtensions(list.map(({ extensionKey, name, description }) => ({ extensionKey, name, description })));
+            .then(() => createRpcClient(ExtensionService, rpcTargetOf(getCocClientForWorkspace(workspaceId)))
+                // Empty while canvas extensions are off; never starts an extension.
+                .listExtensions({ kinds: [ExtensionKind.CANVAS_EXTENSION], repoId: workspaceId }))
+            .then(({ extensions: list }) => {
+                if (!cancelled) {
+                    setExtensions(list.map(e => ({
+                        extensionKey: e.id.replace(/^canvas-extension:/, ''), name: e.name, ...(e.description ? { description: e.description } : {}),
+                    })));
+                }
             })
             .catch(() => {
                 if (!cancelled) setExtensions([]);
@@ -380,13 +389,13 @@ export function UnifiedPanelOpenMenu({
         setCreating(true);
         setCreateError(null);
         try {
-            const created = await canvasesApi(getCocClientForWorkspace(workspaceId)).create(workspaceId, {
-                type: 'markdown',
-                title: 'Untitled artifact',
+            const created = await createRecord(getCocClientForWorkspace(workspaceId), workspaceId, {
+                format: 'markdown',
+                name: 'Untitled artifact',
                 content: '',
-                processId: chatId,
+                chatId,
             });
-            onOpenResource(canvasOpenInput({ id: created.id, title: created.title, type: created.type }, {
+            onOpenResource(canvasOpenInput({ id: canvasIdOf(created), title: created.name, type: canvasTypeOf(created) }, {
                 ...ownerContext,
                 // A canvas belongs to the chat's workspace, not to whichever
                 // repo the terminal happens to point at.
@@ -460,12 +469,13 @@ export function UnifiedPanelOpenMenu({
         setOpeningExtension(extension.extensionKey);
         setExtensionError(null);
         try {
-            const opened = await extensionCanvasesApi(getCocClientForWorkspace(workspaceId)).openCopilotExtensionByKey(workspaceId, {
-                processId: chatId,
-                extensionKey: extension.extensionKey,
+            // Opens the extension's first canvas in the chat, reusing the chat's saved instance.
+            const opened = await recordsRpc(getCocClientForWorkspace(workspaceId)).runCanvas({
+                root: artifactsRoot('', chatId),
+                op: { case: 'openExtension', value: { extensionKey: extension.extensionKey } },
             });
             // Like a new canvas, the record belongs to the chat's workspace.
-            onOpenResource(canvasOpenInput({ id: opened.canvasId, title: opened.title }, {
+            onOpenResource(canvasOpenInput({ id: opened.file ? canvasIdOf(opened.file) : '', title: opened.file?.name ?? '' }, {
                 ...ownerContext,
                 ownerWorkspaceId: workspaceId,
             }));

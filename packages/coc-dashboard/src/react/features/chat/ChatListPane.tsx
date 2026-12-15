@@ -102,7 +102,7 @@ import { useActivityScope } from './hooks/useActivityScope';
 import { buildChatListContextMenuItems, type ChatListContextMenuState, type GroupPinMenuTarget } from './chat-list-context-menu';
 import { useChatListSectionVisibility, platformShortcutLabel } from './hooks/useChatListSectionVisibility';
 import { SnippetText } from '../../layout/quick-switcher/SnippetText';
-import { queueApi } from '../../api/queue';
+import { summarizeChats } from '../../queue/queueRpc';
 import { chatRpc } from '../../api/chatRpc';
 import { chatIdOfQueueTask } from '@plusplusoneplusplus/coc-api';
 import { addPauseMarker, admitQueuedTask, cancelQueuedTask, freezeQueuedTask, moveQueuedTask, moveQueuedTaskToTop, moveQueuedTaskUp, removePauseMarker } from '../../queue/queueControls';
@@ -3789,7 +3789,7 @@ export function ChatListPane({
             chatCount={summarizeDialogIds.length}
             onClose={() => setSummarizeDialogOpen(false)}
             onConfirm={async (userPrompt) => {
-                const data = await queueApi(cloneClient).summarize({
+                const data = await summarizeChats(cloneClient, {
                     processIds: summarizeDialogIds,
                     workspaceId,
                     userPrompt: userPrompt || undefined,

@@ -7,10 +7,12 @@ import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { FileSchema, type File } from '@plusplusoneplusplus/coc-api';
+import { recordsClient } from '../../../helpers/canvas-rpc';
 
 const list = vi.fn();
+// Artifact lists are FileService ListFiles on the workspace's artifacts root.
 vi.mock('../../../../src/react/api/cocClient', () => ({
-    getSpaCocClient: () => ({ artifacts: { list } }),
+    getSpaCocClient: () => recordsClient({ listFiles: (req: unknown) => list(req) }),
 }));
 
 import { ArtifactStrip, artifactKindLabel, sortArtifacts, useArtifacts } from '../../../../src/react/features/projects-shell/ArtifactStrip';
@@ -61,7 +63,7 @@ describe('ArtifactStrip', () => {
         expect(list).not.toHaveBeenCalled();
         rerender(<Probe ws="global-workspace-00" pid="chat-1" refreshKey="1" />);
         await waitFor(() => expect(screen.getByTestId('probe').textContent).toBe('x'));
-        expect(list).toHaveBeenCalledWith('global-workspace-00', { processId: 'chat-1' });
+        expect(list).toHaveBeenCalledWith({ root: { kind: 'ROOT_KIND_ARTIFACTS', id: 'global-workspace-00', name: 'chat-1' } });
         rerender(<Probe ws="global-workspace-00" pid="chat-1" refreshKey="2" />);
         await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
     });
@@ -72,6 +74,6 @@ describe('ArtifactStrip', () => {
         await waitFor(() => expect(screen.getByTestId('probe').textContent).toBe('x'));
         rerender(<Probe ws="group-a" refreshKey="2" />);
         await waitFor(() => expect(screen.getByTestId('probe').textContent).toBe('null'));
-        expect(list).toHaveBeenCalledWith('group-a', undefined);
+        expect(list).toHaveBeenCalledWith({ root: { kind: 'ROOT_KIND_ARTIFACTS', id: 'group-a' } });
     });
 });

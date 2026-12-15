@@ -62,11 +62,13 @@ describe('Rust commit provider', () => {
             expect(await provider.getSummary()).toEqual({ filesChanged: 5, additions: 3, deletions: 1 });
         }
         expect(git(root, 'show', '--format=', '--patch', merge)).toBe('');
-        for (const commit of [initial, head, merge]) {
+        for (const commit of [initial, head]) {
             const result = await loadCommitShowPatch(root, commit);
             expect(result.content.raw).toBe(git(root, 'show', '--format=', '--patch', '-M', '-C', commit));
         }
-        expect((await loadCommitShowPatch(root, merge)).content.raw).toBe('');
+        // A clean merge's combined diff is empty; the show route diffs it against
+        // its first parent, like the commit's file list.
+        expect((await loadCommitShowPatch(root, merge)).content.raw).toBe(git(root, 'diff', '-M', '-C', initial, merge));
     });
 
     it('handles roots, absent paths and invalid revisions', async () => {

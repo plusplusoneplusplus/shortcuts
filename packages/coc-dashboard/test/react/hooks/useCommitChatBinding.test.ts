@@ -7,13 +7,7 @@
 
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import type { CocRequestOptions, RequestAdapter } from '../../../src/react/api/coc-client';
-import { RestGitClient } from '../../helpers/rest-git-client';
-
-interface RequestCall {
-    path: string;
-    options?: CocRequestOptions;
-}
+import { rpcFetch } from '../../helpers/rpc-fetch';
 
 const { mockClient, mockGit } = vi.hoisted(() => {
     const mockGit = {
@@ -128,37 +122,34 @@ describe('useCommitChatBinding', () => {
             expect(result.current.startingFresh).toBe(false);
         });
 
-        it('uses the REST-era fresh-commit method so the action reaches the workspace-scoped fresh endpoint', async () => {
-            const calls: RequestCall[] = [];
-            const adapter: RequestAdapter = {
-                request: async (requestPath, options) => {
-                    calls.push({ path: requestPath, options });
-                    if (requestPath.endsWith('/fresh')) {
-                        return { commitHash: 'abc/123', archivedTaskId: 'task-existing' } as never;
-                    }
-                    return { commitHash: 'abc/123', taskId: 'task-existing' } as never;
-                },
-            };
-            mockClient.git = new RestGitClient(adapter);
-
-            const { result } = renderHook(() => useCommitChatBinding({
-                workspaceId: 'ws/one',
-                commitHash: 'abc/123',
-            }));
-
-            await waitFor(() => {
-                expect(result.current.taskId).toBe('task-existing');
+        it('sends the fresh-chat reset as GitService Run{fresh_chat} on the workspace', async () => {
+            const fetch = rpcFetch({
+                'GitService/GetCommit': () => ({ commit: { sha: 'abc/123', chatId: 'task-existing' } }),
+                'GitService/Run': () => ({ success: true, chatId: 'task-existing' }),
             });
+            const previous = mockClient.git;
+            mockClient.git = undefined;
+            (mockClient as { options?: unknown }).options = { fetch };
+            try {
+                const { result } = renderHook(() => useCommitChatBinding({
+                    workspaceId: 'ws/one',
+                    commitHash: 'abc/123',
+                }));
 
-            await act(async () => {
-                await result.current.startFreshChat();
-            });
+                await waitFor(() => {
+                    expect(result.current.taskId).toBe('task-existing');
+                });
 
-            expect(calls[calls.length - 1]).toEqual({
-                path: '/workspaces/ws%2Fone/commit-chat-bindings/abc%2F123/fresh',
-                options: { method: 'POST', body: {} },
-            });
-            expect(result.current.taskId).toBeNull();
+                await act(async () => {
+                    await result.current.startFreshChat();
+                });
+
+                expect(fetch.calls.at(-1)).toMatchObject({ method: 'GitService/Run', body: { repoId: 'ws/one', freshChat: 'abc/123' } });
+                expect(result.current.taskId).toBeNull();
+            } finally {
+                mockClient.git = previous;
+                delete (mockClient as { options?: unknown }).options;
+            }
         });
 
         it('keeps the old taskId visible and surfaces an error when fresh reset fails', async () => {

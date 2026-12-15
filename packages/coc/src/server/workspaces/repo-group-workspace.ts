@@ -310,12 +310,19 @@ function groupFilePath(dataDir: string, groupId: string): string {
     return path.join(groupRootPath(dataDir, groupId), REPO_GROUP_FILE_NAME);
 }
 
+/** Longest project name accepted; longer names are refused, not cut. */
+export const MAX_PROJECT_NAME_LENGTH = 100;
+/** The id slug stays short: it is a folder name under the data dir. */
+const MAX_SLUG_LENGTH = 48;
+
 function slugify(name: string): string {
     const slug = name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '')
-        .replace(/-{2,}/g, '-');
+        .replace(/-{2,}/g, '-')
+        .slice(0, MAX_SLUG_LENGTH)
+        .replace(/-+$/, '');
     return slug || 'repo-group';
 }
 
@@ -428,6 +435,9 @@ function normalizeName(name: string): string {
     const trimmed = name.trim();
     if (!trimmed) {
         throw new RepoGroupValidationError('Project name must not be empty');
+    }
+    if ([...trimmed].length > MAX_PROJECT_NAME_LENGTH) {
+        throw new RepoGroupValidationError(`Project name must be at most ${MAX_PROJECT_NAME_LENGTH} characters`);
     }
     return trimmed;
 }

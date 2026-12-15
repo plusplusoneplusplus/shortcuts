@@ -9,6 +9,7 @@ import type { BrowserDemoOwner } from './browser-bridge';
 import { getBrowserTakeover, subscribeBrowserTakeover } from './browser-takeover';
 import { getBrowserControlActivity, subscribeBrowserControlActivity } from './browser-control-activity';
 import { fetchRuntimeConfig, runtimeTargetOf } from '../../api/runtimeConfig';
+import { subscribeServerChanges, subscribeServerConnected } from '../../api/serverChanges';
 
 function subscribeConfig(listener: () => void) {
     window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, listener);
@@ -42,19 +43,14 @@ function useAnnotationPolicy(routingRef: string) {
             }
         };
         const refresh = () => { void load(); };
-        const onRemote = (event: Event) => {
-            const detail = (event as CustomEvent<{ baseUrl?: string; message?: { type?: string } }>).detail;
-            if (detail?.baseUrl === baseUrl && (event.type === 'coc-remote-ws-connect' || detail.message?.type === 'config-changed')) refresh();
-        };
         refresh();
         window.addEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, refresh);
-        window.addEventListener('coc-remote-ws-message', onRemote);
-        window.addEventListener('coc-remote-ws-connect', onRemote);
+        // The remote's settings changed, or its change stream reconnected (a change may have been missed).
+        const stops = [subscribeServerChanges(client, 'config', refresh), subscribeServerConnected(client, refresh)];
         return () => {
             disposed = true; generation++; read?.abort();
             window.removeEventListener(DASHBOARD_CONFIG_UPDATED_EVENT, refresh);
-            window.removeEventListener('coc-remote-ws-message', onRemote);
-            window.removeEventListener('coc-remote-ws-connect', onRemote);
+            for (const stop of stops) stop();
         };
     }, [client, owner, baseUrl, route.kind]);
     const value = route.kind === 'local' ? local : remote?.owner === owner ? remote.value : 'false:false';
