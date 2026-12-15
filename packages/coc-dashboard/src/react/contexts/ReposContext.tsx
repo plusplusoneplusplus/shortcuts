@@ -355,7 +355,6 @@ export function ReposProvider({ children }: { children: ReactNode }) {
             const planCounts = workspaceRows?.planCounts ?? {};
             if (!Array.isArray(workspaces)) {
                 setLoadError(true);
-                setRepos([]);
                 setLoading(false);
                 return;
             }
@@ -497,8 +496,8 @@ export function ReposProvider({ children }: { children: ReactNode }) {
                 setRepos(prev => prev.map(r => ({ ...r, gitInfoLoading: false })));
             });
         } catch {
+            // Keep the last good list; a failed refresh only sets the error flag.
             setLoadError(true);
-            setRepos([]);
             setRemoteWarnings([]);
             setLoading(false);
         }

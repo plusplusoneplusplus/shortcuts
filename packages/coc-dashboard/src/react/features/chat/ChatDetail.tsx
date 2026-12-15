@@ -357,6 +357,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const [forking, setForking] = useState(false);
     const [retryingTask, setRetryingTask] = useState(false);
     const [processDetails, setProcessDetails] = useState<any>(null);
+    // True once the chat record request has answered (found, missing or failed).
+    const [recordSettled, setRecordSettled] = useState(false);
     const markedSeenRef = useRef<string | null>(null);
     useEffect(() => {
         if (!scopedOwner || !processDetails?.endTime || !['completed', 'failed'].includes(processDetails.status)) return;
@@ -1726,7 +1728,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
     // Until the chat's record is in, mode, provider, model and effort would show
     // defaults and a send would carry them; hold both back instead.
-    const composerSettingsPending = !readError && !(task && processDetails);
+    const composerSettingsPending = !readError && !recordSettled;
 
     const reviewAutopilotUnavailable = selectedMode === 'ask' && (
         !(effectiveAllowedModes ?? ['ask', 'autopilot']).includes('autopilot')
@@ -2104,6 +2106,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         loadedReadScope.current = readScope;
         setHydrationScope({ client, key: conversationStateKey });
         setLoading(true);
+        setRecordSettled(false);
+        let revalidating = false;
         if (!reloading) setError(null);
         setReadError(null);
         setSessionExpired(false);
@@ -2162,10 +2166,12 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     if (cacheHit) {
                         setTurnsAndRef(cached.turns);
                         setLoading(false);
+                        revalidating = true;
                         // Fire-and-forget background revalidation. Bail out if
                         // the user has navigated away or to another session.
                         getOwnerProcess(pid).then((processData: any) => {
                             if (loadCounterRef.current !== loadId) return;
+                            setRecordSettled(true);
                             const loadedProcess = processData?.process ?? null;
                             if (!loadedProcess) return;
                             setTask(chatTaskFromProcess(taskId, pid, loadedProcess));
@@ -2179,7 +2185,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             // with pending follow-ups would show an empty
                             // "Queued · N" section after a switch-away/return.
                             setPendingQueue(queuedFollowUpsFromProcess(loadedProcess));
-                        }).catch(() => { /* best-effort revalidation */ });
+                        }).catch(() => {
+                            /* best-effort revalidation */
+                            if (loadCounterRef.current === loadId) setRecordSettled(true);
+                        });
                         return;
                     }
 
@@ -2225,12 +2234,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 if (!pagingEnabled && cached && !cached.paged && (Date.now() - cached.cachedAt < CACHE_TTL_MS)) {
                     setTask(loadedTask);
                     setTurnsAndRef(cached.turns);
+                    revalidating = true;
                     // Background-refresh metadata
                     getOwnerProcess(pid)
                         .then((data: any) => {
                             if (loadCounterRef.current !== loadId) {
                                 return;
                             }
+                            setRecordSettled(true);
                             const loadedProcess = data?.process ?? null;
                             setProcessDetails(loadedProcess);
                             seedSessionTokensFromProcess(loadedProcess);
@@ -2249,7 +2260,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                             // Sync queued follow-ups from server
                             setPendingQueue(queuedFollowUpsFromProcess(data?.process));
                         })
-                        .catch(() => { /* metadata refresh is best-effort */ });
+                        .catch(() => {
+                            /* metadata refresh is best-effort */
+                            if (loadCounterRef.current === loadId) setRecordSettled(true);
+                        });
                 } else {
                     const procData = await getOwnerProcess(pid);
                     if (loadCounterRef.current !== loadId) return;
@@ -2297,7 +2311,10 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 setReadError({ scope: readScope, recovery: 'load', message: err?.message ?? 'Failed to load chat' });
                 if (isNotFoundError(err)) onNotFoundRef.current?.(taskId);
             } finally {
-                if (loadCounterRef.current === loadId) setLoading(false);
+                if (loadCounterRef.current === loadId) {
+                    setLoading(false);
+                    if (!revalidating) setRecordSettled(true);
+                }
             }
         })();
 

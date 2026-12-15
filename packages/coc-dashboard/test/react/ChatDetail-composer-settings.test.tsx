@@ -6,7 +6,7 @@
 /* @vitest-environment jsdom */
 
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import React, { type ReactNode } from 'react';
 import { AppProvider, useApp } from '../../src/react/contexts/AppContext';
 import { QueueProvider } from '../../src/react/contexts/QueueContext';
@@ -17,7 +17,8 @@ import { REWIND_EARLIER_SEGMENT_TOOLTIP } from '../../src/react/features/chat/ho
 
 // ── Hoisted mock state ─────────────────────────────────────────────────────
 
-const { mockState } = vi.hoisted(() => ({
+const { mockState, sendFollowUpMock } = vi.hoisted(() => ({
+    sendFollowUpMock: vi.fn(),
     mockState: {
         /** The user's configured default provider — the crux of this suite. */
         defaultProvider: 'codex' as 'copilot' | 'codex' | 'claude' | 'opencode',
@@ -82,7 +83,7 @@ vi.mock('../../src/react/features/chat/hooks/useChatSSE', () => ({
 
 vi.mock('../../src/react/features/chat/hooks/useSendMessage', () => ({
     useSendMessage: () => ({
-        sendFollowUp: vi.fn().mockResolvedValue(undefined),
+        sendFollowUp: sendFollowUpMock,
         closeFollowUpStream: vi.fn(),
         onSendComplete: vi.fn(),
     }),
@@ -164,7 +165,11 @@ vi.mock('../../src/react/shared/RichTextInput', async () => {
     return {
         RichTextInput: R.forwardRef((props: any, ref: any) => {
             R.useImperativeHandle(ref, () => ({ getValue: () => '', setValue: () => {}, focus: () => {} }), []);
-            return R.createElement('div', { 'data-testid': props['data-testid'] ?? 'activity-chat-input' });
+            return R.createElement('textarea', {
+                'data-testid': props['data-testid'] ?? 'activity-chat-input',
+                value: props.value ?? '',
+                onChange: (e: any) => props.onChange(e.target.value, e.target.value.length),
+            });
         }),
     };
 });
@@ -220,7 +225,10 @@ function Seeded() {
 
 describe('ChatDetail composer settings before the chat record loads', () => {
     let release: () => void;
+    let processBody: unknown;
     beforeEach(() => {
+        sendFollowUpMock.mockReset();
+        sendFollowUpMock.mockResolvedValue(undefined);
         fetchMock = vi.fn();
         vi.stubGlobal('fetch', fetchMock);
         localStorage.clear();
@@ -233,11 +241,13 @@ describe('ChatDetail composer settings before the chat record loads', () => {
             metadata: { mode: 'autopilot', sessionId: 'sess-1', provider: 'claude' },
             conversationTurns: turns,
         };
+        processBody = { process: proc };
         fetchMock.mockImplementation(async (url: string) => {
             const u = typeof url === 'string' ? url : '';
             if (u.includes('/processes/')) await gate;
             const body = u.includes('/skills/all') ? { merged: [] }
-                : u.includes('/processes/') ? { process: proc }
+                : u.includes('/processes/') ? processBody
+
                     : {};
             return new Response(JSON.stringify(body), { status: 200, headers: { 'content-type': 'application/json' } });
         });
@@ -256,5 +266,32 @@ describe('ChatDetail composer settings before the chat record loads', () => {
         const cycle = await screen.findByTestId('mode-cycle-btn-compact');
         expect(cycle.getAttribute('aria-label')).toContain('autopilot');
         expect(screen.getByTestId('agent-selector-chip-btn')).toBeTruthy();
+    });
+
+    it('keeps Send off while the settings are unknown, keeps the typed text, and sends afterwards', async () => {
+        render(<Wrap><Seeded /></Wrap>);
+        await screen.findByTestId('chat-input-toolbar');
+        const input = screen.getByTestId('activity-chat-input') as HTMLTextAreaElement;
+        fireEvent.change(input, { target: { value: 'my draft' } });
+        const send = screen.getByTestId('activity-chat-send-btn') as HTMLButtonElement;
+        expect(send.disabled).toBe(true);
+        fireEvent.click(send);
+        expect(sendFollowUpMock).not.toHaveBeenCalled();
+
+        release();
+        await screen.findByTestId('mode-cycle-btn-compact');
+        expect((screen.getByTestId('activity-chat-input') as HTMLTextAreaElement).value).toBe('my draft');
+        await waitFor(() => expect((screen.getByTestId('activity-chat-send-btn') as HTMLButtonElement).disabled).toBe(false));
+        fireEvent.click(screen.getByTestId('activity-chat-send-btn'));
+        expect(sendFollowUpMock).toHaveBeenCalledTimes(1);
+    });
+
+    it('unlocks the composer when the chat has no process record', async () => {
+        processBody = { process: null };
+        render(<Wrap><Seeded /></Wrap>);
+        await screen.findByTestId('chat-input-toolbar');
+        release();
+        await waitFor(() => expect((screen.getByTestId('activity-chat-send-btn') as HTMLButtonElement).disabled).toBe(false));
+        expect(screen.getByTestId('mode-cycle-btn-compact')).toBeTruthy();
     });
 });
