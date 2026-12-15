@@ -40,6 +40,7 @@ vi.mock('../../../src/react/utils/config', () => ({
 
 vi.mock('../../../src/react/features/chat/hooks/useDraftStore', () => ({
     clearDraft: vi.fn(),
+    setDraft: vi.fn(),
 }));
 
 const mockUnarchiveChat = vi.fn();
@@ -260,7 +261,7 @@ describe('useSendMessage', () => {
         await act(async () => { await result.current.sendFollowUp('Check'); });
         expect(JSON.parse(fetchMock.mock.calls[1][1].body).images).toEqual([image.dataUrl]);
         expect(getBrowserAnnotationChips(annotationOwner)[0].image).toBe(image);
-        expect(opts.clearImages).not.toHaveBeenCalled();
+        expect(opts.clearImages).toHaveBeenCalledTimes(1);
     });
 
     it.each(['count', 'size', 'legacy-count'] as const)('rejects annotation screenshot %s overflow before clearing any draft state', async limit => {

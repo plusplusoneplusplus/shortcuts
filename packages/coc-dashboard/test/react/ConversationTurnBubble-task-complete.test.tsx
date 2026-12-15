@@ -22,6 +22,26 @@ function mount(timeline: ClientConversationTurn['timeline']) {
     return render(<ConversationTurnBubble turn={{ role: 'assistant', content: '', streaming: false, timeline }} />);
 }
 
+describe('a reply stored as "(No text response)" with a task_complete summary', () => {
+    it('shows the answer once, with the Task complete line and no placeholder', () => {
+        render(<ConversationTurnBubble turn={{ role: 'assistant', content: '(No text response)', streaming: false, timeline: [completion('CHERRY')] }} />);
+        expect(screen.queryByText('(No text response)')).toBeNull();
+        expect(screen.getAllByText('CHERRY')).toHaveLength(1);
+        expect(screen.getByTestId('task-complete-message').textContent?.trim()).toBe('✓Task completeCHERRY');
+    });
+
+    it('keeps the placeholder when there is no summary', () => {
+        render(<ConversationTurnBubble turn={{ role: 'assistant', content: '(No text response)', streaming: false, timeline: [] }} />);
+        expect(screen.getByText('(No text response)')).toBeTruthy();
+    });
+
+    it('shows a stored summary once when it is the reply text', () => {
+        render(<ConversationTurnBubble turn={{ role: 'assistant', content: 'CHERRY', streaming: false, timeline: [completion('CHERRY')] }} />);
+        expect(screen.getAllByText('CHERRY')).toHaveLength(1);
+        expect(screen.getByTestId('task-complete-message').textContent).toBe('✓Task complete');
+    });
+});
+
 describe('task_complete repeats only text already displayed in this reply', () => {
     beforeEach(() => { settings.toolCompactness = 0; });
 

@@ -46,7 +46,9 @@ import { scanTurnsForCreatedFiles } from '../../utils/conversationScan';
 import { toQueueProcessId, isQueueProcessId, toTaskId } from '../../utils/queue-process-id';
 import type { ClientConversationTurn } from '../../types/dashboard';
 import { getDraft, setDraft, pruneExpired } from './hooks/useDraftStore';
+import { takePendingAttachments, type ComposerAttachments } from './hooks/pendingSendStore';
 import { composerTextAfterStop, stopChatAndCollectRestored, stopRestoreNotice } from './stopRestore';
+import { observeChatRequest } from './observeChatRequest';
 import { clearAskUserDraftsForProcess } from './hooks/useAskUserDraftStore';
 import { isCompactionFailureSuperseded } from '../../utils/compactionFailureNotice';
 import { buildMetadataProcess, isProjectOrchestratorChat } from '../../utils/chatUtils';
@@ -452,12 +454,17 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         tier: EffortTierKey;
     }>>>({});
 
-    const { attachments, images, addFromPaste, addFromFileInput, addScreenshotDataUrl, removeAttachment, clearAttachments, restoreAttachments, error: attachmentError, toPayload } = useFileAttachments();
+    const { attachments, images, addFromPaste, addFromFileInput, addScreenshotDataUrl, removeAttachment, clearAttachments, restoreAttachments, appendRestoredAttachments, error: attachmentError, toPayload } = useFileAttachments();
     // AC-04: receive desktop-shell screenshot pushes into this conversation's draft.
     useDesktopScreenshotAttach(addScreenshotDataUrl);
     const { toasts, addToast, removeToast } = useToast();
     const textPaste = useTextPaste();
     const attachedContext = useAttachedContext();
+    const restoreComposerAttachments = useCallback((snapshot: ComposerAttachments) => {
+        appendRestoredAttachments(snapshot.files);
+        textPaste.restorePaste(snapshot.paste);
+        attachedContext.restore(snapshot.context);
+    }, [appendRestoredAttachments, textPaste.restorePaste, attachedContext.restore]);
     useEffect(() => {
         for (const item of attachedContext.getItems()) {
             // Turn snippets reference this conversation's turnIndex; never carry them to another chat.
@@ -1613,7 +1620,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         if (el) el.scrollTop = el.scrollHeight;
     }, [bottomPin]);
 
-    const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete } = useSendMessage({
+    const { sendFollowUp, compactNow, closeFollowUpStream, onSendComplete, pendingSend, onQueuedMessagesRestored } = useSendMessage({
         onMessageSent: jumpToNewest,
         sourceSelectionId,
         processId,
@@ -1644,6 +1651,8 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
         browserAnnotationOwner: browserWorkspaceId && browserRoutingRef && processId
             ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef, processId } : null,
         getAttachedContext: attachedContext.getItems,
+        getComposerAttachments: () => ({ files: attachments, paste: textPaste.pastedContent, context: attachedContext.getItems() }),
+        restoreComposerAttachments,
         clearAttachedContext: attachedContext.clear,
         modelOverride: effectiveFollowUpModelOverride,
         activeProvider: conversationProvider,
@@ -2116,6 +2125,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
 
         if (!reloading) {
             const draft = getDraft(conversationStateKey);
+            for (const snapshot of takePendingAttachments(conversationStateKey)) restoreComposerAttachments(snapshot);
             if (draft) {
                 setFollowUpInput(draft.text);
                 const draftMode = normalizeChatMode(draft.mode);
@@ -2476,15 +2486,35 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     const retryError = currentReadError ? retryRead : error && lastFailedMessageRef.current && !inputDisabled ? retryLastMessage : undefined;
     const retryLabel = currentReadError ? currentReadError.recovery === 'load' ? 'Reload chat' : 'Refresh chat' : 'Retry';
 
+    const stopScope = useMemo(() => ({ abort: new AbortController(), pending: false }), [readScope]);
+    const [stopNotice, setStopNotice] = useState<{ scope: typeof stopScope; text: string } | null>(null);
+    useEffect(() => {
+        stopScope.abort = new AbortController();
+        return () => stopScope.abort.abort();
+    }, [stopScope]);
     const handleStop = useCallback(async () => {
-        if (!processId) return;
+        if (!processId || stopScope.pending) return;
+        stopScope.pending = true;
+        setStopNotice(null);
         let restored: string[] = [];
         try {
-            restored = await stopChatAndCollectRestored(chatRpc(client), processId);
-        } catch { /* best-effort: SSE will reflect the actual state */ }
+            restored = await observeChatRequest(stopChatAndCollectRestored(chatRpc(client), processId), () => {
+                setStopNotice({ scope: stopScope, text: 'Stop is not confirmed yet. The reply may continue.' });
+            }, stopScope.abort.signal);
+            if (stopScope.abort.signal.aborted) return;
+            setStopNotice(null);
+        } catch (error) {
+            if (!stopScope.abort.signal.aborted) {
+                setStopNotice({ scope: stopScope, text: getSpaCocClientErrorMessage(error, 'Could not confirm Stop. Check the reply before trying again.') });
+            }
+            return;
+        } finally {
+            stopScope.pending = false;
+        }
         // Stop drops the messages the user queued; put their text back in
         // the composer (after any draft) so nothing the user typed is lost.
         if (restored.length > 0) {
+            onQueuedMessagesRestored?.(restored);
             const next = composerTextAfterStop(followUpInputRef.current, restored);
             setFollowUpInput(next);
             richTextRef.current?.setValue(next, next.length);
@@ -2494,7 +2524,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
             setPendingQueue(prev => prev.filter(m => !restoredSet.has((m.content ?? '').trim())));
             addToast(stopRestoreNotice(restored.length), 'info');
         }
-    }, [client, processId, addToast]);
+    }, [client, processId, addToast, stopScope, onQueuedMessagesRestored]);
 
     // ── Conversation pin (header overflow) ──
     // Persisted state comes from the process record; `undefined` until it loads.
@@ -3130,6 +3160,14 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                 noSessionNotice
             )}
             {!isPending && !noSessionForFollowUp && !readOnly && effectiveNav.kind !== 'agent' && (
+                <>
+                {(pendingSend?.slow || stopNotice?.scope === stopScope) && (
+                    <div role="status" className="shrink-0 px-3 py-1 text-xs text-amber-700 dark:text-amber-300">
+                        {stopNotice?.scope === stopScope
+                            ? `${pendingSend?.slow ? 'Send is not confirmed yet. ' : ''}${stopNotice.text}`
+                            : 'Send is not confirmed yet. Your message is saved.'}
+                    </div>
+                )}
                 <FollowUpInputArea
                     browserOwner={browserWorkspaceId && browserRoutingRef ? { workspaceId: browserWorkspaceId, routingRef: browserRoutingRef } : undefined}
                     browserModeActive={metadataProcess?.metadata?.browserMode === true}
@@ -3220,6 +3258,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     chatStyle={chatStyleSelectorEnabled ? followUpChatStyle : undefined}
                     onChatStyleChange={chatStyleSelectorEnabled ? handleFollowUpChatStyleChange : undefined}
                 />
+                </>
             )}
             </ChatCommitOpenerContext.Provider>
             </WhisperSkillDetailDialogProvider>

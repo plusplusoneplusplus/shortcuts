@@ -900,7 +900,7 @@ export class SandboxService {
             const kind = artifactKindOf(descriptor);
             if (!kind || !descriptor.processId) {continue;}
             const list = byChat.get(descriptor.processId) ?? [];
-            list.push({ id: descriptor.id, title: descriptor.title, kind });
+            list.push({ id: descriptor.id, title: descriptor.title, kind, updatedAt: descriptor.updatedAt });
             byChat.set(descriptor.processId, list);
         }
         return byChat.size === 0 ? chats : chats.map(chat => {

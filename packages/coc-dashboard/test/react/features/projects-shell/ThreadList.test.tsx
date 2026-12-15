@@ -263,37 +263,37 @@ describe('ThreadList', () => {
         expect(screen.getAllByTestId('projects-panel-thread-item')).toHaveLength(5);
     });
 
-    it('lists a thread\'s artifacts from its chip and opens the one picked', () => {
+    it('shows up to three artifact tiles on a row and opens the one clicked', () => {
         const onOpenArtifact = vi.fn();
         const withArtifacts: ThreadItem[] = [{ ...items[0], artifacts: [{ id: 'x1', title: 'Plan', kind: 'markdown' }, { id: 'x2', title: '' }] }];
         render(<ThreadList items={withArtifacts} taskId={null} actions={{ onOpen: vi.fn(), onOpenArtifact }} />);
-        const chip = screen.getByTestId('projects-thread-artifacts');
-        expect(chip.textContent).toBe('2');
-        expect(chip.getAttribute('aria-label')).toBe('2 artifacts');
-        fireEvent.click(chip);
-        const card = screen.getByTestId('projects-thread-artifacts-card');
-        expect(within(card).getAllByRole('listitem').map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
-        expect(within(card).getByTestId('projects-thread-artifact-x1').querySelector('svg')).not.toBeNull();
-        fireEvent.click(screen.getByTestId('projects-thread-artifact-x2'));
+        const tiles = within(screen.getByTestId('projects-thread-artifacts')).getAllByRole('listitem');
+        expect(tiles.map(el => el.textContent)).toEqual(['Plan', 'Untitled']);
+        expect(screen.getAllByTestId('artifact-thumbnail')).toHaveLength(2);
+        expect(screen.queryByTestId('projects-thread-artifacts-more')).toBeNull();
+        fireEvent.click(screen.getByTestId('projects-thread-artifact-tile-x2'));
         expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'x2', title: '' });
-        expect(screen.queryByTestId('projects-thread-artifacts-card')).toBeNull();
     });
 
-    it('lists a row\'s artifacts in a hover card when the chip is hovered', () => {
+    it('puts artifacts past three behind a +N tile whose card lists them all', () => {
         vi.useFakeTimers();
         try {
             const onOpen = vi.fn();
             const onOpenArtifact = vi.fn();
-            const withArtifacts: ThreadItem[] = [{ ...items[0], artifacts: [{ id: 'x1', title: 'Plan', kind: 'markdown' }, { id: 'x2', title: 'Notes' }] }];
-            render(<ThreadList items={withArtifacts} taskId={null} actions={{ onOpen, onOpenArtifact }} />);
+            const artifacts = ['a', 'b', 'c', 'd', 'e'].map(id => ({ id, title: id.toUpperCase() }));
+            render(<ThreadList items={[{ ...items[0], artifacts }]} taskId={null} actions={{ onOpen, onOpenArtifact }} />);
+            expect(within(screen.getByTestId('projects-thread-artifacts')).getAllByRole('listitem')).toHaveLength(3);
+            const more = screen.getByTestId('projects-thread-artifacts-more');
+            expect(more.textContent).toBe('+2');
+            expect(more.getAttribute('aria-label')).toBe('5 artifacts');
             fireEvent.mouseEnter(screen.getByTestId('projects-thread-artifacts-trigger'));
-            expect(screen.queryByTestId('projects-thread-artifacts-card')).toBeNull();
             act(() => { vi.advanceTimersByTime(400); });
             const card = screen.getByTestId('projects-thread-artifacts-card');
-            expect(within(card).getAllByRole('button').map(el => el.textContent)).toEqual(['Plan', 'Notes']);
-            fireEvent.click(within(card).getByTestId('projects-thread-artifact-x1'));
-            expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'x1', title: 'Plan', kind: 'markdown' });
+            expect(within(card).getAllByRole('button').map(el => el.textContent)).toEqual(['A', 'B', 'C', 'D', 'E']);
+            fireEvent.click(within(card).getByTestId('projects-thread-artifact-e'));
+            expect(onOpenArtifact).toHaveBeenCalledWith({ id: 'e', title: 'E' });
             expect(onOpen).not.toHaveBeenCalled();
+            expect(screen.queryByTestId('projects-thread-artifacts-card')).toBeNull();
         } finally {
             vi.useRealTimers();
         }

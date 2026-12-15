@@ -22,6 +22,7 @@ export interface UseTextPasteResult {
     addFromPaste: (e: React.ClipboardEvent) => void;
     /** Clear the detected paste state */
     clearPaste: () => void;
+    restorePaste: (text: string | null) => void;
 }
 
 export function useTextPaste(
@@ -29,8 +30,6 @@ export function useTextPaste(
     maxPreviewLines: number = DEFAULT_PASTE_PREVIEW_LINES,
 ): UseTextPasteResult {
     const [pastedContent, setPastedContent] = useState<string | null>(null);
-    const [charCount, setCharCount] = useState(0);
-    const [previewLines, setPreviewLines] = useState<string[]>([]);
 
     const addFromPaste = useCallback((e: React.ClipboardEvent) => {
         const text = e.clipboardData?.getData('text/plain');
@@ -40,15 +39,17 @@ export function useTextPaste(
         e.preventDefault();
 
         setPastedContent(text);
-        setCharCount(text.length);
-        setPreviewLines(getPastePreviewLines(text, maxPreviewLines));
     }, [threshold, maxPreviewLines]);
 
     const clearPaste = useCallback(() => {
         setPastedContent(null);
-        setCharCount(0);
-        setPreviewLines([]);
     }, []);
 
-    return { pastedContent, charCount, previewLines, addFromPaste, clearPaste };
+    const restorePaste = useCallback((text: string | null) => {
+        if (text) setPastedContent(current => [current, text].filter(Boolean).join('\n\n'));
+    }, []);
+
+    return { pastedContent, charCount: pastedContent?.length ?? 0,
+        previewLines: pastedContent ? getPastePreviewLines(pastedContent, maxPreviewLines) : [],
+        addFromPaste, clearPaste, restorePaste };
 }

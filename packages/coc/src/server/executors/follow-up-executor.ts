@@ -70,6 +70,7 @@ import { computeAssistantResponseOrdinal } from './turn-performance-tracker';
 import { buildChatTurnContext } from './chat-turn-context-builder';
 import type { ChatTurnContext } from './chat-turn-context-builder';
 import { resolveChatMcpServersForWorkspace } from './mcp-tool-enforcement';
+import { resolveReplyText } from './reply-text';
 import { shouldInjectRepoGroupContext } from '../workspaces/repo-group-chat-context';
 import { checkGoalWithChatModel, parseGoalCommand, runGoalRounds } from '../goal/goal-loop';
 import { nativeCompactionOptions, readNativeCompactionSettings } from '../processes/auto-compact';
@@ -838,6 +839,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
             }
 
             const pendingSuggestions = this.getPendingSuggestions(processId);
+            const replyText = turnAbort.signal.aborted ? result.response : resolveReplyText(result.response, result.toolCalls);
             let assistantTurn: ConversationTurn;
             let allTurns: ConversationTurn[];
 
@@ -846,7 +848,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                 (turnIndex) => {
                     return {
                         role: 'assistant' as const,
-                        content: result.response || (turnAbort.signal.aborted ? '' : '(No text response)'),
+                        content: replyText || (turnAbort.signal.aborted ? '' : '(No text response)'),
                         timestamp: new Date(),
                         turnIndex,
                         toolCalls: result.toolCalls || undefined,
@@ -879,7 +881,7 @@ export class FollowUpExecutor extends ChatBaseExecutor {
                             status: cancelled ? 'cancelled' as const : 'completed' as const,
                             endTime: new Date(),
                             ...(cancelled ? {} : clearStaleRestartError(current.error)),
-                            result: result.response || undefined,
+                            result: replyText || undefined,
                             metadata,
                             ...sessionTokenUpdates,
                             ...(cumulativeTokenUsage ? { cumulativeTokenUsage } : {}),

@@ -56,6 +56,7 @@ describe('subscribeServerChanges', () => {
         stopChats();
         stopProjects();
         expect(serverChangesLive(client)).toBe(false);
+        expect(init.signal.aborted).toBe(true);
         release();
     });
 
@@ -70,6 +71,7 @@ describe('subscribeServerChanges', () => {
         await vi.advanceTimersByTimeAsync(CHANGES_RETRY_MS * 10);
         expect(fetchMock).toHaveBeenCalledTimes(1);
         expect(serverChangesLive(client)).toBe(false);
+        expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
     });
 
     it('reconnects after the stream drops', async () => {
@@ -80,5 +82,24 @@ describe('subscribeServerChanges', () => {
         expect(fetchMock).toHaveBeenCalledTimes(1);
         await vi.advanceTimersByTimeAsync(CHANGES_RETRY_MS);
         expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+        resetServerChanges();
+        await vi.advanceTimersByTimeAsync(CHANGES_RETRY_MS * 2);
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+    });
+
+    it.each(['invalid_argument', 'unavailable'])('aborts a held HTTP response on subscription end: %s', async code => {
+        vi.useFakeTimers();
+        const signals: AbortSignal[] = [];
+        const fetchMock = vi.fn().mockImplementation(async (_url, init) => {
+            signals.push(init.signal);
+            const hold = new Promise<void>(resolve => init.signal.addEventListener('abort', () => resolve(), { once: true }));
+            return streamResponse([{ subscriptionId: 'changes', ended: { code } }], {}, hold);
+        });
+        subscribeServerChanges(clientAt('https://held.test', fetchMock), 'chats', () => {});
+        await vi.advanceTimersByTimeAsync(0);
+        expect(signals[0].aborted).toBe(true);
+        await vi.advanceTimersByTimeAsync(CHANGES_RETRY_MS);
+        expect(fetchMock).toHaveBeenCalledTimes(code === 'invalid_argument' ? 1 : 2);
     });
 });

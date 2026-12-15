@@ -370,7 +370,7 @@ describe('useSendMessage — /compact interception', () => {
         expect(options.refreshConversation).toHaveBeenCalledWith('proc-b');
     });
 
-    it('restores the draft and reports an error when a send during compaction is rejected', async () => {
+    it('keeps the draft and reports an error when a send during compaction is rejected', async () => {
         sendSpy.mockRejectedValue(new Error('boom'));
         const options = makeOptions({ compactionPending: true });
         const { result } = renderHook(() => useSendMessage(options), { wrapper });
@@ -378,6 +378,7 @@ describe('useSendMessage — /compact interception', () => {
         await act(async () => { await result.current.sendFollowUp(); });
         expect(options.setError).toHaveBeenCalledWith(expect.stringContaining('boom'));
         expect(options.setFollowUpInput).toHaveBeenLastCalledWith('draft text');
+        expect(options.followUpInputRef.current).toBe('draft text');
         expect(options.refreshConversation).not.toHaveBeenCalled();
     });
 });

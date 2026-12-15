@@ -37,6 +37,21 @@ describe('sandbox thread messages', () => {
         expect(roundTrip(thread).artifacts).toBeUndefined();
     });
 
+    it('keeps when an artifact last changed, so a project can list them newest first', () => {
+        const artifacts = [{ id: 'a1', title: 'Findings', kind: 'markdown', updatedAt: '2026-01-02T03:04:05.000Z' }];
+        expect(roundTrip({ ...thread, artifacts }).artifacts).toEqual(artifacts);
+    });
+
+    it('keeps artifact timestamps alongside usage-limit retries on the thread and its sandbox chats', () => {
+        const artifacts = [{ id: 'a1', title: 'Partial findings', kind: 'markdown', updatedAt: '2026-12-15T10:00:00.000Z' }];
+        const usageLimitRetryAt = '2026-12-21T09:07:00.000Z';
+        const chat = { processId: 'p2', status: 'failed', usageLimitRetryAt, usageLimitProvider: 'codex', artifacts };
+        const back = roundTrip({ ...thread, chatStatus: 'failed', usageLimitRetryAt, artifacts, sandboxChats: [chat] });
+        expect(back.usageLimitRetryAt).toBe(usageLimitRetryAt);
+        expect(back.artifacts).toEqual(artifacts);
+        expect(back.sandboxChats).toEqual([chat]);
+    });
+
     it('fills SandboxThread.run_location from the thread', () => {
         const local = sandboxThreadMessage({ ...thread, serverId: 'local', branch: 'coc/x', sandboxStatus: 'ready' }, 'box');
         expect(local.state).toBe(SandboxThreadState.STARTED);

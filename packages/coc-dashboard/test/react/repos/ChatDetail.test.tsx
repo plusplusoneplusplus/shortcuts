@@ -48,6 +48,8 @@ const { mockState } = vi.hoisted(() => ({
         modelLookups: vi.fn(),
         closeFollowUpStream: vi.fn(),
         onSendComplete: vi.fn(),
+        pendingSend: null as { text: string; slow: boolean } | null,
+        onQueuedMessagesRestored: vi.fn(),
         stopStreaming: vi.fn(),
         handlePopOut: vi.fn(),
         handleFloat: vi.fn(),
@@ -166,6 +168,8 @@ vi.mock('../../../src/react/features/chat/hooks/useSendMessage', () => ({
             sendFollowUp: mockState.sendFollowUp,
             closeFollowUpStream: mockState.closeFollowUpStream,
             onSendComplete: mockState.onSendComplete,
+            pendingSend: mockState.pendingSend,
+            onQueuedMessagesRestored: mockState.onQueuedMessagesRestored,
         };
     },
 }));
@@ -573,6 +577,8 @@ beforeEach(() => {
     mockState.modelLookups.mockReset();
     mockState.closeFollowUpStream.mockReset();
     mockState.onSendComplete.mockReset();
+    mockState.pendingSend = null;
+    mockState.onQueuedMessagesRestored.mockReset();
     mockState.stopStreaming.mockReset();
     mockState.handlePopOut.mockReset();
     mockState.handleFloat.mockReset();
@@ -602,6 +608,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     resetCloneRegistryForTests();
     delete (globalThis as any).__useSendMessage_opts;
@@ -3280,6 +3287,46 @@ describe('ChatDetail', () => {
                 // Running tasks should show the conversation area
                 expect(screen.getByTestId('activity-chat-conversation')).toBeTruthy();
             });
+        });
+
+        it('shows only a short slow-send line above the composer', async () => {
+            mockState.pendingSend = { text: 'Keep my pending message visible', slow: true };
+            setupStandardFetch();
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            const notice = await screen.findByText(/Send is not confirmed yet/);
+            expect(screen.queryByText('Keep my pending message visible')).toBeNull();
+            expect(notice.nextElementSibling?.querySelector('[data-testid="activity-chat-input"]')).toBeTruthy();
+        });
+
+        it('warns about a slow Stop, ignores repeat clicks and restores its late result once', async () => {
+            let resolve!: (response: Response) => void;
+            const stop = vi.fn(() => new Promise<Response>(done => { resolve = done; }));
+            const task = makeTask({ status: 'running', processId: 'proc-1' });
+            const proc = makeProcess({ status: 'running', metadata: { sessionId: 'sess-1' } });
+            setupFetch({
+                '/rpc/coc.v1.ChatService/StopChat': stop,
+                '/skills/all': { body: { merged: [] } },
+                '/queue/': { body: { task } },
+                '/processes/': { body: { process: proc, conversation: proc.conversation } },
+                '/models': { body: [] },
+            });
+            render(<Wrap><ChatDetail taskId="task-1" /></Wrap>);
+            const button = await screen.findByTestId('activity-chat-stop-btn');
+            vi.useFakeTimers();
+            fireEvent.click(button);
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
+            await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+            expect(screen.getByText(/Stop is not confirmed yet/)).toBeTruthy();
+            fireEvent.click(button);
+            expect(stop).toHaveBeenCalledTimes(1);
+            await act(async () => {
+                resolve(new Response(JSON.stringify({ restoredMessages: ['restored draft'] }), {
+                    headers: { 'content-type': 'application/json' },
+                }));
+            });
+            expect(screen.queryByText(/Stop is not confirmed yet/)).toBeNull();
+            expect(mockState.onQueuedMessagesRestored).toHaveBeenCalledExactlyOnceWith(['restored draft']);
+            expect(mockState.richTextSetValueCalls).toContainEqual(['restored draft', 14]);
         });
 
         it('passes active generation state from running task status', async () => {

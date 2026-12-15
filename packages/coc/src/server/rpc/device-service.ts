@@ -6,7 +6,7 @@ import { create } from '@bufbuild/protobuf';
 import { timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ServiceImpl } from '@connectrpc/connect';
 import {
-    DeviceSchema, PairingMode, PairingPayloadSchema, SshPairingSchema, TunnelPairingSchema, encodePairingQr, type Device, type PairingPayload, type ServerService,
+    DeviceSchema, PairingMode, PairingPayloadSchema, SshPairingSchema, TailscalePairingSchema, TunnelPairingSchema, encodePairingQr, type Device, type PairingPayload, type ServerService,
 } from '@plusplusoneplusplus/coc-api';
 import { defaultCliRunner, findDevtunnelCli, findHostedTunnel, type FindHostedTunnelDeps } from './hosted-tunnel';
 
@@ -28,6 +28,8 @@ export interface DeviceServiceDeps {
     hostKeyDir?: string;
     /** Mint a connect token for this server's Dev Tunnel. Default: the `devtunnel` CLI this machine is signed in with. */
     mintTunnelAccess?: () => Promise<TunnelAccess>;
+    /** Starts listening on this machine's Tailscale address and returns it (see tailnet-listener.ts). */
+    tailnet?: { ensureListening(): Promise<string> };
     /** Runs the expiry sweep every minute, so a window's one-time key goes even when nobody calls. */
     scheduler?: { register(job: { id: string; when: { every: number }; enabled: () => boolean; run: () => Promise<void> | void }): unknown };
     /** How long a pairing window stays open, ms. Default 10 minutes. */
@@ -38,7 +40,7 @@ export interface DeviceServiceDeps {
 interface StoredDevice {
     id: string;
     name: string;
-    mode: 'ssh' | 'tunnel';
+    mode: 'ssh' | 'tunnel' | 'tailscale';
     pairedAt: string;
     lastSeenAt: string;
     /** sha256 of the device secret. */
@@ -56,6 +58,9 @@ const DEVICES_FILE = 'devices.json';
 const BOOTSTRAP_TAG = 'coc-pairing-';
 const DEVICE_TAG = 'coc-device-';
 const PHONE_KEY_TYPES = new Set(['ecdsa-sha2-nistp256', 'ssh-ed25519']);
+
+const STORED_MODES = { ssh: PairingMode.SSH, tunnel: PairingMode.DEV_TUNNEL, tailscale: PairingMode.TAILSCALE } as const;
+const MODE_NAMES = { [PairingMode.SSH]: 'ssh', [PairingMode.DEV_TUNNEL]: 'tunnel', [PairingMode.TAILSCALE]: 'tailscale' } as const;
 
 const sha256 = (text: string) => crypto.createHash('sha256').update(text).digest('hex');
 const randomId = (prefix: string) => `${prefix}${crypto.randomBytes(6).toString('hex')}`;
@@ -208,7 +213,7 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
     }
 
     const toDevice = (d: StoredDevice): Device => create(DeviceSchema, {
-        id: d.id, name: d.name, mode: d.mode === 'ssh' ? PairingMode.SSH : PairingMode.DEV_TUNNEL,
+        id: d.id, name: d.name, mode: STORED_MODES[d.mode],
         pairedAt: timestampFromDate(new Date(d.pairedAt)), lastSeenAt: timestampFromDate(new Date(d.lastSeenAt)),
     });
 
@@ -237,7 +242,7 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
 
     const methods: DeviceMethods = {
         async createPairing(req) {
-            if (req.mode !== PairingMode.SSH && req.mode !== PairingMode.DEV_TUNNEL) {throw new ConnectError('mode is required', Code.InvalidArgument);}
+            if (!(req.mode in MODE_NAMES)) {throw new ConnectError('mode is required', Code.InvalidArgument);}
             if (req.mode === PairingMode.SSH && !req.sshHost.trim()) {throw new ConnectError('ssh_host is required', Code.InvalidArgument);}
             const id = randomId('pair-');
             const secret = crypto.randomBytes(24).toString('base64url');
@@ -252,6 +257,15 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
                     host: req.sshHost.trim(), port: req.sshPort || 22, user: req.sshUser.trim() || os.userInfo().username,
                     hostKeyFingerprints: readHostKeyFingerprints(hostKeyDir), bootstrapKey: key.seed, remotePort: deps.getPort(),
                 }) };
+            } else if (req.mode === PairingMode.TAILSCALE) {
+                if (!deps.tailnet) {throw new ConnectError('Tailscale pairing is not available on this server', Code.FailedPrecondition);}
+                let address: string;
+                try {
+                    address = await deps.tailnet.ensureListening();
+                } catch (err) {
+                    throw new ConnectError(`${err instanceof Error ? err.message : String(err)}. Install Tailscale on this machine, sign in to the same tailnet as the phone, and try again.`, Code.FailedPrecondition);
+                }
+                connection = { case: 'tailscale', value: create(TailscalePairingSchema, { url: `http://${address.includes(':') ? `[${address}]` : address}:${deps.getPort()}` }) };
             } else {
                 const access = await mintTunnelAccess();
                 connection = { case: 'tunnel', value: create(TunnelPairingSchema, { url: access.url, token: access.token, tokenExpiresAt: timestampFromDate(access.expiresAt) }) };
@@ -274,10 +288,10 @@ export function createDeviceMethods(deps: DeviceServiceDeps): { methods: DeviceM
             const pairing = openPairing(req.pairingSecret);
             const ssh = pairing.mode === PairingMode.SSH;
             const phoneKey = ssh ? parsePhoneKey(req.publicKey) : undefined;
-            const access = ssh ? undefined : await mintTunnelAccess();
+            const access = pairing.mode === PairingMode.DEV_TUNNEL ? await mintTunnelAccess() : undefined;
             const at = now().toISOString();
             const stored: StoredDevice = {
-                id: randomId('dev-'), name: req.name.trim().slice(0, 80) || 'Phone', mode: ssh ? 'ssh' : 'tunnel',
+                id: randomId('dev-'), name: req.name.trim().slice(0, 80) || 'Phone', mode: MODE_NAMES[pairing.mode as keyof typeof MODE_NAMES],
                 pairedAt: at, lastSeenAt: at, secretHash: '',
             };
             const deviceSecret = crypto.randomBytes(24).toString('base64url');
