@@ -538,6 +538,24 @@ export function projectHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/project`;
 }
 
+/**
+ * Where a link to a project's own chat lands in the Projects look: the project
+ * page, which shows that chat. The link's `?…` params (a panel thread, a turn
+ * to jump to) carry over.
+ */
+export function projectOwnChatHash(selectionId: string, linkHash: string): string {
+    const at = linkHash.indexOf('?');
+    return projectHash(selectionId) + (at < 0 ? '' : linkHash.slice(at));
+}
+
+/** The `?turnIndex=` (or `?turn=`) a chat link asks to jump to, or undefined. */
+export function turnIndexFromHash(hash: string): number | undefined {
+    const query = hash.split('?')[1];
+    const params = new URLSearchParams(query ?? '');
+    const raw = params.get('turnIndex') ?? params.get('turn');
+    return raw !== null && /^\d+$/.test(raw) && Number.isSafeInteger(Number(raw)) ? Number(raw) : undefined;
+}
+
 export function newChatHash(selectionId: string): string {
     return `#repos/${encodeSegment(selectionId)}/chats`;
 }

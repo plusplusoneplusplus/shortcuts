@@ -22,6 +22,8 @@ import {
     artifactHash,
     splitProjects,
     projectHash,
+    projectOwnChatHash,
+    turnIndexFromHash,
     readPinned,
     resolvePinned,
     threadState,
@@ -172,6 +174,21 @@ describe('chatTitle', () => {
     it('prefers custom and generated titles over the prompt', () => {
         expect(chatTitle({ id: 'x', customTitle: 'Mine', title: 'Generated', promptPreview: 'Prompt' })).toBe('Mine');
         expect(chatTitle({ id: 'x', title: 'Generated', promptPreview: cutPreview })).toBe('Generated');
+    });
+});
+
+describe('project own-chat links', () => {
+    it('lands on the project page and keeps the link params', () => {
+        expect(projectOwnChatHash('group-coc', '#repos/group-coc/chats/own')).toBe('#repos/group-coc/project');
+        expect(projectOwnChatHash('group-coc', '#repos/group-coc/chats/own?thread=t1&turnIndex=2')).toBe('#repos/group-coc/project?thread=t1&turnIndex=2');
+        expect(projectOwnChatHash('remote:srv:group-coc', '#repos/x/chats/own?turn=1')).toBe(projectHash('remote:srv:group-coc') + '?turn=1');
+    });
+
+    it('reads the turn a link jumps to', () => {
+        expect(turnIndexFromHash('#repos/g/project?turnIndex=7')).toBe(7);
+        expect(turnIndexFromHash('#repos/g/project?thread=t&turn=0')).toBe(0);
+        expect(turnIndexFromHash('#repos/g/project?turnIndex=x')).toBeUndefined();
+        expect(turnIndexFromHash('#repos/g/project')).toBeUndefined();
     });
 });
 
