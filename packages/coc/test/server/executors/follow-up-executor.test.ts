@@ -28,7 +28,7 @@ import {
     prependChatModeDirective,
 } from '../../../src/server/executors/chat-mode-directive';
 import { FollowUpExecutor } from '../../../src/server/executors/follow-up-executor';
-import type { ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
+import { PROMPT_NOT_DELIVERED_REASON, type ChatStyle } from '@plusplusoneplusplus/coc-shared/coc';
 import { buildChatStyleBlock, buildChatStyleContext, setChatStylePromptOverridesProvider } from '../../../src/server/executors/chat-style-prompt';
 import { ProcessLifecycleRunner } from '../../../src/server/executors/process-lifecycle-runner';
 import { pendingMessageTask } from '../../../src/server/processes/queued-pending-message';
@@ -867,6 +867,27 @@ describe('FollowUpExecutor', () => {
             sessionCurrentTokens: 55_000,
             sessionConversationTokens: 40_000,
         });
+    });
+
+    it('marks a message the agent never took as not delivered, failed, and keeps the user turn', async () => {
+        sdkMocks.mockSendMessage.mockResolvedValue({ success: false, error: PROMPT_NOT_DELIVERED_REASON, sessionId: 'sess-1' });
+        const proc = makeProcess({ id: 'proc-not-taken' });
+        await store.addProcess(proc);
+
+        const executor = makeExecutor(store);
+        await executor.executeFollowUp('proc-not-taken', 'message after Stop');
+
+        const updated = store.processes.get('proc-not-taken');
+        const lastTurn = updated?.conversationTurns?.at(-1);
+        expect(lastTurn).toMatchObject({
+            role: 'assistant',
+            content: '',
+            interrupted: true,
+            interruptionReason: PROMPT_NOT_DELIVERED_REASON,
+        });
+        expect(updated?.status).toBe('failed');
+        expect(updated?.error).toBe(PROMPT_NOT_DELIVERED_REASON);
+        expect(sdkMocks.mockSendMessage).toHaveBeenCalledTimes(1);
     });
 
     it('appends error turn when sendMessage throws', async () => {

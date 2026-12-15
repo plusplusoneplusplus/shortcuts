@@ -994,7 +994,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
     }, [isActiveGeneration, chatPadEnabled, chatPad.reload]);
     const {
         isCancelling, isPending, isTerminal,
-        nonRetryableFollowUpError, inputDisabled, noSessionForFollowUp,
+        nonRetryableFollowUpError, inputDisabled, disabledPlaceholder, noSessionForFollowUp,
     } = deriveFollowUpAvailability({
         effectiveStatus, processDetails, task, loading, sessionExpired,
         stoppedChatResumeUnavailableError: getStoppedChatResumeUnavailableMessage(processDetails)
@@ -3143,7 +3143,7 @@ export function ChatDetail({ taskId, onBack, workspaceId, sourceSelectionId, sou
                     nonRetryableError={nonRetryableFollowUpError}
                     onRetryTask={canRetryFailedTask ? handleRetrySameTask : undefined}
                     retryingTask={retryingTask}
-                    disabledPlaceholder={nonRetryableFollowUpError ? 'Cannot continue this stopped chat.' : undefined}
+                    disabledPlaceholder={disabledPlaceholder ?? undefined}
                     suggestions={suggestions}
                     followUpInput={followUpInput}
                     setFollowUpInput={setFollowUpInput}

@@ -29,6 +29,11 @@ export interface FollowUpAvailability {
     /** Inline error for a stopped chat that can never be continued. */
     nonRetryableFollowUpError: string | null;
     inputDisabled: boolean;
+    /**
+     * Composer placeholder while input is disabled, naming the real reason:
+     * a chat still loading is not an expired session. Null when enabled.
+     */
+    disabledPlaceholder: string | null;
     isCanonicalFork: boolean;
     /** Terminal chat with no resumable session (and no other explanation). */
     noSessionForFollowUp: boolean;
@@ -47,6 +52,12 @@ export function deriveFollowUpAvailability({ effectiveStatus, processDetails, ta
         ? 'This stopped chat cannot be continued because no SDK session was saved. Start a new chat manually.'
         : null);
     const inputDisabled = loading || isPending || isCancelling || sessionExpired || !!nonRetryableFollowUpError;
+    const disabledPlaceholder = loading ? 'Loading conversation...'
+        : nonRetryableFollowUpError ? 'Cannot continue this stopped chat.'
+            : sessionExpired ? 'Session expired.'
+                : isCancelling ? 'Stopping...'
+                    : isPending ? 'Waiting to start...'
+                        : null;
     const isCanonicalFork = typeof processDetails?.metadata?.forkSourceId === 'string';
     const noSessionForFollowUp = isTerminal
         && effectiveStatus !== 'cancelled'
@@ -56,7 +67,7 @@ export function deriveFollowUpAvailability({ effectiveStatus, processDetails, ta
         && !nonRetryableFollowUpError;
     return {
         isCancelling, isPending, isTerminal, resumeSessionId, savedSdkSessionId,
-        nonRetryableFollowUpError, inputDisabled, isCanonicalFork, noSessionForFollowUp,
+        nonRetryableFollowUpError, inputDisabled, disabledPlaceholder, isCanonicalFork, noSessionForFollowUp,
     };
 }
 
