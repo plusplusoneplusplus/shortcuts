@@ -202,7 +202,7 @@ export function remoteChatNote(chat: SandboxThread): string | null {
     // Off this server, a started chat is read through its host's URL, which a listing gives only while the host answers.
     if (chat.state === SandboxThreadState.STARTED && !isLocalSandboxChat(chat) && !chat.baseUrl) return `${where} can't be reached right now. The thread shows here once it is back.`;
     if (chat.sandboxState === SandboxState.REMOVED) return 'The sandbox was deleted. Sending a message brings it back from its pushed branch, if it was pushed.';
-    if (chat.sandboxState === SandboxState.PARKED) return `The sandbox is closed; its work is kept on ${chat.branch || 'its branch'}. Send a message to continue and it comes back.`;
+    if (chat.sandboxState === SandboxState.PARKED) return `The sandbox is closed; its work is kept on ${chat.keptBranches.length ? chat.keptBranches.join(', ') : chat.branch || 'its branch'}. Send a message to continue and it comes back.`;
     return null;
 }
 

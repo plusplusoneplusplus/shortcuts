@@ -200,6 +200,18 @@ export function activateWorkspaceRouteForBaseUrl(workspaceId: string, baseUrl: s
 }
 
 /**
+ * The base URL of a connected server, from any workspace the registry holds for
+ * it. A workspace the registry lacks (a sandbox's hidden one) still lives on the
+ * server its clone key names, so that key routes there and never to this machine.
+ */
+export function lookupServerBaseUrl(serverId: string): string | undefined {
+    for (const [key, baseUrl] of cloneBaseUrlByKey) {
+        if (parseRemoteCloneKey(key)?.serverId === serverId) return baseUrl;
+    }
+    return undefined;
+}
+
+/**
  * Look up a workspace's remote `baseUrl`, or `undefined` when it is a LOCAL
  * workspace (or unknown). Local/unknown ids deliberately resolve to `undefined`
  * so downstream `getCocClientFor(undefined)` returns the default local client.
@@ -211,7 +223,7 @@ export function lookupCloneBaseUrl(ref: string | CloneRegistryLookup | null | un
             return cloneBaseUrlByKey.get(ref.cloneKey);
         }
         if (ref.serverId && ref.workspaceId) {
-            return cloneBaseUrlByKey.get(buildRemoteCloneKey(ref.serverId, ref.workspaceId));
+            return cloneBaseUrlByKey.get(buildRemoteCloneKey(ref.serverId, ref.workspaceId)) ?? lookupServerBaseUrl(ref.serverId);
         }
         return ref.workspaceId ? lookupCloneBaseUrl(ref.workspaceId) : undefined;
     }
@@ -221,7 +233,7 @@ export function lookupCloneBaseUrl(ref: string | CloneRegistryLookup | null | un
     }
     const parsed = parseRemoteCloneKey(ref);
     if (parsed) {
-        return cloneBaseUrlByKey.get(buildRemoteCloneKey(parsed.serverId, parsed.workspaceId));
+        return cloneBaseUrlByKey.get(buildRemoteCloneKey(parsed.serverId, parsed.workspaceId)) ?? lookupServerBaseUrl(parsed.serverId);
     }
     const route = resolveBareWorkspaceId(ref);
     return route?.kind === 'remote' ? cloneBaseUrlByKey.get(route.key) : undefined;

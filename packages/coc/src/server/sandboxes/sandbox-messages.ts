@@ -197,7 +197,7 @@ export function sandboxThreadMessage(t: RemoteProjectChat, localMachine = ''): S
         id: t.id, projectId: t.projectId, serverId: t.serverId, serverLabel: t.serverLabel ?? '', sandboxId: t.sandboxId,
         workspaceId: t.workspaceId, title: t.title, state: THREAD[t.state] ?? SandboxThreadState.UNSPECIFIED, chatId: t.processId ?? '',
         error: t.error ?? '', createdAt: time(t.createdAt), updatedAt: time(t.updatedAt), online: t.online === true,
-        baseUrl: t.baseUrl ?? '', branch: t.branch ?? '',
+        baseUrl: t.baseUrl ?? '', branch: t.branch ?? '', keptBranches: t.keptBranches ?? [],
         pullRequests: (t.pullRequests ?? []).map(p => create(SandboxPullRequestSchema, {
             repo: p.name, url: p.url, state: p.state ? PR_STATE[p.state] : SandboxPullRequestState.UNSPECIFIED,
         })),
@@ -213,7 +213,7 @@ export function sandboxThreadMessage(t: RemoteProjectChat, localMachine = ''): S
         }) : undefined,
         runLocation: sandboxRunLocation({
             serverId: t.serverId, machine: local ? localMachine : t.serverLabel || t.serverId,
-            sandboxId: t.sandboxId, branch: t.branch, sandboxStatus: t.sandboxStatus, online: t.online,
+            sandboxId: t.sandboxId, branch: t.keptBranches?.length ? t.keptBranches.join(', ') : t.branch, sandboxStatus: t.sandboxStatus, online: t.online,
         }),
     });
 }
@@ -342,6 +342,7 @@ export function sandboxThreadJson(t: SandboxThread): RemoteProjectChat {
         ...opt('processId', t.chatId), ...opt('error', t.error), createdAt: iso(t.createdAt) ?? '', updatedAt: iso(t.updatedAt) ?? '',
         // Always set: false tells the dashboard the host is offline (not just unknown).
         online: t.online, ...opt('baseUrl', t.baseUrl), ...opt('branch', t.branch),
+        ...(t.keptBranches.length ? { keptBranches: [...t.keptBranches] } : {}),
         ...(t.pullRequests.length ? { pullRequests: t.pullRequests.map(p => ({
             name: p.repo, url: p.url, ...(p.state ? { state: PR_STATE_JSON[p.state] } : {}),
         })) } : {}),
