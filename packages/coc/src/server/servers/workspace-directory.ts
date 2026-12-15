@@ -1,4 +1,6 @@
 import { stat } from 'node:fs/promises';
+import { Code, ConnectError } from '@connectrpc/connect';
+import { ChatService, createChatReadsFacade, createCocClient, createCocTransport } from '@plusplusoneplusplus/coc-api';
 import { BranchService } from '@plusplusoneplusplus/forge';
 import { resolvePathForHostFilesystem } from '@plusplusoneplusplus/coc-core/platform';
 import { remoteChatLaunchBody, remoteRalphLaunchBody } from '../delegation/remote-delegation-launch';
@@ -238,6 +240,7 @@ interface RawWorkspace {
     id: string;
     name?: string;
     virtual?: boolean;
+    isGitRepo?: boolean;
 }
 
 const DEFAULT_LIST_TIMEOUT_MS = 4_000;
@@ -261,6 +264,13 @@ class RemoteRejectedError extends Error {
 function isMissingRpc(err: unknown): boolean {
     return err instanceof RemoteRejectedError && err.status === 404 && !err.connectCode;
 }
+
+/** HTTP status of a Connect error code the remote sent on purpose (not a transport failure). */
+const RPC_HTTP_STATUS: Partial<Record<Code, number>> = {
+    [Code.InvalidArgument]: 400, [Code.Unauthenticated]: 401, [Code.PermissionDenied]: 403, [Code.NotFound]: 404,
+    [Code.AlreadyExists]: 409, [Code.FailedPrecondition]: 412, [Code.Aborted]: 409, [Code.ResourceExhausted]: 429,
+    [Code.Unimplemented]: 501, [Code.Internal]: 500,
+};
 
 /** The remote server has no reachable endpoint or did not answer in time. */
 export class RemoteServerOfflineError extends Error {
@@ -312,6 +322,28 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
             ahead: Number(git.ahead ?? 0),
             behind: Number(git.behind ?? 0),
         };
+    }
+
+    /**
+     * A remote server's whole workspace list (repos, virtual and group rows) in
+     * the old /api/workspaces row shape, over ProjectService.ListRepos `all`.
+     * Servers from before that either reject `all` or ignore it (rows then lack
+     * `copyPath`, which `all` always fills), so fall back to their REST list.
+     */
+    async function listRemoteWorkspaces(baseUrl: string, signal?: AbortSignal): Promise<RawWorkspace[]> {
+        try {
+            const body = await requestJson(`${baseUrl}/rpc/coc.v1.ProjectService/ListRepos`, listTimeoutMs, { method: 'POST', body: { all: true } }, signal);
+            const repos: Array<RawWorkspace & { copyPath?: string }> = Array.isArray(body?.repos) ? body.repos : [];
+            if (repos.length === 0 || typeof repos[0]?.copyPath === 'string') {
+                // Connect JSON leaves out false fields; the REST rows always carried isGitRepo.
+                return repos.map(r => ({ ...r, isGitRepo: r.isGitRepo === true }));
+            }
+        } catch (err) {
+            signal?.throwIfAborted();
+            if (!(err instanceof RemoteRejectedError)) throw err;
+        }
+        const legacy = await requestJson(`${baseUrl}/api/workspaces`, listTimeoutMs, undefined, signal);
+        return Array.isArray(legacy?.workspaces) ? legacy.workspaces : Array.isArray(legacy) ? legacy : [];
     }
 
     /**
@@ -441,6 +473,26 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         }
     }
 
+    /** Chat reads on a remote's ChatService, each call cut off after `timeoutMs`; RPC errors throw as {@link RemoteRejectedError}. */
+    function remoteChatReads(baseUrl: string, timeoutMs: number) {
+        const timedFetch = ((input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+            const timeout = AbortSignal.timeout(timeoutMs);
+            return fetchImpl(input, { ...init, signal: init?.signal ? AbortSignal.any([init.signal, timeout]) : timeout });
+        }) as typeof fetch;
+        return createChatReadsFacade(createCocClient(ChatService, createCocTransport({ baseUrl, fetch: timedFetch })));
+    }
+
+    /** A remote RPC's refusal as the {@link RemoteRejectedError} the REST callers expect; transport failures pass through. */
+    async function rejectedAsRest<T>(work: () => Promise<T>): Promise<T> {
+        try {
+            return await work();
+        } catch (err) {
+            const status = err instanceof ConnectError ? RPC_HTTP_STATUS[err.code] : undefined;
+            if (status) throw new RemoteRejectedError((err as ConnectError).rawMessage || `HTTP ${status}`, status);
+            throw err;
+        }
+    }
+
     function listLocal(workspaces: RawWorkspace[]): WorkspaceDirectoryEntry[] {
         const names = new Map(workspaces.map(ws => [ws.id, ws.name || ws.id]));
         const entries: WorkspaceDirectoryEntry[] = [];
@@ -470,8 +522,7 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
     async function listRemote(server: RemoteServerWithRuntime): Promise<WorkspaceDirectoryEntry[]> {
         const baseUrl = server.effectiveUrl;
         if (!baseUrl) throw new Error('no reachable endpoint');
-        const body = await requestJson(`${baseUrl}/api/workspaces`, listTimeoutMs);
-        const workspaces: RawWorkspace[] = Array.isArray(body?.workspaces) ? body.workspaces : Array.isArray(body) ? body : [];
+        const workspaces = await listRemoteWorkspaces(baseUrl);
         const names = new Map(workspaces.map(ws => [ws.id, ws.name || ws.id]));
         const base = { server: serverName(server), serverKind: server.kind, online: true,
             ...(server.serverIdentity ? { serverIdentity: server.serverIdentity } : {}) };
@@ -518,10 +569,9 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                 try {
                     // The owning server's registry distinguishes non-Git from status read failures,
                     // including older git-info endpoints that encode a failed read as isGitRepo:false.
-                    const listed = await requestJson(`${binding.effectiveUrl}/api/workspaces`, listTimeoutMs, undefined, signal);
+                    const rows = await listRemoteWorkspaces(binding.effectiveUrl, signal);
                     assertCurrentTarget(server.id, binding);
-                    const rows = Array.isArray(listed) ? listed : listed?.workspaces;
-                    const ws = Array.isArray(rows) ? rows.find((row: RawWorkspace) => row.id === workspaceId) : undefined;
+                    const ws = rows.find((row: RawWorkspace) => row.id === workspaceId);
                     if (!ws || ws.virtual) return { state: 'unavailable' };
                     if (ws.isGitRepo === false) return { state: 'non-git' };
                     const info = await readRemoteGitInfo(binding.effectiveUrl, workspaceId, signal);
@@ -603,12 +653,10 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     || filter.target.serverIdentity !== target.serverIdentity))) {
                 throw new Error('Remote destination changed during discovery');
             }
-            const query = new URLSearchParams({
-                workspace: workspaceId, type: 'chat', limit: String(filter.limit), offset: String(filter.offset),
-            });
-            if (filter.since) query.set('since', filter.since.toISOString());
-            if (filter.until) query.set('until', filter.until.toISOString());
-            const body = await requestJson(`${target.effectiveUrl}/api/processes/summaries?${query}`, listTimeoutMs);
+            const body: any = await rejectedAsRest(() => remoteChatReads(target.effectiveUrl, listTimeoutMs).summaries({
+                workspace: workspaceId, type: 'chat', limit: filter.limit, offset: filter.offset,
+                since: filter.since, until: filter.until,
+            }));
             assertCurrentTarget(serverId, target);
             if (!Array.isArray(body?.summaries) || !Number.isSafeInteger(body.total) || body.total < 0
                 || body.summaries.length > filter.limit
@@ -626,17 +674,17 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
         async listRemoteChats(serverId, workspaceId, limit) {
             const server = options.remoteServers?.list().find(s => s.id === serverId);
             if (!server?.effectiveUrl) throw new RemoteServerOfflineError(server ? serverName(server) : serverId);
-            const query = new URLSearchParams({ workspace: workspaceId, limit: String(limit), exclude: 'conversation,toolCalls' });
             let body: any;
             try {
-                body = await requestJson(`${server.effectiveUrl}/api/processes?${query}`, listTimeoutMs);
+                body = await rejectedAsRest(() => remoteChatReads(server.effectiveUrl!, listTimeoutMs)
+                    .summaries({ workspace: workspaceId, limit }));
             } catch (err) {
                 if (err instanceof RemoteRejectedError) throw err;
                 throw new RemoteServerOfflineError(serverName(server), err instanceof Error ? err.message : String(err));
             }
-            const processes: any[] = Array.isArray(body?.processes) ? body.processes : [];
+            const processes: any[] = Array.isArray(body?.summaries) ? body.summaries : [];
             return processes
-                .filter(p => typeof p?.id === 'string' && p.metadata?.workspaceId === workspaceId)
+                .filter(p => typeof p?.id === 'string' && p.workspaceId === workspaceId)
                 .slice(0, limit)
                 .map(p => ({
                     id: p.id,
@@ -803,11 +851,10 @@ export function createWorkspaceDirectory(options: WorkspaceDirectoryOptions): Wo
                     throw new Error('Remote owner unavailable or replaced');
                 }
                 serverIdentity = health.serverIdentity;
-                const detailQuery = new URLSearchParams(query);
-                detailQuery.set('exclude', 'conversation,toolCalls');
-                const detail = await requestJson(`${target.effectiveUrl}${processPath}?${detailQuery}`, listTimeoutMs);
+                const detail = await rejectedAsRest(() => remoteChatReads(target.effectiveUrl, listTimeoutMs)
+                    .get(request.processId, { workspace: request.workspaceId, exclude: ['conversation', 'toolCalls'] }));
                 assertCurrentTarget(server.id, target);
-                const proc = detail?.process;
+                const proc: any = detail?.process;
                 if (!proc || proc.id !== request.processId || proc.metadata?.workspaceId !== request.workspaceId
                     || proc.type !== 'chat' || proc.archived) {
                     throw new Error('Exact remote chat owner unavailable');

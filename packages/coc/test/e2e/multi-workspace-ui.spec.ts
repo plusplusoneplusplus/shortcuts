@@ -22,6 +22,7 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
 import { patchUserSettings } from './fixtures/seed';
+import { deleteRepo, listRepoRows, registerRepo } from './fixtures/workspaces-rpc';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { AutomationService, createCocClient, createCocTransport, createScheduleFacade } from '@plusplusoneplusplus/coc-api';
 
@@ -51,8 +52,8 @@ async function startTestServer(): Promise<TestServer> {
     const server = await createExecutionServer({ port: 0, host: '127.0.0.1', store, dataDir, configPath });
 
     // Register two workspaces via API
-    await apiPost(server.url, '/api/workspaces', { id: wsIdA, name: 'Repo A', rootPath: wsDirA });
-    await apiPost(server.url, '/api/workspaces', { id: wsIdB, name: 'Repo B', rootPath: wsDirB });
+    await registerRepo(server.url, { id: wsIdA, name: 'Repo A', rootPath: wsDirA });
+    await registerRepo(server.url, { id: wsIdB, name: 'Repo B', rootPath: wsDirB });
     const preferencesResponse = await patchUserSettings(server.url, {
         hasSeenWelcome: true,
         onboardingProgress: { dismissed: true, hasCompletedTour: true },
@@ -147,27 +148,18 @@ test.describe('Multi-Workspace UI Isolation', () => {
         expect(response?.status()).toBeLessThan(400);
         await page.waitForLoadState('networkidle');
 
-        // API endpoints remain accessible
-        const apiResponse = await page.request.get(`${ctx.server.url}/api/workspaces`);
-        expect(apiResponse.status()).toBe(200);
-        const workspaces = (await apiResponse.json()).workspaces ?? await apiResponse.json();
-        const ids = Array.isArray(workspaces)
-            ? workspaces.map((w: any) => w.id)
-            : [];
+        // The registry still answers
+        const ids = (await listRepoRows(ctx.server.url)).map(w => w.id);
         expect(ids).toContain(ctx.wsIdA);
         expect(ids).toContain(ctx.wsIdB);
     });
 
-    test('deleting Repo A from workspace list → Repo B still present', async ({ page }) => {
-        // Delete workspace A via API
-        await page.request.delete(`${ctx.server.url}/api/workspaces/${ctx.wsIdA}`);
+    test('deleting Repo A from workspace list → Repo B still present', async () => {
+        // Delete workspace A via the API
+        await deleteRepo(ctx.server.url, ctx.wsIdA);
 
-        // Workspace B should still be accessible
-        const apiResponse = await page.request.get(`${ctx.server.url}/api/workspaces`);
-        expect(apiResponse.status()).toBe(200);
-        const data = await apiResponse.json();
-        const workspaces = data.workspaces ?? data;
-        const ids = Array.isArray(workspaces) ? workspaces.map((w: any) => w.id) : [];
+        // Workspace B should still be listed
+        const ids = (await listRepoRows(ctx.server.url)).map(w => w.id);
         expect(ids).not.toContain(ctx.wsIdA);
         expect(ids).toContain(ctx.wsIdB);
     });

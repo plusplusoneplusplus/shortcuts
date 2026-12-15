@@ -13,6 +13,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CodexSDKService } from '../../src/codex-sdk-service';
 import { cocToolBridgeServer } from '../../src/llm-tools/bridge-server';
 import { initSDKLogger, resetSDKLogger } from '../../src/logger';
+import { makeWarmKey } from '../../src/warm-client-registry';
 
 const WD = '/test/project';
 const PROCESS_A = 'process-a';
@@ -102,6 +103,30 @@ describe('CodexSDKService — warm-client reuse (AC-02)', () => {
         // The shared singleton client is never touched on the warm path.
         expect(defaultSdk.startThread).not.toHaveBeenCalled();
         // Exactly one warm client parked for this key.
+        expect(registrySize(svc)).toBe(1);
+    });
+
+    it('compaction stops the warm client that holds the thread, so its resume is not refused', async () => {
+        const { ctor } = makeRecordingCtor(() => makeThread('thread-1'));
+        svc = makeService({ ctor, sdk: { startThread: vi.fn(() => makeThread()), resumeThread: vi.fn() } });
+        await svc.sendMessage({ prompt: 'hello', keepWarm: true, warmKey: PROCESS_A, workingDirectory: WD });
+        await svc.sendMessage({ prompt: 'other', keepWarm: true, warmKey: PROCESS_B, workingDirectory: WD });
+        expect(registrySize(svc)).toBe(2);
+
+        let sizeWhenCompacting = -1;
+        (svc as unknown as { runAppServerRpc: unknown }).runAppServerRpc = vi.fn(async () => {
+            sizeWhenCompacting = registrySize(svc!);
+            return { success: true, tokensRemoved: 0, messagesRemoved: 0 };
+        });
+        await svc.compactSession('thread-1');
+
+        // Both chats ran thread-1 here; the last one to run it (B) is released
+        // before the compaction app-server resumes the thread.
+        expect(sizeWhenCompacting).toBe(1);
+        expect((svc as unknown as { warmRegistry: { has(k: string): boolean } }).warmRegistry.has(makeWarmKey('codex', PROCESS_B))).toBe(false);
+
+        // An unknown thread leaves the pool alone.
+        await svc.compactSession('thread-unknown');
         expect(registrySize(svc)).toBe(1);
     });
 

@@ -19,6 +19,7 @@ import type { AIProcess } from '@plusplusoneplusplus/forge';
 import { createRequestHandler, registerApiRoutes, generateDashboardHtml } from '../../src/server/index';
 import { createMockBridge } from '../helpers/mock-sdk-service';
 import type { Route } from '@plusplusoneplusplus/coc-server';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // HTTP Helpers
@@ -89,6 +90,7 @@ describe('Pending Messages API', () => {
         const routes: Route[] = [];
         const bridge = createMockBridge();
         registerApiRoutes(routes, store, bridge);
+        registerChatReadTestRoutes(routes, { store: store, bridge: bridge });
         const spaHtml = generateDashboardHtml();
         const handler = createRequestHandler({ routes, spaHtml, store });
         server = http.createServer(handler);

@@ -20,6 +20,8 @@ import * as path from 'path';
 import { createMockSDKService } from '../helpers/mock-sdk-service';
 import { safeRmSync } from '../helpers/safe-rm';
 import { gitInfoWireRequest, isGitInfoUrl } from './helpers/git-info-rpc';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
+import { chatReadsRequest } from '../helpers/chat-reads-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -134,7 +136,7 @@ describe('API Handler', () => {
 
         it('should send error envelope with correct shape', async () => {
             const srv = await startServer();
-            const res = await request(`${srv.url}/api/processes/nonexistent-id-12345`);
+            const res = await request(`${srv.url}/api/processes/nonexistent-id-12345`, { method: 'PATCH', body: '{}' });
             expect(res.status).toBe(404);
             const body = JSON.parse(res.body);
             expect(body).toHaveProperty('error');
@@ -433,7 +435,7 @@ describe('API Handler', () => {
             const body = JSON.parse(patchRes.body);
             expect(body.workspace.name).toBe('new-name');
             expect(body.workspace.color).toBe('#fff');
-            expect(body.workspace.rootPath).toBe('/tmp/patch');
+            expect(body.workspace.rootPath).toBe(path.resolve('/tmp/patch'));
         });
 
         it('should return 404 when patching non-existent workspace', async () => {
@@ -1035,7 +1037,7 @@ describe('API Handler', () => {
             const srv = await startServer();
             const res = await request(`${srv.url}/api/processes/does-not-exist`);
             expect(res.status).toBe(404);
-            expect(JSON.parse(res.body).error).toBe('Process not found');
+            expect(JSON.parse(res.body).error).toMatch(/not found/);
         });
 
         it('should return 400 for process creation with missing fields', async () => {
@@ -1304,56 +1306,6 @@ describe('API Handler', () => {
     // Process output endpoint
     // ========================================================================
 
-    describe('GET /api/processes?sdkSessionId=', () => {
-        it('should return process matching sdkSessionId', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({ sdkSessionId: 'sess-abc-123' });
-            await postJSON(`${srv.url}/api/processes`, proc);
-
-            const res = await request(`${srv.url}/api/processes?sdkSessionId=sess-abc-123`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.process).toBeDefined();
-            expect(body.process.id).toBe(proc.id);
-            expect(body.process.sdkSessionId).toBe('sess-abc-123');
-        });
-
-        it('should return 404 when sdkSessionId not found', async () => {
-            const srv = await startServer();
-            const res = await request(`${srv.url}/api/processes?sdkSessionId=nonexistent`);
-            expect(res.status).toBe(404);
-            const body = JSON.parse(res.body);
-            expect(body.error).toContain('nonexistent');
-        });
-
-        it('should find correct process among multiple', async () => {
-            const srv = await startServer();
-            const proc1 = makeProcess({ id: 'p1', sdkSessionId: 'sess-111' });
-            const proc2 = makeProcess({ id: 'p2', sdkSessionId: 'sess-222' });
-            const proc3 = makeProcess({ id: 'p3' }); // no sdkSessionId
-            await postJSON(`${srv.url}/api/processes`, proc1);
-            await postJSON(`${srv.url}/api/processes`, proc2);
-            await postJSON(`${srv.url}/api/processes`, proc3);
-
-            const res = await request(`${srv.url}/api/processes?sdkSessionId=sess-222`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.process.id).toBe('p2');
-        });
-
-        it('should still support normal listing without sdkSessionId param', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({ sdkSessionId: 'sess-xyz' });
-            await postJSON(`${srv.url}/api/processes`, proc);
-
-            const res = await request(`${srv.url}/api/processes`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.processes).toBeDefined();
-            expect(Array.isArray(body.processes)).toBe(true);
-        });
-    });
-
     // ========================================================================
     // POST /api/processes/:id/message
     // ========================================================================
@@ -1483,28 +1435,6 @@ describe('API Handler', () => {
             expect(p.structuredResult).toBeUndefined();
         });
 
-        it('should return full data when exclude param is not set', async () => {
-            const srv = await startServer();
-            const proc = makeProcess({
-                id: 'hist-2',
-                status: 'completed',
-                fullPrompt: 'Full prompt text',
-            });
-            await postJSON(`${srv.url}/api/processes`, proc);
-            await patchJSON(`${srv.url}/api/processes/hist-2`, {
-                result: 'Some result',
-            });
-
-            const res = await request(`${srv.url}/api/processes`);
-            expect(res.status).toBe(200);
-            const body = JSON.parse(res.body);
-            expect(body.processes).toHaveLength(1);
-
-            const p = body.processes[0];
-            expect(p.fullPrompt).toBe('Full prompt text');
-            expect(p.result).toBe('Some result');
-        });
-
         it('should combine exclude=conversation with status filter for history queries', async () => {
             const srv = await startServer();
 
@@ -1555,32 +1485,6 @@ describe('API Handler', () => {
             });
         });
 
-        it('should reduce payload size significantly with exclude=conversation', async () => {
-            const srv = await startServer();
-            const longContent = 'x'.repeat(10000);
-            const proc = makeProcess({
-                id: 'payload-test',
-                status: 'completed',
-                fullPrompt: longContent,
-            });
-            await postJSON(`${srv.url}/api/processes`, proc);
-            await patchJSON(`${srv.url}/api/processes/payload-test`, {
-                result: longContent,
-            });
-
-            // Full response
-            const fullRes = await request(`${srv.url}/api/processes`);
-            const fullBody = fullRes.body;
-
-            // Lightweight response
-            const lightRes = await request(`${srv.url}/api/processes?exclude=conversation`);
-            const lightBody = lightRes.body;
-
-            // Lightweight should be significantly smaller
-            expect(lightBody.length).toBeLessThan(fullBody.length);
-            // The reduction should be substantial (at least 30% — fullPrompt + result stripped)
-            expect(lightBody.length).toBeLessThan(fullBody.length * 0.7);
-        });
     });
 
     // ========================================================================
@@ -1759,7 +1663,8 @@ describe('API Handler', () => {
     });
 });/** Chat-settings routes now go over ChatService; everything else is plain HTTP. */
 async function request(url: string, options: { method?: string; body?: string; headers?: Record<string, string> } = {}): Promise<any> {
-    return (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
+    return (await chatReadsRequest(url, options)) ?? (await chatSettingsRequest(url, options)) ?? requestHttp(url, options);
 }
 
 

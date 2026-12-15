@@ -9,7 +9,7 @@ import { PassThrough } from 'node:stream';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { BackgroundTasksInfo } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { ProcessStore, ProcessOutputEvent } from '@plusplusoneplusplus/forge';
-import { handleProcessStream } from '../../src/server/streaming/sse-handler';
+import { handleProcessStream } from '../helpers/sse-chat-stream';
 import { BackgroundTasksRegistry } from '../../src/server/streaming/background-tasks-registry';
 import type { WarmStatusBridge } from '../../src/server/streaming/warm-status-bridge';
 import { createMockProcessStore, createProcessFixture } from './helpers/mock-process-store';

@@ -18,6 +18,7 @@ import { createRouter } from '../../src/server/shared/router';
 import { getServerLogger } from '../../src/server/logging/server-logger';
 import { parseSSEFrames } from '../helpers/sse-test-utils';
 import type { Route } from '../../src/server/types';
+import { chatReadDepsOf, registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 describe('bot control realtime read boundary', () => {
     let dir: string;
@@ -32,14 +33,18 @@ describe('bot control realtime read boundary', () => {
 
     async function serve(getEnabled?: () => boolean) {
         const routes: Route[] = [];
-        registerApiProcessRoutes({
+        {
+            const readCtx: Parameters<typeof registerApiProcessRoutes>[0] = {
             routes, store, dataDir: dir, gitOpsStore: new GitOpsStore({ dataDir: dir }),
             getLiveFeatureFlags: getEnabled && (() => ({
                 excalidrawEnabled: false, canvasEnabled: false, kustoEnabled: false,
                 chatStyleSelectorEnabled: false, chatProviderSwitchingEnabled: false,
                 defaultChatStyle: 'default', botManagedConversationsEnabled: getEnabled(),
             })),
-        });
+        };
+            registerApiProcessRoutes(readCtx);
+            registerChatReadTestRoutes(readCtx.routes, chatReadDepsOf(readCtx as any));
+        }
         const server = http.createServer(createRouter({ routes, spaHtml: '' }));
         const socket = createWebSocketInfrastructure(server, store, bridge, bridge.registry,
             new EventEmitter() as ScheduleManager, undefined, undefined, getEnabled);

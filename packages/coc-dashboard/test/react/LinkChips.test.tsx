@@ -88,6 +88,9 @@ describe('useLinkChips', () => {
         render(<Host html={`<p><a href="${url}">${url}</a></p>`} />);
         const link = screen.getByText('app #1264').closest('a')!;
         expect(link.classList.contains('coc-link-chip-pr')).toBe(true);
+        // The hover card replaces the URL tooltip and hint.
+        expect(link.hasAttribute('data-hover-card')).toBe(true);
+        expect(link.hasAttribute('title')).toBe(false);
         await waitFor(() => expect(link.dataset.linkChipState).toBe('merged'));
         expect(mock.prGet).toHaveBeenCalledWith(expect.any(String), '1264', { workspaceId: 'ws-1' });
 
@@ -117,7 +120,9 @@ describe('useLinkChips', () => {
 
     it('leaves ordinary links alone', () => {
         render(<Host html={'<p><a href="https://example.com">site</a></p>'} />);
-        expect(screen.getByText('site').closest('a')!.classList.contains('coc-link-chip')).toBe(false);
+        const link = screen.getByText('site').closest('a')!;
+        expect(link.classList.contains('coc-link-chip')).toBe(false);
+        expect(link.hasAttribute('data-hover-card')).toBe(false);
     });
 });
 

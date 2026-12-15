@@ -1,100 +1,29 @@
 import type {
   AIProcess,
-  ChatProviderId,
-  ChatFolderListResponse,
-  ChatFolderResponse,
-  CreateChatFolderRequest,
-  DeleteChatFolderResponse,
-  UpdateChatFolderRequest,
-  AskUserResponseRequest,
-  AskUserResponseResponse,
   CreateProcessRequest,
-  ProcessDetailResponse,
-  ProcessGetOptions,
-  ProcessTurnsQuery,
-  ConversationTurnsPage,
   CreatePendingProcessMessageResponse,
   ProcessListQuery,
-  ProcessListResponse,
   PendingProcessMessage,
   PinnedTurnsResponse,
   ProcessMessageRequest,
   ProcessMessageResponse,
-  ProcessGroupFolderResponse,
-  ProcessGroupFolderType,
-  ProcessGroupFoldersResponse,
-  ProcessGroupPinResponse,
-  PinOrderEntry,
-  PinOrderResponse,
-  ProcessGroupPinsResponse,
-  ProcessGroupPinType,
-  ProcessSearchQuery,
-  ProcessSearchResponse,
-  ProcessSummariesResponse,
-  TurnArchiveResponse,
-  TurnPinResponse,
-  TurnRewindResponse,
 } from '../contracts';
-import { ProcessSseClient } from '../realtime/sse';
-import type { CocRequestOptions, NormalizedCocClientOptions, ProcessStreamOptions, QueryPrimitive, RequestAdapter } from '../types';
-import { buildApiUrl, encodePathSegment } from '../url';
+import type { CocRequestOptions, NormalizedCocClientOptions, RequestAdapter } from '../types';
+import { encodePathSegment } from '../url';
 
-function serializeListQuery(query?: ProcessListQuery): CocRequestOptions['query'] {
-  if (!query) return undefined;
-  return {
-    ...query,
-    status: Array.isArray(query.status) ? serializeArrayQuery(query.status) : query.status,
-    exclude: Array.isArray(query.exclude) ? serializeArrayQuery(query.exclude) : query.exclude,
-    include: Array.isArray(query.include) ? serializeArrayQuery(query.include) : query.include,
-  } as Record<string, QueryPrimitive>;
-}
-
-function serializeArrayQuery<T>(value: T[]): string | undefined {
-  return value.length > 0 ? value.join(',') : undefined;
-}
-
+/**
+ * Chat writes over REST. Chat reads (get, history pages, lists, summaries,
+ * search) and the live stream are ChatService / EventService RPCs
+ * (`createChatReadsFacade` and `openChatStream`).
+ */
 export class ProcessesClient {
   constructor(
     private readonly transport: RequestAdapter,
     private readonly options: NormalizedCocClientOptions,
   ) {}
 
-  list(query?: ProcessListQuery): Promise<ProcessListResponse> {
-    return this.transport.request<ProcessListResponse>('/processes', { query: serializeListQuery(query) });
-  }
-
-  summaries(query?: ProcessListQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ProcessSummariesResponse> {
-    return this.transport.request<ProcessSummariesResponse>('/processes/summaries', {
-      query: serializeListQuery(query),
-      ...(options?.signal ? { signal: options.signal } : {}),
-    });
-  }
-
-  search(query: ProcessSearchQuery, options?: Pick<CocRequestOptions, 'signal'>): Promise<ProcessSearchResponse> {
-    return this.transport.request<ProcessSearchResponse>('/processes/search', {
-      query: serializeListQuery(query),
-      signal: options?.signal,
-    });
-  }
-
   create(request: CreateProcessRequest): Promise<AIProcess> {
     return this.transport.request<AIProcess>('/processes', { method: 'POST', body: request });
-  }
-
-  get(processId: string, query?: ProcessGetOptions & { preview?: boolean }, options?: Pick<CocRequestOptions, 'signal' | 'priority'>): Promise<ProcessDetailResponse> {
-    return this.transport.request<ProcessDetailResponse>(`/processes/${encodePathSegment(processId)}`, {
-      query: serializeListQuery(query),
-      ...(options?.signal ? { signal: options.signal } : {}),
-      ...(options?.priority ? { priority: options.priority } : {}),
-    });
-  }
-
-  listTurns(processId: string, query?: ProcessTurnsQuery, options?: Pick<CocRequestOptions, 'signal' | 'priority'>): Promise<ConversationTurnsPage> {
-    return this.transport.request<ConversationTurnsPage>(`/processes/${encodePathSegment(processId)}/turns`, {
-      query: query ? { ...query } : undefined,
-      ...(options?.signal ? { signal: options.signal } : {}),
-      ...(options?.priority ? { priority: options.priority } : {}),
-    });
   }
 
   sendMessage(processId: string, request: ProcessMessageRequest, query?: Pick<ProcessListQuery, 'workspace'>): Promise<ProcessMessageResponse> {
@@ -118,13 +47,5 @@ export class ProcessesClient {
       query,
       ...(options?.signal ? { signal: options.signal } : {}),
     });
-  }
-
-  streamUrl(processId: string, query?: Pick<ProcessListQuery, 'workspace'>): string {
-    return buildApiUrl(this.options.baseUrl, this.options.apiBasePath, `/processes/${encodePathSegment(processId)}/stream`, query);
-  }
-
-  stream(processId: string, options: ProcessStreamOptions): { close: () => void } {
-    return new ProcessSseClient(this.options).stream(processId, options);
   }
 }

@@ -37,7 +37,7 @@ If not found at all, stop and report: **"Skill '<name>' not found."**
 
 ## Step 3 — Resolve Workspace
 
-Use `--workspace` directly when the user provides a workspace ID. For a local path/name or the current working directory, list registered workspaces with `GET /api/workspaces` on the target CoC server. Match the workspace's `rootPath` or name and use its `id` for conversation-history queries.
+Use `--workspace` directly when the user provides a workspace ID. For a local path/name or the current working directory, list registered workspaces with `POST /rpc/coc.v1.ProjectService/ListRepos` (body `{"all":true}`) on the target CoC server. Match the workspace's `rootPath` or name and use its `id` for conversation-history queries.
 
 If the match is missing or ambiguous, ask the user to select a registered workspace. If workspace lookup is unavailable, ask for the workspace ID. Keep all chat retrieval scoped to that workspace.
 

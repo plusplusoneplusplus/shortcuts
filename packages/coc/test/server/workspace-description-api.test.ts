@@ -4,15 +4,18 @@
 
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import * as http from 'http';
-import { createRouter } from '../../src/server/shared/router';
-import { registerApiRoutes } from '../../src/server/core/api-handler';
-import type { Route } from '../../src/server/types';
+import * as os from 'os';
+import { projectRpcListener } from './helpers/project-rpc-server';
 import { createMockProcessStore } from './helpers/mock-process-store';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {},
 ): Promise<{ status: number; body: string; json: () => any }> {
+    if (isWorkspaceWireRequest(url, options.method)) {
+        return workspaceRequest(url, options).then(r => ({ ...r, json: () => JSON.parse(r.body) }));
+    }
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(
@@ -54,10 +57,7 @@ describe('PATCH /api/workspaces/:id — description field', () => {
             initialWorkspaces: [{ id: WORKSPACE_ID, name: 'My Project', rootPath: '/projects/my' }],
         });
 
-        const routes: Route[] = [];
-        registerApiRoutes(routes, mockStore);
-        const handleRequest = createRouter({ routes, spaHtml: '<html></html>' });
-        server = http.createServer(handleRequest);
+        server = http.createServer(projectRpcListener({ dataDir: os.tmpdir(), store: mockStore }));
         await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
         port = (server.address() as any).port;
     });
@@ -94,7 +94,9 @@ describe('PATCH /api/workspaces/:id — description field', () => {
         });
         expect(res.status).toBe(200);
         const data = res.json();
-        expect(data.workspace.description).toBe('');
+        // Proto3 can't tell an empty description from none: a cleared one is left out.
+        expect(data.workspace.description ?? '').toBe('');
+        expect(mockStore.updateWorkspace).toHaveBeenCalledWith(WORKSPACE_ID, { description: '' });
     });
 
     it('does not modify description when field is absent from the body', async () => {

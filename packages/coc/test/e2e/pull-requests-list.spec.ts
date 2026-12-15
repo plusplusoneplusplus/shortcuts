@@ -34,7 +34,7 @@ async function mockGitInfo(page: any, wsId: string): Promise<void> {
 
 /**
  * Seed a workspace for PR tests. Runs `git init` on the temp dir so the
- * server's GET /api/workspaces reports isGitRepo=true before the mocked
+ * server's repo list (ListRepos) reports isGitRepo=true before the mocked
  * git-info response arrives. Mocked routes handle the rest of the git surface.
  */
 async function seedPrWorkspace(

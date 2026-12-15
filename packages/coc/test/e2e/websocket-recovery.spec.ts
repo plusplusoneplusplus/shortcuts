@@ -16,6 +16,7 @@ import { test, expect } from '@playwright/test';
 import type { Page, WebSocketRoute } from '@playwright/test';
 import { safeRmSync } from '../helpers/safe-rm';
 import { E2E_SERVER_CONFIG_YAML } from './fixtures/e2e-server-config';
+import { registerRepo } from './fixtures/workspaces-rpc';
 
 // Import from compiled dist — Playwright doesn't transpile source TS
 const { createExecutionServer } = require('../../dist/server/index');
@@ -127,7 +128,7 @@ async function seedProcess(baseUrl: string, id: string, workspaceId?: string): P
 /** Provision a workspace so per-repo activity routes have a real target. */
 async function seedWorkspace(baseUrl: string, id: string, name = id): Promise<void> {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), `coc-e2e-ws-recovery-${id}-`));
-    await postJson(baseUrl, '/api/workspaces', { id, name, rootPath: tmp });
+    await registerRepo(baseUrl, { id, name, rootPath: tmp });
 }
 
 /** Seed a queue task scoped to a workspace; returns the created task id. */
@@ -401,8 +402,8 @@ test.describe('Section 10: Workspace-Scoped Events Do Not Leak', () => {
             await setupPage(page2);
 
             // Register two workspaces
-            await postJson(server.url, '/api/workspaces', { id: 'ws-a-e2e', name: 'Workspace A', rootPath: '/tmp/ws-a' });
-            await postJson(server.url, '/api/workspaces', { id: 'ws-b-e2e', name: 'Workspace B', rootPath: '/tmp/ws-b' });
+            await registerRepo(server.url, { id: 'ws-a-e2e', name: 'Workspace A', rootPath: '/tmp/ws-a' });
+            await registerRepo(server.url, { id: 'ws-b-e2e', name: 'Workspace B', rootPath: '/tmp/ws-b' });
 
             await page1.goto(`${server.url}/#repos`);
             await page2.goto(`${server.url}/#repos`);
@@ -490,8 +491,8 @@ test.describe('Section 10: Workspace-Scoped Events Do Not Leak', () => {
             await setupPage(page1);
             await setupPage(page2);
 
-            await postJson(server.url, '/api/workspaces', { id: 'git-ws-a', name: 'Git Repo A', rootPath: '/tmp/git-a' });
-            await postJson(server.url, '/api/workspaces', { id: 'git-ws-b', name: 'Git Repo B', rootPath: '/tmp/git-b' });
+            await registerRepo(server.url, { id: 'git-ws-a', name: 'Git Repo A', rootPath: '/tmp/git-a' });
+            await registerRepo(server.url, { id: 'git-ws-b', name: 'Git Repo B', rootPath: '/tmp/git-b' });
 
             await page1.goto(`${server.url}/#repos`);
             await page2.goto(`${server.url}/#repos`);

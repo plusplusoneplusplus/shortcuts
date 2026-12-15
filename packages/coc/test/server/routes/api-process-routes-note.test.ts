@@ -26,7 +26,6 @@ import { createMockProcessStore } from '../helpers/mock-process-store';
 import type { MockProcessStore } from '../helpers/mock-process-store';
 
 vi.mock('../../../src/server/streaming/sse-handler', () => ({
-    handleProcessStream: vi.fn(),
     emitMessageQueued: vi.fn(),
     emitPendingMessageAdded: vi.fn(),
     emitMessageSteering: vi.fn(),

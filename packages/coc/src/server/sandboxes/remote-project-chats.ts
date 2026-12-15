@@ -31,6 +31,7 @@ import { EnvironmentStore, environmentRepoKey } from '../environments/environmen
 import { resolveRelaySender } from '../processes/relay-sender';
 import { randomBytes } from 'crypto';
 import type { AIProcess, ProcessStore } from '@plusplusoneplusplus/forge';
+import { ChatService, createChatReadsFacade } from '@plusplusoneplusplus/coc-api';
 import type {
     ApplySandboxRequest,
     CreateSandboxRequest,
@@ -801,8 +802,9 @@ export class RemoteProjectChats {
             startChat: async body => (await this.options.directory.startRemoteChat({ serverId: server.id, kind: 'queue', body })).processId,
             readResult: async (workspaceId, chat) => {
                 const { processId } = chat;
-                const body = await this.request(baseUrl!, `/api/processes/${encodeURIComponent(processId)}?workspaceId=${encodeURIComponent(workspaceId)}&turnsLimit=4`);
-                const proc = body?.process;
+                const reads = createChatReadsFacade(createCocClient(ChatService, createCocTransport({ baseUrl: baseUrl!, fetch: this.fetchImpl })));
+                const body = await reads.get(processId, { workspace: workspaceId, turnsLimit: 4 }, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+                const proc = body?.process as unknown as AIProcess | undefined;
                 if (!proc || proc.id !== processId || !sameFinishedRun(proc, chat)) return undefined;
                 return { reply: threadRunSummary(proc), ...(typeof proc.error === 'string' ? { error: proc.error } : {}) };
             },

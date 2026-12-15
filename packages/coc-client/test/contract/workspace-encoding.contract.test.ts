@@ -16,7 +16,7 @@ describe('workspace encoding contract', () => {
 
     // The route matched (a 404 about the workspace, not an unknown route), so
     // the encoded slash stayed inside one path segment.
-    await expect(harness.client.workspaces.update(workspaceId, { name: 'Renamed' })).rejects.toSatisfy((error: unknown) => (
+    await expect(harness.client.notes.listChatBindings(workspaceId)).rejects.toSatisfy((error: unknown) => (
       error instanceof CocApiError
       && error.status === 404
       && error.message.includes('Workspace')

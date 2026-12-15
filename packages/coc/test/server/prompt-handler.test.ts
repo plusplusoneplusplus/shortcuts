@@ -13,6 +13,7 @@ import { createExecutionServer } from '../../src/server/index';
 import { SqliteProcessStore } from '@plusplusoneplusplus/forge';
 import type { ExecutionServer } from '@plusplusoneplusplus/coc-server';
 import { isSkillUrl, skillRequest } from './helpers/skill-rpc-routes';
+import { isWorkspaceWireRequest, workspaceRequest } from '../helpers/workspace-rpc-request';
 
 // ============================================================================
 // Helpers
@@ -23,6 +24,7 @@ function request(
     url: string,
     options: { method?: string; body?: string; headers?: Record<string, string> } = {}
 ): Promise<{ status: number; headers: http.IncomingHttpHeaders; body: string }> {
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options) as never;}
     // Skill routes moved to ExtensionService; run the old wire over the RPC.
     if (isSkillUrl(url, options.method)) {return skillRequest(url, options).then(r => ({ ...r }));}
     return new Promise((resolve, reject) => {

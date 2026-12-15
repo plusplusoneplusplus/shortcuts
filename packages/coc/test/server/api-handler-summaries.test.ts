@@ -9,6 +9,7 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore, createProcessFixture } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // Mock git services to avoid actual git CLI calls
@@ -81,6 +82,7 @@ describe('GET /api/processes/summaries', () => {
 
         const routes: Route[] = [];
         registerApiRoutes(routes, store);
+        registerChatReadTestRoutes(routes, { store: store });
 
         const handler = createRouter({ routes, spaHtml: '<html></html>' });
         server = http.createServer(handler);

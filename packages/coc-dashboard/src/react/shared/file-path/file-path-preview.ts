@@ -26,6 +26,7 @@ import { routeProjectFileLinkNow } from '../project-files/projectFileLinks';
 import { workspacePreviewClient } from '../file-viewer/workspacePreview';
 import { panelBrowserLinkFromClick, requestPanelBrowserTab } from './browser-bridge';
 import { desktopHtmlPageBridge, type DesktopHtmlPageBridge, type OpenHtmlPageDetail } from './html-page-bridge';
+import { workspacesApi } from '../../api/workspaces';
 import {
     isExternalFileReferenceHref,
     isSourceCanvasDirectoryPath,
@@ -192,7 +193,7 @@ async function fetchWorkspaces(): Promise<WorkspaceInfo[]> {
     }
     if (workspacesLoading) return workspacesLoading;
 
-    workspacesLoading = getSpaCocClient().workspaces.list()
+    workspacesLoading = workspacesApi(getSpaCocClient()).list()
         .then((body) => Array.isArray(body?.workspaces) ? body.workspaces as WorkspaceInfo[] : [])
         .catch(() => [])
         .finally(() => {
@@ -480,6 +481,8 @@ function findChatAnchorForHint(target: EventTarget | null): HTMLAnchorElement | 
     if (!link.closest('.chat-message')) return null;
     // File-path spans keep their existing rich preview tooltip.
     if (link.classList.contains('file-path-link') || link.hasAttribute('data-full-path')) return null;
+    // Links with their own hover card (PR chips) already show where they go.
+    if (link.hasAttribute('data-hover-card')) return null;
     const href = link.getAttribute('href') || '';
     if (!href || href.startsWith('#')) return null;
     return link;

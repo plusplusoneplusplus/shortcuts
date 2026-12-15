@@ -2467,6 +2467,20 @@ describe('conversation-bubble anchor source hint (chat-link-source-hint)', () =>
         }
     });
 
+    it('skips links that show their own hover card (PR chips)', async () => {
+        document.body.innerHTML = `
+            <div class="chat-message assistant">
+                <a href="https://github.com/acme/app/pull/1548" data-hover-card="">PR #1548</a>
+            </div>
+        `;
+
+        await import(PREVIEW_MODULE);
+        await hover(document.querySelector('a') as HTMLElement);
+
+        const tip = tooltip();
+        expect(!tip || tip.style.display !== 'block').toBe(true);
+    });
+
     it('ignores in-page `#` anchors (no useful target)', async () => {
         document.body.innerHTML = `
             <div class="chat-message assistant">

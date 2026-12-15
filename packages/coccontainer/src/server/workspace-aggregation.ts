@@ -6,6 +6,7 @@
 
 import type { Agent } from '../store';
 import type { AgentManager } from '../inbound';
+import { listAgentWorkspaces } from '../proxy/agent-workspace-list';
 import type { RemoteWorkspace } from '../proxy/workspaces';
 import type { AgentProxyClient } from './agent-proxy-client';
 
@@ -69,17 +70,8 @@ export class WorkspaceAggregationService {
                     return [];
                 }
                 try {
-                    const resp = await this.proxyClient.proxy(agent, 'GET', '/api/workspaces');
-                    if (resp.status !== 200) return this.cache.get(agent.address) || [];
-                    const result = JSON.parse(resp.body);
-                    let workspaces: RemoteWorkspace[] = [];
-                    if (Array.isArray(result)) {
-                        workspaces = result;
-                    } else if (result && typeof result === 'object' && 'workspaces' in result) {
-                        workspaces = result.workspaces;
-                    } else {
-                        return this.cache.get(agent.address) || [];
-                    }
+                    const workspaces = await listAgentWorkspaces((method, path, body) => this.proxyClient.proxy(agent, method, path, body));
+                    if (!workspaces) return this.cache.get(agent.address) || [];
                     // Merge with cached (preserve just-registered workspaces)
                     const cached = this.cache.get(agent.address) || [];
                     const freshIds = new Set(workspaces.map(w => w.id));

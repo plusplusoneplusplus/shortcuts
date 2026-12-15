@@ -6,7 +6,6 @@
  *
  * Routes tested:
  *   GET/PATCH/DELETE /api/processes/:id
- *   GET/PATCH/DELETE /api/workspaces/:id
  *   Unknown API route
  */
 
@@ -17,6 +16,7 @@ import { registerApiRoutes } from '../../src/server/core/api-handler';
 import type { Route } from '../../src/server/types';
 import { createMockProcessStore } from './helpers/mock-process-store';
 import type { MockProcessStore } from './helpers/mock-process-store';
+import { registerChatReadTestRoutes } from '../helpers/chat-read-routes';
 
 // ============================================================================
 // Mock forge git services
@@ -83,6 +83,7 @@ function apiRequest(
 function makeServer(store: MockProcessStore): http.Server {
     const routes: Route[] = [];
     registerApiRoutes(routes, store);
+    registerChatReadTestRoutes(routes, { store: store });
     const handler = createRouter({ routes, spaHtml: '' });
     return http.createServer(handler);
 }
@@ -134,43 +135,6 @@ describe('404 — process not found', () => {
         expect((body as any).code).toBe('NOT_FOUND');
     });
 
-});
-
-// ============================================================================
-// Workspace 404 tests
-// ============================================================================
-
-describe('404 — workspace not found', () => {
-    let server: http.Server;
-    let baseUrl: string;
-    let store: MockProcessStore;
-
-    beforeAll(async () => {
-        store = createMockProcessStore(); // empty — no workspaces
-        (store.removeWorkspace as any).mockResolvedValue(false); // nonexistent → false
-        (store.updateWorkspace as any).mockResolvedValue(undefined); // nonexistent → undefined
-        server = makeServer(store);
-        baseUrl = await startServer(server);
-    });
-
-    afterAll(async () => { await stopServer(server); });
-
-    it('PATCH /api/workspaces/:id returns 404 for nonexistent workspace', async () => {
-        const { status, body } = await apiRequest(baseUrl, '/api/workspaces/nonexistent-id', {
-            method: 'PATCH',
-            body: { name: 'new-name' },
-        });
-        expect(status).toBe(404);
-        expect((body as any).code).toBe('NOT_FOUND');
-    });
-
-    it('DELETE /api/workspaces/:id returns 404 for nonexistent workspace', async () => {
-        const { status, body } = await apiRequest(baseUrl, '/api/workspaces/nonexistent-id', {
-            method: 'DELETE',
-        });
-        expect(status).toBe(404);
-        expect((body as any).code).toBe('NOT_FOUND');
-    });
 });
 
 // ============================================================================

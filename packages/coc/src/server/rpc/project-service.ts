@@ -19,6 +19,8 @@ import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { EnvironmentStore } from '../environments/environment-store';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
 import { readRepoGitSummaries, type GitInfoReader } from '../workspaces/repo-git-summary';
+import { DiscoverReposError, discoverRepos, hasGitDirectory, listWorkspaceEntries, updateWorkspace, type WorkspaceListEntry } from '../workspaces/workspace-ops';
+import type { ActiveWorkspaceTracker } from '../dashboard/active-workspace-tracker';
 import { readSavedProjectOrder, writeSavedProjectOrder } from '../workspaces/project-order-store';
 import {
     REPO_GROUP_FILE_NAME, RepoGroupValidationError, createRepoGroup, deleteRepoGroup, isProjectAppearanceKey, isRepoGroupWorkspaceId,
@@ -45,12 +47,27 @@ export interface ProjectServiceDeps {
     watchIntervalMs?: number;
     /** Idle time before WatchProjects sends a heartbeat, ms. Default 15000. */
     heartbeatMs?: number;
-    /** Tell open dashboards a repo was registered or forgotten (CreateRepo / DeleteRepo). */
-    onRepoChanged?: (repoId: string, action: 'added' | 'removed') => void;
+    /** Tell open dashboards a repo was registered, edited or forgotten (CreateRepo / UpdateRepo / DeleteRepo). */
+    onRepoChanged?: (repoId: string, action: 'added' | 'updated' | 'removed') => void;
+    /** Which repos dashboard clients have open (ReportActiveRepo). */
+    activeRepos?: ActiveWorkspaceTracker;
     /** Account fetch overrides for ListRemoteRepos (tests). */
     listingDeps?: RemoteRepoListingDeps;
     /** Chat folders, group pins, pin order and read state (chat-list RPCs). */
     chatList?: ChatListOps;
+}
+
+/** A workspace with every display field (ListRepos `all`). */
+function fullRepo(w: WorkspaceListEntry) {
+    return create(RepoSchema, {
+        id: w.id, name: w.name || w.id, rootPath: w.rootPath ?? '', remoteUrl: w.remoteUrl ?? '', description: w.description ?? '',
+        color: w.color ?? '', copyPath: w.copyPath, isGitRepo: w.isGitRepo, virtual: w.virtual === true,
+        ...(w.wsl ? { wsl: { distro: w.wsl.distro ?? '' } } : {}),
+        projectIcon: w.projectIcon ?? '', projectColor: w.projectColor ?? '',
+        ...(w.projectPinned !== undefined ? { projectPinned: w.projectPinned } : {}),
+        ...(w.projectSortOrder !== undefined ? { projectSortOrder: w.projectSortOrder } : {}),
+        ...(w.archivedAt && !Number.isNaN(Date.parse(w.archivedAt)) ? { archivedAt: timestampFromDate(new Date(w.archivedAt)) } : {}),
+    });
 }
 
 /** Fields UpdateProject may write, by proto field name. */
@@ -304,6 +321,16 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
         },
 
         async listRepos(req) {
+            if (req.all) {
+                const entries = await listWorkspaceEntries(store, deps.dataDir);
+                const picked = req.ids.length ? req.ids.flatMap(id => entries.filter(w => w.id === id)) : entries;
+                const repos = picked.map(fullRepo);
+                if (req.git) {
+                    const git = await readRepoGitSummaries(repos.map(r => r.id), { refresh: req.refresh, trigger: req.trigger, cache: deps.gitInfo });
+                    for (const repo of repos) {repo.git = git.get(repo.id);}
+                }
+                return { repos };
+            }
             const all = await store.getWorkspaces();
             const picked = req.ids.length
                 ? req.ids.flatMap(id => all.filter(w => w.id === id))
@@ -322,10 +349,21 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             if (!rootPath) {throw new ConnectError('root_path is required', Code.InvalidArgument);}
             if (!path.isAbsolute(rootPath)) {throw new ConnectError('root_path must be absolute', Code.InvalidArgument);}
             const resolved = path.resolve(rootPath);
-            const known = (await store.getWorkspaces()).find(w => !w.virtual && !isRepoGroupWorkspaceId(w.id) && w.rootPath && path.resolve(w.rootPath) === resolved);
-            const ws = known ?? await registerRepoFolder(store, { name: req.name.trim() || path.basename(resolved) || resolved, rootPath: resolved });
+            // An explicit id (fixtures, data import, fixed system ids) is honored as-is, like the old REST
+            // registration; without one, a folder that is already registered keeps its registration.
+            const explicitId = req.id.trim() || undefined;
+            const known = explicitId ? undefined : (await store.getWorkspaces()).find(w => !w.virtual && !isRepoGroupWorkspaceId(w.id) && w.rootPath && path.resolve(w.rootPath) === resolved);
+            const ws = known ?? await registerRepoFolder(store, {
+                id: explicitId,
+                name: req.name.trim() || path.basename(resolved) || resolved,
+                rootPath: resolved,
+                color: req.color || undefined,
+                remoteUrl: req.remoteUrl || undefined,
+            });
             if (!known) {deps.onRepoChanged?.(ws.id, 'added');}
-            return { repo: create(RepoSchema, { id: ws.id, name: ws.name || ws.id, rootPath: ws.rootPath ?? '', remoteUrl: ws.remoteUrl ?? '', missing: !fs.existsSync(ws.rootPath ?? '') }) };
+            const repo = fullRepo({ ...ws, isGitRepo: hasGitDirectory(ws.rootPath ?? ''), copyPath: ws.rootPath ?? '' });
+            repo.missing = !fs.existsSync(ws.rootPath ?? '');
+            return { repo };
         },
 
         async deleteRepo(req) {
@@ -334,6 +372,47 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             if (!(await removeRepoFolder(store, req.id))) {throw new ConnectError(`repo ${req.id} not found`, Code.NotFound);}
             deps.onRepoChanged?.(req.id, 'removed');
             return {};
+        },
+
+        async updateRepo(req) {
+            const patch = req.repo;
+            if (!patch?.id) {throw new ConnectError('repo.id is required', Code.InvalidArgument);}
+            const updates: Partial<Pick<WorkspaceInfo, 'name' | 'color' | 'rootPath' | 'remoteUrl' | 'description'>> = {};
+            for (const field of req.updateMask?.paths ?? []) {
+                if (field === 'name') {updates.name = patch.name;}
+                else if (field === 'color') {updates.color = patch.color;}
+                else if (field === 'root_path') {updates.rootPath = patch.rootPath;}
+                else if (field === 'remote_url') {updates.remoteUrl = patch.remoteUrl;}
+                else if (field === 'description') {updates.description = patch.description;}
+                else {throw new ConnectError(`can't update ${field}`, Code.InvalidArgument);}
+            }
+            const updated = await updateWorkspace(store, patch.id, updates);
+            if (!updated) {throw new ConnectError(`repo ${patch.id} not found`, Code.NotFound);}
+            deps.onRepoChanged?.(patch.id, 'updated');
+            const entry = (await listWorkspaceEntries(store, deps.dataDir)).find(w => w.id === patch.id);
+            // The store's answer wins over the listing for the edited fields.
+            return { repo: fullRepo({ ...entry, ...updated, isGitRepo: entry?.isGitRepo ?? false, copyPath: entry?.copyPath ?? updated.rootPath }) };
+        },
+
+        async discoverRepos(req) {
+            try {
+                return { repos: await discoverRepos(store, req.path) };
+            } catch (error) {
+                if (error instanceof DiscoverReposError) {throw new ConnectError(error.message, Code.InvalidArgument);}
+                throw error;
+            }
+        },
+
+        async reportActiveRepo(req) {
+            const clientId = req.clientId.trim();
+            if (!clientId) {throw new ConnectError('client_id is required', Code.InvalidArgument);}
+            const tracker = deps.activeRepos;
+            if (!tracker) {throw new ConnectError('active repo tracking is not available', Code.Unimplemented);}
+            const repoId = req.repoId.trim();
+            if (repoId && !(await store.getWorkspaces()).some(w => w.id === repoId)) {
+                throw new ConnectError(`repo ${repoId} not found`, Code.NotFound);
+            }
+            return { activeRepoIds: tracker.reportActiveWorkspace({ clientId, workspaceId: repoId || null }).activeWorkspaceIds };
         },
 
         listEnvironments() {

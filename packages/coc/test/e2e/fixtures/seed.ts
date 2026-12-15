@@ -7,6 +7,8 @@ import * as http from 'http';
 import * as os from 'os';
 import * as path from 'path';
 import { isQueueWireRequest, queueRequest } from '../../helpers/queue-rpc-request';
+import { isWorkspaceWireRequest, workspaceRequest } from '../../helpers/workspace-rpc-request';
+import { chatReadsRequest, isChatReadUrl } from '../../helpers/chat-reads-rpc-request';
 
 /** Make an HTTP request and return { status, body }. */
 export function request(
@@ -15,6 +17,10 @@ export function request(
 ): Promise<{ status: number; body: string }> {
     // The queue read/control routes are gone: run the old wire over ChatService.
     if (isQueueWireRequest(url, options.method)) {return queueRequest(url, url, options);}
+    // So are the workspace registry routes: run that wire over ProjectService.
+    if (isWorkspaceWireRequest(url, options.method)) {return workspaceRequest(url, options);}
+    // So are the chat read routes (GET /api/processes[/:id[/turns]], summaries, search).
+    if (isChatReadUrl(url, options.method)) {return chatReadsRequest(url, options) as Promise<{ status: number; body: string }>;}
     return new Promise((resolve, reject) => {
         const parsed = new URL(url);
         const req = http.request(

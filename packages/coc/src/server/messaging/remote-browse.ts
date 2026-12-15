@@ -4,7 +4,7 @@
  * selectable for chatting; this module only lists.
  *
  * Lookups go through the route-layer {@link WorkspaceDirectory} (each remote's
- * own `/api/workspaces` and `/api/processes`, short per-server timeouts).
+ * own `/api/workspaces` and ChatService, short per-server timeouts).
  * Replies carry server display names and repo names only — never URLs, hosts
  * or credentials; failure details are logged server-side.
  */
