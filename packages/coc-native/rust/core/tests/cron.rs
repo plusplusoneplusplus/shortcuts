@@ -109,3 +109,21 @@ fn out_of_range_instants_are_errors() {
     let tz = resolve_time_zone("UTC");
     assert_eq!(next_cron_time("* * * * *", 8_640_000_000_000_000, &tz), Err(CronError::OutOfRange));
 }
+
+#[test]
+fn descriptions_read_day_ranges_and_hourly_schedules() {
+    for (expr, text) in [
+        ("59 23 * * 1-5", "Weekdays at 23:59"),
+        ("0 10 * * 0,6", "Weekends at 10:00"),
+        ("0 9 * * 1-3", "Mon-Wed at 09:00"),
+        ("0 9 * * 1-3,5", "Mon-Wed, Fri at 09:00"),
+        ("0 9 * * 5-7", "Fri-Sun at 09:00"),
+        ("0 9,17 * * 1-5", "Weekdays at 09:00, 17:00"),
+        ("59 * * * *", "Every hour at :59"),
+        ("5 * * * *", "Every hour at :05"),
+        ("0 * * * *", "Every hour"),
+        ("59 * * * 1-5", "59 * * * 1-5"),
+    ] {
+        assert_eq!(describe_cron(expr), text, "{expr:?}");
+    }
+}
