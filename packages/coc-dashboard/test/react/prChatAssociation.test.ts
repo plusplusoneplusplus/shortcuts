@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+    applyAutoMergeNotices,
     gatherDetectedPrsFromTurns,
     originIdForDetectedPr,
     unionAssociations,
@@ -299,5 +300,28 @@ describe('detectedPrsNeedingBinding', () => {
         ];
         const result = detectedPrsNeedingBinding(detected, [], WS, chatOriginId);
         expect(result).toEqual([{ originId: chatOriginId, prId: '42', number: 42 }]);
+    });
+});
+
+describe('applyAutoMergeNotices', () => {
+    const url = 'https://github.com/o/r/pull/7';
+    const notice = { warning: 'Auto-merge was not enabled: GitHub refused because the pull request is already clean', reason: 'clean' };
+    const detected = (extra: Partial<DetectedPullRequest> = {}): DetectedPullRequest =>
+        ({ number: 7, url, provider: 'github', owner: 'o', repo: 'r', toolCallId: 't', ...extra });
+
+    it('attaches the notice by detection or detail URL and keeps unchanged rows', () => {
+        const byUrl = { key: 'a', url };
+        const byDetail = { key: 'b', pr: { url } };
+        const other = { key: 'c', url: 'https://github.com/o/r/pull/8' };
+        const out = applyAutoMergeNotices([byUrl, byDetail, other], [detected({ autoMergeNotice: notice })]);
+        expect(out[0]).toEqual({ ...byUrl, autoMergeNotice: notice });
+        expect(out[1]).toEqual({ ...byDetail, autoMergeNotice: notice });
+        expect(out[2]).toBe(other);
+        expect(applyAutoMergeNotices(out, [detected({ autoMergeNotice: notice })])[0]).toBe(out[0]);
+    });
+
+    it('drops a notice once the latest call no longer carries one', () => {
+        const [row] = applyAutoMergeNotices([{ key: 'a', url, autoMergeNotice: notice }], [detected()]);
+        expect(row).toEqual({ key: 'a', url });
     });
 });

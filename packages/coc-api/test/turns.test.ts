@@ -20,6 +20,19 @@ describe('turn codec', () => {
         expect(turnFromProto(fromJson(TurnSchema, wire))).toEqual(turn);
     });
 
+    it('round-trips a PR auto-fix turn source, with and without a failing count', () => {
+        const user = { role: 'user' as const, content: 'The CI for PR #1602 is failing.', timestamp: turn.timestamp, turnIndex: 4, timeline: [] };
+        for (const prAutoFix of [
+            { kind: 'ci', prNumber: '1602', prUrl: 'https://github.com/o/r/pull/1602', failingChecks: 1 },
+            { kind: 'ci', prNumber: '1602', failingChecks: 0 },
+            { kind: 'conflict', prNumber: '1623' },
+        ]) {
+            const input = { ...user, turnSource: { source: 'trigger', triggerId: 't', deliveryId: 'd', prAutoFix } };
+            const wire = toJson(TurnSchema, turnToProto(input));
+            expect(turnFromProto(fromJson(TurnSchema, wire))).toEqual(input);
+        }
+    });
+
     it('skips timeline items of unknown types', () => {
         const t = turnToProto({ ...turn, timeline: [{ type: 'mystery', timestamp: turn.timestamp }] });
         expect(t.timeline).toEqual([]);

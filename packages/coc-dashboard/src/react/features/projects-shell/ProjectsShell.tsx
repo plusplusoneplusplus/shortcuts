@@ -38,6 +38,7 @@ import { ScheduledView, type ScheduleTarget } from './ScheduledView';
 import { SearchView } from './SearchView';
 import { ArtifactsView, GLOBAL_ARTIFACT_SOURCE, type ArtifactSource } from './ArtifactsView';
 import { useProjectChats } from './useProjectChats';
+import { mergeProjectStatuses, type ProjectStatus } from './projectStatus';
 import { ProjectPinsContext } from './ThreadList';
 import { ProjectActivityFeed } from './ProjectActivityFeed';
 import { DashboardChatReferenceRoute } from '../../layout/DashboardChatReferenceRoute';
@@ -183,13 +184,14 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
             .finally(refreshProjectsRef.current);
     }, []);
     const pinsValue = useMemo(() => ({ pinned, togglePin }), [pinned, togglePin]);
-    // Projects with chats running or queued: their sidebar rows say "Running".
-    const [running, setRunning] = useState<ReadonlySet<string>>(() => new Set());
-    const reportRunning = useCallback((selectionId: string, isRunning: boolean) => {
-        setRunning(prev => {
-            if (prev.has(selectionId) === isRunning) {return prev;}
-            const next = new Set(prev);
-            if (isRunning) {next.add(selectionId);} else {next.delete(selectionId);}
+    // Each project's chat-feed status (running, queued, waiting on you, latest
+    // activity, repos). Sidebar rows say "Running" from it; Projects cards show it.
+    const [feedStatuses, setFeedStatuses] = useState<ReadonlyMap<string, ProjectStatus>>(() => new Map());
+    const reportStatus = useCallback((selectionId: string, status: ProjectStatus | undefined) => {
+        setFeedStatuses(prev => {
+            if (!status && !prev.has(selectionId)) {return prev;}
+            const next = new Map(prev);
+            if (status) {next.set(selectionId, status);} else {next.delete(selectionId);}
             return next;
         });
     }, []);
@@ -245,6 +247,12 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     const recents = useMemo(() => recentsState.chats.filter(chat => !isMarkedResolved(chat.summary)), [recentsState.chats]);
     // Local projects' sandbox threads join the Inbox, wherever they run; opening the Inbox reads again at once.
     const inbox = useInbox(allProjects, route.kind === 'inbox');
+    const projectStatuses = useMemo(() => mergeProjectStatuses(feedStatuses, inbox), [feedStatuses, inbox]);
+    // Projects with chats running or queued, on a server that answers.
+    const running = useMemo(() => new Set(allProjects.filter(p => {
+        const status = feedStatuses.get(p.selectionId);
+        return !p.offline && !!status && status.working + status.needsYou + status.queued > 0;
+    }).map(p => p.selectionId)), [allProjects, feedStatuses]);
     const inboxCount = inbox.filter(item => item.state === 'needs-you' || item.state === 'failed').length;
     const messagesUnread = useMessagesUnread();
 
@@ -260,7 +268,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
     } else if (route.kind === 'scheduled') {
         main = <ScheduledView sources={localSources} targets={scheduleTargets} />;
     } else if (route.kind === 'projects') {
-        main = <ProjectsListView projectSections={projectSections} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
+        main = <ProjectsListView projectSections={projectSections} statuses={projectStatuses} loading={reposLoading} onNewProject={() => setNewProjectOpen(true)} onRetry={() => fetchRepos()} />;
     } else if (route.kind === 'chat-reference') {
         // A chat link from another chat: find the chat, then open it like the classic look does.
         main = <DashboardChatReferenceRoute key={route.hash} hash={route.hash} />;
@@ -318,7 +326,7 @@ export function ProjectsShell({ onAdminOpen }: { onAdminOpen: () => void }) {
         <ProjectPinsContext.Provider value={pinsValue}>
         <div className={cn('flex h-full min-h-0 bg-white text-[#1e1e1e] dark:bg-[#1e1e1e] dark:text-[#cccccc]', macTitleBar && !isMobile && 'mac-titlebar-shell relative isolate')}
             data-testid="projects-shell">
-            {activityProjects.map(p => <ProjectActivityFeed key={p.selectionId} project={p} onChange={reportRunning} />)}
+            {activityProjects.map(p => <ProjectActivityFeed key={p.selectionId} project={p} onChange={reportStatus} />)}
             <RemoteConnectionPoller onStatusChanged={() => { void fetchRepos(); }} refreshKey={remoteConnectionKey} />
             {macTitleBar && !isMobile && (
                 // The window's drag area: the top row of the window, behind the

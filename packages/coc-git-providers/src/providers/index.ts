@@ -30,6 +30,8 @@ export {
     type MergePullRequestInput,
     type MergePullRequestResult,
     PullRequestPreconditionError,
+    AutoMergeRefusedError,
+    type AutoMergeRefusalReason,
 } from './types';
 
 export type {

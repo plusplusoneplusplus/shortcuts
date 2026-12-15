@@ -52,6 +52,11 @@ over the scroll container's right padding, just inside any native scrollbar: a 2
 one tick per user turn at its real scroll offset, and a thumb for the visible range. Owner/chat changes
 abort requests and discard delayed results. Flag-off hydration and rendering remain full-history;
 hash turn links and explicit turn targets scroll/highlight those already-loaded turns without page reads.
+Opening a chat pins it to the newest message (`useStickToBottom`, used by `ChatDetail` and
+`WorkItemExecutionSession`): a ResizeObserver keeps the bottom gap at 0 while late content grows
+(PR chips, relay rows, cards) until the user scrolls up; scrolling back to the bottom pins again.
+Explicit jumps (`navigateToTurn`, `scrollToTurnElement`, search hits) call `releaseBottomPin` first,
+and `ConversationArea` lands on the "New" divider instead when it sits above the viewport.
 
 ### ConversationTurnBubble
 
