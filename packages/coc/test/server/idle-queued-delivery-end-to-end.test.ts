@@ -119,7 +119,7 @@ describe('reply finished, background task still running', () => {
     });
 
     it('logs why an idle steer is refused and leaves the message queued', async () => {
-        const logged = vi.spyOn(getLogger(), 'info');
+        const logged = vi.spyOn(getLogger(), 'warn');
         const service = new ProcessMessageDeliveryService({ store, bridge: {
             enqueue: vi.fn(), findTaskByProcessId: () => task,
             steerProcess: (pid, message, steeringId) => executor.steerProcess(pid, message, steeringId),
@@ -142,6 +142,38 @@ describe('reply finished, background task still running', () => {
             finish();
         }
     });
+
+    it('warns once, without message text, when retries end with the queue unmoved and no refusal', async () => {
+        const warned = vi.spyOn(getLogger(), 'warn');
+        const service = new ProcessMessageDeliveryService({ store, bridge: {
+            enqueue: vi.fn(), findTaskByProcessId: () => task,
+            steerProcess: (pid, message, steeringId) => executor.steerProcess(pid, message, steeringId),
+        } as unknown as QueueExecutorBridge });
+        await service.deliver((await store.getProcess(id))!, input('secret words', 'enqueue'));
+        // The walk sees an empty queue, the check after it sees the message.
+        const original = (store.getProcess as any).getMockImplementation() as (pid: string) => Promise<any>;
+        (store.getProcess as any).mockImplementation(async (pid: string) => {
+            Error.stackTraceLimit = 50;
+            const fromWalk = !!new Error().stack?.includes('steerPendingMessagesWhileIdle');
+            const proc = await original(pid);
+            return proc && fromWalk ? { ...proc, pendingMessages: [] } : proc;
+        });
+
+        options.onBackgroundTasksChanged({ backgroundAgents: [], backgroundShells: shells, backgroundTotalActive: 1,
+            backgroundWaitingForDrain: true, agentIdle: true });
+        await new Promise(resolve => setTimeout(resolve, 13_000));
+
+        try {
+            const lines = warned.mock.calls.map(call => String(call[1])).filter(line => line.includes('no refusal reported'));
+            expect(lines).toHaveLength(1);
+            expect(lines[0]).toMatch(/status=running, provider=copilot, hasSessionId=true, queued=1/);
+            expect(warned.mock.calls.map(call => String(call[1])).join('\n')).not.toContain('secret words');
+        } finally {
+            warned.mockRestore();
+            backgroundTasksRegistry.clear(id);
+            finish();
+        }
+    }, 20_000);
 
     it('does not ask again once the turn has ended', async () => {
         const service = new ProcessMessageDeliveryService({ store, bridge: {

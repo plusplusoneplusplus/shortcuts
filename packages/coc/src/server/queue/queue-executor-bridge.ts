@@ -1154,13 +1154,15 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
      * steer the chat's queued messages into it instead of leaving them behind
      * the tasks. Messages a steer cannot carry stay queued for the normal drain.
      */
-    private async deliverPendingWhileIdle(processId: string, attempt = 0, turn = this.inFlightTurns.get(processId)): Promise<void> {
+    private async deliverPendingWhileIdle(processId: string, attempt = 0, turn = this.inFlightTurns.get(processId), refusal = { logged: false }): Promise<void> {
         // Only the turn that went idle may take these messages. Once it ended
         // (or another turn began), the normal drain owns them, in order.
         const sameTurn = () => !!turn && this.inFlightTurns.get(processId) === turn && !turn.controller.signal.aborted;
         if (!sameTurn()) return;
         try {
             let stillQueued = false;
+            let queuedCount = 0;
+            let status: string | undefined;
             await processOperationAdmission.runExclusive(processId, async () => {
                 if (!sameTurn()) return;
                 const delivered = await steerPendingMessagesWhileIdle({
@@ -1168,13 +1170,17 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
                     steer: (id, content, steeringId) => this.steerProcess(id, content, steeringId),
                     provider: turn!.provider,
                     onRefused: (id, messageId, reason) => {
-                        getLogger().info(LogCategory.AI, `[QueueExecutor] Idle steer refused for ${id} (message ${messageId}, attempt ${attempt + 1}): ${reason}`);
+                        refusal.logged = true;
+                        getLogger().warn(LogCategory.AI, `[QueueExecutor] Idle steer refused for ${id} (message ${messageId}, attempt ${attempt + 1}): ${reason}`);
                     },
                 }, processId);
                 if (delivered > 0) {
                     getLogger().info(LogCategory.AI, `[QueueExecutor] Delivered ${delivered} queued message(s) to ${processId} while only background tasks were running`);
                 }
-                const left = (await this.store.getProcess(processId))?.pendingMessages?.[0];
+                const current = await this.store.getProcess(processId);
+                const left = current?.pendingMessages?.[0];
+                queuedCount = current?.pendingMessages?.length ?? 0;
+                status = current?.status;
                 stillQueued = !!left && canSteerPendingMessage(left, turn!.provider);
             });
             // A steer can be refused for a moment (the turn is settling, a send is
@@ -1182,7 +1188,10 @@ export class CLITaskExecutor extends BaseExecutor implements TaskExecutor {
             // while the same turn is still idle rather than leave the message queued.
             const wait = IDLE_DELIVERY_RETRY_MS[attempt];
             if (stillQueued && wait !== undefined && sameTurn() && isAgentIdleOnBackgroundTasks(processId)) {
-                setTimeout(() => { void this.deliverPendingWhileIdle(processId, attempt + 1, turn); }, wait).unref?.();
+                setTimeout(() => { void this.deliverPendingWhileIdle(processId, attempt + 1, turn, refusal); }, wait).unref?.();
+            } else if (wait === undefined && queuedCount > 0 && !refusal.logged && sameTurn()) {
+                // Nothing threw and no refusal was reported, yet the queue did not move.
+                getLogger().warn(LogCategory.AI, `[QueueExecutor] Idle delivery left queued messages for ${processId} with no refusal reported: status=${status ?? 'unknown'}, provider=${turn!.provider}, hasSessionId=${!!turn!.sessionId}, queued=${queuedCount}`);
             }
         } catch (err) {
             getLogger().warn(LogCategory.AI, `[QueueExecutor] Could not deliver queued messages to idle ${processId}: ${err instanceof Error ? err.message : String(err)}`);
