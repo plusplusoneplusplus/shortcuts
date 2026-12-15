@@ -15,11 +15,15 @@ import { clonePath } from '@plusplusoneplusplus/coc-sandboxes';
 import { SandboxService, SandboxError, type SandboxGitRunner } from '../../../src/server/sandboxes/sandbox-service';
 import {
     backfillSandboxPullRequests,
+    bindDetectedSandboxPullRequests,
     recordDetectedSandboxPullRequests,
     recordSandboxPullRequests,
     recordSandboxRepoPullRequest,
 } from '../../../src/server/sandboxes/sandbox-pr-record';
 import { createMockProcessStore, type MockProcessStore } from '../helpers/mock-process-store';
+import { PullRequestChatBindingStore } from '../../../src/server/processes/pull-request-chat-binding-store';
+import { createPrRepairOwnerValidator } from '../../../src/server/triggers/pr-repair-owner';
+import { resolveCanonicalOriginId } from '@plusplusoneplusplus/coc-shared';
 
 function git(cwd: string, ...args: string[]): string {
     return execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf-8' }).replace(/\r?\n$/, '');
@@ -167,6 +171,34 @@ describe('sandbox auto-release', () => {
         states[PR_APP] = 'merged';
         await service.refreshPullRequestStates();
         expect(await service.releaseFinished()).toEqual([sandbox.id]);
+    });
+
+    it('binds PRs a sandbox chat opened with gh to that chat, keeping an existing owner', async () => {
+        const sandbox = await make([URL_APP]);
+        const turns = [{ role: 'assistant', toolCalls: [
+            { id: 't1', name: 'bash', args: { command: 'gh pr create --fill' }, result: `${PR_APP}\n`, status: 'completed' },
+        ] }];
+        const reader = { getDatabase: () => store.getDatabase(), getConversationTurns: async () => turns as never };
+        const originId = resolveCanonicalOriginId({ workspaceId: sandbox.workspaceId, remoteUrl: 'https://github.com/acme/app' });
+        expect(await bindDetectedSandboxPullRequests(reader, 'queue_c1', sandbox.workspaceId)).toEqual([{ originId, prId: '12' }]);
+        const bindings = new PullRequestChatBindingStore(store.getDatabase());
+        expect(bindings.get(originId, '12')?.taskId).toBe('c1');
+        // Another chat that reports the same PR does not take it over.
+        expect(await bindDetectedSandboxPullRequests(reader, 'c2', sandbox.workspaceId)).toEqual([]);
+        expect(bindings.get(originId, '12')?.taskId).toBe('c1');
+        expect(await bindDetectedSandboxPullRequests(reader, 'c1', 'ws-plain')).toEqual([]);
+    });
+
+    it('lets a sandbox chat claim an unowned sandbox PR when it turns auto-fix on, but never another chat\'s', async () => {
+        const sandbox = await make([URL_APP]);
+        const originId = resolveCanonicalOriginId({ workspaceId: sandbox.workspaceId, remoteUrl: 'https://github.com/acme/app' });
+        const validate = createPrRepairOwnerValidator(store as never, async () => sandbox.workspaceId);
+        await validate(sandbox.workspaceId, 'c1', originId, '12');
+        const bindings = new PullRequestChatBindingStore(store.getDatabase());
+        expect(bindings.get(originId, '12')?.taskId).toBe('c1');
+        await expect(validate(sandbox.workspaceId, 'c2', originId, '12')).rejects.toThrow('owner conversation');
+        // A repo the sandbox does not hold is never claimed.
+        await expect(validate(sandbox.workspaceId, 'c1', 'github_other_repo', '5')).rejects.toThrow('owner conversation');
     });
 
     it('closes a sandbox with no PR once its chats have been idle 30 minutes, leaving the thread unresolved', async () => {

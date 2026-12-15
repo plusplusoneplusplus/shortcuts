@@ -95,7 +95,7 @@ export function toCronEntry(a: Automation): CronEntry {
 
 export function toTrigger(a: Automation): Trigger {
     const pr = a.triggers.find(t => t.kind.case === 'pullRequest')?.kind.value as
-        { originId: string; prId: string; fixConflicts: boolean } | undefined;
+        { originId: string; prId: string; fixConflicts: boolean; repairStatus?: string; gaveUp?: boolean } | undefined;
     const outcome = OUTCOMES.has(a.stateReason) ? a.stateReason as TriggerOutcome : undefined;
     const status: TriggerStatus = a.state === AutomationState.ACTIVE ? 'active'
         : a.state === AutomationState.PAUSED ? 'paused'
@@ -110,6 +110,8 @@ export function toTrigger(a: Automation): Trigger {
             originId: pr?.originId ?? '', prId: pr?.prId ?? '',
             pollIntervalMs: 0, lastSeenChecks: {},
             repairScope: pr?.fixConflicts ? 'ci-and-conflicts' : 'ci',
+            ...(pr?.repairStatus ? { repairStatus: pr.repairStatus } : {}),
+            ...(pr?.gaveUp ? { repairGaveUp: true } : {}),
         },
         action: { type: 'send-message', processId: a.chatId, prompt: '', mode: 'autopilot' },
         inFlight: a.running,

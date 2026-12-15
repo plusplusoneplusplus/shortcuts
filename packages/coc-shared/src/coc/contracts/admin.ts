@@ -52,7 +52,7 @@ export interface AdminResolvedConfig {
   terminal?: { enabled?: boolean };
   notes?: { enabled?: boolean };
   myWork?: { enabled?: boolean };
-  pullRequests?: { enabled?: boolean };
+  pullRequests?: { enabled?: boolean; autoRepairProjectThreads?: boolean };
   servers?: { enabled?: boolean };
   dreams?: {
     enabled?: boolean;
@@ -152,6 +152,7 @@ export interface AdminConfigUpdate {
   'terminal.enabled'?: boolean;
   'myWork.enabled'?: boolean;
   'pullRequests.enabled'?: boolean;
+  'pullRequests.autoRepairProjectThreads'?: boolean;
   'servers.enabled'?: boolean;
   'dreams.enabled'?: boolean;
   'dreams.provider'?: AdminDefaultProvider | null;
