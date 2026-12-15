@@ -18,7 +18,8 @@ import type { RepoData } from '../../../src/react/repos/repoGrouping';
 import { getWorkspaceSettings, patchWorkspaceSettings } from '../../../src/react/api/settings';
 import { skillsApi } from '../../../src/react/api/skills';
 import { tasksFiles } from '../../../src/react/api/tasksFiles';
-import { notesMirrorApi } from '../../../src/react/api/notesMirror';
+import { GitService } from '@plusplusoneplusplus/coc-api';
+import { createRpcClient, rpcTargetOf } from '../../../src/react/api/rpc';
 import { mcpApi } from '../../../src/react/api/mcp';
 import { llmToolsApi } from '../../../src/react/api/llmTools';
 import { languageServersFor } from '../../../src/react/features/language-servers/languageServersApi';
@@ -90,7 +91,7 @@ describe('Settings concrete owner', () => {
         await languageServersFor(client).get(WS);
         await notes.listRoots(WS);
         await notes.enableAutoCommit(WS, 60000);
-        await notesMirrorApi(client).getStatus(WS);
+        await createRpcClient(GitService, rpcTargetOf(client)).getStatus({ repoId: WS, notesMirror: true });
         // enableAutoCommit reads the notesGit setting before writing it: two calls.
         expect(network).toHaveBeenCalledTimes(11);
         expect(network.mock.calls.every(([url]) => String(url).startsWith(`${BASE}/api/`) || String(url).startsWith(`${BASE}/rpc/`))).toBe(true);
