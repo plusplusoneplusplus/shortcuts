@@ -223,7 +223,7 @@ export declare class NativeProcessStoreHandle {
   getTurnRows(processId: string): Array<Record<string, number | string | Buffer | null>>
   getSdkSessionIds(workspaceId: string): Array<string>
   getPendingAskUserCounts(processIds: Array<string>): Array<NativePendingAskUserCount>
-  getProcessHistory(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null): NativeProcessHistoryPage | null
+  getProcessHistory(id: string, workspaceId: string | undefined | null, limit: number, beforeTurnIndex?: number | undefined | null, light?: boolean | undefined | null): NativeProcessHistoryPage | null
   countProcesses(filter?: NativeProcessReadFilter | undefined | null): number
   getProcessIds(filter?: NativeProcessReadFilter | undefined | null): Array<string>
   clearProcesses(filter?: NativeProcessReadFilter | undefined | null): number

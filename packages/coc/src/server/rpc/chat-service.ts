@@ -584,7 +584,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         // One page of turns, not the whole history: getProcess reads every turn,
         // which cost ~0.5 s per read on a 3,000-message chat (and WatchChat reads
         // once a second). The chat's fields need only the newest turns.
-        const history = await store.getProcessHistory(id, undefined, { limit: PAGE_SIZE });
+        const history = await store.getProcessHistory(id, undefined, { limit: PAGE_SIZE, light: true });
         const process = history?.process;
         if (!process) {throw new ConnectError(`chat ${id} not found`, Code.NotFound);}
         // The process has every field the chat needs; reading the summaries index
@@ -630,7 +630,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
     };
 
     async function messagesPage(process: AIProcess, limit: number, before?: number): Promise<{ messages: Message[]; next: string }> {
-        const history = await store.getProcessHistory(process.id, undefined, { limit, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
+        const history = await store.getProcessHistory(process.id, undefined, { limit, light: true, ...(before !== undefined ? { beforeTurnIndex: before } : {}) });
         const turns = history?.page.turns ?? process.conversationTurns ?? [];
         const questions = process.pendingAskUser ?? [];
         const messages = turns.filter(t => !t.displayOnly).map(t => turnToMessage(process.id, t, questions));
@@ -650,7 +650,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
 
     /** Every turn of a chat, oldest first. */
     async function allTurns(process: AIProcess): Promise<ConversationTurn[]> {
-        const history = await store.getProcessHistory(process.id);
+        const history = await store.getProcessHistory(process.id, undefined, { light: true });
         return history?.page.turns ?? process.conversationTurns ?? [];
     }
 
@@ -980,6 +980,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
             // Read only the page: load() reads every turn, which made a long chat's
             // first page cost as much as its whole history.
             const history = await store.getProcessHistory(req.chatId, undefined, {
+                light: true,
                 limit: Math.min(req.pageSize > 0 ? req.pageSize : PAGE_SIZE, MAX_PAGE_SIZE),
                 ...(before !== undefined && Number.isSafeInteger(before) && before >= 0 ? { beforeTurnIndex: before } : {}),
             });
@@ -993,7 +994,7 @@ export function registerChatService(router: ConnectRouter, deps: ChatServiceDeps
         async getAttachment(req) {
             const index = turnIndexOf(req.messageId);
             if (index === undefined) {throw new ConnectError(`message ${req.messageId} not found`, Code.NotFound);}
-            const history = await store.getProcessHistory(req.chatId, undefined, { limit: 1, beforeTurnIndex: index + 1 });
+            const history = await store.getProcessHistory(req.chatId, undefined, { limit: 1, beforeTurnIndex: index + 1, light: true });
             if (!history) {throw new ConnectError(`chat ${req.chatId} not found`, Code.NotFound);}
             const turn = history.page.turns.find(t => t.turnIndex === index);
             const attachment = turn ? findAttachment(turnToMessage(req.chatId, turn), req.attachmentId) : undefined;

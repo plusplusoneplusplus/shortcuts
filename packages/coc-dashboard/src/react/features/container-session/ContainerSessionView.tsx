@@ -7,6 +7,7 @@
 
 import { useState, useCallback, useRef, useEffect } from 'react';
 import { isContainerMode } from '../../utils/config';
+import { containerSessionsApi } from '../../api/container';
 
 const CONTAINER_DEFAULT_REPO_ID = '__container_default__';
 
@@ -56,25 +57,16 @@ export function ContainerSessionView() {
             let sessionId = session.id;
 
             if (!sessionId) {
-                const resp = await fetch('/api/container/sessions', { method: 'POST' });
-                if (!resp.ok) throw new Error('Failed to create session');
-                const data = await resp.json();
-                sessionId = data.id;
+                sessionId = await containerSessionsApi().create();
                 setSession(prev => ({ ...prev, id: sessionId! }));
             }
 
-            const resp = await fetch(`/api/container/sessions/${sessionId}/message`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ content }),
-            });
-            if (!resp.ok) throw new Error('Failed to send message');
-            const data = await resp.json();
+            const turn = await containerSessionsApi().send(sessionId!, content);
 
             // Add turn to local state
             setSession(prev => ({
                 ...prev,
-                turns: [...prev.turns, data.turn],
+                turns: [...prev.turns, turn],
             }));
         } catch (err) {
             console.error('Container session error:', err);
