@@ -5,6 +5,7 @@ import {
     type ServerHealthState,
 } from '../../../src/react/hooks/useRemoteServerHealth';
 import type { RemoteServer } from '../../../src/react/utils/serverRegistry';
+import { rpcRequestBody } from '../../helpers/rpc-fetch';
 
 const SERVER_A: RemoteServer = {
     id: 'a',
@@ -28,13 +29,25 @@ const EMPTY_SERVERS: RemoteServer[] = [];
 const ONE_SERVER: RemoteServer[] = [SERVER_A];
 const TWO_SERVERS: RemoteServer[] = [SERVER_A, SERVER_B];
 
-function jsonResponse(body: unknown, status = 200): Response {
-    return {
-        ok: status >= 200 && status < 300,
-        status,
-        json: () => Promise.resolve(body),
-    } as unknown as Response;
+const KIND: Record<string, string> = { url: 'REMOTE_SERVER_KIND_URL', devtunnel: 'REMOTE_SERVER_KIND_DEV_TUNNEL', ssh: 'REMOTE_SERVER_KIND_SSH' };
+
+/**
+ * ServerService.GetRemoteServer's answer (Connect JSON) for a health check
+ * that found `body`; a non-2xx check is a health with its error, not online.
+ */
+function jsonResponse(body: any, status = 200): Response {
+    const ok = status >= 200 && status < 300;
+    const health = {
+        serverId: body.serverId ?? '', online: ok && body.status === 'online', ...(body.kind ? { kind: KIND[body.kind] } : {}),
+        ...(body.effectiveUrl ? { effectiveUrl: body.effectiveUrl } : {}), ...(body.localPort ? { localPort: body.localPort } : {}),
+        ...(body.version ? { version: body.version } : {}), ...(body.commit ? { commit: body.commit } : {}),
+        ...(body.serverName ? { serverName: body.serverName } : {}), ...(body.uptime ? { uptimeSeconds: String(body.uptime) } : {}),
+        ...(body.processCount ? { processCount: body.processCount } : {}), ...(body.error ? { error: body.error } : {}),
+        ...(body.lastChecked ? { checkedAt: new Date(body.lastChecked).toISOString() } : {}),
+    };
+    return new Response(JSON.stringify({ health }), { status: 200, headers: { 'content-type': 'application/json' } });
 }
+const GET_SERVER = '/rpc/coc.v1.ServerService/GetRemoteServer';
 
 describe('useRemoteServerHealth', () => {
     let fetchMock: ReturnType<typeof vi.fn>;
@@ -74,7 +87,7 @@ describe('useRemoteServerHealth', () => {
     });
 
     it('polls backend health and populates returned metadata', async () => {
-        fetchMock.mockResolvedValue(jsonResponse({
+        fetchMock.mockImplementation(async () => jsonResponse({
             serverId: 'a',
             kind: 'url',
             status: 'online',
@@ -91,7 +104,8 @@ describe('useRemoteServerHealth', () => {
         try {
             await waitFor(() => expect(result.current.healthStates[0].status).toBe('online'));
             const state = result.current.healthStates[0];
-            expect(fetchMock).toHaveBeenCalledWith('/api/servers/a/health', expect.any(Object));
+            expect(fetchMock).toHaveBeenCalledWith(GET_SERVER, expect.any(Object));
+            expect(rpcRequestBody(fetchMock.mock.calls[0][1])).toEqual({ id: 'a' });
             expect(state.uptime).toBe(1234);
             expect(state.processCount).toBe(7);
             expect(state.version).toBe('1.2.3');
@@ -117,7 +131,7 @@ describe('useRemoteServerHealth', () => {
     });
 
     it('marks a server offline when backend health returns a non-200 status', async () => {
-        fetchMock.mockResolvedValue(jsonResponse({ error: 'bad' }, 503));
+        fetchMock.mockImplementation(async () => jsonResponse({ error: 'bad' }, 503));
         const { result, unmount } = renderHook(() => useRemoteServerHealth(ONE_SERVER));
         try {
             await waitFor(() => expect(result.current.healthStates[0].status).toBe('offline'));
@@ -128,8 +142,8 @@ describe('useRemoteServerHealth', () => {
     });
 
     it('polls every server independently and returns one entry per server', async () => {
-        fetchMock.mockImplementation((url: string) => {
-            if (url === '/api/servers/a/health') {
+        fetchMock.mockImplementation(async (_url: string, init?: RequestInit) => {
+            if (rpcRequestBody(init).id === 'a') {
                 return Promise.resolve(jsonResponse({
                     serverId: 'a',
                     kind: 'url',
@@ -179,7 +193,7 @@ describe('useRemoteServerHealth', () => {
 
     it('refetch() triggers an immediate re-poll without waiting for the interval', async () => {
         vi.useFakeTimers();
-        fetchMock.mockResolvedValue(jsonResponse({
+        fetchMock.mockImplementation(async () => jsonResponse({
             serverId: 'a',
             kind: 'url',
             status: 'online',
@@ -218,7 +232,7 @@ describe('useRemoteServerHealth', () => {
 
     it('re-polls after the 30s interval', async () => {
         vi.useFakeTimers();
-        fetchMock.mockResolvedValue(jsonResponse({
+        fetchMock.mockImplementation(async () => jsonResponse({
             serverId: 'a',
             kind: 'url',
             status: 'online',

@@ -42,11 +42,11 @@ persistent notes-specific state.
 `useNotesRoots` loads them through the owning workspace's server.
 Note files (tree, read, save, create, rename, delete, order, search) go over
 Connect `FileService` with a `NOTES` root: the server's `notes/notes-file-ops.ts`
-(`createNotesFileOps`) serves FileService and DocumentService, and the dashboard's
-`api/notesFiles.ts` wraps coc-api's `createNotesFilesFacade`, which rebuilds the
-nested tree and keeps the old answer shapes (a stale save throws `status: 409` with
-`currentContent`/`currentMtime`). There are no notes file REST routes; roots, images,
-previews, chat bindings and auto-commit are still REST. Task-derived rows use `isProtected`
+(`createNotesFileOps`) serves FileService, and the dashboard's
+`features/notes/notesFiles.ts` calls it with the generated client, rebuilding the
+nested tree and keeping the notes UI's answer shapes (a stale save throws `status: 409` with
+`currentContent`/`currentMtime`); `features/notes/notesGit.ts` drives the notes mirror
+over GitService. Roots, attachments, previews and chat bindings are FileService too. Task-derived rows use `isProtected`
 marker to show a lock and stay outside modifier, range, and bulk-removal selection;
 opening one is a normal read/write collection switch.
 

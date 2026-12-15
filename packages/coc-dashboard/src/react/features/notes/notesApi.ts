@@ -5,8 +5,8 @@
 import { type CocClient } from '../../api/coc-client';
 import { type CreateNoteNodeResponse, type NoteContentResponse, type NoteFileContentAtRevisionResponse, type NoteFileLogResponse, type NoteFilePreviewResponse, type NoteNodeType, type NoteSearchResponse, type NoteTreeNode, type NoteTreeResponse, type NotesGitAutoCommitStatus, type NotesRootEntry, type NotesRootsResponse, type NotesGitCommitResponse, type NotesGitDiff, type NotesGitLogResponse, type NotesGitStatus, type NotesGitSyncResponse, type RenameNoteNodeResponse, type ReorderNotesResponse, type RestoreNoteVersionResponse, type SaveNoteCheckpointResponse, type SaveNoteContentResponse, type TextAnchor, type UploadNoteImageResponse } from '@plusplusoneplusplus/coc-shared/coc';
 import { translateSpaCocClientError } from '../../api/cocClient';
-import { notesGit } from '../../api/notesGit';
-import { notesFiles } from '../../api/notesFiles';
+import { notesGit } from './notesGit';
+import { notesFiles } from './notesFiles';
 import { getCocClientForWorkspace } from '../../repos/cloneRegistry';
 
 export type { CreateNoteNodeResponse, RenameNoteNodeResponse, NoteSearchMatch, NoteSearchResponse, NoteSearchResult, NotesRootEntry, NotesRootsResponse, NoteTreeNode, NoteTreeResponse, TextAnchor } from '@plusplusoneplusplus/coc-shared/coc';

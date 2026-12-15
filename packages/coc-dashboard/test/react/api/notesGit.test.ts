@@ -1,8 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
 vi.unmock('../../../src/react/api/rpc');
-vi.unmock('../../../src/react/api/notesGit');
+vi.unmock('../../../src/react/features/notes/notesGit');
 import type { CocClient } from '../../../src/react/api/coc-client';
-import { notesGit } from '../../../src/react/api/notesGit';
+import { notesGit } from '../../../src/react/features/notes/notesGit';
 
 function connectResponse(body: unknown, status = 200): Response {
     return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
