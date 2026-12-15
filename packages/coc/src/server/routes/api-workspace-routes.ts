@@ -22,6 +22,7 @@ import { detectWslWorkspace } from '../wsl-workspace';
 import { isNativeWslEnvironment } from '../endev/endev-detector';
 import { skillCache } from '../skills/skill-handler';
 import { isRepoGroupWorkspaceId, projectAppearance, readRepoGroup } from '../workspaces/repo-group-workspace';
+import { projectSortOrders } from '../workspaces/project-order-store';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
 
 // Lazy singleton service
@@ -153,13 +154,24 @@ export function registerApiWorkspaceRoutes(ctx: Omit<ApiRouteContext, 'gitOpsSto
                 isNativeWsl: isNativeWslEnvironment(),
                 wslDistro: process.env.WSL_DISTRO_NAME,
             };
+            // Projects (repo groups) carry their icon, color, archive and pin state from group.json.
+            const groups = new Map(ctx.dataDir
+                ? workspaces.filter(ws => isRepoGroupWorkspaceId(ws.id)).flatMap(ws => {
+                    const group = readRepoGroup(ctx.dataDir!, ws.id);
+                    return group ? [[ws.id, group] as const] : [];
+                })
+                : []);
+            // ...and their place in the user's order (ProjectService.ReorderProjects).
+            const sortOrders = ctx.dataDir
+                ? projectSortOrders(ctx.dataDir, [...groups].map(([id, g]) => ({ id, name: g.name, pinned: !!g.pinnedAt })))
+                : new Map<string, number>();
             const enriched = workspaces.map(ws => {
                 const wsl = detectWslWorkspace(ws.rootPath, wslEnv);
-                // Projects (repo groups) carry their icon, color and archive state from group.json.
-                const group = ctx.dataDir && isRepoGroupWorkspaceId(ws.id) ? readRepoGroup(ctx.dataDir, ws.id) : undefined;
+                const group = groups.get(ws.id);
                 return {
                     ...ws,
                     ...(group ? projectAppearance(group) : {}),
+                    ...(group ? { projectPinned: !!group.pinnedAt, projectSortOrder: sortOrders.get(ws.id) ?? 0 } : {}),
                     isGitRepo: hasGitDirectory(ws.rootPath),
                     copyPath: resolveHostCopyPath(ws.rootPath),
                     ...(wsl ? { wsl } : {}),

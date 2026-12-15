@@ -334,7 +334,9 @@ describe('mock CoC server', () => {
         expect(project).toMatchObject({ name: 'Garden', icon: 'leaf', color: 'green' });
         await projects.deleteProject({ id: project!.id });
         await reading;
-        expect(seen.slice(seen.indexOf('synced') + 1)).toEqual(['project:Garden', 'removedProjectId']);
+        // Projects whose place in the order moved are sent again too.
+        const after = seen.slice(seen.indexOf('synced') + 1);
+        expect(after.filter(e => e === 'project:Garden' || e === 'removedProjectId')).toEqual(['project:Garden', 'removedProjectId']);
     });
 
     it('sends removals only for chats the stream sent, and heartbeats when idle', async () => {
