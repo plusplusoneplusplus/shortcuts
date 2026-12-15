@@ -3,6 +3,7 @@ syntax = "proto3";
 package coc.v1;
 
 import "coc/v1/common.proto";
+import "coc/v1/server.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -91,6 +92,10 @@ service ProjectService {
   // Stop the project chat's turn and close its warm provider process: its
   // next turn starts a new process on the same session.
   rpc RestartProjectChat(RestartProjectChatRequest) returns (RestartProjectChatResponse);
+  // GetProjectUsage sums a project's token usage (whole-chat totals of the
+  // chats active in the period), its PRs and its files. Threads on other
+  // servers are asked with chat_ids on their own server.
+  rpc GetProjectUsage(GetProjectUsageRequest) returns (GetProjectUsageResponse);
 }
 
 message Project {
@@ -752,3 +757,55 @@ message RestartProjectChatRequest {
 }
 
 message RestartProjectChatResponse {}
+
+message GetProjectUsageRequest {
+  // The project; empty with chat_ids to count only those chats on this
+  // server (how a project's home server asks a remote one).
+  string project_id = 1;
+  // Only chats active in the last n days; 0 = all time.
+  int32 days = 2;
+  // At most 500 chat ids, used when project_id is empty.
+  repeated string chat_ids = 3;
+}
+
+message ProjectUsageModel {
+  string model = 1;
+  TokenUsage usage = 2;
+}
+
+message ProjectUsageThread {
+  string chat_id = 1;
+  string title = 2;
+  // Where the chat lives: a workspace on server_id ("" = this server).
+  string workspace_id = 3;
+  string server_id = 4;
+  string server_label = 5;
+  // The project chat itself (the coordinator).
+  bool project_chat = 6;
+  string model = 7;
+  TokenUsage usage = 8;
+  // PRs the chat opened.
+  int32 pull_requests = 9;
+  google.protobuf.Timestamp started_at = 10;
+  // The sandbox thread link the chat belongs to; empty for chats in the
+  // project folder.
+  string link_id = 11;
+}
+
+message GetProjectUsageResponse {
+  TokenUsage total = 1;
+  // Most tokens first.
+  repeated ProjectUsageModel models = 2;
+  // Every counted chat, most tokens first.
+  repeated ProjectUsageThread threads = 3;
+  // Threads (not the project chat) active in the period.
+  int32 thread_count = 4;
+  // PRs the counted chats opened.
+  int32 pull_requests = 5;
+  // Labels of remote servers that could not be asked.
+  repeated string uncounted_servers = 6;
+  // The project files folder.
+  int32 file_count = 7;
+  int64 file_bytes = 8;
+  google.protobuf.Timestamp generated_at = 9;
+}

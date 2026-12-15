@@ -113,7 +113,7 @@ export {
 export { mergeConsecutiveContentItems } from './timeline-utils';
 
 // Token Usage Stats
-export { TokenUsageStatsEntry, TokenUsageStatsResponse, aggregateTokenUsageStats } from './token-usage-stats';
+export { TokenUsageStatsEntry, TokenUsageStatsResponse, aggregateTokenUsageStats, aggregateChatUsage, sumTokenUsage, type ChatTokenUsage, type ChatUsageAggregate } from './token-usage-stats';
 
 // Turn Performance (TTFT / TPS raw metric events)
 export { TurnPerformanceEvent, TurnPerformanceStatus } from './turn-performance-types';

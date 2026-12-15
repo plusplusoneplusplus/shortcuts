@@ -118,6 +118,8 @@ import type { GitServiceDeps } from '../rpc/git-service';
 import { RemoteProjectChats, projectCopySource } from '../sandboxes/remote-project-chats';
 import { isRepoGroupWorkspaceId, readRepoGroup, updateRepoGroup } from '../workspaces/repo-group-workspace';
 import { createProjectPauseOps } from '../workspaces/project-pause';
+import { createProjectUsageOps } from '../workspaces/project-usage';
+import { createCocClient, createCocTransport, ProjectService } from '@plusplusoneplusplus/coc-api';
 import { threadReminderJob } from '../workspaces/thread-reminders';
 import { resolveOwningProject } from '../workspaces/repo-group-chat-context';
 import { SandboxService } from '../sandboxes/sandbox-service';
@@ -138,7 +140,7 @@ import type { TriggerStore } from '../triggers/trigger-store';
 import type { TriggerManager, TriggerEventEmit } from '../triggers/trigger-manager';
 import { createClaudeMcpOAuthStore, createCodexMcpOAuthStore, createMcpOauthOps, type McpOauthOps } from '../mcp-oauth';
 import type { McpOauthManager } from '../mcp-oauth';
-import type { ProjectServiceDeps } from '../rpc/project-service';
+import { fromProjectUsageResponse, type ProjectServiceDeps } from '../rpc/project-service';
 import type { SandboxServiceDeps } from '../rpc/sandbox-service';
 import type { ProviderServiceDeps } from '../rpc/provider-service';
 import type { ExtensionServiceDeps } from '../rpc/extension-service';
@@ -1425,6 +1427,21 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
         },
         log: message => process.stderr.write(`${message}\n`),
     });
+    const projectUsage = createProjectUsageOps({
+        dataDir,
+        store,
+        localThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
+            .filter(link => link.serverId === LOCAL_SANDBOX_SERVER_ID && !!link.workspaceId)
+            .map(link => ({ workspaceId: link.workspaceId, linkId: link.id })),
+        remoteThreads: async projectId => (await sendToConversationRuntime.projectThreads?.list(projectId) ?? [])
+            .filter(link => link.serverId !== LOCAL_SANDBOX_SERVER_ID)
+            .map(link => ({
+                linkId: link.id, serverId: link.serverId, serverLabel: link.serverLabel, baseUrl: link.baseUrl, processId: link.processId,
+                title: link.title, workspaceId: link.workspaceId, pullRequests: link.pullRequests?.length ?? 0,
+            })),
+        remoteUsage: async (baseUrl, chatIds, days) => fromProjectUsageResponse(
+            await createCocClient(ProjectService, createCocTransport({ baseUrl })).getProjectUsage({ chatIds, days }, { timeoutMs: 15_000 })),
+    });
     // Queues start unpaused after a restart: hold paused projects' queues again.
     void store.getWorkspaces()
         .then(workspaces => projectPause.reapply(workspaces.map(w => w.id).filter(isRepoGroupWorkspaceId)))
@@ -1586,6 +1603,7 @@ export function registerAllRoutes(routes: Route[], opts: RegisterRoutesOptions):
             projects: {
                 dataDir, store, onProjectCreated, exclusiveWriter: projectExclusiveWriter, remoteServers: remoteServerRuntime, chatList: chatListOps,
                 pause: projectPause,
+                usage: projectUsage,
                 activeRepos: activeWorkspaceTracker,
                 onProjectChanged: (workspaceId, action) => {
                     getWsServer()?.broadcastProcessEvent({ type: 'workspace-topology-changed', workspaceId, action, timestamp: Date.now() });

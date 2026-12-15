@@ -296,3 +296,50 @@ export function aggregateTokenUsageStats(
         ...(options?.timeZone && isValidTimeZone(options.timeZone) ? { timeZone: options.timeZone } : {}),
     };
 }
+
+/** Several usage records added up (costs kept only when some record has them). */
+export function sumTokenUsage(usages: Iterable<TokenUsage>): TokenUsage {
+    const acc = newAccumulator();
+    for (const usage of usages) addToAccumulator(acc, usage);
+    return finalizeAccumulator(acc);
+}
+
+/** One chat's stored usage, with an estimated cost for its model. */
+export interface ChatTokenUsage {
+    id: string;
+    model: string;
+    usage: TokenUsage;
+}
+
+export interface ChatUsageAggregate {
+    total: TokenUsage;
+    /** Model -> usage, priced per model. */
+    byModel: Record<string, TokenUsage>;
+    /** Every chat with usage, most tokens first. */
+    chats: ChatTokenUsage[];
+}
+
+/**
+ * Usage of a set of chats (one project's), from each chat's stored
+ * cumulative usage. Each chat is priced on its own model, then summed per
+ * model and overall. Chats with no recorded usage are left out.
+ */
+export function aggregateChatUsage(
+    processes: Array<Pick<SerializedAIProcess, 'id' | 'metadata' | 'cumulativeTokenUsage'>>,
+): ChatUsageAggregate {
+    const chats: ChatTokenUsage[] = [];
+    const byModel = new Map<string, TokenUsage[]>();
+    for (const process of processes) {
+        if (!process.cumulativeTokenUsage) continue;
+        const model = usageModelKey(process);
+        const usage = addEstimatedTokenCost(model, sumTokenUsage([process.cumulativeTokenUsage]));
+        chats.push({ id: process.id, model, usage });
+        byModel.set(model, [...(byModel.get(model) ?? []), usage]);
+    }
+    chats.sort((a, b) => b.usage.totalTokens - a.usage.totalTokens);
+    return {
+        total: sumTokenUsage(chats.map(c => c.usage)),
+        byModel: Object.fromEntries([...byModel].map(([model, usages]) => [model, sumTokenUsage(usages)])),
+        chats,
+    };
+}
