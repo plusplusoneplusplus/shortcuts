@@ -16,9 +16,9 @@
  * seen.
  */
 
-import { EventService } from '@plusplusoneplusplus/coc-api';
 import type { CocClient } from '../../../api/coc-client';
-import { createRpcClient, rpcTargetOf } from '../../../api/rpc';
+import { rpcTargetOf } from '../../../api/rpc';
+import { watchPageEvents } from '../../../api/pageWatch';
 import { changeConcerns, subscribeServerChanges } from '../../../api/serverChanges';
 import { getCocClientFor } from '../../../api/cocClient';
 import { resolveCloneRoute } from '../../../repos/cloneRegistry';
@@ -75,11 +75,11 @@ class Channel {
         if (this.closed) return;
         const abort = new AbortController();
         this.abort = abort;
-        const rpc = createRpcClient(EventService, rpcTargetOf(this.client));
         void (async () => {
             let unavailable = false;
             try {
-                const stream = rpc.watch({ subscriptions: [{ id: 'files', target: { case: 'files', value: { repoId: this.workspaceId } } }] }, { signal: abort.signal });
+                const stream = watchPageEvents(rpcTargetOf(this.client), { case: 'files', value: { repoId: this.workspaceId } }, abort.signal,
+                    () => this.setLive(false));
                 for await (const res of stream) {
                     if (abort.signal.aborted) return;
                     const event = res.event;
