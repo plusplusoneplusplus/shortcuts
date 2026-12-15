@@ -1,17 +1,26 @@
 import { create, type JsonObject, type JsonValue } from '@bufbuild/protobuf';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import type { ConnectRouter, ServiceImpl } from '@connectrpc/connect';
-import { AdminService, DataStatsSchema, LogEntrySchema, LogLevel, type DataStats, type LogEntry } from '@plusplusoneplusplus/coc-api';
+import {
+    AdminService, DataStatsSchema, LogEntrySchema, LogLevel, WatchLogsResponseSchema,
+    type DataStats, type LogEntry, type WatchLogsResponse,
+} from '@plusplusoneplusplus/coc-api';
 import type { AdminDataOps } from '../admin/admin-data-ops';
 import type { WipeResult } from '../storage/data-wiper';
-import { loopbackJson } from './loopback';
+import {
+    getLogEmitter, getLogHistory, levelToNum, type LogEntry as CapturedLogEntry, type LogHistoryOptions, type LogLevel as CapturedLevel,
+} from '../logging/server-log-capture';
 
 export interface AdminServiceDeps {
-    /** This server's own REST base URL; ListLogs goes through its log routes. */
-    getLocalBaseUrl: () => string;
     /** Data stats, wipe and restart. */
     admin: Pick<AdminDataOps, 'stats' | 'wipe' | 'restart'>;
+    /** Tests: how often WatchLogs sends a heartbeat. */
+    logHeartbeatMs?: number;
 }
+
+/** WatchLogs replays this many recent entries before going live. */
+const WATCH_HISTORY = 200;
+const LOG_HEARTBEAT_MS = 15_000;
 
 export function toDataStats(r: WipeResult): DataStats {
     return create(DataStatsSchema, {
@@ -45,20 +54,60 @@ export function toLogEntry(e: LogEntryJson): LogEntry {
 }
 
 export function createAdminService(deps: AdminServiceDeps): ServiceImpl<typeof AdminService> {
-    const call = <T>(pathname: string, method = 'GET', body?: unknown) => loopbackJson<T>(deps.getLocalBaseUrl(), pathname, method, body);
+    const levelOf = (level: LogLevel): CapturedLevel | undefined => (LEVEL_NAMES[level] || undefined) as CapturedLevel | undefined;
 
     return {
-        async listLogs(req) {
-            const q = new URLSearchParams();
-            if (req.minLevel) {q.set('level', LEVEL_NAMES[req.minLevel] ?? '');}
-            if (req.component) {q.set('component', req.component);}
-            if (req.sessionId) {q.set('sessionId', req.sessionId);}
-            if (req.query) {q.set('search', req.query);}
-            if (req.before) {q.set('before', timestampDate(req.before).toISOString());}
-            if (req.limit > 0) {q.set('limit', String(Math.min(req.limit, 1000)));}
-            const qs = q.toString();
-            const { entries } = await call<{ entries: LogEntryJson[] }>(`/api/logs/history${qs ? `?${qs}` : ''}`);
-            return { entries: entries.map(toLogEntry) };
+        listLogs(req) {
+            const opts: LogHistoryOptions = {};
+            const level = levelOf(req.minLevel);
+            if (level) {opts.level = level;}
+            if (req.component) {opts.component = req.component;}
+            if (req.sessionId) {opts.sessionId = req.sessionId;}
+            if (req.query) {opts.search = req.query;}
+            if (req.before) {opts.before = timestampDate(req.before).toISOString();}
+            if (req.limit > 0) {opts.limit = Math.min(req.limit, 1000);}
+            return { entries: getLogHistory(opts).map(e => toLogEntry(e as LogEntryJson)) };
+        },
+
+        async *watchLogs(req, context): AsyncGenerator<WatchLogsResponse> {
+            const level = levelOf(req.minLevel);
+            const sessionId = req.sessionId || undefined;
+            const matches = (e: CapturedLogEntry) =>
+                (!level || levelToNum(e.level) >= levelToNum(level)) && (!sessionId || e.sessionId === sessionId);
+            const queue: CapturedLogEntry[] = [];
+            let wake: (() => void) | undefined;
+            let beat = false;
+            const onEntry = (entry: unknown) => {
+                const e = entry as CapturedLogEntry;
+                if (!matches(e)) {return;}
+                if (queue.length >= 1000) {queue.shift();}
+                queue.push(e);
+                wake?.();
+            };
+            const emitter = getLogEmitter();
+            emitter.on('log-entry', onEntry);
+            const timer = setInterval(() => { beat = true; wake?.(); }, deps.logHeartbeatMs ?? LOG_HEARTBEAT_MS);
+            const abort = () => wake?.();
+            context.signal.addEventListener('abort', abort);
+            try {
+                const history = getLogHistory({ limit: WATCH_HISTORY, ...(level ? { level } : {}), ...(sessionId ? { sessionId } : {}) }).reverse();
+                yield create(WatchLogsResponseSchema, { entries: history.map(e => toLogEntry(e as LogEntryJson)) });
+                while (!context.signal.aborted) {
+                    if (queue.length > 0) {
+                        yield create(WatchLogsResponseSchema, { entries: queue.splice(0).map(e => toLogEntry(e as LogEntryJson)) });
+                    } else if (beat) {
+                        beat = false;
+                        yield create(WatchLogsResponseSchema, {});
+                    } else {
+                        await new Promise<void>(resolve => { wake = resolve; });
+                        wake = undefined;
+                    }
+                }
+            } finally {
+                clearInterval(timer);
+                context.signal.removeEventListener('abort', abort);
+                emitter.removeListener('log-entry', onEntry);
+            }
         },
 
         restartServer() {

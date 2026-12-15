@@ -10,6 +10,10 @@ import "google/protobuf/timestamp.proto";
 service AdminService {
   // ListLogs is the server's recent log, newest first.
   rpc ListLogs(ListLogsRequest) returns (ListLogsResponse);
+  // WatchLogs streams the log live: first the recent entries (oldest first,
+  // up to 200), then each new entry as it is written, and an empty message
+  // every 15 seconds so a client can tell the stream is alive.
+  rpc WatchLogs(WatchLogsRequest) returns (stream WatchLogsResponse);
   // RestartServer restarts this CoC process; the call answers before it goes.
   rpc RestartServer(RestartServerRequest) returns (RestartServerResponse);
   // GetDataStats sizes the server's runtime data: what WipeData would delete,
@@ -55,6 +59,17 @@ message ListLogsRequest {
 }
 
 message ListLogsResponse {
+  repeated LogEntry entries = 1;
+}
+
+message WatchLogsRequest {
+  // Lowest level to include; unspecified for all.
+  LogLevel min_level = 1;
+  string session_id = 2;
+}
+
+message WatchLogsResponse {
+  // Empty in a heartbeat.
   repeated LogEntry entries = 1;
 }
 

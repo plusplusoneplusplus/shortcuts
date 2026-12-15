@@ -60,7 +60,6 @@ export function registerRpcServices(router: ConnectRouter, ctx: RpcServerContext
     const { deps } = ctx;
 
     registerAdminService(router, {
-        getLocalBaseUrl: ctx.getLocalBaseUrl,
         admin: deps.admin,
     });
 
