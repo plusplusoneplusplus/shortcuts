@@ -1,38 +1,50 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountsSection } from '../../../../src/react/admin/accounts/AccountsSection';
+import { rpcFetch } from '../../../helpers/rpc-fetch';
 
-const mocks = vi.hoisted(() => {
-    const request = vi.fn();
-    // Stable like the real admin target, so effects keyed on it run once.
-    return { request, server: { client: { request: (...args: unknown[]) => request(...args) } } };
-});
+/** SettingService's account calls, answered by the handlers a test routes (keyed `Method` or `CreateAccount:<source>`). */
+const mocks = vi.hoisted(() => ({
+    handlers: {} as Record<string, (body: any) => unknown>,
+    requests: [] as Array<{ method: string; body: any }>,
+}));
+const fetch = rpcFetch(Object.fromEntries(
+    ['ListAccounts', 'CreateAccount', 'GetAccountSignIn', 'DeleteAccountSignIn', 'UpdateAccount', 'DeleteAccount', 'UpdateSettings'].map(method => [
+        `SettingService/${method}`,
+        (body: any) => {
+            const key = method === 'CreateAccount' ? `CreateAccount:${Object.keys(body)[0]}` : method === 'ListAccounts' && body.azureCli ? 'ListAccounts:azureCli' : method;
+            mocks.requests.push({ method: key, body });
+            const handler = mocks.handlers[key];
+            if (!handler) {throw new Error(`unexpected ${key}`);}
+            return handler(body);
+        },
+    ]),
+));
+// Stable like the real admin target, so effects keyed on it run once.
+const server = { client: { options: { baseUrl: '', apiBasePath: '/api', fetch } } };
 vi.mock('../../../../src/react/admin/adminTarget', () => ({
-    useAdminServer: () => mocks.server,
+    useAdminServer: () => server,
 }));
 
-const me = { id: 'github:github.com:me', provider: 'github', host: 'github.com', login: 'me', source: 'pat', isDefault: true };
-const work = { id: 'github:github.com:work', provider: 'github', host: 'github.com', login: 'work', source: 'oauth', isDefault: false, needsSignIn: true };
+const me = { id: 'github:github.com:me', provider: 'ACCOUNT_PROVIDER_GITHUB', host: 'github.com', login: 'me', source: 'ACCOUNT_SOURCE_PAT', isDefault: true };
+const work = { id: 'github:github.com:work', provider: 'ACCOUNT_PROVIDER_GITHUB', host: 'github.com', login: 'work', source: 'ACCOUNT_SOURCE_OAUTH', isDefault: false, needsSignIn: true };
 const state = (over: object = {}) => ({ accounts: [me, work], rules: [], bindings: [], githubSignIn: true, ...over });
+const waiting = { id: 's1', provider: 'ACCOUNT_PROVIDER_GITHUB', host: 'github.com', state: 'ACCOUNT_SIGN_IN_STATE_WAITING', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device' };
 
-function route(handlers: Record<string, (body?: unknown) => unknown>) {
-    mocks.request.mockImplementation(async (path: string, options?: { method?: string; body?: unknown }) => {
-        const key = `${options?.method ?? 'GET'} ${path}`;
-        const handler = handlers[key];
-        if (!handler) throw new Error(`unexpected ${key}`);
-        return handler(options?.body);
-    });
+function route(handlers: Record<string, (body?: any) => unknown>) {
+    mocks.handlers = handlers;
 }
+const requested = (method: string) => mocks.requests.filter(r => r.method === method).map(r => r.body);
 
 describe('AccountsSection', () => {
     const onError = vi.fn();
     const onSuccess = vi.fn();
-    beforeEach(() => { mocks.request.mockReset(); onError.mockReset(); onSuccess.mockReset(); });
+    beforeEach(() => { mocks.handlers = {}; mocks.requests.length = 0; onError.mockReset(); onSuccess.mockReset(); });
 
     it('lists accounts with default and needs-sign-in badges, and makes one default', async () => {
         route({
-            'GET /accounts': () => state(),
-            'POST /accounts/github%3Agithub.com%3Awork/default': () => state({ accounts: [{ ...me, isDefault: false }, { ...work, isDefault: true }] }),
+            ListAccounts: () => (requested('UpdateAccount').length ? state({ accounts: [{ ...me, isDefault: false }, { ...work, isDefault: true }] }) : state()),
+            UpdateAccount: () => ({}),
         });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         await screen.findByTestId('account-row-me');
@@ -47,11 +59,11 @@ describe('AccountsSection', () => {
         vi.useFakeTimers({ shouldAdvanceTime: true });
         let polls = 0;
         route({
-            'GET /accounts': () => state({ accounts: [] }),
-            'POST /accounts/github/sign-in': () => ({ id: 's1', provider: 'github', host: 'github.com', status: { state: 'waiting', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', expiresAt: Date.now() + 600_000 } }),
-            'GET /accounts/sign-in/s1': () => (++polls < 2
-                ? { id: 's1', provider: 'github', host: 'github.com', status: { state: 'waiting', userCode: 'ABCD-1234', verificationUri: 'https://github.com/login/device', expiresAt: Date.now() + 600_000 } }
-                : { id: 's1', provider: 'github', host: 'github.com', status: { state: 'done', account: work } }),
+            ListAccounts: () => state({ accounts: [] }),
+            'CreateAccount:githubSignIn': () => ({ signIn: { ...waiting, expiresAt: String(Date.now() + 600_000) } }),
+            GetAccountSignIn: () => (++polls < 2
+                ? { signIn: { ...waiting, expiresAt: String(Date.now() + 600_000) } }
+                : { signIn: { id: 's1', provider: 'ACCOUNT_PROVIDER_GITHUB', host: 'github.com', state: 'ACCOUNT_SIGN_IN_STATE_DONE', account: work } }),
         });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         await screen.findByTestId('accounts-github-empty');
@@ -66,8 +78,8 @@ describe('AccountsSection', () => {
 
     it('explains when GitHub sign-in is not set up and adds a token instead', async () => {
         route({
-            'GET /accounts': () => state({ accounts: [], githubSignIn: false }),
-            'POST /accounts/github/token': body => ({ ...me, received: body }),
+            ListAccounts: () => state({ accounts: [], githubSignIn: false }),
+            'CreateAccount:githubToken': () => ({ account: me }),
         });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         await screen.findByTestId('github-sign-in-unavailable');
@@ -76,11 +88,11 @@ describe('AccountsSection', () => {
         fireEvent.change(screen.getByTestId('github-account-token-input'), { target: { value: 'ghp_x' } });
         await act(async () => { fireEvent.click(screen.getByTestId('github-account-token-save')); });
         await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Added me'));
-        expect(mocks.request).toHaveBeenCalledWith('/accounts/github/token', { method: 'POST', body: { token: 'ghp_x', host: undefined } });
+        expect(requested('CreateAccount:githubToken')).toEqual([{ githubToken: { token: 'ghp_x' } }]);
     });
 
     it('renders empty cards when the server returns a partial state', async () => {
-        route({ 'GET /accounts': () => ({}) });
+        route({ ListAccounts: () => ({}) });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         expect(await screen.findByTestId('accounts-github-empty')).toBeTruthy();
     });
@@ -88,8 +100,8 @@ describe('AccountsSection', () => {
     it('imports GitHub CLI sign-ins and reports the ones it could not use', async () => {
         let listed = 0;
         route({
-            'GET /accounts': () => (listed++ ? state({ accounts: [{ ...me, source: 'gh-cli' }] }) : state({ accounts: [], githubSignIn: false })),
-            'POST /accounts/github/import-gh-cli': () => ({ imported: [{ ...me, source: 'gh-cli' }], failed: [{ host: 'github.com', login: 'old', error: 'GitHub rejected the token.' }] }),
+            ListAccounts: () => (listed++ ? state({ accounts: [{ ...me, source: 'ACCOUNT_SOURCE_GH_CLI' }] }) : state({ accounts: [], githubSignIn: false })),
+            'CreateAccount:githubCliImport': () => ({ imported: [{ ...me, source: 'ACCOUNT_SOURCE_GH_CLI' }], failed: [{ host: 'github.com', login: 'old', error: 'GitHub rejected the token.' }] }),
         });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         await screen.findByTestId('github-sign-in-unavailable');
@@ -101,8 +113,8 @@ describe('AccountsSection', () => {
 
     it('says when there are no GitHub CLI sign-ins to import', async () => {
         route({
-            'GET /accounts': () => state({ accounts: [] }),
-            'POST /accounts/github/import-gh-cli': () => ({ imported: [], failed: [] }),
+            ListAccounts: () => state({ accounts: [] }),
+            'CreateAccount:githubCliImport': () => ({}),
         });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         await screen.findByTestId('accounts-github-empty');
@@ -113,22 +125,22 @@ describe('AccountsSection', () => {
 
     it('connects an Azure CLI account', async () => {
         route({
-            'GET /accounts': () => state({ accounts: [] }),
-            'GET /accounts/ado/cli-accounts': () => ({ accounts: [{ upn: 'a@contoso.test', tenant: 't', subscription: 's', isActive: true }] }),
-            'POST /accounts/ado': () => ({ id: 'ado:dev.azure.com:a@contoso.test:t' }),
+            ListAccounts: () => state({ accounts: [] }),
+            'ListAccounts:azureCli': () => ({ azureCliAccounts: [{ upn: 'a@contoso.test', tenant: 't', subscription: 's', isActive: true }] }),
+            'CreateAccount:azureCli': () => ({ account: { id: 'ado:dev.azure.com:a@contoso.test:t', provider: 'ACCOUNT_PROVIDER_ADO', host: 'dev.azure.com', login: 'a@contoso.test', source: 'ACCOUNT_SOURCE_AZURE_CLI' } }),
         });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         await screen.findByTestId('accounts-ado-empty');
         await act(async () => { fireEvent.click(screen.getByTestId('azure-cli-list')); });
         await act(async () => { fireEvent.click(screen.getByTestId('azure-cli-account-add')); });
         await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Connected a@contoso.test'));
-        expect(mocks.request).toHaveBeenCalledWith('/accounts/ado', { method: 'POST', body: { upn: 'a@contoso.test', tenant: 't' } });
+        expect(requested('CreateAccount:azureCli')).toEqual([{ azureCli: { upn: 'a@contoso.test', tenant: 't' } }]);
     });
 
     it('edits and saves owner rules, blocking invalid patterns', async () => {
         route({
-            'GET /accounts': () => state(),
-            'PUT /accounts/rules': body => state({ rules: (body as { rules: unknown[] }).rules }),
+            ListAccounts: () => state({ rules: requested('UpdateSettings').at(-1)?.values['accounts.rules'] ?? [] }),
+            UpdateSettings: body => ({ values: body.values }),
         });
         render(<AccountsSection onError={onError} onSuccess={onSuccess} />);
         await screen.findByTestId('accounts-rules-card');
@@ -139,6 +151,8 @@ describe('AccountsSection', () => {
         fireEvent.change(screen.getByTestId('account-rule-login'), { target: { value: 'work' } });
         await act(async () => { fireEvent.click(screen.getByText('Save')); });
         await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('Account rules saved'));
-        expect(mocks.request).toHaveBeenCalledWith('/accounts/rules', { method: 'PUT', body: { rules: [{ pattern: 'github.com/microsoft', login: 'work' }] } });
+        expect(requested('UpdateSettings')).toEqual([{
+            scope: { kind: 'SETTING_SCOPE_KIND_SERVER' }, values: { 'accounts.rules': [{ pattern: 'github.com/microsoft', login: 'work' }] },
+        }]);
     });
 });

@@ -3,8 +3,9 @@ import type { AddressInfo } from 'net';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Code } from '@connectrpc/connect';
 import {
-    FileService, RootKind, SettingService, TasksConflict, createCocClient, createCocTransport, createTasksFilesFacade, tasksTreeOf,
+    FileService, RootKind, SettingService, createCocClient, createCocTransport,
 } from '@plusplusoneplusplus/coc-api';
+import { TasksConflict, createTasksFilesFacade, tasksTreeOf } from '../helpers/tasks-files-facade';
 import type { TaskFolder } from '@plusplusoneplusplus/forge';
 import { createRpcHandler } from '../../src/server/rpc/rpc-handler';
 import { registerFileService } from '../../src/server/rpc/file-service';

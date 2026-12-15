@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { NoteTreeNode } from '../notesApi';
 import { useCocClient } from '../../../repos/cloneRouting';
-import { notesFiles } from '../../../api/notesFiles';
+import { notesFiles } from '../notesFiles';
 import { useQueueOptional } from '../../../contexts/QueueContext';
 import { workspaceReadCacheKey, workspaceReadSource } from '../../../api/workspaceReads';
 

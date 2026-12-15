@@ -12,10 +12,10 @@ import { ConnectError } from '@connectrpc/connect';
 import type { MessageInitShape } from '@bufbuild/protobuf';
 import { timestampDate } from '@bufbuild/protobuf/wkt';
 import { ChangeStage, FileStatus, GitService, type Commit, type RunRequestSchema, type RunResponse } from '@plusplusoneplusplus/coc-api';
-import type { CocClient } from './coc-client';
+import type { CocClient } from '../../api/coc-client';
 import type { NoteFileContentAtRevisionResponse, NoteFileLogResponse, NotesGitAutoCommitStatus, NotesGitCommitResponse, NotesGitDiff, NotesGitLogResponse, NotesGitStatus, NotesGitSyncResponse, RestoreNoteVersionResponse, SaveNoteCheckpointResponse } from '@plusplusoneplusplus/coc-shared/coc';
-import { createRpcClient } from './rpc';
-import { getWorkspaceSettings, patchWorkspaceSettings } from './settings';
+import { createRpcClient, rpcTargetOf as targetOf } from '../../api/rpc';
+import { getWorkspaceSettings, patchWorkspaceSettings } from '../../api/settings';
 
 /** Auto-commit interval when none is given: 30 minutes. */
 export const DEFAULT_AUTO_COMMIT_INTERVAL_MS = 1_800_000;
@@ -29,11 +29,6 @@ const STATUS_LETTER: Partial<Record<FileStatus, string>> = {
 
 /** Longest named checkpoint, as the server's old save-checkpoint route allowed. */
 export const MAX_CHECKPOINT_NAME = 200;
-
-export function targetOf(client: CocClient): { apiBase: string; fetch?: (url: string, init?: RequestInit) => Promise<Response> } {
-    const { baseUrl, apiBasePath, fetch } = client.options;
-    return { apiBase: `${baseUrl ?? ''}${apiBasePath ?? '/api'}`, fetch };
-}
 
 const isoDate = (c: Commit) => (c.committedAt ? timestampDate(c.committedAt).toISOString() : '');
 
