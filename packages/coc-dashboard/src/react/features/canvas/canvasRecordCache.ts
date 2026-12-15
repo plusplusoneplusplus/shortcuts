@@ -8,7 +8,9 @@
  * record whose content is too large to be worth holding is not kept at all.
  */
 
-import { canvasIdOf, type CanvasDoc } from './canvasRecords';
+// Types only from canvasRecords: test setup imports this module, and must not load the RPC client with it.
+import { parseDocumentId } from '@plusplusoneplusplus/coc-api';
+import type { CanvasDoc } from './canvasRecords';
 
 export const CANVAS_CACHE_MAX_ENTRIES = 30;
 /** Content length (characters) past which a record is not cached; base64 images reach this first. */
@@ -33,7 +35,7 @@ export function readCachedCanvas(workspaceId: string, canvasId: string): CanvasD
 
 /** Remember a record as the server last returned or accepted it. */
 export function rememberCanvas(workspaceId: string, canvas: CanvasDoc): void {
-    const key = keyOf(workspaceId, canvasIdOf(canvas));
+    const key = keyOf(workspaceId, parseDocumentId(canvas.path)?.artifactId ?? canvas.path);
     entries.delete(key);
     if (typeof canvas.content !== 'string' || canvas.content.length > CANVAS_CACHE_MAX_CONTENT) return;
     entries.set(key, canvas);
