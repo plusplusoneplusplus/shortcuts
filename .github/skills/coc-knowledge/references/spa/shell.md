@@ -92,6 +92,9 @@ to 200 local chat summaries. Queries of two or more characters also call
 `processes.search` after 250ms, deduplicate chat hits, and render safe marked
 snippets. Superseded reads are aborted and ignored. Chat search is local to the
 page server; remote workspaces keep their qualified selection IDs for navigation.
+A local project's own chat (its `orchestratorProcessId`, read once per listed
+project with `getRepoGroup`) shows as the project name with `Project chat`; in the
+Projects look it opens the project page instead of `/chats/<id>`.
 The dialog traps/restores focus, supports arrows/Enter/Escape, and reports loading,
 empty and read errors while retaining available navigation. The global shortcut
 leaves inputs, contenteditable, Monaco, ProseMirror and terminals to their own bindings.
@@ -222,7 +225,9 @@ hidden. It is laid out like the Claude app and is UI only:
   member repos" (`memberChatsInRepos`) keeps them in their repos instead.
 - Main area (`ProjectView`): the open chat (`ChatDetail`). A project (repo
   group) with no chat open shows its one orchestrator (`OrchestratorPane`): the
-  group's `orchestratorProcessId`, or `NewChatArea orchestrator` to start it
+  group's `orchestratorProcessId` (a `/chats/<that id>` link replaces itself with
+  the project page, keeping its `?…` params; `?turnIndex=` jumps to that turn), or
+  `NewChatArea orchestrator` to start it
   (queued with `context.orchestrator`; the server runs it as a read-only Sentinel
   and records it on the group). It uses the project chat look: a header with the
   project icon, name, ⋯ project menu (`ProjectMenuButton placement="header"`,

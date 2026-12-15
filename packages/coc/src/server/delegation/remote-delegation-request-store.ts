@@ -30,6 +30,8 @@ const requestSchema = z.object({
      */
     proofToken: z.string().regex(/^[a-f0-9]{64}$/).optional(),
     title: z.string().min(1).max(80),
+    /** A message to another project's project chat: its reply comes back as a "Result from" row. */
+    purpose: z.literal('project-message').optional(),
     messagingOrigin: z.object({
         connector: z.enum(['whatsapp', 'teams']), chatKey: id, threadId: id.optional(),
         desktopMirror: z.object({ workspaceId: id, processId: id, requestId: id, bindingId: id }).strict().optional(),
@@ -123,7 +125,7 @@ export class RemoteDelegationRequestStore {
         if (existing) {
             const identity = (row: RemoteDelegationRequest) => JSON.stringify({
                 parent: row.parent, destination: row.destination, kind: row.kind, targetProcessId: row.targetProcessId,
-                intentDigest: row.intentDigest, title: row.title, messagingOrigin: row.messagingOrigin,
+                intentDigest: row.intentDigest, title: row.title, purpose: row.purpose, messagingOrigin: row.messagingOrigin,
             });
             if (identity(existing) !== identity(request)) throw new Error('Remote request identity cannot be reassigned');
             return { request: existing, execute: false };
@@ -216,6 +218,7 @@ export class RemoteDelegationRequestStore {
         if (request.admission.state !== 'accepted') throw new Error('Remote request is not accepted');
         return this.jobs.register({
             id: `remote:${request.requestId}`, parent: request.parent, title: request.title,
+            ...(request.purpose ? { kind: request.purpose } : {}),
             child: { ...request.admission.child, workspaceId: request.destination.workspaceId,
                 serverId: request.destination.serverId,
                 ...(request.kind === 'follow-up' ? { requestId: request.requestId } : {}) },

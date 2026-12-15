@@ -202,6 +202,7 @@ interface MetadataEnvelope {
     __pendingMessages?: unknown;
     __pendingAskUser?: unknown;
     __pendingAskUserAnswer?: unknown;
+    __decisions?: unknown;
 }
 
 // ============================================================================
@@ -355,11 +356,12 @@ function processToRow(process: AIProcess): Record<string, unknown> {
     if (process.pendingMessages && process.pendingMessages.length > 0) envelope.__pendingMessages = process.pendingMessages;
     if (process.pendingAskUser) envelope.__pendingAskUser = process.pendingAskUser;
     if (process.pendingAskUserAnswer) envelope.__pendingAskUserAnswer = process.pendingAskUserAnswer;
+    if (process.decisions?.length) envelope.__decisions = process.decisions;
 
     const hasMetadataContent = process.metadata || process.codeReviewMetadata ||
         process.discoveryMetadata || process.codeReviewGroupMetadata ||
         (process.pendingMessages && process.pendingMessages.length > 0) ||
-        process.pendingAskUser || process.pendingAskUserAnswer;
+        process.pendingAskUser || process.pendingAskUserAnswer || process.decisions?.length;
 
     return {
         id: process.id,
@@ -409,9 +411,10 @@ function rowToProcess(row: ProcessRow, turns?: ConversationTurn[]): AIProcess {
     let pendingMessages: AIProcess['pendingMessages'] | undefined;
     let pendingAskUser: AIProcess['pendingAskUser'] | undefined;
     let pendingAskUserAnswer: AIProcess['pendingAskUserAnswer'] | undefined;
+    let decisions: AIProcess['decisions'] | undefined;
 
     if (envelope) {
-        const { __codeReviewMetadata, __discoveryMetadata, __codeReviewGroupMetadata, __pendingMessages, __pendingAskUser, __pendingAskUserAnswer, ...rest } = envelope;
+        const { __codeReviewMetadata, __discoveryMetadata, __codeReviewGroupMetadata, __pendingMessages, __pendingAskUser, __pendingAskUserAnswer, __decisions, ...rest } = envelope;
         metadata = Object.keys(rest).length > 0 ? rest as AIProcess['metadata'] : undefined;
         codeReviewMetadata = __codeReviewMetadata as AIProcess['codeReviewMetadata'];
         discoveryMetadata = __discoveryMetadata as AIProcess['discoveryMetadata'];
@@ -419,6 +422,7 @@ function rowToProcess(row: ProcessRow, turns?: ConversationTurn[]): AIProcess {
         pendingMessages = __pendingMessages as AIProcess['pendingMessages'];
         pendingAskUser = __pendingAskUser as AIProcess['pendingAskUser'];
         pendingAskUserAnswer = __pendingAskUserAnswer as AIProcess['pendingAskUserAnswer'];
+        decisions = Array.isArray(__decisions) ? __decisions as AIProcess['decisions'] : undefined;
     }
 
     const process: AIProcess = {
@@ -458,6 +462,7 @@ function rowToProcess(row: ProcessRow, turns?: ConversationTurn[]): AIProcess {
         pendingMessages,
         pendingAskUser,
         pendingAskUserAnswer,
+        ...(decisions?.length ? { decisions } : {}),
         lastEventAt: isoToDate(row.last_event_at),
         pinnedAt: row.pinned_at ?? undefined,
         archived: intToBool(row.archived),
@@ -728,9 +733,9 @@ function processUpdateAssignments(
     if (existingRow && ('metadata' in updates || 'codeReviewMetadata' in updates ||
         'discoveryMetadata' in updates || 'codeReviewGroupMetadata' in updates ||
         'pendingMessages' in updates || 'pendingAskUser' in updates ||
-        'pendingAskUserAnswer' in updates)) {
+        'pendingAskUserAnswer' in updates || 'decisions' in updates)) {
         const existingEnvelope = jsonParse<MetadataEnvelope>(existingRow.metadata) ?? {};
-        const { __codeReviewMetadata, __discoveryMetadata, __codeReviewGroupMetadata, __pendingMessages, __pendingAskUser, __pendingAskUserAnswer, ...existingMeta } = existingEnvelope;
+        const { __codeReviewMetadata, __discoveryMetadata, __codeReviewGroupMetadata, __pendingMessages, __pendingAskUser, __pendingAskUserAnswer, __decisions, ...existingMeta } = existingEnvelope;
 
         const newMeta = 'metadata' in updates ? (updates.metadata ?? {}) : existingMeta;
         const newCrm = 'codeReviewMetadata' in updates ? updates.codeReviewMetadata : __codeReviewMetadata;
@@ -739,6 +744,7 @@ function processUpdateAssignments(
         const newPm = 'pendingMessages' in updates ? updates.pendingMessages : __pendingMessages;
         const newAskUser = 'pendingAskUser' in updates ? updates.pendingAskUser : __pendingAskUser;
         const newAskUserAnswer = 'pendingAskUserAnswer' in updates ? updates.pendingAskUserAnswer : __pendingAskUserAnswer;
+        const newDecisions = 'decisions' in updates ? updates.decisions : __decisions;
 
         const envelope: MetadataEnvelope = { ...(newMeta as object) };
         if (newCrm) envelope.__codeReviewMetadata = newCrm;
@@ -747,6 +753,7 @@ function processUpdateAssignments(
         if (newPm && (newPm as unknown[]).length > 0) envelope.__pendingMessages = newPm;
         if (newAskUser) envelope.__pendingAskUser = newAskUser;
         if (newAskUserAnswer) envelope.__pendingAskUserAnswer = newAskUserAnswer;
+        if (Array.isArray(newDecisions) && newDecisions.length > 0) envelope.__decisions = newDecisions;
 
         const hasContent = Object.keys(envelope).length > 0;
         assignments.metadata = hasContent ? JSON.stringify(envelope) : null;
@@ -1105,6 +1112,7 @@ export class SqliteProcessStore implements ProcessStore {
 
         type SummaryRow = ProcessRow & {
             pending_ask_user_count?: number | null;
+            open_decision_count?: number | null;
             compaction_json?: string | null;
             bot_control_json?: string | null;
             thread_resolution_json?: string | null;
@@ -1138,6 +1146,7 @@ export class SqliteProcessStore implements ProcessStore {
                 pinnedAt: row.pinned_at ?? undefined,
                 archived: intToBool(row.archived) || undefined,
                 pendingAskUserCount: askUserCount > 0 ? askUserCount : undefined,
+                ...(typeof row.open_decision_count === 'number' && row.open_decision_count > 0 ? { openDecisionCount: row.open_decision_count } : {}),
                 compaction: jsonParse<ProcessCompactionState>(row.compaction_json ?? null),
                 botControl: jsonParse<BotControlMetadata>(row.bot_control_json ?? null),
             };
@@ -1168,7 +1177,7 @@ export class SqliteProcessStore implements ProcessStore {
         const needsEnvelope = 'metadata' in updates || 'codeReviewMetadata' in updates ||
             'discoveryMetadata' in updates || 'codeReviewGroupMetadata' in updates ||
             'pendingMessages' in updates || 'pendingAskUser' in updates ||
-            'pendingAskUserAnswer' in updates;
+            'pendingAskUserAnswer' in updates || 'decisions' in updates;
         // Re-read the existing process to merge metadata
         const existing = needsEnvelope ? this.native.getProcessRow(id) as ProcessRow | undefined : undefined;
         const { assignments, syncSessionId } = processUpdateAssignments(updates, existing);

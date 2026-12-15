@@ -39,6 +39,25 @@ describe('buildQuickSwitcherItems', () => {
     });
 
 
+    it('shows a local project\'s own chat as the project and routes it to the project page in the Projects look', () => {
+        const workspaces = [ws('group-coc', 'CoC', { type: 'group' }), ws('ws-1', 'shortcuts')];
+        const chats = [
+            { id: 'own', workspaceId: 'group-coc', title: 'Started simple chat in remote sandbox' },
+            { id: 'thread', workspaceId: 'group-coc', title: 'A thread' },
+            { id: 'own', workspaceId: 'ws-1', title: 'dupe id elsewhere' },
+            { id: 'plain', workspaceId: 'ws-1', title: 'Plain chat' },
+        ];
+        const projectChats = new Map([['group-coc', 'own']]);
+        const shell = buildQuickSwitcherItems(workspaces, chats, { localMachine: 'MBP', projectsShell: true, projectChats });
+        expect(shell.find(i => i.key === 'chat:own')).toMatchObject({ label: 'CoC', detail: 'Project chat', hash: '#repos/group-coc/project' });
+        expect(shell.find(i => i.key === 'chat:thread')).toMatchObject({ label: 'A thread', detail: 'CoC · MBP', hash: '#repos/group-coc/chats/thread' });
+        expect(shell.find(i => i.key === 'chat:plain')).toMatchObject({ label: 'Plain chat', hash: '#repos/ws-1/chats/plain' });
+        const classic = buildQuickSwitcherItems(workspaces, chats, { localMachine: 'MBP', projectChats });
+        expect(classic.find(i => i.key === 'chat:own')).toMatchObject({ label: 'CoC', detail: 'Project chat', hash: '#repos/group-coc/chats/own' });
+        const unknown = buildQuickSwitcherItems(workspaces, chats, { localMachine: 'MBP', projectsShell: true });
+        expect(unknown.find(i => i.key === 'chat:own')).toMatchObject({ label: 'Started simple chat in remote sandbox', hash: '#repos/group-coc/chats/own' });
+    });
+
     it('uses only supported Projects shell destinations', () => {
         const items = buildQuickSwitcherItems([], [], { projectsShell: true });
         expect(items.find(item => item.label === 'New chat')?.hash).toBe('#repos/global-workspace-00/chats');

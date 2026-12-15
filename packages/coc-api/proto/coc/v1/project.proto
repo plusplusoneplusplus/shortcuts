@@ -3,6 +3,7 @@ syntax = "proto3";
 package coc.v1;
 
 import "coc/v1/common.proto";
+import "coc/v1/server.proto";
 import "google/protobuf/field_mask.proto";
 import "google/protobuf/timestamp.proto";
 
@@ -91,6 +92,10 @@ service ProjectService {
   // Stop the project chat's turn and close its warm provider process: its
   // next turn starts a new process on the same session.
   rpc RestartProjectChat(RestartProjectChatRequest) returns (RestartProjectChatResponse);
+  // GetProjectUsage sums a project's token usage (whole-chat totals of the
+  // chats active in the period), its PRs and its files. Threads on other
+  // servers are asked with chat_ids on their own server.
+  rpc GetProjectUsage(GetProjectUsageRequest) returns (GetProjectUsageResponse);
 }
 
 message Project {
@@ -153,6 +158,9 @@ message Project {
   google.protobuf.Timestamp paused_at = 23;
   // Chats the pause stopped mid-turn; Resume tells each to continue.
   repeated string paused_chat_ids = 24;
+  // Which of this project's events notify the user; "notifications" in the
+  // UpdateProject mask writes all three. Unset switches keep their defaults.
+  ProjectNotificationSettings notifications = 25;
 }
 
 // A thread's Resolve / Reopen mark, or a reminder that sets it aside.
@@ -752,3 +760,89 @@ message RestartProjectChatRequest {
 }
 
 message RestartProjectChatResponse {}
+
+message GetProjectUsageRequest {
+  // The project; empty with chat_ids to count only those chats on this
+  // server (how a project's home server asks a remote one).
+  string project_id = 1;
+  // Only chats active in the last n days; 0 = all time.
+  int32 days = 2;
+  // At most 500 chat ids, used when project_id is empty.
+  repeated string chat_ids = 3;
+}
+
+message ProjectUsageModel {
+  string model = 1;
+  TokenUsage usage = 2;
+}
+
+message ProjectUsageThread {
+  string chat_id = 1;
+  string title = 2;
+  // Where the chat lives: a workspace on server_id ("" = this server).
+  string workspace_id = 3;
+  string server_id = 4;
+  string server_label = 5;
+  // The project chat itself (the coordinator).
+  bool project_chat = 6;
+  string model = 7;
+  TokenUsage usage = 8;
+  // PRs the chat opened.
+  int32 pull_requests = 9;
+  google.protobuf.Timestamp started_at = 10;
+  // The sandbox thread link the chat belongs to; empty for chats in the
+  // project folder.
+  string link_id = 11;
+}
+
+message GetProjectUsageResponse {
+  TokenUsage total = 1;
+  // Most tokens first.
+  repeated ProjectUsageModel models = 2;
+  // Every counted chat, most tokens first.
+  repeated ProjectUsageThread threads = 3;
+  // Threads (not the project chat) active in the period.
+  int32 thread_count = 4;
+  // PRs the counted chats opened.
+  int32 pull_requests = 5;
+  // Labels of remote servers that could not be asked.
+  repeated string uncounted_servers = 6;
+  // The project files folder.
+  int32 file_count = 7;
+  int64 file_bytes = 8;
+  google.protobuf.Timestamp generated_at = 9;
+}
+
+message ProjectNotificationSettings {
+  // A thread or the project chat waits for the user (a question, a decision
+  // card), fails, or comes back from a reminder. Default on.
+  optional bool needs_input = 1;
+  // The project chat finishes a turn. Default on.
+  optional bool project_chat = 2;
+  // Any thread finishes a turn. Default off.
+  optional bool threads = 3;
+}
+
+// EventService "notifications" subscription: this server's project
+// notifications, already filtered by each project's switches.
+message ProjectNotificationsRequest {}
+
+message ProjectNotification {
+  string project_id = 1;
+  string project_name = 2;
+  // The chat to open.
+  string chat_id = 3;
+  // "needs_input", "project_chat" or "thread".
+  string kind = 4;
+  // The chat title.
+  string title = 5;
+  // One line: the question, the decision, the first line of the reply.
+  string body = 6;
+  // The project chat itself (open it in the center, threads in the panel).
+  bool project_chat = 7;
+  // The project panel's thread id for the chat: the chat id, or
+  // "sandbox:<link>" (a sandbox thread's chat) / "sandbox:<link>:<chat>"
+  // (another chat in that sandbox).
+  string thread_id = 8;
+  google.protobuf.Timestamp at = 9;
+}

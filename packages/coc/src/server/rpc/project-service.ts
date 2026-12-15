@@ -3,14 +3,15 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { timestampDate, timestampFromDate } from '@bufbuild/protobuf/wkt';
 import { Code, ConnectError, type ConnectRouter, type ServiceImpl } from '@connectrpc/connect';
-import { create, equals } from '@bufbuild/protobuf';
+import { create, equals, type MessageInitShape } from '@bufbuild/protobuf';
 import {
-    EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
+    EnvironmentSchema, MAX_REORDER_PROJECTS, ModelChoiceSchema, ProjectNotificationSchema, ProjectReorderError, ProjectSchema, ProjectService, RepoAccessSchema, RepoSandboxSetupSchema, RepoSchema, ThreadMarkSchema,
     applyProjectReorder, moveProjectToFront, sortProjectsByOrder,
-    type ModelChoice, type Project, type ProjectWatches, type WatchProjectsResponse,
+    type GetProjectUsageResponse, type ModelChoice, type Project, type ProjectWatches, type TokenUsage as TokenUsageMessage, type WatchProjectsResponse,
 } from '@plusplusoneplusplus/coc-api';
 import { LOCAL_SANDBOX_SERVER_ID } from '@plusplusoneplusplus/coc-shared/coc';
 import type { ProcessStore, WorkspaceInfo } from '@plusplusoneplusplus/forge';
+import type { TokenUsage as ForgeTokenUsage } from '@plusplusoneplusplus/coc-agent-sdk';
 import type { RemoteServerSource } from '../servers/workspace-directory';
 import type { RemoteRepoListingDeps } from '../workspaces/remote-repo-listing';
 import { createProjectContextMethods } from './project-context-service';
@@ -18,6 +19,9 @@ import { createChatListMethods } from './chat-list-service';
 import { countRalphAwaitingInput } from './ralph-rpc';
 import type { ChatListOps } from '../processes/chat-list-ops';
 import type { ProjectPauseOps } from '../workspaces/project-pause';
+import { notificationStream, type ProjectNotifier } from '../workspaces/project-notifications';
+import { PROJECT_USAGE_MAX_CHAT_IDS, type ProjectUsage, type ProjectUsageOps } from '../workspaces/project-usage';
+import { toTokenUsageMessage } from './server-service';
 import { GLOBAL_WORKSPACE_ID } from '../workspaces/global-workspace';
 import { EnvironmentStore } from '../environments/environment-store';
 import { registerRepoFolder, removeRepoFolder } from '../workspaces/repo-registration';
@@ -64,6 +68,55 @@ export interface ProjectServiceDeps {
     chatList?: ChatListOps;
     /** Pause / resume (UpdateProject "paused_at") and RestartProjectChat; absent = Unimplemented. */
     pause?: ProjectPauseOps;
+    /** GetProjectUsage; absent = Unimplemented. */
+    usage?: ProjectUsageOps;
+    /** EventService "notifications"; absent = Unimplemented. */
+    notifier?: ProjectNotifier;
+}
+
+/** EventService "notifications" events from the project notifier. */
+export async function* watchProjectNotifications(notifier: ProjectNotifier, signal: AbortSignal): AsyncIterable<{ event: { case: 'notification'; value: MessageInitShape<typeof ProjectNotificationSchema> } }> {
+    for await (const n of notificationStream(notifier, signal)) {
+        yield {
+            event: {
+                case: 'notification',
+                value: {
+                    projectId: n.projectId, projectName: n.projectName, chatId: n.chatId, kind: n.kind, title: n.title, body: n.body,
+                    projectChat: n.projectChat, threadId: n.threadId, at: timestampFromDate(n.at),
+                },
+            },
+        };
+    }
+}
+
+/** UpdateProject "notifications": the switches that are set; none = defaults. */
+function notificationSwitches(n: Project['notifications']): { needsInput?: boolean; projectChat?: boolean; threads?: boolean } | null {
+    const out = {
+        ...(n?.needsInput !== undefined ? { needsInput: n.needsInput } : {}),
+        ...(n?.projectChat !== undefined ? { projectChat: n.projectChat } : {}),
+        ...(n?.threads !== undefined ? { threads: n.threads } : {}),
+    };
+    return Object.keys(out).length > 0 ? out : null;
+}
+
+/** ProjectUsage -> GetProjectUsageResponse. */
+export function toProjectUsageResponse(u: ProjectUsage, generatedAt = new Date()) {
+    return {
+        total: toTokenUsageMessage(u.total),
+        models: u.models.map(m => ({ model: m.model, usage: toTokenUsageMessage(m.usage) })),
+        threads: u.threads.map(t => ({
+            chatId: t.chatId, title: t.title, workspaceId: t.workspaceId, serverId: t.serverId, serverLabel: t.serverLabel,
+            projectChat: t.projectChat, model: t.model, usage: toTokenUsageMessage(t.usage), pullRequests: t.pullRequests,
+            ...(t.startedAt && Number.isFinite(t.startedAt.getTime()) ? { startedAt: timestampFromDate(t.startedAt) } : {}),
+            linkId: t.linkId ?? '',
+        })),
+        threadCount: u.threadCount,
+        pullRequests: u.pullRequests,
+        uncountedServers: u.uncountedServers,
+        fileCount: u.fileCount,
+        fileBytes: BigInt(u.fileBytes),
+        generatedAt: timestampFromDate(generatedAt),
+    };
 }
 
 /** A workspace with every display field (ListRepos `all`). */
@@ -81,6 +134,7 @@ function fullRepo(w: WorkspaceListEntry) {
 
 /** Fields UpdateProject may write, by proto field name. */
 const UPDATABLE = new Set([
+    'notifications',
     'adopted_at',
     'archived_at',
     'color',
@@ -233,6 +287,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             memberChatsInRepos: file.memberChatsInRepos === true,
             pinnedFiles: file.pinnedFiles ?? [],
             pausedAt: toTimestamp(file.pausedAt),
+            ...(file.notifications ? { notifications: { ...file.notifications } } : {}),
             pausedChatIds: file.pausedChats ?? [],
         });
     }
@@ -322,6 +377,18 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
             return {};
         },
 
+        async getProjectUsage(req) {
+            if (!deps.usage) {throw new ConnectError('project usage is not available on this server', Code.Unimplemented);}
+            if (req.days < 0) {throw new ConnectError('days must be 0 or more', Code.InvalidArgument);}
+            if (!req.projectId) {
+                if (req.chatIds.length === 0) {throw new ConnectError('project_id or chat_ids is required', Code.InvalidArgument);}
+                if (req.chatIds.length > PROJECT_USAGE_MAX_CHAT_IDS) {throw new ConnectError(`at most ${PROJECT_USAGE_MAX_CHAT_IDS} chat_ids`, Code.InvalidArgument);}
+                return toProjectUsageResponse(await deps.usage.chatsUsage(req.chatIds, req.days));
+            }
+            if (!isRepoGroupWorkspaceId(req.projectId) || !readRepoGroup(dataDir, req.projectId)) {throw new ConnectError(`project ${req.projectId} not found`, Code.NotFound);}
+            return toProjectUsageResponse(await deps.usage.projectUsage(req.projectId, req.days));
+        },
+
         async updateProject(req) {
             const input = req.project;
             if (!input?.id) {throw new ConnectError('project.id is required', Code.InvalidArgument);}
@@ -359,6 +426,7 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
                     ...(models ? { models } : {}),
                     ...(has('usage_limit_auto_retry') ? { usageLimitAutoRetry: input.usageLimitAutoRetry ?? null } : {}),
                     ...(has('environment_id') ? { runOn: input.environmentId ? { serverId: input.environmentId } : null } : {}),
+                    ...(has('notifications') ? { notifications: notificationSwitches(input.notifications) } : {}),
                     ...(has('saved_environment_id') ? { environmentId: await checkSavedEnvironment(dataDir, input.savedEnvironmentId) } : {}),
                 }, { exclusiveWriter: deps.exclusiveWriter?.() === true });
                 if (!updated) {throw new ConnectError(`project ${input.id} not found`, Code.NotFound);}
@@ -567,4 +635,40 @@ export function registerProjectService(router: ConnectRouter, deps: ProjectServi
     const served = notifyOnWrites(impl, deps.changes, ['chats', 'projects']);
     router.service(ProjectService, served);
     return served;
+}
+
+function fromTokenUsageMessage(u: TokenUsageMessage | undefined): ForgeTokenUsage {
+    const n = (v: bigint | undefined) => Number(v ?? 0n);
+    return {
+        inputTokens: n(u?.inputTokens), outputTokens: n(u?.outputTokens),
+        cacheReadTokens: n(u?.cacheReadTokens), cacheWriteTokens: n(u?.cacheWriteTokens),
+        totalTokens: n(u?.totalTokens), turnCount: u?.turnCount ?? 0,
+        ...(u?.cost !== undefined ? { cost: u.cost } : {}),
+        ...(u?.actualUsdCost !== undefined ? { actualUsdCost: u.actualUsdCost } : {}),
+        ...(u?.estimatedUsdCost !== undefined ? { estimatedUsdCost: u.estimatedUsdCost } : {}),
+        ...(u?.displayedUsdCost !== undefined ? { displayedUsdCost: u.displayedUsdCost } : {}),
+        ...(u?.displayedUsdCostSource ? { displayedUsdCostSource: u.displayedUsdCostSource as ForgeTokenUsage['displayedUsdCostSource'] } : {}),
+        ...(u?.costBreakdown ? { costBreakdown: { inputUsd: u.costBreakdown.inputUsd, cachedInputUsd: u.costBreakdown.cachedInputUsd, cacheWriteUsd: u.costBreakdown.cacheWriteUsd, outputUsd: u.costBreakdown.outputUsd } } : {}),
+        ...(u?.pricingSource ? { pricingSource: u.pricingSource } : {}),
+        ...(u?.pricingUnavailable ? { pricingUnavailable: true } : {}),
+    };
+}
+
+/** A remote server's GetProjectUsageResponse, back as ProjectUsage. */
+export function fromProjectUsageResponse(r: GetProjectUsageResponse): ProjectUsage {
+    return {
+        total: fromTokenUsageMessage(r.total),
+        models: r.models.map(m => ({ model: m.model, usage: fromTokenUsageMessage(m.usage) })),
+        threads: r.threads.map(t => ({
+            chatId: t.chatId, title: t.title, workspaceId: t.workspaceId, serverId: t.serverId, serverLabel: t.serverLabel,
+            projectChat: t.projectChat, model: t.model, usage: fromTokenUsageMessage(t.usage), pullRequests: t.pullRequests,
+            ...(t.startedAt ? { startedAt: timestampDate(t.startedAt) } : {}),
+            ...(t.linkId ? { linkId: t.linkId } : {}),
+        })),
+        threadCount: r.threadCount,
+        pullRequests: r.pullRequests,
+        uncountedServers: r.uncountedServers,
+        fileCount: r.fileCount,
+        fileBytes: Number(r.fileBytes),
+    };
 }

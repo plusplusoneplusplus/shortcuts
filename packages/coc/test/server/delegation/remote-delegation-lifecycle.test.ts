@@ -18,6 +18,7 @@ import { RemoteDelegationReturn } from '../../../src/server/delegation/remote-de
 import { RemoteDelegationRequestStore, REMOTE_DELEGATION_REQUESTS_FILE } from '../../../src/server/delegation/remote-delegation-request-store';
 import { DelegatedJobStore } from '../../../src/server/delegation/delegated-job-store';
 import { DelegatedJobReviews, delegatedReviewReceipt } from '../../../src/server/delegation/delegated-job-reviews';
+import { THREAD_RESULT_PREFIX } from '@plusplusoneplusplus/coc-shared/coc';
 import { REMOTE_DELEGATION_LAUNCH_PATH, REMOTE_DELEGATION_RECEIPT_PATH, registerRemoteDelegationRoutes, type RemoteDelegationTestControls } from '../helpers/remote-delegation-routes';
 import { ProcessMessageDeliveryService } from '../../../src/server/processes/process-message-delivery-service';
 import { RalphSessionStore } from '../../../src/server/ralph/ralph-session-store';
@@ -597,6 +598,37 @@ describe('remote Sentinel lifecycle over sender-only fixture HTTP', () => {
         expect(executionPosts).toBe(0);
         expect(requests.list(workspaceId)).toEqual([]);
         expect(admissions.list(workspaceId)).toEqual([]);
+    });
+
+    it('tracks a project message from a plain chat while general result return is off, and returns the reply', async () => {
+        enabled = false;
+        await origin.updateProcess(parentId, { metadata: { workspaceId, mode: 'autopilot', provider: 'copilot' } });
+        const followUp: RemoteDelegationIntent = { version: 1, kind: 'follow-up', workspaceId, targetProcessId: parentId,
+            body: { content: 'Message from project "Origin". What is your status?' } };
+        const result = await returns.dispatch('destination-alias', followUp, {
+            parent: { workspaceId, processId: parentId }, title: 'Destination project', requestId: randomUUID(), purpose: 'project-message',
+        });
+        if (!result || 'unavailable' in result) throw new Error('Expected tracked project message');
+        expect(result.resultDelivery).toMatchObject({ status: 'tracked', remote: { serverIdentity: admissions.serverIdentity } });
+        expect(requests.list(workspaceId)[0]).toMatchObject({ kind: 'follow-up', purpose: 'project-message' });
+        await complete(result.resultDelivery.remote.requestId, 'completed');
+        await returns.recover(true);
+        const [job] = jobs.list(workspaceId);
+        expect(job).toMatchObject({ kind: 'project-message', title: 'Destination project' });
+        expect(job.terminal?.result.outcome).toBe('completed');
+        // The reply reaches the sending chat as a "Result from" turn, not a Sentinel rejection.
+        expect(job.terminal?.delivery.state).not.toBe('failed');
+        const delivered = JSON.stringify([...originInfra.queueFacade.getAll(), ...((await origin.getProcess(parentId))?.pendingMessages ?? [])]);
+        expect(delivered).toContain(THREAD_RESULT_PREFIX);
+        expect(delivered).toContain(admissions.serverIdentity);
+        expect(executionPosts).toBe(1);
+    });
+
+    it('still refuses a plain (non-project) remote dispatch from a non-Sentinel chat', async () => {
+        await origin.updateProcess(parentId, { metadata: { workspaceId, mode: 'autopilot', provider: 'copilot' } });
+        expect(await returns.dispatch('destination-alias', input, { parent: { workspaceId, processId: parentId }, title: 'Fixture work' }))
+            .toBeUndefined();
+        expect(executionPosts).toBe(0);
     });
 
     it('reports an older callback-verifying destination as unsupported before reserving work', async () => {

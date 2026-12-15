@@ -12,8 +12,10 @@
  */
 
 import { useLayoutEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { MarkdownView } from '../../../shared/MarkdownView';
 import { chatMarkdownToHtml } from './markdownHtml';
+import { useRelayThreadHost } from './relayThreadContext';
 import {
     relayPreview,
     relayTargetText,
@@ -61,13 +63,32 @@ function KindMark({ item }: { item: RelayItem }) {
     );
 }
 
-/** "orchestrator" as a plain word; a thread as a small accent-tinted chip with its title (full title on hover). */
+/**
+ * "orchestrator" as a plain word; a thread as a small accent-tinted chip with
+ * its title (full title on hover). The chip opens its thread: in a project,
+ * in the side panel (like a Threads row); elsewhere by following its link.
+ * It never toggles the row it sits in.
+ */
 function TargetName({ target }: { target: RelayTarget }) {
+    const host = useRelayThreadHost();
     if (target.orchestrator) return <span>orchestrator</span>;
-    const text = relayTargetText(target);
+    const text = relayTargetText(target, target.title ? undefined : host?.titleFor(target));
+    const openable = !!target.href || (!!host && !!target.chatId);
+    const open = (event: { preventDefault(): void; stopPropagation(): void }) => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (host?.open(target)) return;
+        if (target.href) window.location.hash = target.href;
+    };
     return (
-        <span className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md bg-[#f2f1fb] px-1.5 align-bottom font-medium text-[#5b4bdb] dark:bg-[#2a2840] dark:text-[#a59bf8]"
-            title={text} data-testid="relay-thread-chip">
+        <span className={`inline-flex min-w-0 max-w-full items-center gap-1 rounded-md bg-[#f2f1fb] px-1.5 align-bottom font-medium text-[#5b4bdb] dark:bg-[#2a2840] dark:text-[#a59bf8]${openable ? ' cursor-pointer hover:bg-[#e6e3f8] hover:underline dark:hover:bg-[#35324f]' : ''}`}
+            title={text} data-testid="relay-thread-chip"
+            {...(openable ? {
+                role: 'link',
+                tabIndex: 0,
+                onClick: open,
+                onKeyDown: (event: KeyboardEvent) => { if (event.key === 'Enter' || event.key === ' ') open(event); },
+            } : {})}>
             <ThreadIcon />
             <span className="truncate" data-testid="relay-thread-name">{text}</span>
         </span>
