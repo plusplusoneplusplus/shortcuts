@@ -355,8 +355,9 @@ describe('archive process lifecycle notifications', () => {
         store.archiveProcess('first');
         expect(changed).toHaveBeenCalledExactlyOnceWith({ type: 'process-updated', process: expect.objectContaining({
             id: 'first', archived: true, metadata: expect.objectContaining({ workspaceId: 'ws-test' }),
-            conversationTurns: [expect.objectContaining({ content: 'message-0' })],
         }) });
+        // Header-only snapshot: listeners never needed the turns.
+        expect(changed.mock.calls[0][0].process.conversationTurns).toBeUndefined();
         changed.mockClear();
         store.archiveProcesses(['second', 'second', 'missing']);
         expect(changed).toHaveBeenCalledExactlyOnceWith({ type: 'process-updated', process: expect.objectContaining({
@@ -366,5 +367,27 @@ describe('archive process lifecycle notifications', () => {
         store.archiveProcesses([]);
         store.archiveProcess('missing');
         expect(changed).not.toHaveBeenCalled();
+    });
+});
+
+
+describe('process-updated events carry the header only', () => {
+    it('does not load conversation turns for updateProcess, pending messages or appended turns', async () => {
+        await store.addProcess(makeProcess('long', { conversationTurns: [makeTurn(0), makeTurn(1)] }));
+        const changed = vi.fn();
+        store.onProcessChange = changed;
+        const fullRead = vi.spyOn(store, 'getProcess');
+
+        await store.updateProcess('long', { status: 'completed' });
+        await store.appendPendingMessage('long', { id: 'm1', content: 'x', createdAt: new Date().toISOString() });
+        await store.appendConversationTurn('long', i => makeTurn(i));
+
+        expect(changed).toHaveBeenCalledTimes(3);
+        for (const [event] of changed.mock.calls) {
+            expect(event).toMatchObject({ type: 'process-updated', process: { id: 'long' } });
+            expect(event.process.conversationTurns).toBeUndefined();
+        }
+        expect(changed.mock.calls[0][0].process.status).toBe('completed');
+        expect(fullRead).not.toHaveBeenCalled();
     });
 });

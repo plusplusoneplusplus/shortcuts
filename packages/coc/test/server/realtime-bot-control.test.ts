@@ -305,8 +305,8 @@ describe('bot control realtime read boundary', () => {
         events.length = 0;
         const read = vi.spyOn(store, 'getProcess');
         await store.updateProcess('topic', { title: 'Updated title' });
-        // updateProcess rereads its saved record for the process event itself.
-        expect(read).toHaveBeenCalledTimes(1);
+        // The process event carries the header only: no full (all-turns) read.
+        expect(read).not.toHaveBeenCalled();
         expect(queueEvents()).toHaveLength(0);
         expect(events[0]).toMatchObject({ type: 'process-updated', process: { botControl: presentation('teams') } });
     });
